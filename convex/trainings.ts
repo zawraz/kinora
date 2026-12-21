@@ -1,9 +1,11 @@
 import { ConvexError, v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
 import { mutation, query, type QueryCtx } from './_generated/server'
-import { BODY_PARTS, currentParts, vBodyPart, type BodyPart } from './model/bodyParts'
+import { BODY_PARTS, vBodyPart, type BodyPart } from './model/bodyParts'
+import { activeCoaching } from './model/coachings'
 import { hasComments } from './model/comments'
 import { addDays, checkDate } from './model/dates'
+import { bodyPartsOf, whatIs } from './model/ownExercises'
 import { vRole } from './model/roles'
 import {
   activeExercises,
@@ -27,6 +29,13 @@ const MAX_WEEK_RESULTS = 500
 const vResult = v.object({ id: v.id('results'), date: v.string(), sets: v.array(vSet) })
 const vExercise = vExerciseFields.extend({
   id: v.id('exercises'),
+  /** Set for one of the coach's own exercises: how to do it is there, not in the library. */
+  ownId: v.optional(v.id('ownExercises')),
+  /**
+   * Why there is no name, nor anything else about what the exercise is: its coach deleted it, or it
+   * is another coach's, from before the client changed coaches.
+   */
+  missing: v.optional(v.union(v.literal('deleted'), v.literal('private'))),
   /** Oldest first. */
   results: v.array(vResult),
   hasComments: v.boolean(),
@@ -65,6 +74,7 @@ export const ofClient = query({
     const { client, viewer } = access
 
     const trainings = await activeTrainings(ctx, client._id)
+    const coachId = (await activeCoaching(ctx, client._id))?.coachId
     return {
       id: client._id,
       name: client.name ?? null,
@@ -77,7 +87,7 @@ export const ofClient = query({
           color: training.color,
           hasComments: await hasComments(ctx, training._id),
           exercises: await Promise.all(
-            (await activeExercises(ctx, training._id)).map((exercise) => withResults(ctx, exercise)),
+            (await activeExercises(ctx, training._id)).map((exercise) => withResults(ctx, exercise, coachId)),
           ),
         })),
       ),
@@ -85,9 +95,8 @@ export const ofClient = query({
   },
 })
 
-async function withResults(ctx: QueryCtx, exercise: Doc<'exercises'>) {
-  const { _id, name, sets, measure, target, note, libraryId } = exercise
-  const bodyParts = currentParts(exercise.bodyParts)
+async function withResults(ctx: QueryCtx, exercise: Doc<'exercises'>, coachId: Id<'users'> | undefined) {
+  const { _id, sets, measure, target, note } = exercise
   const newest = await ctx.db
     .query('results')
     .withIndex('by_exerciseId_and_date', (q) => q.eq('exerciseId', _id))
@@ -96,13 +105,11 @@ async function withResults(ctx: QueryCtx, exercise: Doc<'exercises'>) {
   const results = newest.reverse().map((result) => ({ id: result._id, date: result.date, sets: result.sets }))
   return {
     id: _id,
-    name,
+    ...(await whatIs(ctx, exercise, coachId)),
     sets,
     measure,
     target,
     note,
-    bodyParts,
-    libraryId,
     results,
     hasComments: await hasComments(ctx, exercise.trainingId, _id),
   }
@@ -120,8 +127,11 @@ async function weekOf(ctx: QueryCtx, clientId: Id<'users'>, weekStart: string) {
   const exerciseIds = [...new Set(results.map((result) => result.exerciseId))]
   const partsOf = new Map(
     await Promise.all(
-      // Exercises removed from the plan since then still count: the work was done.
-      exerciseIds.map(async (id) => [id, currentParts((await ctx.db.get('exercises', id))?.bodyParts ?? [])] as const),
+      // Exercises removed from the plan or deleted since then still count: the work was done.
+      exerciseIds.map(async (id) => {
+        const exercise = await ctx.db.get('exercises', id)
+        return [id, exercise ? await bodyPartsOf(ctx, exercise) : []] as const
+      }),
     ),
   )
 

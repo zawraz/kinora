@@ -2,6 +2,16 @@ import { X } from 'lucide-react'
 import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
+/** For the root of what replaces something longer in a sheet, which may be scrolled far down. */
+export function useSheetTop<T extends HTMLElement>() {
+  const ref = useRef<T>(null)
+  useLayoutEffect(() => {
+    const dialog = ref.current?.closest('dialog')
+    if (dialog) dialog.scrollTop = 0
+  }, [])
+  return ref
+}
+
 /**
  * A panel that slides up from the bottom, over the screen. Escape and the cross close it; so does a
  * tap beside it, unless there is typing to lose (`keepOpen`).

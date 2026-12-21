@@ -13,7 +13,7 @@ import { Title } from '../components/Title'
 import { currentLanguage } from '../i18n'
 import { today, weekStart } from '../lib/dates'
 import { goBack, goTo, HOME } from '../lib/path'
-import { aimOf, formatSets, resultsAround, type ClientPage, type Exercise, type Training } from '../lib/progress'
+import { aimOf, formatSets, nameOf, resultsAround, type ClientPage, type Exercise, type Training } from '../lib/progress'
 import { TRAINING_COLORS, TRAINING_TINTS } from '../lib/trainingColors'
 import { useSaving } from '../lib/useSaving'
 import { Comments } from './client/Comments'
@@ -42,7 +42,8 @@ export function Workout({ id, clientId }: { id: string; clientId: Id<'users'> })
 }
 
 const doneToday = (exercise: Exercise) => resultsAround(exercise.results, today()).now?.sets ?? []
-const isDone = (exercise: Exercise) => doneToday(exercise).length >= exercise.sets
+/** Nothing is left to do of an exercise that is gone. */
+const isDone = (exercise: Exercise) => !!exercise.missing || doneToday(exercise).length >= exercise.sets
 
 /** The training as a deck: a card for each exercise, then the summary. */
 function Deck({ page, training }: { page: ClientPage; training: Training }) {
@@ -80,8 +81,8 @@ function Deck({ page, training }: { page: ClientPage; training: Training }) {
               onClick={() => setChosen(position)}
               className={`min-h-16 cursor-pointer rounded-2xl px-4 py-3 text-left ${FOCUS} ${position === index ? TRAINING_COLORS[color] : isDone(each) ? 'bg-panel' : 'bg-quiet'}`}
             >
-              <span className="block text-lg font-semibold wrap-anywhere">{each.name}</span>
-              {t('workout.setsOf', { done: doneToday(each).length, all: each.sets })}
+              <span className="block text-lg font-semibold wrap-anywhere">{nameOf(each, t)}</span>
+              {!each.missing && t('workout.setsOf', { done: doneToday(each).length, all: each.sets })}
             </button>
           ))}
         </nav>
@@ -117,10 +118,10 @@ function Card({
   const create = useMutation(api.results.create)
   const update = useMutation(api.results.update)
   const language = currentLanguage()
-  const { id, name, sets, measure, note, results } = exercise
+  const { id, sets, measure, note, results, missing } = exercise
   const { now, before } = resultsAround(results, today())
   const done = now?.sets ?? []
-  const isFull = done.length >= sets
+  const isFull = isDone(exercise)
   const isLast = index === exercises.length - 1
   const [next, afterNext] = exercises.slice(index + 1)
   // Every set is saved at once, so nothing is lost when the phone goes back into the pocket.
@@ -136,62 +137,68 @@ function Card({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col motion-safe:animate-card">
-        {afterNext && <Peek name={afterNext.name} className={`mx-6 ${TRAINING_TINTS[color].far}`} />}
-        {next && <Peek name={next.name} className={`mx-3 ${afterNext ? '-mt-6' : ''} ${TRAINING_TINTS[color].near}`} />}
+        {afterNext && <Peek name={nameOf(afterNext, t)} className={`mx-6 ${TRAINING_TINTS[color].far}`} />}
+        {next && <Peek name={nameOf(next, t)} className={`mx-3 ${afterNext ? '-mt-6' : ''} ${TRAINING_TINTS[color].near}`} />}
         <article
           className={`relative flex flex-col gap-4 rounded-3xl p-5 md:gap-6 md:p-8 ${next ? '-mt-6' : ''} ${TRAINING_COLORS[color]}`}
         >
-          <h2 className="text-3xl leading-tight font-extrabold tracking-tight wrap-anywhere md:text-5xl">{name}</h2>
-          <p className="text-lg md:text-xl">
-            {sets} × {aimOf(exercise, t(`client.measures.${measure}`))}
-            {before && `, ${t('client.latest', { sets: formatSets(before.sets, measure, language) })}`}
-          </p>
-          {note && <p className="rounded-2xl bg-white/60 px-4 py-3 text-lg whitespace-pre-wrap wrap-anywhere">{note}</p>}
-          <ol aria-label={t('client.sets')} className="grid grid-cols-3 gap-2">
-            {Array.from({ length: Math.max(sets, done.length) }, (_, position) => {
-              const set = done[position]
-              const look = set
-                ? 'bg-ink text-white'
-                : `bg-white ${position === done.length ? 'ring-3 ring-action ring-inset' : ''}`
-              return (
-                <li
-                  key={position}
-                  className={`flex min-h-14 items-center justify-center rounded-2xl px-1 text-center font-bold md:text-xl ${look}`}
+          <h2 className="text-3xl leading-tight font-extrabold tracking-tight wrap-anywhere md:text-5xl">{nameOf(exercise, t)}</h2>
+          {missing ? (
+            <p className="text-lg md:text-xl">{t(`client.missingText.${missing}`)}</p>
+          ) : (
+            <>
+              <p className="text-lg md:text-xl">
+                {sets} × {aimOf(exercise, t(`client.measures.${measure}`))}
+                {before && `, ${t('client.latest', { sets: formatSets(before.sets, measure, language) })}`}
+              </p>
+              {note && <p className="rounded-2xl bg-white/60 px-4 py-3 text-lg whitespace-pre-wrap wrap-anywhere">{note}</p>}
+              <ol aria-label={t('client.sets')} className="grid grid-cols-3 gap-2">
+                {Array.from({ length: Math.max(sets, done.length) }, (_, position) => {
+                  const set = done[position]
+                  const look = set
+                    ? 'bg-ink text-white'
+                    : `bg-white ${position === done.length ? 'ring-3 ring-action ring-inset' : ''}`
+                  return (
+                    <li
+                      key={position}
+                      className={`flex min-h-14 items-center justify-center rounded-2xl px-1 text-center font-bold md:text-xl ${look}`}
+                    >
+                      {set ? formatSets([set], measure, language) : t('client.set', { number: position + 1 })}
+                    </li>
+                  )
+                })}
+              </ol>
+              {!isFull && (
+                <form
+                  id={formId}
+                  onSubmit={(event) => {
+                    event.preventDefault()
+                    void save(new FormData(event.currentTarget))
+                  }}
                 >
-                  {set ? formatSets([set], measure, language) : t('client.set', { number: position + 1 })}
-                </li>
-              )
-            })}
-          </ol>
-          {!isFull && (
-            <form
-              id={formId}
-              onSubmit={(event) => {
-                event.preventDefault()
-                void save(new FormData(event.currentTarget))
-              }}
-            >
-              {/* A saved set brings fresh fields for the next one. */}
-              <div key={done.length} className="grid gap-3 md:grid-cols-2 md:gap-6">
-                <Stepper
-                  name="amount"
-                  label={t(`client.quantities.${measure}`)}
-                  start={start?.amount}
-                  step={measure === 'seconds' ? 5 : 1}
-                  min={1}
-                  max={MAX_AMOUNT}
-                  required
-                />
-                <Stepper
-                  name="kg"
-                  label={t('client.weight')}
-                  start={startKg ?? undefined}
-                  step={1}
-                  min={-MAX_KG}
-                  max={MAX_KG}
-                />
-              </div>
-            </form>
+                  {/* A saved set brings fresh fields for the next one. */}
+                  <div key={done.length} className="grid gap-3 md:grid-cols-2 md:gap-6">
+                    <Stepper
+                      name="amount"
+                      label={t(`client.quantities.${measure}`)}
+                      start={start?.amount}
+                      step={measure === 'seconds' ? 5 : 1}
+                      min={1}
+                      max={MAX_AMOUNT}
+                      required
+                    />
+                    <Stepper
+                      name="kg"
+                      label={t('client.weight')}
+                      start={startKg ?? undefined}
+                      step={1}
+                      min={-MAX_KG}
+                      max={MAX_KG}
+                    />
+                  </div>
+                </form>
+              )}
+            </>
           )}
           <button
             type="button"
@@ -301,8 +308,10 @@ function Stepper({
 }
 
 /** After the last card: what was done, and a word to the coach. */
-function Summary({ training: { id, exercises }, onGo }: { training: Training; onGo: (index: number) => void }) {
+function Summary({ training, onGo }: { training: Training; onGo: (index: number) => void }) {
   const { t } = useTranslation()
+  const { id } = training
+  const exercises = training.exercises.filter(({ missing }) => !missing)
   const sum = (count: (exercise: Exercise) => number) => exercises.reduce((total, each) => total + count(each), 0)
   const counts = [
     {
@@ -327,7 +336,7 @@ function Summary({ training: { id, exercises }, onGo }: { training: Training; on
         <Button look="action" className="flex-auto md:flex-none" onClick={() => goTo(HOME)}>
           {t('workout.home')}
         </Button>
-        <Button look="quiet" className="flex-auto md:flex-none" onClick={() => onGo(exercises.length - 1)}>
+        <Button look="quiet" className="flex-auto md:flex-none" onClick={() => onGo(training.exercises.length - 1)}>
           {t('workout.previous')}
         </Button>
       </div>

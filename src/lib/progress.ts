@@ -1,4 +1,5 @@
 import type { FunctionReturnType } from 'convex/server'
+import type { TFunction } from 'i18next'
 import type { api } from '../../convex/_generated/api'
 import type { Language } from '../i18n'
 
@@ -6,6 +7,10 @@ export type ClientPage = NonNullable<FunctionReturnType<typeof api.trainings.ofC
 export type Training = ClientPage['trainings'][number]
 export type Exercise = Training['exercises'][number]
 export type Result = Exercise['results'][number]
+
+/** An exercise's name, or why there is none to show. */
+export const nameOf = ({ name, missing }: Pick<Exercise, 'name' | 'missing'>, t: TFunction) =>
+  missing ? t(`client.missing.${missing}`) : name
 
 /** What a graph shows. Weight and reps have different scales, so they never share one. */
 export type Quantity = 'kg' | 'reps' | 'seconds'

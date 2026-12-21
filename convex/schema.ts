@@ -3,8 +3,11 @@ import { v } from 'convex/values'
 import { vBillingPlanId } from './model/billingPlans'
 import { vStoredBodyPart } from './model/bodyParts'
 import { vLibraryFields } from './model/library'
+import { vOwnFields } from './model/ownExercises'
 import { vRole } from './model/roles'
-import { vExerciseFields, vSet, vTrainingColor } from './model/trainings'
+import { vExerciseFields, vOwnInPlan, vSet, vTrainingColor } from './model/trainings'
+
+const inTraining = { trainingId: v.id('trainings'), endedAt: v.optional(v.number()) }
 
 export default defineSchema({
   // Google account ids and sessions live in the Convex Auth components.
@@ -53,16 +56,28 @@ export default defineSchema({
     endedAt: v.optional(v.number()),
   }).index('by_clientId_and_endedAt', ['clientId', 'endedAt']),
   exercises: defineTable(
-    vExerciseFields.omit('bodyParts').extend({
-      bodyParts: v.array(vStoredBodyPart),
-      trainingId: v.id('trainings'),
-      endedAt: v.optional(v.number()),
-    }),
+    v.union(
+      vExerciseFields.omit('bodyParts').extend({ bodyParts: v.array(vStoredBodyPart), ...inTraining }),
+      vOwnInPlan.extend(inTraining),
+    ),
   ).index('by_trainingId_and_endedAt', ['trainingId', 'endedAt']),
 
   // Exercises to pick from, the same for every coach, from a public dataset; `sourceId` is the id
   // there. A training gets its own copy of the name and the body parts, for the coach to change.
   library: defineTable(vLibraryFields).index('by_sourceId', ['sourceId']).index('by_name', ['name']),
+
+  // Exercises a coach added, for their own clients only. Trainings point at them and have no copy, so
+  // a change shows everywhere. Ended ones are deleted for everyone; they stay for their muscles,
+  // which the results still count towards.
+  ownExercises: defineTable(
+    vOwnFields.extend({ coachId: v.id('users'), endedAt: v.optional(v.number()) }),
+  ).index('by_coachId_and_endedAt', ['coachId', 'endedAt']),
+
+  // The exercises a coach has marked to find them faster, from the library or their own.
+  favorites: defineTable({
+    coachId: v.id('users'),
+    exerciseId: v.union(v.id('library'), v.id('ownExercises')),
+  }).index('by_coachId_and_exerciseId', ['coachId', 'exerciseId']),
 
   // What a client did of one exercise on one day, `YYYY-MM-DD`. `clientId` repeats the training's,
   // to find everything done in a week.

@@ -89,6 +89,18 @@ describe('a client’s start', () => {
 })
 
 describe('a training, card by card', () => {
+  it('has a card with nothing to do for a deleted exercise', async () => {
+    start([exercise('e1', '', { missing: 'deleted' }), exercise('e2', 'Dipy', { results: [todays(2)] })])
+    // The rest is done, so it opens the end, which counts only what could be done.
+    expect(screen.getByText(t('workout.end'))).toBeInTheDocument()
+    expect(screen.getByText('1 z 1')).toBeInTheDocument()
+    await userEvent.click(button(/^Ćwiczenie usunięte/))
+    expect(screen.getByRole('heading', { level: 2, name: 'Ćwiczenie usunięte' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Powtórzenia')).not.toBeInTheDocument()
+    await userEvent.click(button(t('workout.next')))
+    expect(card()).toHaveTextContent('Dipy')
+  })
+
   it('saves the first set, starting from the last time', async () => {
     start([exercise('e1', 'RDL', { results: [LAST_TIME] }), exercise('e2', 'Dipy')])
     expect(screen.getByText('Karta 1 z 2')).toBeInTheDocument()
