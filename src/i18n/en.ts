@@ -7,6 +7,7 @@ export const en: Messages = {
     missing: 'No server: set VITE_CONVEX_URL',
   },
   settings: { title: 'Settings', language: 'Language', back: 'Back' },
+  userMenu: { label: 'Account', signOut: 'Sign out' },
   signIn: {
     title: 'Training, card by card',
     lead: 'Your coach writes the plan, you turn over the next card.',
@@ -35,7 +36,6 @@ export const en: Messages = {
     yourCoach: 'Your coach',
     noCoach: 'Ask your coach for an invitation: a link or a QR code.',
     noName: 'No name',
-    signOut: 'Sign out',
   },
   invite: {
     title: 'Invite clients',

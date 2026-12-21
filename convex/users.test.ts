@@ -23,7 +23,7 @@ describe('users', () => {
     const t = setupTest()
     const ola = await signInAs(t, { name: 'Ola' })
     const jan = await signInAs(t, { name: 'Jan' })
-    expect(await ola.as.query(api.users.me, {})).toEqual({ id: ola.userId, name: 'Ola', role: null, isAdmin: false })
+    expect(await ola.as.query(api.users.me, {})).toEqual({ id: ola.userId, name: 'Ola', picture: null, role: null, isAdmin: false })
 
     await ola.as.mutation(api.users.chooseRole, { role: 'coach' })
     await ola.as.mutation(api.users.chooseRole, { role: 'coach' })
@@ -56,6 +56,20 @@ describe('users', () => {
       method: { name: 'google', profile: { id: '1', email, emailVerified } },
     })
     expect(await as.query(api.users.me, {})).toMatchObject({ isAdmin })
+  })
+
+  it('keeps the Google picture up to date at every sign-in', async () => {
+    const t = setupTest()
+    const { userId, as } = await signInAs(t)
+    const signIn = (picture?: string) =>
+      t.mutation(internal.users.onSignIn, {
+        userId,
+        method: { name: 'google', profile: { id: '1', emailVerified: true, picture } },
+      })
+    await signIn('https://example.com/ola.jpg')
+    expect(await as.query(api.users.me, {})).toMatchObject({ picture: 'https://example.com/ola.jpg' })
+    await signIn()
+    expect(await as.query(api.users.me, {})).toMatchObject({ picture: null })
   })
 
   it('has no admins when none are listed', async () => {

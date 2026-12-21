@@ -5,6 +5,7 @@ export const pl = {
     missing: 'Brak serwera: ustaw VITE_CONVEX_URL',
   },
   settings: { title: 'Ustawienia', language: 'Język', back: 'Wróć' },
+  userMenu: { label: 'Konto', signOut: 'Wyloguj się' },
   signIn: {
     title: 'Trening karta po karcie',
     lead: 'Trener układa plan, a Ty odkrywasz kolejne karty.',
@@ -33,7 +34,6 @@ export const pl = {
     yourCoach: 'Twój trener',
     noCoach: 'Poproś trenera o zaproszenie: link albo kod QR.',
     noName: 'Bez nazwy',
-    signOut: 'Wyloguj się',
   },
   invite: {
     title: 'Zaproś podopiecznych',

@@ -47,7 +47,7 @@ export default function App({ online }: { online: boolean }) {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <Header />
+      <Header online={online} />
       {path === SETTINGS ? <Settings /> : online ? <Online /> : <Message>{t('backend.missing')}</Message>}
       {online && <AdminTools />}
     </div>
