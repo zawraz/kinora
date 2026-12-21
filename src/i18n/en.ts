@@ -34,6 +34,8 @@ export const en: Messages = {
     clients: 'Clients',
     plans: 'Plans',
     invite: 'Invite',
+    reviews: 'Reviews',
+    waiting: '{{label}}, waiting: {{number}}',
   },
   home: {
     greeting: 'Hi, {{name}}!',
@@ -205,6 +207,8 @@ export const en: Messages = {
     finishDraft: 'Go on with it',
   },
   review: {
+    title: 'Training reviews',
+    none: 'Everything is reviewed. More rounds will appear here once clients complete them.',
     step: 'Round {{number}} of {{all}}, completed {{day}}',
     soFar: 'How it is going so far',
     more: 'More rounds waiting: {{number}}',

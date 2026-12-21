@@ -83,6 +83,7 @@ Everyone changes and deletes only their own `comments`. Deleting a comment delet
 - In a copy for the same client, exercises keep a link to the ones they come from (`lineId`), so the graphs go on from one plan to the next.
 - A client's comment is new to the coach (`newFrom`) until they reply or mark it as read. `coachings.board` has what the client cards show.
 - A coach reviews each finished round at `/clients/<id>/review`, or how things are going without one. `reviews` has their remarks. `planChanges` notes what they change in a plan the client has begun, and the next review tells the client. The client goes on without waiting.
+- `/reviews` leads the coach through every round waiting for a review, oldest first.
 - A review shows progress over this week, this cycle (since the plan's `startedOn`), the whole program (this plan and the ones it `continues`) or everything ever. It puts exercises of the same name together, whichever plan they were in.
 - Plans from before `programs` have no row there. They are read as one round, and get their row with the first change (`ensureProgram`).
 - The body map counts the sets done from Monday to Sunday. Exercises without body parts don't count towards it.

@@ -1,13 +1,18 @@
 import { useQuery } from 'convex/react'
-import { ChevronDown, Layers, PanelLeftClose, PanelLeftOpen, UserPlus, Users, type LucideIcon } from 'lucide-react'
+import { ChevronDown, ClipboardCheck, Layers, PanelLeftClose, PanelLeftOpen, UserPlus, Users, type LucideIcon } from 'lucide-react'
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
-import { clientId, clientPath, goTo, HOME, INVITE, PLANS, reviewedClientId, usePath } from '../lib/path'
+import { clientId, clientPath, goTo, HOME, INVITE, PLANS, reviewedClientId, REVIEWS, usePath } from '../lib/path'
 
 const PANE_KEY = 'kinora:pane'
 const FOCUS = 'focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-action'
 const ITEM = `flex min-h-12 w-full min-w-0 cursor-pointer items-center gap-3 rounded-2xl px-3.5 text-left text-lg font-semibold hover:bg-white/70 aria-[current=page]:bg-ink aria-[current=page]:text-white ${FOCUS}`
+
+/** How many reviews wait for the coach. */
+const usePending = () => useQuery(api.reviews.queue)?.length ?? 0
+
+const COUNT = 'flex h-6 min-w-6 flex-none items-center justify-center rounded-full bg-action px-1.5 text-sm font-bold text-white'
 
 /** Whether the pane is only icons: as it was left on this device, or on small windows to start with. */
 function usePaneClosed() {
@@ -67,6 +72,7 @@ function Pane() {
       </div>
       <MyClients isClosed={isClosed} />
       <PaneItem path={PLANS} label={t('plans.title')} icon={Layers} isClosed={isClosed} />
+      <PaneItem path={REVIEWS} label={t('review.title')} icon={ClipboardCheck} isClosed={isClosed} count={usePending()} />
       <div className="mt-auto pt-2">
         <PaneItem path={INVITE} label={t('home.invite')} icon={UserPlus} isClosed={isClosed} />
       </div>
@@ -80,24 +86,30 @@ function PaneItem({
   label,
   icon: Icon,
   isClosed,
+  count = 0,
 }: {
   path: string
   label: string
   icon: LucideIcon
   isClosed: boolean
+  /** How many things wait there; nothing is shown for none. */
+  count?: number
 }) {
+  const { t } = useTranslation()
   const here = usePath()
+  const fullLabel = count > 0 ? t('nav.waiting', { label, number: count }) : label
   return (
     <button
       type="button"
-      aria-label={label}
-      title={isClosed ? label : undefined}
+      aria-label={fullLabel}
+      title={isClosed ? fullLabel : undefined}
       aria-current={here === path ? 'page' : undefined}
       onClick={() => goTo(path)}
-      className={ITEM}
+      className={`relative ${ITEM}`}
     >
       <Icon aria-hidden className="size-6 flex-none" />
       {!isClosed && <span className="truncate">{label}</span>}
+      {count > 0 && <span className={`${COUNT} ${isClosed ? 'absolute top-0 right-0' : 'ml-auto'}`}>{count}</span>}
     </button>
   )
 }
@@ -153,9 +165,11 @@ function MyClients({ isClosed }: { isClosed: boolean }) {
 function Footer() {
   const { t } = useTranslation()
   const here = usePath()
-  const items = [
+  const pending = usePending()
+  const items: { path: string; label: string; icon: LucideIcon; count?: number }[] = [
     { path: HOME, label: t('nav.clients'), icon: Users },
     { path: PLANS, label: t('nav.plans'), icon: Layers },
+    { path: REVIEWS, label: t('nav.reviews'), icon: ClipboardCheck, count: pending },
     { path: INVITE, label: t('nav.invite'), icon: UserPlus },
   ]
   return (
@@ -163,16 +177,18 @@ function Footer() {
       aria-label={t('nav.title')}
       className="fixed inset-x-0 bottom-0 z-30 flex h-(--footer) bg-panel pb-[env(safe-area-inset-bottom)] md:hidden"
     >
-      {items.map(({ path, label, icon: Icon }) => (
+      {items.map(({ path, label, icon: Icon, count = 0 }) => (
         <button
           key={path}
           type="button"
+          aria-label={count > 0 ? t('nav.waiting', { label, number: count }) : undefined}
           aria-current={here === path ? 'page' : undefined}
           onClick={() => goTo(path)}
-          className={`group flex min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 px-1 text-sm font-semibold ${FOCUS}`}
+          className={`group flex min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 px-0.5 text-xs font-semibold min-[23rem]:text-sm ${FOCUS}`}
         >
-          <span className="flex h-8 w-14 items-center justify-center rounded-2xl group-aria-[current=page]:bg-ink group-aria-[current=page]:text-white">
+          <span className="relative flex h-8 w-14 items-center justify-center rounded-2xl group-aria-[current=page]:bg-ink group-aria-[current=page]:text-white">
             <Icon aria-hidden className="size-6" />
+            {count > 0 && <span className={`${COUNT} absolute -top-1 -right-1`}>{count}</span>}
           </span>
           <span className="max-w-full truncate">{label}</span>
         </button>

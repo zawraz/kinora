@@ -210,6 +210,20 @@ it('has a pane for coaches with a list of clients, which folds away and can be o
   expect(pane().getByRole('button', { name: t('nav.open') })).toBeInTheDocument()
 })
 
+it('leads through the reviews waiting, and shows how many there are', async () => {
+  signedInAs('coach')
+  backend.queries['reviews:queue'] = [{ id: 's1', clientId: 'u2' }, { id: 's2', clientId: 'u3' }]
+  backend.queries['reviews:pending'] = null
+  const { rerender } = render(<App online />)
+  const [link] = screen.getAllByRole('button', { name: `${t('review.title')}, czeka: 2` })
+  await userEvent.click(link!)
+  expect(window.location.pathname).toBe('/reviews')
+  backend.queries['reviews:queue'] = []
+  rerender(<App online />)
+  expect(screen.getByText(t('review.none'))).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /czeka/ })).not.toBeInTheDocument()
+})
+
 it('has no such navigation for clients', () => {
   signedInAs('client')
   render(<App online />)

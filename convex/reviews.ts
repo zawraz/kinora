@@ -2,6 +2,7 @@ import { ConvexError, v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
 import { mutation, query, type QueryCtx } from './_generated/server'
 import { BODY_PARTS, vBodyPart, type BodyPart } from './model/bodyParts'
+import { arrangedClients } from './model/coachings'
 import { newComments } from './model/comments'
 import { stepsOf } from './model/cycles'
 import { checkDate } from './model/dates'
@@ -17,6 +18,22 @@ const MAX_REVIEWS_SHOWN = 10
 // Years of training several times a week.
 const MAX_RESULTS = 5000
 const MAX_COMPLETIONS = 2000
+
+/** Every step of the signed-in coach's current clients waiting for a review, oldest first. */
+export const queue = query({
+  args: {},
+  returns: v.array(v.object({ id: v.id('finishedSteps'), clientId: v.id('users') })),
+  handler: async (ctx) => {
+    const user = await currentUser(ctx)
+    if (user?.role !== 'coach') return []
+    const clients = await arrangedClients(ctx, user._id)
+    const steps = await Promise.all(clients.map(({ clientId }) => unreviewedSteps(ctx, clientId)))
+    return steps
+      .flat()
+      .sort((a, b) => a._creationTime - b._creationTime)
+      .map(({ _id, clientId }) => ({ id: _id, clientId }))
+  },
+})
 
 /** Where a finished step was in its cycle, from 1. */
 const vPlace = v.object({ number: v.number(), all: v.number() })
