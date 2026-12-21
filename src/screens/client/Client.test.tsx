@@ -15,6 +15,7 @@ const backend = vi.hoisted(() => ({
   ownInFull: undefined as unknown,
   favorites: [] as string[],
   comments: undefined as unknown,
+  fresh: [] as unknown[],
   mutate: vi.fn(),
 }))
 vi.mock('convex/react', () => ({
@@ -25,6 +26,7 @@ vi.mock('convex/react', () => ({
     if (name === 'ownExercises:list') return backend.own
     if (name === 'ownExercises:get') return backend.ownInFull
     if (name === 'favorites:list') return backend.favorites
+    if (name === 'comments:fresh') return backend.fresh
     return name === 'comments:list' ? backend.comments : backend.page
   },
   useMutation: (mutation: FunctionReference<'mutation'>) => (args: unknown) =>
@@ -90,6 +92,7 @@ beforeEach(() => {
   backend.favorites = []
   backend.library = [BENCH_PRESS, { ...BENCH_PRESS, id: 'l2', name: 'Plank', primary: ['abs'], equipment: 'body only' }]
   backend.comments = []
+  backend.fresh = []
   backend.guide = { instructions: ['Lie down.', 'Push.'], images: ['https://example.test/0.jpg', 'https://example.test/1.jpg'] }
   backend.mutate.mockReset().mockResolvedValue(null)
   vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -392,6 +395,21 @@ describe('the coach’s own exercises', () => {
 })
 
 describe('comments', () => {
+  it('lists the new ones first, to answer or mark as read', async () => {
+    const COMMENT = { text: 'Boli kolano', authorName: 'Marek', at: 0, training: 'Trening A', exercise: 'RDL', canReply: true }
+    backend.fresh = [
+      { ...COMMENT, id: 'c1' },
+      { ...COMMENT, id: 'c2', text: 'Super', exercise: null, canReply: false },
+    ]
+    showPage()
+    expect(screen.getByText('Trening A, RDL')).toBeInTheDocument()
+    await userEvent.click(button(t('comments.reply')))
+    await userEvent.type(screen.getByLabelText(t('comments.yourReply')), 'Zmniejsz ciężar')
+    await userEvent.click(button(t('client.save')))
+    expect(backend.mutate).toHaveBeenLastCalledWith('comments:reply', { to: 'c1', text: 'Zmniejsz ciężar' })
+    await userEvent.click(screen.getAllByRole('button', { name: t('comments.markRead') })[1]!)
+    expect(backend.mutate).toHaveBeenLastCalledWith('comments:markRead', { id: 'c2' })
+  })
   const MESSAGE = { text: 'Boli kolano', authorName: 'Marek', isMine: false, at: Date.UTC(2026, 11, 21, 12) }
   const REPLY = { id: 'c2', text: 'Mniej kg', authorName: 'Ola', isMine: true, at: Date.UTC(2026, 11, 21, 13) }
 

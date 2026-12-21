@@ -7,6 +7,7 @@ import { Title } from '../../components/Title'
 import { currentLanguage } from '../../i18n'
 import { formatWeek, today, weekStart } from '../../lib/dates'
 import { goBack } from '../../lib/path'
+import { NewComments } from './Comments'
 import { Plan } from './Plan'
 
 /** A client as their coach sees them: the week on the body map, and every training with its progress. */
@@ -38,6 +39,7 @@ export function Client({ id }: { id: string }) {
           {t('client.back')}
         </Button>
       </div>
+      <NewComments clientId={client.id} />
       <Plan client={client} week={week} />
     </main>
   )

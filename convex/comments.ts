@@ -1,8 +1,16 @@
 import { ConvexError, v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
 import { mutation, query, type QueryCtx } from './_generated/server'
-import { checkComment, commentsOn, MAX_COMMENTS_SHOWN, MAX_REPLIES, repliesTo } from './model/comments'
-import { may, requireExercise, requireTraining, trainingClient, type TrainingAction } from './model/trainings'
+import { checkComment, commentsOn, MAX_COMMENTS_SHOWN, MAX_REPLIES, newComments, repliesTo } from './model/comments'
+import { whatIs } from './model/ownExercises'
+import {
+  may,
+  requireExercise,
+  requireTraining,
+  requireTrainingClient,
+  trainingClient,
+  type TrainingAction,
+} from './model/trainings'
 import { requireUser } from './model/users'
 
 const vMessage = v.object({
@@ -24,7 +32,13 @@ const actionFor = ({ replyTo }: Pick<Doc<'comments'>, 'replyTo'>): TrainingActio
  */
 export const list = query({
   args: { trainingId: v.id('trainings'), exerciseId: v.optional(v.id('exercises')) },
-  returns: v.array(vMessage.extend({ replies: v.array(vMessage) })),
+  returns: v.array(
+    vMessage.extend({
+      /** Whether the coach has yet to answer it or mark it as read. */
+      isNew: v.boolean(),
+      replies: v.array(vMessage),
+    }),
+  ),
   handler: async (ctx, { trainingId, exerciseId }) => {
     const training = await ctx.db.get('trainings', trainingId)
     const access = training && (await trainingClient(ctx, training.clientId))
@@ -42,9 +56,65 @@ export const list = query({
     return await Promise.all(
       newest.reverse().map(async (comment) => ({
         ...(await show(comment)),
+        isNew: comment.newFrom !== undefined,
         replies: await Promise.all((await repliesTo(ctx, comment)).map(show)),
       })),
     )
+  },
+})
+
+/**
+ * A client's comments their coach hasn't answered or marked as read, oldest first, wherever they are:
+ * the training may have left the plan. Empty for anyone but the coach.
+ */
+export const fresh = query({
+  args: { clientId: v.string() },
+  returns: v.array(
+    v.object({
+      id: v.id('comments'),
+      text: v.string(),
+      authorName: v.union(v.string(), v.null()),
+      at: v.number(),
+      training: v.string(),
+      /** Null when it is about the whole training, or the exercise can't be named any more. */
+      exercise: v.union(v.string(), v.null()),
+      /** Only while what it is about is still in the plan, where the client would see it. */
+      canReply: v.boolean(),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    const clientId = ctx.db.normalizeId('users', args.clientId)
+    const access = clientId && (await trainingClient(ctx, clientId))
+    if (!access || access.viewer !== 'coach') return []
+    const { _id: coachId } = await requireUser(ctx)
+    return await Promise.all(
+      (await newComments(ctx, access.client._id)).map(async ({ _id, _creationTime, text, trainingId, exerciseId }) => {
+        const training = await ctx.db.get('trainings', trainingId)
+        const exercise = exerciseId ? await ctx.db.get('exercises', exerciseId) : null
+        return {
+          id: _id,
+          text,
+          authorName: access.client.name ?? null,
+          at: _creationTime,
+          training: training?.name ?? '',
+          exercise: (exercise && (await whatIs(ctx, exercise, coachId)).name) || null,
+          canReply: training?.endedAt === undefined && exercise?.endedAt === undefined,
+        }
+      }),
+    )
+  },
+})
+
+/** The coach has read a client's comment, and has nothing to add. */
+export const markRead = mutation({
+  args: { id: v.id('comments') },
+  returns: v.null(),
+  handler: async (ctx, { id }) => {
+    const comment = await getComment(ctx, id)
+    if (comment.newFrom === undefined) return null
+    await requireTrainingClient(ctx, comment.newFrom, 'reply')
+    await ctx.db.patch('comments', id, { newFrom: undefined })
+    return null
   },
 })
 
@@ -80,8 +150,9 @@ export const create = mutation({
   returns: v.id('comments'),
   handler: async (ctx, { trainingId, exerciseId, text }) => {
     await requireSubject(ctx, { trainingId, exerciseId }, 'comment')
+    // Only the client may comment, so what they write is new from them.
     const { _id: authorId } = await requireUser(ctx)
-    return await ctx.db.insert('comments', { trainingId, exerciseId, authorId, text: checkComment(text) })
+    return await ctx.db.insert('comments', { trainingId, exerciseId, authorId, text: checkComment(text), newFrom: authorId })
   },
 })
 
@@ -96,6 +167,7 @@ export const reply = mutation({
     if ((await repliesTo(ctx, comment)).length >= MAX_REPLIES) throw new ConvexError({ code: 'TOO_MANY_REPLIES' })
     const { trainingId, exerciseId } = comment
     const { _id: authorId } = await requireUser(ctx)
+    if (comment.newFrom) await ctx.db.patch('comments', to, { newFrom: undefined })
     return await ctx.db.insert('comments', { trainingId, exerciseId, authorId, replyTo: to, text: checkComment(text) })
   },
 })

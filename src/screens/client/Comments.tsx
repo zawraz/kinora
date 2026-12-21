@@ -6,6 +6,7 @@ import type { Id } from '../../../convex/_generated/dataModel'
 import { api } from '../../../convex/_generated/api'
 import { MAX_COMMENT, MAX_REPLIES } from '../../../convex/model/comments'
 import type { Role } from '../../../convex/model/roles'
+import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
 import { INPUT } from '../../components/Field'
 import { Remove } from '../../components/Remove'
@@ -43,6 +44,7 @@ export function Comments({
   const reply = useMutation(api.comments.reply)
   const update = useMutation(api.comments.update)
   const remove = useMutation(api.comments.remove)
+  const markRead = useMutation(api.comments.markRead)
   const write = (next: Writing | null) => {
     setWriting(next)
     onWriting?.(next !== null)
@@ -87,8 +89,15 @@ export function Comments({
                 thread,
                 t('comments.yours'),
                 t(thread.replies.length > 0 ? 'comments.removeWithReplies' : 'comments.removeWarning'),
-                viewer === 'coach' && thread.replies.length < MAX_REPLIES && (
-                  <TextButton onClick={() => write({ kind: 'reply', id: thread.id })}>{t('comments.reply')}</TextButton>
+                viewer === 'coach' && (
+                  <>
+                    {thread.replies.length < MAX_REPLIES && (
+                      <TextButton onClick={() => write({ kind: 'reply', id: thread.id })}>{t('comments.reply')}</TextButton>
+                    )}
+                    {thread.isNew && (
+                      <TextButton onClick={() => void markRead({ id: thread.id })}>{t('comments.markRead')}</TextButton>
+                    )}
+                  </>
                 ),
               )}
               {thread.replies.length > 0 && (
@@ -127,7 +136,46 @@ export function Comments({
   )
 }
 
-function MessageText({ message, onChange, children }: { message: Message; onChange: () => void; children?: ReactNode }) {
+/**
+ * What the client wrote that the coach hasn't answered or marked as read, from anywhere in their
+ * trainings. Nothing when there is none.
+ */
+export function NewComments({ clientId }: { clientId: string }) {
+  const { t } = useTranslation()
+  const comments = useQuery(api.comments.fresh, { clientId })
+  const reply = useMutation(api.comments.reply)
+  const markRead = useMutation(api.comments.markRead)
+  const [replyTo, setReplyTo] = useState<Id<'comments'> | null>(null)
+  const { save: read, state } = useSaving((id: Id<'comments'>) => markRead({ id }))
+  if (!comments || comments.length === 0) return null
+
+  return (
+    <section className="flex flex-col gap-4">
+      <h2 className="text-2xl font-bold md:text-3xl">{t('comments.new')}</h2>
+      {state === 'failed' && <Alert>{t('client.failed')}</Alert>}
+      <ul className="flex max-w-3xl flex-col gap-3">
+        {comments.map(({ id, training, exercise, canReply, ...comment }) => (
+          <li key={id} className="flex flex-col gap-3">
+            <p className="font-semibold wrap-anywhere">{exercise ? `${training}, ${exercise}` : training}</p>
+            <MessageText message={{ id, ...comment, isMine: false }}>
+              {canReply && <TextButton onClick={() => setReplyTo(id)}>{t('comments.reply')}</TextButton>}
+              <TextButton onClick={() => void read(id)}>{t('comments.markRead')}</TextButton>
+            </MessageText>
+            {replyTo === id && (
+              <CommentForm
+                label={t('comments.yourReply')}
+                onSave={(text) => reply({ to: id, text })}
+                onDone={() => setReplyTo(null)}
+              />
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function MessageText({ message, onChange, children }: { message: Message; onChange?: () => void; children?: ReactNode }) {
   const { t } = useTranslation()
   const { authorName, isMine, text, at } = message
   return (
@@ -140,9 +188,9 @@ function MessageText({ message, onChange, children }: { message: Message; onChan
       </p>
       <p className="text-lg whitespace-pre-wrap wrap-anywhere">{text}</p>
       {(isMine || children) && (
-        <div className="flex gap-4">
+        <div className="flex flex-wrap gap-x-4">
           {children}
-          {isMine && <TextButton onClick={onChange}>{t('comments.change')}</TextButton>}
+          {isMine && onChange && <TextButton onClick={onChange}>{t('comments.change')}</TextButton>}
         </div>
       )}
     </div>
