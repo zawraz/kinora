@@ -10,10 +10,11 @@ describe('signInOrigins', () => {
     expect(signInOrigins('https://getkinora.netlify.app', undefined)).toEqual(['https://getkinora.netlify.app'])
   })
 
-  it("adds the site's deploy previews when asked", () => {
+  it("adds the site's deploy previews and dev branch when asked", () => {
     const origins = signInOrigins(undefined, 'getkinora')
     expect(origins).toContain('http://localhost:5173')
     expect(origins).toContain('https://deploy-preview-2--getkinora.netlify.app')
+    expect(origins).toContain('https://dev--getkinora.netlify.app')
     expect(origins).not.toContain('https://getkinora.netlify.app')
   })
 })
