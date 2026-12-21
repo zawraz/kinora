@@ -7,9 +7,17 @@ import { today } from '../../lib/dates'
 import { t } from '../../test/t'
 import { Client } from './Client'
 
-const backend = vi.hoisted(() => ({ page: undefined as unknown, mutate: vi.fn() }))
+const backend = vi.hoisted(() => ({
+  page: undefined as unknown,
+  library: undefined as unknown,
+  guide: undefined as unknown,
+  mutate: vi.fn(),
+}))
 vi.mock('convex/react', () => ({
-  useQuery: () => backend.page,
+  useQuery: (query: FunctionReference<'query'>) => {
+    const name = getFunctionName(query)
+    return name === 'library:list' ? backend.library : name === 'library:guide' ? backend.guide : backend.page
+  },
   useMutation: (mutation: FunctionReference<'mutation'>) => (args: unknown) =>
     backend.mutate(getFunctionName(mutation), args),
 }))
@@ -39,7 +47,21 @@ const showPage = (trainings: unknown[] = [{ id: 't1', name: 'Trening A', color: 
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
 const sheet = () => within(screen.getByRole('dialog'))
 
+const BENCH_PRESS = {
+  id: 'l1',
+  name: 'Bench Press',
+  primary: ['chest'],
+  secondary: ['triceps'],
+  equipment: 'barbell',
+  mechanic: 'compound',
+  force: 'push',
+  level: 'beginner',
+  category: 'strength',
+}
+
 beforeEach(() => {
+  backend.library = [BENCH_PRESS, { ...BENCH_PRESS, id: 'l2', name: 'Plank', primary: ['abs'], equipment: 'body only' }]
+  backend.guide = { instructions: ['Lie down.', 'Push.'], images: ['https://example.test/0.jpg', 'https://example.test/1.jpg'] }
   backend.mutate.mockReset().mockResolvedValue(null)
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
@@ -49,7 +71,7 @@ describe('a client’s page', () => {
     showPage()
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Marek')
     expect(screen.getByRole('img', { name: /Dwugłowe uda: 2$/ })).toBeInTheDocument()
-    expect(screen.getByText('1 z 16')).toBeInTheDocument()
+    expect(screen.getByText('1 z 17')).toBeInTheDocument()
     const quads = screen.getByText(t('bodyParts.quads'))
     expect(quads.closest('div')).toHaveTextContent('Trening A')
     expect(screen.getByText(t('bodyParts.traps')).closest('div')).toHaveTextContent(t('client.notInPlan'))
@@ -111,10 +133,50 @@ describe('changing it', () => {
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('results:remove', { id: 'r1' })
   })
 
+  it('adds an exercise picked from the library, found with a filter', async () => {
+    showPage()
+    await userEvent.click(button(t('client.addExercise')))
+    expect(sheet().getByText('Znalezione: 2')).toBeInTheDocument()
+    await userEvent.selectOptions(sheet().getByLabelText('Sprzęt'), 'Sztanga')
+    expect(sheet().queryByRole('button', { name: /^Plank/ })).not.toBeInTheDocument()
+    await userEvent.click(button(/^Bench Press/))
+    expect(sheet().getByText('Lie down.')).toBeInTheDocument()
+    // Cancelling goes back to the same search.
+    await userEvent.click(button(t('client.cancel')))
+    expect(sheet().getByLabelText('Sprzęt')).toHaveValue('barbell')
+    await userEvent.click(button(/^Bench Press/))
+    await userEvent.click(button(t('client.save')))
+    expect(backend.mutate).toHaveBeenLastCalledWith('exercises:create', {
+      trainingId: 't1',
+      fields: {
+        name: 'Bench Press',
+        sets: 3,
+        measure: 'reps',
+        target: '',
+        note: '',
+        bodyParts: ['chest', 'triceps'],
+        libraryId: 'l1',
+      },
+    })
+  })
+
+  it('shows how to do an exercise from the library, without the pictures that don’t load', async () => {
+    showPage([{ id: 't1', name: 'A', color: 'a', exercises: [{ ...SPLIT_SQUAT, libraryId: 'l1' }, RDL] }])
+    await userEvent.click(button(/^Split squat/))
+    expect(sheet().getByRole('heading', { name: t('library.howTo') })).toBeInTheDocument()
+    expect(sheet().getAllByRole('img')).toHaveLength(2)
+    fireEvent.error(sheet().getAllByRole('img')[0]!)
+    expect(sheet().getAllByRole('img')).toHaveLength(1)
+    await userEvent.click(button(t('sheet.close')))
+    await userEvent.click(button(/^RDL/))
+    expect(sheet().queryByRole('heading', { name: t('library.howTo') })).not.toBeInTheDocument()
+  })
+
   it('adds an exercise with its body parts, and keeps what was typed when saving fails', async () => {
     showPage()
     backend.mutate.mockRejectedValueOnce(new Error('offline'))
     await userEvent.click(button(t('client.addExercise')))
+    await userEvent.click(button(t('library.typeOwn')))
     await userEvent.type(screen.getByLabelText(t('client.exerciseName')), 'Hip thrust')
     await userEvent.click(sheet().getByRole('button', { name: t('bodyParts.glutes') }))
     await userEvent.click(button(t('client.save')))

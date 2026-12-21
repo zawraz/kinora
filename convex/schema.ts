@@ -1,6 +1,8 @@
 import { defineSchema, defineTable } from 'convex/server'
 import { v } from 'convex/values'
 import { vBillingPlanId } from './model/billingPlans'
+import { vStoredBodyPart } from './model/bodyParts'
+import { vLibraryFields } from './model/library'
 import { vRole } from './model/roles'
 import { vExerciseFields, vSet, vTrainingColor } from './model/trainings'
 
@@ -49,8 +51,16 @@ export default defineSchema({
     endedAt: v.optional(v.number()),
   }).index('by_clientId_and_endedAt', ['clientId', 'endedAt']),
   exercises: defineTable(
-    vExerciseFields.extend({ trainingId: v.id('trainings'), endedAt: v.optional(v.number()) }),
+    vExerciseFields.omit('bodyParts').extend({
+      bodyParts: v.array(vStoredBodyPart),
+      trainingId: v.id('trainings'),
+      endedAt: v.optional(v.number()),
+    }),
   ).index('by_trainingId_and_endedAt', ['trainingId', 'endedAt']),
+
+  // Exercises to pick from, the same for every coach, from a public dataset; `sourceId` is the id
+  // there. A training gets its own copy of the name and the body parts, for the coach to change.
+  library: defineTable(vLibraryFields).index('by_sourceId', ['sourceId']).index('by_name', ['name']),
 
   // What a client did of one exercise on one day, `YYYY-MM-DD`. `clientId` repeats the training's,
   // to find everything done in a week.

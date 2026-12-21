@@ -1,7 +1,7 @@
 import { ConvexError, v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
 import { mutation, query, type QueryCtx } from './_generated/server'
-import { BODY_PARTS, vBodyPart, type BodyPart } from './model/bodyParts'
+import { BODY_PARTS, currentParts, vBodyPart, type BodyPart } from './model/bodyParts'
 import { addDays, checkDate } from './model/dates'
 import {
   activeExercises,
@@ -76,14 +76,15 @@ export const ofClient = query({
 })
 
 async function withResults(ctx: QueryCtx, exercise: Doc<'exercises'>) {
-  const { _id, name, sets, measure, target, note, bodyParts } = exercise
+  const { _id, name, sets, measure, target, note, libraryId } = exercise
+  const bodyParts = currentParts(exercise.bodyParts)
   const newest = await ctx.db
     .query('results')
     .withIndex('by_exerciseId_and_date', (q) => q.eq('exerciseId', _id))
     .order('desc')
     .take(MAX_RESULTS_SHOWN)
   const results = newest.reverse().map((result) => ({ id: result._id, date: result.date, sets: result.sets }))
-  return { id: _id, name, sets, measure, target, note, bodyParts, results }
+  return { id: _id, name, sets, measure, target, note, bodyParts, libraryId, results }
 }
 
 /** How many sets the client did in the week starting that day, and how many for each body part. */
@@ -99,7 +100,7 @@ async function weekOf(ctx: QueryCtx, clientId: Id<'users'>, weekStart: string) {
   const partsOf = new Map(
     await Promise.all(
       // Exercises removed from the plan since then still count: the work was done.
-      exerciseIds.map(async (id) => [id, (await ctx.db.get('exercises', id))?.bodyParts ?? []] as const),
+      exerciseIds.map(async (id) => [id, currentParts((await ctx.db.get('exercises', id))?.bodyParts ?? [])] as const),
     ),
   )
 

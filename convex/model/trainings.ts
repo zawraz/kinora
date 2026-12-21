@@ -28,6 +28,8 @@ export const vExerciseFields = v.object({
   note: v.string(),
   /** Which parts it works, for the body map; may be empty. */
   bodyParts: v.array(vBodyPart),
+  /** Where it was picked from, for how to do it; missing when the coach typed it. */
+  libraryId: v.optional(v.id('library')),
 })
 export type ExerciseFields = Infer<typeof vExerciseFields>
 

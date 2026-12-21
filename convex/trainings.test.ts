@@ -79,6 +79,20 @@ describe('a client’s page', () => {
     expect(await partsOf(WEEK)).toHaveLength(2)
   })
 
+  it('shows exercises saved with the old muscle groups under the new ones', async () => {
+    const t = setupTest()
+    const { coach, exerciseId, page } = await setupExercise(t)
+    await t.run((ctx) => ctx.db.patch('exercises', exerciseId, { bodyParts: ['back', 'obliques', 'abs'] }))
+    await coach.as.mutation(api.results.create, { exerciseId, date: WEEK, sets: [{ amount: 8, kg: null }] })
+    const { trainings, week } = (await page())!
+    expect(trainings[0]!.exercises[0]!.bodyParts).toEqual(['lats', 'middleBack', 'abs'])
+    expect(week.bodyParts.filter(({ sets }) => sets > 0)).toEqual([
+      { part: 'abs', sets: 1 },
+      { part: 'lats', sets: 1 },
+      { part: 'middleBack', sets: 1 },
+    ])
+  })
+
   it('opens for the client’s current coach only', async () => {
     const t = setupTest()
     const { client, clientId, page } = await setupClient(t)

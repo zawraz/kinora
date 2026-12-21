@@ -13,7 +13,7 @@ A heatmap on a front and back figure that shows which body parts are covered and
 
 ## Proposed, used for now
 
-- Body parts: traps, shoulders, chest, biceps, triceps, forearms, abs, obliques, back, lower back, glutes, hip abductors, adductors, quads, hamstrings, calves.
+- Body parts: neck, traps, shoulders, chest, biceps, triceps, forearms, abdominals, lats, middle back, lower back, glutes, abductors, adductors, quadriceps, hamstrings, calves. They are the muscles of the exercise library's dataset.
 - Strength of colour follows the number of sets: 0, 1–3, 4–6, 7 or more.
 - Warm-up exercises don't count.
 - All body parts picked for an exercise count equally; there is no main and secondary part.

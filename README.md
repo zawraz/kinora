@@ -59,6 +59,24 @@ A coach opens a client from their list, at `/clients/<id>`: the week on a body m
 - The body map counts the sets done from Monday to Sunday. Exercises without body parts don't count towards it.
 - The graphs show the heaviest set of each result, or the most reps or seconds when there is no weight. The newest 52 results are shown.
 
+### Exercise library
+
+Coaches pick exercises from a library of about 900, or type their own. It comes from [free-exercise-db](https://github.com/yuhonas/free-exercise-db), which is in the public domain. Its names and instructions stay in English; the muscle groups and filters have names in every language of the app.
+
+Fill it once on each deployment. Running it again only writes what changed:
+
+```sh
+pnpm exec convex run library:importAll
+pnpm exec convex run library:importAll --prod
+```
+
+- `SOURCE` in `convex/model/library.ts` pins one version of the dataset. For a newer one, change it and run the import again. Exercises the dataset has dropped stay.
+- Pictures are links to the dataset's files on GitHub; none are stored.
+- `BODY_PARTS` in `convex/model/bodyParts.ts` has exactly the dataset's muscles. Older exercises may still say "back" or "obliques": they are shown as lats and middle back, and as abdominals.
+- A training gets its own copy of the name and the muscles, which the coach can change, and a link to the library for how to do the exercise.
+
+### Made-up client
+
 To try it with a made-up client on the development deployment:
 
 ```sh

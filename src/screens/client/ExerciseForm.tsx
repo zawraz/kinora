@@ -5,29 +5,31 @@ import { MAX_NAME, MAX_NOTE, MAX_SETS, MAX_TARGET, type ExerciseFields, type Mea
 import { BodyMap } from '../../components/BodyMap'
 import { Field, INPUT } from '../../components/Field'
 import { SaveButtons } from '../../components/SaveButtons'
-import type { Exercise } from '../../lib/progress'
 import { useSaving } from '../../lib/useSaving'
 
 const MEASURES: readonly Measure[] = ['reps', 'seconds']
 
-/** What the coach writes about an exercise, new or given. Body parts are optional. */
+/** What the coach writes about an exercise, starting from what is known. Body parts are optional. */
 export function ExerciseForm({
-  exercise,
+  initial = {},
   onSave,
   onCancel,
 }: {
-  exercise?: Exercise
+  initial?: Partial<ExerciseFields>
   onSave: (fields: ExerciseFields) => Promise<void>
   onCancel: () => void
 }) {
   const { t } = useTranslation()
-  const [name, setName] = useState(exercise?.name ?? '')
-  const [sets, setSets] = useState(String(exercise?.sets ?? 3))
-  const [measure, setMeasure] = useState<Measure>(exercise?.measure ?? 'reps')
-  const [target, setTarget] = useState(exercise?.target ?? '')
-  const [note, setNote] = useState(exercise?.note ?? '')
-  const [bodyParts, setBodyParts] = useState<BodyPart[]>(exercise?.bodyParts ?? [])
-  const { save, state } = useSaving(() => onSave({ name, sets: Number(sets), measure, target, note, bodyParts }))
+  const [name, setName] = useState(initial.name ?? '')
+  const [sets, setSets] = useState(String(initial.sets ?? 3))
+  const [measure, setMeasure] = useState<Measure>(initial.measure ?? 'reps')
+  const [target, setTarget] = useState(initial.target ?? '')
+  const [note, setNote] = useState(initial.note ?? '')
+  const [bodyParts, setBodyParts] = useState<BodyPart[]>(initial.bodyParts ?? [])
+  const { libraryId } = initial
+  const { save, state } = useSaving(() =>
+    onSave({ name, sets: Number(sets), measure, target, note, bodyParts, libraryId }),
+  )
 
   const toggle = (part: BodyPart) =>
     setBodyParts(bodyParts.includes(part) ? bodyParts.filter((each) => each !== part) : [...bodyParts, part])
@@ -47,7 +49,7 @@ export function ExerciseForm({
         required
         pattern=".*\S.*"
         maxLength={MAX_NAME}
-        autoFocus={!exercise}
+        autoFocus={!initial.name}
       />
       <div className="grid grid-cols-2 gap-4 md:grid-cols-[1fr_2fr_3fr]">
         <Field

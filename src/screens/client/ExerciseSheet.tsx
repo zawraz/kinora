@@ -4,28 +4,49 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { api } from '../../../convex/_generated/api'
+import type { ExerciseFields } from '../../../convex/model/trainings'
 import { Button } from '../../components/Button'
 import { ProgressChart } from '../../components/ProgressChart'
 import { Remove } from '../../components/Remove'
 import { Sheet } from '../../components/Sheet'
 import { currentLanguage } from '../../i18n'
 import { formatFullDay } from '../../lib/dates'
+import { fieldsFrom, type Search } from '../../lib/library'
 import { changeOf, formatSets, pointsOf, quantitiesOf, type Exercise, type Quantity, type Result } from '../../lib/progress'
 import { ExerciseForm } from './ExerciseForm'
+import { Guide } from './Guide'
+import { LibraryPicker } from './LibraryPicker'
 import { ResultForm } from './ResultForm'
 
+/** Adds an exercise: picked from the library or typed, then completed in the form. */
 export function NewExerciseSheet({ trainingId, onClose }: { trainingId: Id<'trainings'>; onClose: () => void }) {
   const { t } = useTranslation()
   const create = useMutation(api.exercises.create)
+  const [search, setSearch] = useState<Search>({ text: '' })
+  const [initial, setInitial] = useState<Partial<ExerciseFields> | null>(null)
   return (
     <Sheet title={t('client.newExercise')} keepOpen onClose={onClose}>
-      <ExerciseForm
-        onSave={async (fields) => {
-          await create({ trainingId, fields })
-          onClose()
-        }}
-        onCancel={onClose}
-      />
+      {initial ? (
+        <>
+          <ExerciseForm
+            initial={initial}
+            onSave={async (fields) => {
+              await create({ trainingId, fields })
+              onClose()
+            }}
+            // Back to the same search, to pick another one.
+            onCancel={() => setInitial(null)}
+          />
+          {initial.libraryId && <Guide libraryId={initial.libraryId} />}
+        </>
+      ) : (
+        <LibraryPicker
+          search={search}
+          onSearch={setSearch}
+          onPick={(exercise) => setInitial(fieldsFrom(exercise))}
+          onType={() => setInitial({})}
+        />
+      )}
     </Sheet>
   )
 }
@@ -47,7 +68,7 @@ export function ExerciseSheet({ exercise, onClose }: { exercise: Exercise; onClo
       {mode.kind === 'exercise' && (
         <>
           <ExerciseForm
-            exercise={exercise}
+            initial={exercise}
             onSave={async (fields) => {
               await update({ id: exercise.id, fields })
               showProgress()
@@ -148,6 +169,7 @@ function Progress({ exercise, onChange }: { exercise: Exercise; onChange: (mode:
       ) : (
         <p className="rounded-3xl bg-quiet p-6 text-lg md:text-xl">{t('client.noResultsYet')}</p>
       )}
+      {exercise.libraryId && <Guide libraryId={exercise.libraryId} />}
     </>
   )
 }
