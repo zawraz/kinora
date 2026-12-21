@@ -1,4 +1,4 @@
-import { Check, MessageCircle, Pencil } from 'lucide-react'
+import { Check, CircleCheck, MessageCircle, Pencil } from 'lucide-react'
 import { useState, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Role } from '../../../convex/model/roles'
@@ -6,7 +6,7 @@ import { MAX_EXERCISES } from '../../../convex/model/trainings'
 import { Button } from '../../components/Button'
 import { ProgressChart } from '../../components/ProgressChart'
 import { currentLanguage } from '../../i18n'
-import { today } from '../../lib/dates'
+import { formatDay, today } from '../../lib/dates'
 import { goTo, trainingPath } from '../../lib/path'
 import { aimOf, changeOf, formatSets, nameOf, pointsOf, quantitiesOf, type Exercise, type Training } from '../../lib/progress'
 import { TRAINING_COLORS } from '../../lib/trainingColors'
@@ -31,7 +31,7 @@ export function TrainingCard({
   onOpen: (open: Open) => void
 }) {
   const { t } = useTranslation()
-  const { id, name, color, exercises, hasComments } = training
+  const { id, name, color, exercises, hasComments, completedOn } = training
   const isCoach = viewer === 'coach'
   const isStarted = exercises.some(({ results }) => results.at(-1)?.date === today())
 
@@ -63,6 +63,12 @@ export function TrainingCard({
           )}
         </div>
       </header>
+      {completedOn && (
+        <p className="flex items-center gap-2 pl-2 font-semibold">
+          <CircleCheck aria-hidden className="size-5 flex-none text-action" />
+          {t('client.completedOn', { day: formatDay(completedOn, currentLanguage()) })}
+        </p>
+      )}
       {exercises.length > 0 && (
         <ul className="flex flex-col gap-2">
           {exercises.map((exercise) => (
@@ -77,7 +83,7 @@ export function TrainingCard({
       )}
       {!isCoach && exercises.length > 0 && (
         <Button look="action" onClick={() => goTo(trainingPath(id))}>
-          {t(isStarted ? 'workout.resume' : 'workout.start')}
+          {t(isStarted && completedOn !== today() ? 'workout.resume' : 'workout.start')}
         </Button>
       )}
       {isCoach && exercises.length < MAX_EXERCISES && (

@@ -90,6 +90,14 @@ export default defineSchema({
     .index('by_exerciseId_and_date', ['exerciseId', 'date'])
     .index('by_clientId_and_date', ['clientId', 'date']),
 
+  // The days a client marked a training as completed, `YYYY-MM-DD`. Results alone don't say it: an
+  // interrupted training has some too. One a day for each training at most.
+  completions: defineTable({
+    clientId: v.id('users'),
+    trainingId: v.id('trainings'),
+    date: v.string(),
+  }).index('by_trainingId_and_date', ['trainingId', 'date']),
+
   // What a client writes about an exercise, or about the whole training when there is no
   // `exerciseId`. The coach's answers have `replyTo`, the comment they are about.
   comments: defineTable({

@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from 'convex/react'
-import { ChevronLeft } from 'lucide-react'
+import { ChevronLeft, CircleCheck } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Id } from '../../convex/_generated/dataModel'
@@ -307,10 +307,16 @@ function Stepper({
   )
 }
 
-/** After the last card: what was done, and a word to the coach. */
+/** After the last card: what was done, a word to the coach, and the client's say that this is it. */
 function Summary({ training, onGo }: { training: Training; onGo: (index: number) => void }) {
   const { t } = useTranslation()
-  const { id } = training
+  const { id, completedOn } = training
+  const isCompleted = completedOn === today()
+  const complete = useMutation(api.trainings.complete)
+  const { save: finish, state } = useSaving(async () => {
+    await complete({ id, date: today() })
+    goTo(HOME)
+  })
   const exercises = training.exercises.filter(({ missing }) => !missing)
   const sum = (count: (exercise: Exercise) => number) => exercises.reduce((total, each) => total + count(each), 0)
   const counts = [
@@ -332,10 +338,30 @@ function Summary({ training, onGo }: { training: Training; onGo: (index: number)
         ))}
       </dl>
       <Comments trainingId={id} viewer="client" />
+      {isCompleted ? (
+        <p role="status" className="flex items-center gap-3 text-xl font-bold md:text-2xl">
+          <CircleCheck aria-hidden className="size-7 flex-none text-action" />
+          {t('workout.completed')}
+        </p>
+      ) : (
+        <p className="max-w-3xl text-lg md:text-xl">{t('workout.completeHint')}</p>
+      )}
+      {state === 'failed' && <Alert>{t('client.failed')}</Alert>}
       <div className="flex flex-wrap gap-3">
-        <Button look="action" className="flex-auto md:flex-none" onClick={() => goTo(HOME)}>
-          {t('workout.home')}
-        </Button>
+        {isCompleted ? (
+          <Button look="action" className="flex-auto md:flex-none" onClick={() => goTo(HOME)}>
+            {t('workout.home')}
+          </Button>
+        ) : (
+          <Button
+            look="action"
+            className="flex-auto md:flex-none"
+            disabled={state === 'saving'}
+            onClick={() => void finish()}
+          >
+            {t('workout.complete')}
+          </Button>
+        )}
         <Button look="quiet" className="flex-auto md:flex-none" onClick={() => onGo(training.exercises.length - 1)}>
           {t('workout.previous')}
         </Button>

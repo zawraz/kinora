@@ -44,6 +44,8 @@ const vTraining = v.object({
   id: v.id('trainings'),
   name: v.string(),
   color: vTrainingColor,
+  /** The last day the client marked it as completed. */
+  completedOn: v.union(v.string(), v.null()),
   /** On the training itself, not on its exercises. */
   hasComments: v.boolean(),
   exercises: v.array(vExercise),
@@ -85,6 +87,7 @@ export const ofClient = query({
           id: training._id,
           name: training.name,
           color: training.color,
+          completedOn: await lastCompletion(ctx, training._id),
           hasComments: await hasComments(ctx, training._id),
           exercises: await Promise.all(
             (await activeExercises(ctx, training._id)).map((exercise) => withResults(ctx, exercise, coachId)),
@@ -94,6 +97,15 @@ export const ofClient = query({
     }
   },
 })
+
+async function lastCompletion(ctx: QueryCtx, trainingId: Id<'trainings'>): Promise<string | null> {
+  const completion = await ctx.db
+    .query('completions')
+    .withIndex('by_trainingId_and_date', (q) => q.eq('trainingId', trainingId))
+    .order('desc')
+    .first()
+  return completion?.date ?? null
+}
 
 async function withResults(ctx: QueryCtx, exercise: Doc<'exercises'>, coachId: Id<'users'> | undefined) {
   const { _id, sets, measure, target, note } = exercise
@@ -145,6 +157,21 @@ async function weekOf(ctx: QueryCtx, clientId: Id<'users'>, weekStart: string) {
     bodyParts: BODY_PARTS.map((part) => ({ part, sets: setsOf(part) })),
   }
 }
+
+/** The client says that they are done with a training for that day, whatever they skipped. */
+export const complete = mutation({
+  args: { id: v.id('trainings'), date: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { id, date }) => {
+    const { clientId } = await requireTraining(ctx, id, 'complete')
+    const done = await ctx.db
+      .query('completions')
+      .withIndex('by_trainingId_and_date', (q) => q.eq('trainingId', id).eq('date', checkDate(date)))
+      .first()
+    if (!done) await ctx.db.insert('completions', { clientId, trainingId: id, date })
+    return null
+  },
+})
 
 export const create = mutation({
   args: { clientId: v.id('users'), name: v.string() },
