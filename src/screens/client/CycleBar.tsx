@@ -7,21 +7,25 @@ import { MAX_STEPS } from '../../../convex/model/cycles'
 import { Field } from '../../components/Field'
 import { SaveButtons } from '../../components/SaveButtons'
 import { Sheet } from '../../components/Sheet'
-import type { ClientPage } from '../../lib/progress'
+import { isPrepared, type PlanView } from '../../lib/plan'
 import { useSaving } from '../../lib/useSaving'
 
-/** How far the client is in their cycle, one mark for each step. The coach changes the cycle here. */
-export function CycleBar({ client }: { client: ClientPage }) {
+/** A plan's cycle, one mark for each step, and how far the client is. The coach changes the cycle here. */
+export function CycleBar({ plan }: { plan: PlanView }) {
   const { t } = useTranslation()
   const [isOpen, setIsOpen] = useState(false)
-  const { steps, current, viewer } = client
+  const { steps, current, viewer } = plan
   const place = steps.findIndex(({ key }) => key === current)
 
   return (
     <section aria-label={t('cycle.title')} className="flex items-center gap-4 rounded-3xl bg-panel p-4 md:p-5">
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         <p className="text-lg font-bold md:text-xl">
-          {current === null ? t('cycle.over') : t('cycle.round', { number: place + 1, all: steps.length })}
+          {isPrepared(plan)
+            ? t('cycle.rounds', { number: steps.length })
+            : current === null
+              ? t('cycle.over')
+              : t('cycle.round', { number: place + 1, all: steps.length })}
         </p>
         <div aria-hidden className="flex gap-1">
           {steps.map(({ key, finishedOn }) => (
@@ -42,18 +46,18 @@ export function CycleBar({ client }: { client: ClientPage }) {
           <Pencil aria-hidden className="size-5" />
         </button>
       )}
-      {isOpen && <CycleSheet client={client} onClose={() => setIsOpen(false)} />}
+      {isOpen && <CycleSheet plan={plan} onClose={() => setIsOpen(false)} />}
     </section>
   )
 }
 
-function CycleSheet({ client, onClose }: { client: ClientPage; onClose: () => void }) {
+function CycleSheet({ plan, onClose }: { plan: PlanView; onClose: () => void }) {
   const { t } = useTranslation()
-  const { steps, current, trainings } = client
-  const [repeats, setRepeats] = useState(String(client.cycle.repeats))
+  const { steps, current, trainings, cycle } = plan
+  const [repeats, setRepeats] = useState(String(cycle.repeats))
   const setCycle = useMutation(api.programs.setCycle)
   const { save, state } = useSaving(async () => {
-    await setCycle({ clientId: client.id, cycle: { kind: 'simple', repeats: Number(repeats) } })
+    await setCycle({ plan: plan.of, cycle: { kind: 'simple', repeats: Number(repeats) } })
     onClose()
   })
   // What the client has begun can't be taken away.

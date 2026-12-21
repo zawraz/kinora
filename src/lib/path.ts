@@ -35,6 +35,7 @@ export function goBack(): void {
 export const HOME = '/'
 export const INVITE = '/invite'
 export const SETTINGS = '/settings'
+export const PLANS = '/plans'
 const CLIENT = '/clients/'
 const JOIN = '/join/'
 const TRAINING = '/trainings/'
@@ -44,6 +45,12 @@ export const clientPath = (id: string) => `${CLIENT}${id}`
 
 /** The client whose page an address is; null on any other screen. */
 export const clientId = (path: string) => (path.startsWith(CLIENT) && path.slice(CLIENT.length)) || null
+
+/** A plan the coach is preparing: a template, or one for a client. */
+export const planPath = (id: string) => `${PLANS}/${id}`
+
+/** The prepared plan an address shows; null on any other screen. */
+export const planId = (path: string) => (path.startsWith(`${PLANS}/`) && path.slice(PLANS.length + 1)) || null
 
 /** One of the client's own trainings, card by card. */
 export const trainingPath = (id: string) => `${TRAINING}${id}`

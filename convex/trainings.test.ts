@@ -28,7 +28,7 @@ async function setupClient(t: Backend) {
 /** The same, with one training of one exercise. */
 async function setupExercise(t: Backend) {
   const setup = await setupClient(t)
-  const trainingId = await setup.coach.as.mutation(api.trainings.create, { clientId: setup.clientId, name: 'A' })
+  const trainingId = await setup.coach.as.mutation(api.trainings.create, { plan: { clientId: setup.clientId }, name: 'A' })
   const exerciseId = await setup.coach.as.mutation(api.exercises.create, { trainingId, fields: RDL })
   return { ...setup, trainingId, exerciseId }
 }
@@ -39,8 +39,8 @@ describe('a client’s page', () => {
     const { coach, clientId, page } = await setupClient(t)
     expect(await page()).toMatchObject({ id: clientId, name: 'Marek', trainings: [], week: { sets: 0 } })
 
-    const trainingId = await coach.as.mutation(api.trainings.create, { clientId, name: '  Trening A ' })
-    await coach.as.mutation(api.trainings.create, { clientId, name: 'Trening B' })
+    const trainingId = await coach.as.mutation(api.trainings.create, { plan: { clientId }, name: '  Trening A ' })
+    await coach.as.mutation(api.trainings.create, { plan: { clientId }, name: 'Trening B' })
     const exerciseId = await coach.as.mutation(api.exercises.create, { trainingId, fields: RDL })
     // Entered out of order, shown by date.
     await coach.as.mutation(api.results.create, { exerciseId, date: '2026-12-15', sets: [{ amount: 8, kg: 80 }] })
@@ -156,7 +156,7 @@ describe('changing the plan', () => {
     const sets = [{ amount: 1, kg: null }]
     for (const who of [other.as, stranger.as, t]) {
       const attempts = [
-        who.mutation(api.trainings.create, { clientId, name: 'X' }),
+        who.mutation(api.trainings.create, { plan: { clientId }, name: 'X' }),
         who.mutation(api.trainings.rename, { id: trainingId, name: 'X' }),
         who.mutation(api.trainings.remove, { id: trainingId }),
         who.mutation(api.exercises.create, { trainingId, fields: RDL }),
@@ -184,7 +184,7 @@ describe('changing the plan', () => {
     expect(before!.trainings[0]!.exercises[0]!.results.map(({ id }) => id)).toEqual([byCoach])
 
     const attempts = [
-      client.as.mutation(api.trainings.create, { clientId, name: 'X' }),
+      client.as.mutation(api.trainings.create, { plan: { clientId }, name: 'X' }),
       client.as.mutation(api.trainings.rename, { id: trainingId, name: 'X' }),
       client.as.mutation(api.trainings.remove, { id: trainingId }),
       client.as.mutation(api.exercises.create, { trainingId, fields: RDL }),
@@ -200,7 +200,7 @@ describe('changing the plan', () => {
     const { coach, clientId, trainingId, exerciseId } = await setupExercise(t)
     const result = (date: string, sets: { amount: number; kg: number | null }[]) =>
       coach.as.mutation(api.results.create, { exerciseId, date, sets })
-    await expect(coach.as.mutation(api.trainings.create, { clientId, name: '  ' })).rejects.toThrow('NAME_MISSING')
+    await expect(coach.as.mutation(api.trainings.create, { plan: { clientId }, name: '  ' })).rejects.toThrow('NAME_MISSING')
     await expect(coach.as.mutation(api.exercises.create, { trainingId, fields: { ...RDL, sets: 0 } })).rejects.toThrow('INVALID_SETS')
     await expect(coach.as.mutation(api.exercises.create, { trainingId, fields: { ...RDL, note: 'x'.repeat(501) } })).rejects.toThrow('TOO_LONG')
     await expect(result('2026-02-30', [{ amount: 1, kg: null }])).rejects.toThrow('INVALID_DATE')
@@ -213,8 +213,8 @@ describe('changing the plan', () => {
   it('keeps a plan to a size one screen can show', async () => {
     const t = setupTest()
     const { coach, clientId, trainingId } = await setupExercise(t)
-    for (let i = 1; i < 10; i++) await coach.as.mutation(api.trainings.create, { clientId, name: `${i}` })
-    await expect(coach.as.mutation(api.trainings.create, { clientId, name: 'X' })).rejects.toThrow('TOO_MANY_TRAININGS')
+    for (let i = 1; i < 10; i++) await coach.as.mutation(api.trainings.create, { plan: { clientId }, name: `${i}` })
+    await expect(coach.as.mutation(api.trainings.create, { plan: { clientId }, name: 'X' })).rejects.toThrow('TOO_MANY_TRAININGS')
     for (let i = 1; i < 20; i++) await coach.as.mutation(api.exercises.create, { trainingId, fields: RDL })
     await expect(coach.as.mutation(api.exercises.create, { trainingId, fields: RDL })).rejects.toThrow('TOO_MANY_EXERCISES')
   })

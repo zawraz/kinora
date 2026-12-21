@@ -40,7 +40,7 @@ async function setup() {
     const coach = await signInAs(t, { role: 'coach' })
     const client = await signInAs(t, { role: 'client' })
     await t.run((ctx) => ctx.db.insert('coachings', { coachId: coach.userId, clientId: client.userId }))
-    const trainingId = await coach.as.mutation(api.trainings.create, { clientId: client.userId, name: 'A' })
+    const trainingId = await coach.as.mutation(api.trainings.create, { plan: { clientId: client.userId }, name: 'A' })
     return { coach, client, trainingId }
   }
   const mine = await pair()

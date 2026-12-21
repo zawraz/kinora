@@ -41,7 +41,7 @@ export const list = query({
   ),
   handler: async (ctx, { trainingId, exerciseId }) => {
     const training = await ctx.db.get('trainings', trainingId)
-    const access = training && (await trainingClient(ctx, training.clientId))
+    const access = training?.clientId && (await trainingClient(ctx, training.clientId))
     if (!access) return []
     const user = await requireUser(ctx)
 
@@ -90,6 +90,7 @@ export const fresh = query({
     return await Promise.all(
       (await newComments(ctx, access.client._id)).map(async ({ _id, _creationTime, text, trainingId, exerciseId }) => {
         const training = await ctx.db.get('trainings', trainingId)
+        const program = training?.programId && (await ctx.db.get('programs', training.programId))
         const exercise = exerciseId ? await ctx.db.get('exercises', exerciseId) : null
         return {
           id: _id,
@@ -98,7 +99,10 @@ export const fresh = query({
           at: _creationTime,
           training: training?.name ?? '',
           exercise: (exercise && (await whatIs(ctx, exercise, coachId)).name) || null,
-          canReply: training?.endedAt === undefined && exercise?.endedAt === undefined,
+          canReply:
+            training?.endedAt === undefined &&
+            exercise?.endedAt === undefined &&
+            (!program || program.state === 'active'),
         }
       }),
     )

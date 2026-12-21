@@ -1,12 +1,11 @@
 import { ConvexError, v } from 'convex/values'
-import type { Doc, Id } from './_generated/dataModel'
+import type { Id } from './_generated/dataModel'
 import { mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
 import { BODY_PARTS, vBodyPart, type BodyPart } from './model/bodyParts'
 import { activeCoaching } from './model/coachings'
-import { hasComments } from './model/comments'
 import { DEFAULT_CYCLE, stepsOf, vCycle } from './model/cycles'
 import { addDays, checkDate } from './model/dates'
-import { bodyPartsOf, whatIs } from './model/ownExercises'
+import { bodyPartsOf } from './model/ownExercises'
 import {
   activeProgram,
   completionsIn,
@@ -14,53 +13,25 @@ import {
   ensureProgram,
   finishedSteps,
   finishStep,
+  programFor,
+  requirePlan,
   trainingsIn,
+  trainingsOf,
+  vPlanOf,
 } from './model/programs'
 import { vRole } from './model/roles'
+import { showTrainings, vShownTraining, vStep } from './model/shownTrainings'
 import {
-  activeExercises,
   checkName,
   MAX_TRAININGS,
   nextColor,
+  requireClientTraining,
   requireTraining,
-  requireTrainingClient,
   trainingClient,
-  vExerciseFields,
-  vSet,
-  vTrainingColor,
 } from './model/trainings'
 
-/** The newest results of an exercise that a screen shows: a year of weekly training. */
-const MAX_RESULTS_SHOWN = 52
 /** Far more results than one person has in a week. */
 const MAX_WEEK_RESULTS = 500
-
-const vResult = v.object({ id: v.id('results'), date: v.string(), sets: v.array(vSet) })
-const vExercise = vExerciseFields.extend({
-  id: v.id('exercises'),
-  /** Set for one of the coach's own exercises: how to do it is there, not in the library. */
-  ownId: v.optional(v.id('ownExercises')),
-  /**
-   * Why there is no name, nor anything else about what the exercise is: its coach deleted it, or it
-   * is another coach's, from before the client changed coaches.
-   */
-  missing: v.optional(v.union(v.literal('deleted'), v.literal('private'))),
-  /** Oldest first. */
-  results: v.array(vResult),
-  hasComments: v.boolean(),
-})
-const vTraining = v.object({
-  id: v.id('trainings'),
-  name: v.string(),
-  color: vTrainingColor,
-  /** What the client decided about it in the step that is shown, and when; null while it is open. */
-  decision: v.union(v.null(), v.object({ isSkipped: v.boolean(), date: v.string() })),
-  /** On the training itself, not on its exercises. */
-  hasComments: v.boolean(),
-  exercises: v.array(vExercise),
-})
-
-const vStep = v.object({ key: v.string(), finishedOn: v.union(v.string(), v.null()) })
 
 /**
  * Everything on a client's page; null unless the signed-in user is that client or their coach. `weekStart` is
@@ -82,7 +53,10 @@ export const ofClient = query({
       current: v.union(v.string(), v.null()),
       /** The step whose decisions are shown: the current one, or the last one after it. */
       shown: v.string(),
-      trainings: v.array(vTraining),
+      /** Plans the coach is preparing for this client, or has ready for later. Only the coach is told. */
+      draft: v.union(v.id('programs'), v.null()),
+      next: v.union(v.id('programs'), v.null()),
+      trainings: v.array(vShownTraining),
       week: v.object({ sets: v.number(), bodyParts: v.array(v.object({ part: vBodyPart, sets: v.number() })) }),
     }),
   ),
@@ -99,12 +73,10 @@ export const ofClient = query({
     const current = currentStep(cycle, finished)
     const shown = current ?? steps.at(-1)!
     const completions = program ? await completionsIn(ctx, program._id, shown) : []
-    const decisionOn = (id: Id<'trainings'>) => {
-      const decided = completions.find(({ trainingId }) => trainingId === id)
-      return decided ? { isSkipped: decided.isSkipped ?? false, date: decided.date } : null
-    }
     const trainings = await trainingsIn(ctx, client._id, program)
     const coachId = (await activeCoaching(ctx, client._id))?.coachId
+    const prepared = async (state: 'draft' | 'next') =>
+      viewer === 'coach' ? ((await programFor(ctx, client._id, state))?._id ?? null) : null
     return {
       id: client._id,
       name: client.name ?? null,
@@ -114,41 +86,12 @@ export const ofClient = query({
       current,
       shown,
       week: await weekOf(ctx, client._id, args.weekStart),
-      trainings: await Promise.all(
-        trainings.map(async (training) => ({
-          id: training._id,
-          name: training.name,
-          color: training.color,
-          decision: decisionOn(training._id),
-          hasComments: await hasComments(ctx, training._id),
-          exercises: await Promise.all(
-            (await activeExercises(ctx, training._id)).map((exercise) => withResults(ctx, exercise, coachId)),
-          ),
-        })),
-      ),
+      draft: await prepared('draft'),
+      next: await prepared('next'),
+      trainings: await showTrainings(ctx, trainings, { clientId: client._id, coachId, completions }),
     }
   },
 })
-
-async function withResults(ctx: QueryCtx, exercise: Doc<'exercises'>, coachId: Id<'users'> | undefined) {
-  const { _id, sets, measure, target, note } = exercise
-  const newest = await ctx.db
-    .query('results')
-    .withIndex('by_exerciseId_and_date', (q) => q.eq('exerciseId', _id))
-    .order('desc')
-    .take(MAX_RESULTS_SHOWN)
-  const results = newest.reverse().map((result) => ({ id: result._id, date: result.date, sets: result.sets }))
-  return {
-    id: _id,
-    ...(await whatIs(ctx, exercise, coachId)),
-    sets,
-    measure,
-    target,
-    note,
-    results,
-    hasComments: await hasComments(ctx, exercise.trainingId, _id),
-  }
-}
 
 /** How many sets the client did in the week starting that day, and how many for each body part. */
 async function weekOf(ctx: QueryCtx, clientId: Id<'users'>, weekStart: string) {
@@ -186,7 +129,7 @@ async function decide(
   ctx: MutationCtx,
   { id, step, date, isSkipped }: { id: Id<'trainings'>; step: string; date: string; isSkipped: boolean },
 ): Promise<void> {
-  const training = await requireTraining(ctx, id, 'complete')
+  const training = await requireClientTraining(ctx, id, 'complete')
   checkDate(date)
   const program = await ensureProgram(ctx, training.clientId)
   const decided = (await completionsIn(ctx, program._id, step)).find(({ trainingId }) => trainingId === id)
@@ -226,16 +169,17 @@ export const skip = mutation({
   },
 })
 
+/** Adds a training to a client's plan, or to one being prepared. */
 export const create = mutation({
-  args: { clientId: v.id('users'), name: v.string() },
+  args: { plan: vPlanOf, name: v.string() },
   returns: v.id('trainings'),
-  handler: async (ctx, { clientId, name }) => {
-    await requireTrainingClient(ctx, clientId, 'changePlan')
-    const program = await ensureProgram(ctx, clientId)
-    const trainings = await trainingsIn(ctx, clientId, program)
+  handler: async (ctx, { plan, name }) => {
+    const program = await requirePlan(ctx, plan)
+    const trainings = await trainingsOf(ctx, program._id)
     if (trainings.length >= MAX_TRAININGS) throw new ConvexError({ code: 'TOO_MANY_TRAININGS' })
     return await ctx.db.insert('trainings', {
-      clientId,
+      // On an active plan only; see the schema.
+      clientId: program.state === 'active' ? program.clientId : undefined,
       programId: program._id,
       name: checkName(name),
       color: nextColor(trainings),
@@ -261,7 +205,7 @@ export const remove = mutation({
     const { clientId } = await requireTraining(ctx, id, 'changePlan')
     await ctx.db.patch('trainings', id, { endedAt: Date.now() })
     // It may have been the only one left in this step.
-    const program = await activeProgram(ctx, clientId)
+    const program = clientId && (await activeProgram(ctx, clientId))
     if (program) await finishStep(ctx, clientId, program)
     return null
   },

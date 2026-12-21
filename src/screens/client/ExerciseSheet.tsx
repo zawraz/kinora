@@ -90,19 +90,24 @@ export function ExerciseSheet({
   trainingId,
   exercise,
   viewer,
+  isPrepared = false,
   onClose,
 }: {
   trainingId: Id<'trainings'>
   exercise: Exercise
   viewer: Role
+  /** In a plan nobody follows yet there is only the exercise itself to change. */
+  isPrepared?: boolean
   onClose: () => void
 }) {
   const { t } = useTranslation()
-  const [mode, setMode] = useState<Mode>({ kind: 'progress' })
+  const [mode, setMode] = useState<Mode>({ kind: isPrepared && !exercise.missing ? 'exercise' : 'progress' })
   const [isWriting, setIsWriting] = useState(false)
   const update = useMutation(api.exercises.update)
   const remove = useMutation(api.exercises.remove)
   const showProgress = () => setMode({ kind: 'progress' })
+  const leaveOwn = () => setMode({ kind: isPrepared ? 'exercise' : 'progress' })
+  const leaveForm = isPrepared ? onClose : showProgress
   // The comments leave the screen, along with a half-written one.
   const change = (next: Mode) => {
     setIsWriting(false)
@@ -132,7 +137,7 @@ export function ExerciseSheet({
       )}
       {mode.kind === 'result' && <ResultForm exercise={exercise} result={mode.result} onDone={showProgress} />}
       {mode.kind === 'own' && exercise.ownId && (
-        <OwnExerciseForm id={exercise.ownId} onSaved={showProgress} onCancel={showProgress} onRemoved={showProgress} />
+        <OwnExerciseForm id={exercise.ownId} onSaved={leaveOwn} onCancel={leaveOwn} onRemoved={showProgress} />
       )}
       {mode.kind === 'exercise' && (
         <>
@@ -148,11 +153,12 @@ export function ExerciseSheet({
             initial={exercise}
             onSave={async (fields) => {
               await update({ id: exercise.id, fields })
-              showProgress()
+              leaveForm()
             }}
-            onCancel={showProgress}
+            onCancel={leaveForm}
           />
           {removal}
+          {isPrepared && <Guide {...exercise} />}
         </>
       )}
     </Sheet>

@@ -1,9 +1,9 @@
-import { ConvexError } from 'convex/values'
+import { ConvexError, v, type Infer } from 'convex/values'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { activeCoaching } from './coachings'
 import { DEFAULT_CYCLE, MAX_STEPS, stepsOf, type Cycle } from './cycles'
-import { MAX_TRAININGS } from './trainings'
+import { activeExercises, MAX_TRAININGS, requirePrepared, requireTrainingClient } from './trainings'
 
 // A client's plan is a `programs` row with its trainings. Plans from before programs have trainings
 // only: they are read as a simple cycle repeated once, and get their row with the first change.
@@ -16,18 +16,33 @@ export async function activeProgram(ctx: QueryCtx, clientId: Id<'users'>): Promi
     .unique()
 }
 
-/** The trainings in a client's plan, oldest first. */
+/** The plan prepared for a client in one of these states; null when there is none. */
+export async function programFor(
+  ctx: QueryCtx,
+  clientId: Id<'users'>,
+  state: 'draft' | 'next',
+): Promise<Doc<'programs'> | null> {
+  return await ctx.db
+    .query('programs')
+    .withIndex('by_clientId_and_state', (q) => q.eq('clientId', clientId).eq('state', state))
+    .unique()
+}
+
+/** The trainings of a plan, oldest first. */
+export async function trainingsOf(ctx: QueryCtx, programId: Id<'programs'>): Promise<Doc<'trainings'>[]> {
+  return await ctx.db
+    .query('trainings')
+    .withIndex('by_programId_and_endedAt', (q) => q.eq('programId', programId).eq('endedAt', undefined))
+    .take(MAX_TRAININGS)
+}
+
+/** The trainings a client has now, oldest first. */
 export async function trainingsIn(
   ctx: QueryCtx,
   clientId: Id<'users'>,
   program: Doc<'programs'> | null,
 ): Promise<Doc<'trainings'>[]> {
-  if (program) {
-    return await ctx.db
-      .query('trainings')
-      .withIndex('by_programId_and_endedAt', (q) => q.eq('programId', program._id).eq('endedAt', undefined))
-      .take(MAX_TRAININGS)
-  }
+  if (program) return await trainingsOf(ctx, program._id)
   return await ctx.db
     .query('trainings')
     .withIndex('by_clientId_and_programId_and_endedAt', (q) =>
@@ -49,6 +64,17 @@ export async function ensureProgram(ctx: MutationCtx, clientId: Id<'users'>): Pr
   })
   for (const { _id } of trainings) await ctx.db.patch('trainings', _id, { programId })
   return (await ctx.db.get('programs', programId))!
+}
+
+/** Which plan a coach is changing: the one a client follows, or one that is being prepared. */
+export const vPlanOf = v.union(v.object({ clientId: v.id('users') }), v.object({ programId: v.id('programs') }))
+export type PlanOf = Infer<typeof vPlanOf>
+
+/** That plan, when the signed-in coach may change it. */
+export async function requirePlan(ctx: MutationCtx, plan: PlanOf): Promise<Doc<'programs'>> {
+  if ('programId' in plan) return await requirePrepared(ctx, plan.programId)
+  await requireTrainingClient(ctx, plan.clientId, 'changePlan')
+  return await ensureProgram(ctx, plan.clientId)
 }
 
 export async function finishedSteps(ctx: QueryCtx, programId: Id<'programs'>): Promise<Doc<'finishedSteps'>[]> {
@@ -95,6 +121,81 @@ export async function finishStep(ctx: MutationCtx, clientId: Id<'users'>, progra
     finishedOn: completions.map(({ date }) => date).reduce((last, date) => (date > last ? date : last)),
     ...countDecisions(completions),
   })
+  await startNextWhenOver(ctx, clientId, program)
+}
+
+/** After the last step, starts the plan the coach has left for then. Without one, nothing repeats by itself. */
+export async function startNextWhenOver(ctx: MutationCtx, clientId: Id<'users'>, program: Doc<'programs'>): Promise<void> {
+  const finished = await finishedSteps(ctx, program._id)
+  if (currentStep(program.cycle, finished) !== null) return
+  const next = await programFor(ctx, clientId, 'next')
+  // A coach the client has since left has no say in what they do.
+  if (!next || next.coachId !== (await activeCoaching(ctx, clientId))?.coachId) return
+  const lastDay = finished.map(({ finishedOn }) => finishedOn).reduce((last, day) => (day > last ? day : last))
+  await activate(ctx, clientId, next, lastDay)
+}
+
+/** Makes a prepared plan the one the client follows, in place of the one they have. */
+export async function activate(
+  ctx: MutationCtx,
+  clientId: Id<'users'>,
+  program: Doc<'programs'>,
+  startedOn: string,
+): Promise<void> {
+  const hasTrainings = (await trainingsIn(ctx, clientId, null)).length > 0
+  const old = hasTrainings ? await ensureProgram(ctx, clientId) : await activeProgram(ctx, clientId)
+  if (old) await ctx.db.patch('programs', old._id, { state: 'ended' })
+  for (const { _id } of await trainingsOf(ctx, program._id)) await ctx.db.patch('trainings', _id, { clientId })
+  await ctx.db.patch('programs', program._id, { state: 'active', startedOn })
+}
+
+/** Deletes a plan that never became a client's: there is nothing they did in it to keep. */
+export async function deletePrepared(ctx: MutationCtx, programId: Id<'programs'>): Promise<void> {
+  for await (const training of ctx.db
+    .query('trainings')
+    .withIndex('by_programId_and_endedAt', (q) => q.eq('programId', programId))) {
+    for await (const exercise of ctx.db
+      .query('exercises')
+      .withIndex('by_trainingId_and_endedAt', (q) => q.eq('trainingId', training._id))) {
+      await ctx.db.delete('exercises', exercise._id)
+    }
+    await ctx.db.delete('trainings', training._id)
+  }
+  await ctx.db.delete('programs', programId)
+}
+
+/**
+ * Copies a plan's trainings and exercises into another one, without results or comments. For the same
+ * client the exercises go on from the old ones, so that their graphs don't start again. A coach's own
+ * exercises that `coachId` can't use are left out.
+ */
+export async function copyTrainings(
+  ctx: MutationCtx,
+  { from, to, coachId, isSameClient }: {
+    from: Id<'programs'>
+    to: Id<'programs'>
+    coachId: Id<'users'>
+    isSameClient: boolean
+  },
+): Promise<void> {
+  const lines = new Map<Id<'exercises'>, Id<'exercises'>>()
+  for (const { _id, _creationTime, clientId, programId, ...training } of await trainingsOf(ctx, from)) {
+    const trainingId = await ctx.db.insert('trainings', { ...training, programId: to })
+    for (const { _id: id, _creationTime, ...exercise } of await activeExercises(ctx, _id)) {
+      if ('ownId' in exercise) {
+        const own = await ctx.db.get('ownExercises', exercise.ownId)
+        if (own?.coachId !== coachId || own.endedAt !== undefined) continue
+      }
+      const line = exercise.lineId ?? id
+      const copy = await ctx.db.insert('exercises', {
+        ...exercise,
+        trainingId,
+        lineId: isSameClient ? line : lines.get(line),
+      })
+      // For someone else, the first copy begins a line of its own.
+      if (!lines.has(line)) lines.set(line, copy)
+    }
+  }
 }
 
 const countDecisions = (completions: Doc<'completions'>[]) => {
