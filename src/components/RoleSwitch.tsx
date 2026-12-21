@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { ROLES, type Role } from '../../convex/model/roles'
 import { useChooseRole } from '../lib/useChooseRole'
+import { Alert } from './Alert'
 
 /** Lets an admin move between the coach's and the client's app. */
 export function RoleSwitch({ role }: { role: Role }) {
@@ -23,11 +24,7 @@ export function RoleSwitch({ role }: { role: Role }) {
           </button>
         ))}
       </div>
-      {state === 'failed' && (
-        <p role="alert" className="rounded-2xl bg-card-warmup p-4 md:text-xl">
-          {t('chooseRole.failed')}
-        </p>
-      )}
+      {state === 'failed' && <Alert>{t('chooseRole.failed')}</Alert>}
     </div>
   )
 }

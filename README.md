@@ -39,6 +39,14 @@ The Google OAuth client must allow the redirect address `<CONVEX_SITE_URL>/oauth
 
 Admins can switch between the coach's and the client's app at any time; everyone else keeps the role they chose. The list is checked at sign-in, so after changing it, sign out and in again.
 
+## Invitations
+
+A coach's **invitation** is a link (`/join/<code>`) shown as text and as a QR code at `/invite`. One works for any number of clients. Changing the link makes the old one, and its QR code, stop working. Whoever opens it signs in and accepts, which makes them a client of that coach; a client has one coach at a time.
+
+- `convex/invitations.ts` has the functions, `convex/model/invitations.ts` the rules for who can accept. Admins can accept their own invitation, to try both sides with one account.
+- `coachings` says who trains with whom. Ended ones are kept as history.
+- Links point at the site they were made on: on a preview they open that preview, and on `localhost` a phone can't open them.
+
 ## Billing plans
 
 What people pay for, as opposed to the training plans coaches write. Everyone is on the free, unlimited plan for now.

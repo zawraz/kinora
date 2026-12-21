@@ -20,6 +20,17 @@
   command = "vite"
   port = 5173
 
+# Screens with their own address (src/lib/path.ts): the app itself decides what to show there.
+[[redirects]]
+  from = "/invite"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/join/*"
+  to = "/index.html"
+  status = 200
+
 # Built JS/CSS have content hashes in their names, so they can be cached forever.
 [[headers]]
   for = "/assets/*"

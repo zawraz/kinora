@@ -10,9 +10,13 @@
 
 import type * as auth from "../auth.js";
 import type * as billing from "../billing.js";
+import type * as coachings from "../coachings.js";
+import type * as invitations from "../invitations.js";
 import type * as model_admins from "../model/admins.js";
 import type * as model_billing from "../model/billing.js";
 import type * as model_billingPlans from "../model/billingPlans.js";
+import type * as model_coachings from "../model/coachings.js";
+import type * as model_invitations from "../model/invitations.js";
 import type * as model_roles from "../model/roles.js";
 import type * as model_signInOrigins from "../model/signInOrigins.js";
 import type * as model_users from "../model/users.js";
@@ -28,9 +32,13 @@ import type {
 declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   billing: typeof billing;
+  coachings: typeof coachings;
+  invitations: typeof invitations;
   "model/admins": typeof model_admins;
   "model/billing": typeof model_billing;
   "model/billingPlans": typeof model_billingPlans;
+  "model/coachings": typeof model_coachings;
+  "model/invitations": typeof model_invitations;
   "model/roles": typeof model_roles;
   "model/signInOrigins": typeof model_signInOrigins;
   "model/users": typeof model_users;

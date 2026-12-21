@@ -15,3 +15,10 @@ export async function requireUser(ctx: QueryCtx | MutationCtx): Promise<Doc<'use
   if (user === null) throw new ConvexError({ code: 'NOT_SIGNED_IN' })
   return user
 }
+
+/** The signed-in coach; throws for anyone else. */
+export async function requireCoach(ctx: QueryCtx | MutationCtx): Promise<Doc<'users'>> {
+  const user = await requireUser(ctx)
+  if (user.role !== 'coach') throw new ConvexError({ code: 'NOT_A_COACH' })
+  return user
+}
