@@ -15,6 +15,9 @@
 
 :root {
   color-scheme: light;
+  /* Every size is in rem, so this scales the whole app: the browser's own size up to a full HD
+     window, then growing with it. The fixed part keeps browser zoom working on big screens. */
+  font-size: max(100%, 25% + min(0.6vw, 1.2vh));
 }
 
 body {

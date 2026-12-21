@@ -37,13 +37,13 @@ export function SignIn() {
         <CardFan />
       </section>
       <section className="flex flex-1 flex-col justify-center p-6 md:p-12">
-        <div className="mx-auto flex w-full max-w-md flex-1 flex-col gap-5 md:flex-none">
-          <strong className="text-2xl font-extrabold">{t('appTitle')}</strong>
-          <h1 className="text-4xl leading-tight font-extrabold tracking-tight text-balance">{t('signIn.title')}</h1>
-          <p className="text-lg">{t('signIn.lead')}</p>
+        <div className="mx-auto flex w-full max-w-md flex-1 flex-col gap-5 md:max-w-xl md:flex-none md:gap-7">
+          <strong className="text-2xl font-extrabold md:text-3xl">{t('appTitle')}</strong>
+          <h1 className="text-4xl leading-tight md:text-5xl lg:text-6xl font-extrabold tracking-tight text-balance">{t('signIn.title')}</h1>
+          <p className="text-lg md:text-2xl">{t('signIn.lead')}</p>
           <div className="mt-auto flex flex-col gap-4 md:mt-4">
             {error && (
-              <p role="alert" className="rounded-2xl bg-card-warmup p-4">
+              <p role="alert" className="rounded-2xl bg-card-warmup p-4 md:text-xl">
                 {t(ERROR_TEXT[error])}
               </p>
             )}

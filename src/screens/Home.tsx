@@ -12,16 +12,16 @@ export function Home({ name, role }: { name: string | null; role: Role }) {
   const plan = useQuery(api.billing.current)
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-3xl flex-col gap-6 p-6 md:justify-center">
-      <h1 className="text-4xl leading-tight font-extrabold tracking-tight">
+    <main className="mx-auto flex min-h-dvh max-w-3xl flex-col gap-6 md:max-w-5xl md:gap-8 p-6 md:justify-center">
+      <h1 className="text-4xl leading-tight md:text-5xl lg:text-6xl font-extrabold tracking-tight">
         {name ? t('home.greeting', { name }) : t('home.greetingNoName')}
       </h1>
-      <section className={`rounded-3xl p-6 text-lg ${role === 'coach' ? 'bg-card-a' : 'bg-card-b'}`}>
+      <section className={`rounded-3xl p-6 text-lg md:p-10 md:text-2xl ${role === 'coach' ? 'bg-card-a' : 'bg-card-b'}`}>
         {t(`home.${role}`)}
       </section>
       <section className="flex flex-wrap items-center justify-between gap-4">
         {plan && (
-          <p>
+          <p className="md:text-xl">
             {t('billing.yourPlan')}: <strong>{t(`billing.plans.${plan.id}`)}</strong>
           </p>
         )}
