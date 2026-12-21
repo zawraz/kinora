@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, internal } from './_generated/api'
 import { setupTest, signInAs } from './test.setup'
+
+afterEach(() => vi.unstubAllEnvs())
 
 describe('users', () => {
   it('starts a new Google account with its name and no role', async () => {
@@ -21,7 +23,7 @@ describe('users', () => {
     const t = setupTest()
     const ola = await signInAs(t, { name: 'Ola' })
     const jan = await signInAs(t, { name: 'Jan' })
-    expect(await ola.as.query(api.users.me, {})).toEqual({ id: ola.userId, name: 'Ola', role: null })
+    expect(await ola.as.query(api.users.me, {})).toEqual({ id: ola.userId, name: 'Ola', role: null, isAdmin: false })
 
     await ola.as.mutation(api.users.chooseRole, { role: 'coach' })
     await ola.as.mutation(api.users.chooseRole, { role: 'coach' })
@@ -29,5 +31,41 @@ describe('users', () => {
 
     expect(await ola.as.query(api.users.me, {})).toMatchObject({ role: 'coach' })
     expect(await jan.as.query(api.users.me, {})).toMatchObject({ role: null })
+  })
+
+  it('lets an admin switch between coach and client', async () => {
+    const { as } = await signInAs(setupTest(), { role: 'coach', isAdmin: true })
+    await as.mutation(api.users.chooseRole, { role: 'client' })
+    expect(await as.query(api.users.me, {})).toMatchObject({ role: 'client', isAdmin: true })
+    await as.mutation(api.users.chooseRole, { role: 'coach' })
+    expect(await as.query(api.users.me, {})).toMatchObject({ role: 'coach' })
+  })
+
+  it.each([
+    { why: 'a listed address', email: 'Boss@Example.com', emailVerified: true, isAdmin: true },
+    { why: 'a listed address Google did not verify', email: 'boss@example.com', emailVerified: false, isAdmin: false },
+    { why: 'another address', email: 'ola@example.com', emailVerified: true, isAdmin: false },
+    { why: 'no address', email: undefined, emailVerified: true, isAdmin: false },
+  ])('at sign-in, $why gives admin: $isAdmin', async ({ email, emailVerified, isAdmin }) => {
+    vi.stubEnv('ADMIN_EMAILS', 'other@example.com, boss@example.com')
+    const t = setupTest()
+    // Whatever they were before: taking someone off the list has to work too.
+    const { userId, as } = await signInAs(t, { isAdmin: !isAdmin })
+    await t.mutation(internal.users.onSignIn, {
+      userId,
+      method: { name: 'google', profile: { id: '1', email, emailVerified } },
+    })
+    expect(await as.query(api.users.me, {})).toMatchObject({ isAdmin })
+  })
+
+  it('has no admins when none are listed', async () => {
+    vi.stubEnv('ADMIN_EMAILS', '')
+    const t = setupTest()
+    const { userId, as } = await signInAs(t)
+    await t.mutation(internal.users.onSignIn, {
+      userId,
+      method: { name: 'google', profile: { id: '1', email: '', emailVerified: true } },
+    })
+    expect(await as.query(api.users.me, {})).toMatchObject({ isAdmin: false })
   })
 })

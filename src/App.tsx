@@ -11,8 +11,8 @@ function SignedIn() {
   const me = useQuery(api.users.me)
   if (me === undefined) return <Message>{t('backend.connecting')}</Message>
   if (me === null) return <SignIn />
-  if (me.role === null) return <ChooseRole />
-  return <Home name={me.name} role={me.role} />
+  if (me.role === null) return <ChooseRole isAdmin={me.isAdmin} />
+  return <Home name={me.name} role={me.role} isAdmin={me.isAdmin} />
 }
 
 function Online() {

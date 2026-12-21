@@ -10,6 +10,7 @@
 
 import type * as auth from "../auth.js";
 import type * as billing from "../billing.js";
+import type * as model_admins from "../model/admins.js";
 import type * as model_billing from "../model/billing.js";
 import type * as model_billingPlans from "../model/billingPlans.js";
 import type * as model_roles from "../model/roles.js";
@@ -27,6 +28,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   billing: typeof billing;
+  "model/admins": typeof model_admins;
   "model/billing": typeof model_billing;
   "model/billingPlans": typeof model_billingPlans;
   "model/roles": typeof model_roles;

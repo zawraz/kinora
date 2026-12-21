@@ -23,6 +23,7 @@ export const en: Messages = {
     permanent: 'This can’t be changed later.',
     failed: 'Your choice wasn’t saved. Try again.',
   },
+  roleSwitch: { label: 'Admin view', coach: 'Coach', client: 'Client' },
   home: {
     greeting: 'Hi, {{name}}!',
     greetingNoName: 'Hi!',

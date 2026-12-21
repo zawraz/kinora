@@ -17,7 +17,7 @@ export function setupTest() {
 }
 
 /** Adds a user with a real session. `as` calls functions as them. */
-export async function signInAs(t: ReturnType<typeof setupTest>, fields: { name?: string; role?: Role } = {}) {
+export async function signInAs(t: ReturnType<typeof setupTest>, fields: { name?: string; role?: Role; isAdmin?: boolean } = {}) {
   const userId = await t.run(async (ctx) => await ctx.db.insert('users', fields))
   const tokens = await t.run(async (ctx) => {
     await ctx.runMutation(components.auth.public.markUserIdCreated, { userId })

@@ -11,6 +11,8 @@ const app = defineApp({
     SITE_URL: v.optional(v.string()),
     /** The Netlify site whose deploy previews may sign in. Set on the development deployment only. */
     PREVIEW_SITE: v.optional(v.string()),
+    /** Google addresses of the admins, separated by commas. */
+    ADMIN_EMAILS: v.optional(v.string()),
   },
 })
 

@@ -21,6 +21,7 @@ export const pl = {
     permanent: 'Tego wyboru nie można później zmienić.',
     failed: 'Nie udało się zapisać wyboru. Spróbuj jeszcze raz.',
   },
+  roleSwitch: { label: 'Widok administratora', coach: 'Trener', client: 'Podopieczny' },
   home: {
     greeting: 'Cześć, {{name}}!',
     greetingNoName: 'Cześć!',

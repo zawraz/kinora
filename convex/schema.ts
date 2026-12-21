@@ -9,6 +9,8 @@ export default defineSchema({
     name: v.optional(v.string()),
     /** Chosen right after the first sign-in; missing until then. */
     role: v.optional(vRole),
+    /** Admins can switch their role at any time. Checked at every sign-in; see ADMIN_EMAILS. */
+    isAdmin: v.optional(v.boolean()),
   }),
 
   // Who has a billing plan other than the default one. Ended rows stay as history; a user has at

@@ -33,8 +33,11 @@ People sign in with Google through [Convex Auth](https://docs.convex.dev/auth/co
 | `AUTH_GOOGLE_CLIENT_ID`, `AUTH_GOOGLE_CLIENT_SECRET` | the Google OAuth client | the Google OAuth client |
 | `SITE_URL` | not set: `http://localhost:5173` | `https://getkinora.netlify.app` |
 | `PREVIEW_SITE` | `getkinora`: lets its deploy previews sign in | not set |
+| `ADMIN_EMAILS` | Google addresses of the admins, separated by commas | the same |
 
 The Google OAuth client must allow the redirect address `<CONVEX_SITE_URL>/oauth/google/callback` of each deployment.
+
+Admins can switch between the coach's and the client's app at any time; everyone else keeps the role they chose. The list is checked at sign-in, so after changing it, sign out and in again.
 
 ## Billing plans
 

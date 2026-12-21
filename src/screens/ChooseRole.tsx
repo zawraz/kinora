@@ -1,29 +1,16 @@
-import { useMutation } from 'convex/react'
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { api } from '../../convex/_generated/api'
 import type { Role } from '../../convex/model/roles'
+import { useChooseRole } from '../lib/useChooseRole'
 
 const CARDS: readonly { role: Role; color: string }[] = [
   { role: 'coach', color: 'bg-card-a' },
   { role: 'client', color: 'bg-card-b' },
 ]
 
-/** The first screen after the first sign-in. The app moves on by itself once the role is saved. */
-export function ChooseRole() {
+/** The first screen after the first sign-in. */
+export function ChooseRole({ isAdmin }: { isAdmin: boolean }) {
   const { t } = useTranslation()
-  const chooseRole = useMutation(api.users.chooseRole)
-  const [state, setState] = useState<'idle' | 'saving' | 'failed'>('idle')
-
-  const choose = async (role: Role) => {
-    setState('saving')
-    try {
-      await chooseRole({ role })
-    } catch (error) {
-      console.error('Saving the role failed:', error)
-      setState('failed')
-    }
-  }
+  const { choose, state } = useChooseRole()
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-3xl flex-col justify-center gap-6 md:max-w-5xl md:gap-8 p-6">
@@ -42,7 +29,7 @@ export function ChooseRole() {
           </button>
         ))}
       </div>
-      <p className="md:text-xl">{t('chooseRole.permanent')}</p>
+      {!isAdmin && <p className="md:text-xl">{t('chooseRole.permanent')}</p>}
       {state === 'failed' && (
         <p role="alert" className="rounded-2xl bg-card-warmup p-4 md:text-xl">
           {t('chooseRole.failed')}

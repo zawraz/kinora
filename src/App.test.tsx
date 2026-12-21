@@ -26,9 +26,9 @@ vi.mock('@convex-dev/auth/methods/google/react', () => ({
   useOauth: () => ({ flowError: backend.flowError }),
 }))
 
-const signedInAs = (role: 'coach' | 'client' | null, name: string | null = 'Ola') => {
+const signedInAs = (role: 'coach' | 'client' | null, isAdmin = false) => {
   backend.auth = { isLoading: false, isAuthenticated: true }
-  backend.queries = { 'users:me': { id: 'u1', name, role }, 'billing:current': role && { id: 'free' } }
+  backend.queries = { 'users:me': { id: 'u1', name: 'Ola', role, isAdmin }, 'billing:current': role && { id: 'free' } }
 }
 
 beforeEach(() => {
@@ -98,4 +98,15 @@ it.each(['coach', 'client'] as const)('greets a %s, shows their plan and signs t
   expect(screen.getByText(t('billing.plans.free'))).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: t('home.signOut') }))
   expect(backend.signOut).toHaveBeenCalledOnce()
+  expect(screen.queryByRole('group', { name: t('roleSwitch.label') })).not.toBeInTheDocument()
+})
+
+it('lets an admin switch to the other interface', async () => {
+  signedInAs('coach', true)
+  render(<App online />)
+  expect(screen.getByRole('button', { name: t('roleSwitch.coach') })).toHaveAttribute('aria-pressed', 'true')
+  await userEvent.click(screen.getByRole('button', { name: t('roleSwitch.coach') }))
+  expect(backend.chooseRole).not.toHaveBeenCalled()
+  await userEvent.click(screen.getByRole('button', { name: t('roleSwitch.client') }))
+  expect(backend.chooseRole).toHaveBeenCalledWith({ role: 'client' })
 })

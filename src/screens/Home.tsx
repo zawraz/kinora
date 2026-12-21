@@ -4,15 +4,17 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
 import type { Role } from '../../convex/model/roles'
 import { Button } from '../components/Button'
+import { RoleSwitch } from '../components/RoleSwitch'
 
 /** Where a signed-in user lands. The coach's board and the client's deck will take its place. */
-export function Home({ name, role }: { name: string | null; role: Role }) {
+export function Home({ name, role, isAdmin }: { name: string | null; role: Role; isAdmin: boolean }) {
   const { t } = useTranslation()
   const { signOut } = useAuthActions()
   const plan = useQuery(api.billing.current)
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-3xl flex-col gap-6 md:max-w-5xl md:gap-8 p-6 md:justify-center">
+      {isAdmin && <RoleSwitch role={role} />}
       <h1 className="text-4xl leading-tight md:text-5xl lg:text-6xl font-extrabold tracking-tight">
         {name ? t('home.greeting', { name }) : t('home.greetingNoName')}
       </h1>
