@@ -120,15 +120,15 @@ function Form({
               onToggle={toggle}
               className="h-64 md:h-80"
             />
-            <div className="flex flex-1 flex-col gap-4">
-              <div role="group" aria-label={t('own.muscles')} className="flex gap-1 self-start rounded-2xl bg-quiet p-1">
+            <div className="flex min-w-0 flex-1 flex-col gap-4">
+              <div role="group" aria-label={t('own.muscles')} className="flex flex-wrap gap-1 self-start rounded-2xl bg-quiet p-1">
                 {ROLES.map((each) => (
                   <button
                     key={each}
                     type="button"
                     aria-pressed={role === each}
                     onClick={() => setRole(each)}
-                    className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-4 font-semibold focus-visible:outline-3 focus-visible:outline-action aria-pressed:bg-ink aria-pressed:text-white md:text-lg"
+                    className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-3 sm:px-4 font-semibold focus-visible:outline-3 focus-visible:outline-action aria-pressed:bg-ink aria-pressed:text-white md:text-lg"
                   >
                     <span
                       aria-hidden
