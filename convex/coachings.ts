@@ -42,6 +42,11 @@ export const board = query({
       /** The step the client is at, from 1; null after the last one. */
       step: v.union(v.number(), v.null()),
       steps: v.number(),
+      /** Whether the client waits for trainings in the step they are at. */
+      isStepEmpty: v.boolean(),
+      isPeriodized: v.boolean(),
+      /** The mesocycle the client is in; null without any, and after the last step. */
+      mesocycle: v.union(v.string(), v.null()),
       /** Trainings in the whole cycle: completed, skipped, and how many there are. */
       completed: v.number(),
       skipped: v.number(),

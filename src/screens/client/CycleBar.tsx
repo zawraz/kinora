@@ -1,20 +1,20 @@
-import { useMutation } from 'convex/react'
 import { Pencil } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { api } from '../../../convex/_generated/api'
-import { MAX_STEPS } from '../../../convex/model/cycles'
-import { Field } from '../../components/Field'
-import { SaveButtons } from '../../components/SaveButtons'
-import { Sheet } from '../../components/Sheet'
-import { isPrepared, type PlanView } from '../../lib/plan'
-import { useSaving } from '../../lib/useSaving'
+import { isPrepared, lengthOf, type PlanView } from '../../lib/plan'
+import { CycleSheet } from './CycleSheet'
+
+/** The mesocycles of a plan; all of it at once without any. */
+const partsOf = ({ cycle, steps }: PlanView) =>
+  cycle.kind === 'simple'
+    ? [{ name: '', keys: steps.map(({ key }) => key) }]
+    : cycle.mesocycles.map(({ name, microcycles }) => ({ name, keys: microcycles.map(({ key }) => key) }))
 
 /** A plan's cycle, one mark for each step, and how far the client is. The coach changes the cycle here. */
 export function CycleBar({ plan }: { plan: PlanView }) {
   const { t } = useTranslation()
   const [isOpen, setIsOpen] = useState(false)
-  const { steps, current, viewer } = plan
+  const { cycle, steps, current, viewer } = plan
   const place = steps.findIndex(({ key }) => key === current)
 
   return (
@@ -22,17 +22,26 @@ export function CycleBar({ plan }: { plan: PlanView }) {
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         <p className="text-lg font-bold md:text-xl">
           {isPrepared(plan)
-            ? t('cycle.rounds', { number: steps.length })
+            ? lengthOf(cycle, t)
             : current === null
               ? t('cycle.over')
-              : t('cycle.round', { number: place + 1, all: steps.length })}
+              : t(cycle.kind === 'simple' ? 'cycle.round' : 'cycle.week', { number: place + 1, all: steps.length })}
         </p>
-        <div aria-hidden className="flex gap-1">
-          {steps.map(({ key, finishedOn }) => (
-            <span
-              key={key}
-              className={`h-2.5 min-w-0 flex-1 rounded-full ${finishedOn ? 'bg-action' : key === current ? 'bg-map-2' : 'bg-white'}`}
-            />
+        <div aria-hidden className="flex gap-3">
+          {partsOf(plan).map(({ name, keys }, index) => (
+            <div key={index} className="flex min-w-0 flex-col gap-1" style={{ flex: keys.length }}>
+              <div className="flex gap-0.5 md:gap-1">
+                {steps
+                  .filter(({ key }) => keys.includes(key))
+                  .map(({ key, finishedOn }) => (
+                    <span
+                      key={key}
+                      className={`h-2.5 min-w-0 flex-1 rounded-full ${finishedOn ? 'bg-action' : key === current ? 'bg-map-2' : 'bg-white'}`}
+                    />
+                  ))}
+              </div>
+              {name && <span className="hidden truncate md:block">{name}</span>}
+            </div>
           ))}
         </div>
       </div>
@@ -48,47 +57,5 @@ export function CycleBar({ plan }: { plan: PlanView }) {
       )}
       {isOpen && <CycleSheet plan={plan} onClose={() => setIsOpen(false)} />}
     </section>
-  )
-}
-
-function CycleSheet({ plan, onClose }: { plan: PlanView; onClose: () => void }) {
-  const { t } = useTranslation()
-  const { steps, current, trainings, cycle } = plan
-  const [repeats, setRepeats] = useState(String(cycle.repeats))
-  const setCycle = useMutation(api.programs.setCycle)
-  const { save, state } = useSaving(async () => {
-    await setCycle({ plan: plan.of, cycle: { kind: 'simple', repeats: Number(repeats) } })
-    onClose()
-  })
-  // What the client has begun can't be taken away.
-  const isBegun = trainings.some(({ decision }) => decision)
-  const begun = steps.filter(({ key, finishedOn }) => finishedOn || (key === current && isBegun)).length
-
-  return (
-    <Sheet title={t('cycle.title')} keepOpen onClose={onClose}>
-      <form
-        className="flex flex-col gap-6"
-        onSubmit={(event) => {
-          event.preventDefault()
-          void save()
-        }}
-      >
-        <p className="max-w-3xl text-lg md:text-xl">{t('cycle.simpleText')}</p>
-        <Field
-          className="max-w-xs"
-          label={t('cycle.repeats')}
-          type="number"
-          inputMode="numeric"
-          min={Math.max(1, begun)}
-          max={MAX_STEPS}
-          step={1}
-          required
-          autoFocus
-          value={repeats}
-          onChange={(event) => setRepeats(event.target.value)}
-        />
-        <SaveButtons state={state} onCancel={onClose} />
-      </form>
-    </Sheet>
   )
 }

@@ -28,7 +28,7 @@ export function TrainingSheet({
   const rename = useMutation(api.trainings.rename)
   const remove = useMutation(api.trainings.remove)
   const { save, state } = useSaving(async () => {
-    await (training ? rename({ id: training.id, name }) : create({ plan: plan.of, name }))
+    await (training ? rename({ id: training.id, name }) : create({ plan: plan.of, name, step: plan.shown }))
     onClose()
   })
 

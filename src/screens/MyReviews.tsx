@@ -42,7 +42,7 @@ function ReviewText({ review: { coachName, at, text, place, changes } }: { revie
     <div className="flex max-w-3xl flex-col gap-2">
       <p>
         <strong>{coachName ?? t('home.noName')}</strong>, {formatMoment(at, currentLanguage())}
-        {place && `, ${t('review.about', place)}`}
+        {place && `, ${t(place.mesocycle === null ? 'review.about' : 'review.aboutWeek', { ...place })}`}
       </p>
       {(text || changes.length === 0) && (
         <p className="text-lg whitespace-pre-wrap wrap-anywhere md:text-xl">{text || t('review.allWell')}</p>

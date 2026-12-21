@@ -7,8 +7,16 @@ import { WeekMap } from './WeekMap'
  * The client's trainings and their week on the body map. The coach can change the plan here, the
  * client starts a training; both enter results.
  */
-export function Plan({ client, week }: { client: ClientPage; week: string }) {
-  const trainings = <TrainingList key="trainings" plan={planOfClient(client)} week={week} />
+export function Plan({
+  client,
+  week,
+  onShow,
+}: {
+  client: ClientPage
+  week: string
+  onShow: (step: string) => void
+}) {
+  const trainings = <TrainingList key="trainings" plan={planOfClient(client)} week={week} onShow={onShow} />
   const map = <WeekMap key="map" client={client} />
   const isCoach = client.viewer === 'coach'
   return (

@@ -5,8 +5,12 @@ import { hasComments } from './comments'
 import { whatIs } from './ownExercises'
 import { activeExercises, vExerciseFields, vSet, vTrainingColor } from './trainings'
 
-/** A step of a cycle, and the day the client finished it. */
-export const vStep = v.object({ key: v.string(), finishedOn: v.union(v.string(), v.null()) })
+/** A step of a cycle, the day the client finished it, and how many trainings it has. */
+export const vStep = v.object({
+  key: v.string(),
+  finishedOn: v.union(v.string(), v.null()),
+  trainings: v.number(),
+})
 
 /** The newest results of an exercise that a screen shows: a year of weekly training. */
 const MAX_RESULTS_SHOWN = 52

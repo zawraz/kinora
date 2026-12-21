@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { getFunctionName, type FunctionReference } from 'convex/server'
 import { ConvexError } from 'convex/values'
@@ -8,9 +8,12 @@ import { t } from '../test/t'
 import { Plans } from './Plans'
 import { PreparedPlan } from './PreparedPlan'
 
-const backend = vi.hoisted(() => ({ queries: {} as Record<string, unknown>, mutate: vi.fn() }))
+const backend = vi.hoisted(() => ({ queries: {} as Record<string, unknown>, asked: {} as Record<string, unknown>, mutate: vi.fn() }))
 vi.mock('convex/react', () => ({
-  useQuery: (query: FunctionReference<'query'>) => backend.queries[getFunctionName(query)],
+  useQuery: (query: FunctionReference<'query'>, args: unknown) => {
+    backend.asked[getFunctionName(query)] = args
+    return backend.queries[getFunctionName(query)]
+  },
   useMutation: (mutation: FunctionReference<'mutation'>) => (args: unknown) =>
     backend.mutate(getFunctionName(mutation), args),
 }))
@@ -25,7 +28,8 @@ const open = (fields: object = {}) => {
     client: { id: 'u2', name: 'Marek' },
     isClientBusy: false,
     cycle: { kind: 'simple', repeats: 2 },
-    steps: [{ key: '1', finishedOn: null }, { key: '2', finishedOn: null }],
+    steps: [{ key: '1', finishedOn: null, trainings: 1 }, { key: '2', finishedOn: null, trainings: 1 }],
+    shown: '1',
     trainings: [TRAINING],
     ...fields,
   }
@@ -63,6 +67,46 @@ it('can’t confirm a plan without exercises, and changes them without results',
   await userEvent.click(button(t('client.save')))
   expect(backend.mutate).toHaveBeenLastCalledWith('exercises:update', expect.objectContaining({ id: 'e1' }))
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+})
+
+it('spreads the plan over mesocycles, each week with its own trainings', async () => {
+  const { unmount } = open({ state: 'template', client: null })
+  await userEvent.click(button(t('cycle.change')))
+  await userEvent.click(button(t('cycle.kinds.periodized')))
+  expect(screen.getByText('Liczba tygodni: 12')).toBeInTheDocument()
+  // A longer first block with another lighter week, and one block less.
+  const first = within(screen.getByRole('group', { name: 'Mezocykl 1' }))
+  await userEvent.clear(first.getByLabelText(t('cycle.weekCount')))
+  await userEvent.type(first.getByLabelText(t('cycle.weekCount')), '5')
+  await userEvent.click(first.getByRole('button', { name: 'Tydzień 5' }))
+  await userEvent.click(first.getByRole('button', { name: 'Tydzień 4' }))
+  await userEvent.click(button(t('cycle.removeMesocycle', { number: 3 })))
+  await userEvent.click(button(t('client.save')))
+  const weeks = (keys: string[], lighter: string) => keys.map((key) => ({ key, isLighter: key === lighter }))
+  expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('programs:setCycle', {
+    plan: { programId: 'p1' },
+    cycle: {
+      kind: 'periodized',
+      mesocycles: [
+        { name: 'Hipertrofia', goal: 'duża objętość, umiarkowany ciężar', microcycles: weeks(['1', '2', '3', '4', '5'], '5') },
+        { name: 'Siła', goal: 'średnia objętość, duży ciężar', microcycles: weeks(['6', '7', '8', '9'], '9') },
+      ],
+    },
+  })
+  unmount()
+
+  const cycle = {
+    kind: 'periodized',
+    mesocycles: [{ name: 'Siła', goal: '', microcycles: [{ key: '1', isLighter: false }, { key: '7', isLighter: true }] }],
+  }
+  const steps = [{ key: '1', finishedOn: null, trainings: 1 }, { key: '7', finishedOn: null, trainings: 0 }]
+  open({ state: 'template', client: null, cycle, steps, shown: '7', trainings: [] })
+  expect(screen.getByText(t('cycle.lighterHint'))).toBeInTheDocument()
+  expect(screen.getByText('Tygodnie bez treningów: 2')).toBeInTheDocument()
+  await userEvent.click(button(t('cycle.copyPrevious')))
+  expect(backend.mutate).toHaveBeenLastCalledWith('trainings:copyPrevious', { plan: { programId: 'p1' }, step: '7' })
+  await userEvent.selectOptions(screen.getByLabelText(t('cycle.shownWeek')), '1')
+  expect(backend.asked['programs:prepared']).toEqual({ id: 'p1', step: '1' })
 })
 
 it('gives a template to a client as a draft, unless one is already being prepared', async () => {

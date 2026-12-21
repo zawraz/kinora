@@ -128,9 +128,11 @@ export default defineSchema({
     programId: v.optional(v.id('programs')),
     name: v.string(),
     color: vTrainingColor,
+    /** The step of a periodized plan it is for. In a simple cycle every step has all the trainings. */
+    microcycle: v.optional(v.string()),
     endedAt: v.optional(v.number()),
   })
-    .index('by_programId_and_endedAt', ['programId', 'endedAt'])
+    .index('by_programId_and_endedAt_and_microcycle', ['programId', 'endedAt', 'microcycle'])
     .index('by_clientId_and_programId_and_endedAt', ['clientId', 'programId', 'endedAt']),
   exercises: defineTable(
     v.union(

@@ -1,6 +1,7 @@
 import { v, type Infer } from 'convex/values'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
+import { currentStep, finishedSteps } from './steps'
 
 /** One thing a coach did to a client's plan. `name` is what it was called then; a cycle has none. */
 export const vPlanChange = v.object({
@@ -25,11 +26,11 @@ export const showChange = ({ kind, what, name }: Doc<'planChanges'>): PlanChange
 
 /**
  * Remembers a change to the plan a client follows, for the next review. Not before they have begun
- * it: until then the coach is still writing it.
+ * it: until then the coach is still writing it. The same goes for the later weeks of a periodized plan.
  */
 export async function noteChange(
   ctx: MutationCtx,
-  { programId, clientId }: Pick<Doc<'trainings'>, 'programId' | 'clientId'>,
+  { programId, clientId, microcycle }: Pick<Doc<'trainings'>, 'programId' | 'clientId' | 'microcycle'>,
   change: PlanChange & { subject: string },
 ): Promise<void> {
   if (!clientId || !programId) return
@@ -37,7 +38,12 @@ export async function noteChange(
     .query('completions')
     .withIndex('by_programId_and_step', (q) => q.eq('programId', programId))
     .first()
-  if (begun) await addChange(ctx, clientId, change)
+  if (!begun) return
+  if (microcycle !== undefined) {
+    const program = await ctx.db.get('programs', programId)
+    if (program && currentStep(program.cycle, await finishedSteps(ctx, programId)) !== microcycle) return
+  }
+  await addChange(ctx, clientId, change)
 }
 
 export async function addChange(

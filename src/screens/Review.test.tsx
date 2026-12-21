@@ -20,7 +20,7 @@ vi.mock('convex/react', () => ({
 
 const STEP = {
   id: 's1',
-  place: { number: 1, all: 4 },
+  place: { number: 1, all: 4, mesocycle: null },
   finishedOn: '2026-01-05',
   trainings: [
     { name: 'Trening A', date: '2026-01-04', isSkipped: false },
@@ -31,7 +31,7 @@ const show = (pending: object = {}, client: object = {}, onDone = vi.fn()) => {
   backend.queries['reviews:pending'] = {
     id: 'u2', name: 'Marek', steps: [STEP], changes: [], cycleFrom: '2026-01-01', programFrom: '', ...pending,
   }
-  backend.queries['trainings:ofClient'] = { id: 'u2', trainings: [{ id: 't1' }], current: '2', draft: null, next: null, ...client }
+  backend.queries['trainings:ofClient'] = { id: 'u2', steps: [{ key: '1', trainings: 1 }], trainings: [{ id: 't1' }], current: '2', draft: null, next: null, ...client }
   render(<Review clientId="u2" onDone={onDone} />)
   return onDone
 }
@@ -71,6 +71,11 @@ it('shows the round and the progress over a chosen time', async () => {
   expect(from()).toBe(weekStart(today()))
   await userEvent.click(button(t('review.spans.ever')))
   expect(from()).toBe('')
+})
+
+it('names the mesocycle a week belongs to', () => {
+  show({ steps: [{ ...STEP, place: { number: 5, all: 12, mesocycle: 'Siła' } }] })
+  expect(screen.getByText('Tydzień 5 z 12 (Siła), ukończony 5 stycznia 2026')).toBeInTheDocument()
 })
 
 it('finishes with nothing to add, or with remarks', async () => {
@@ -124,7 +129,7 @@ it('goes on with a plan already being prepared instead of starting another', () 
 })
 
 it('tells the client the remarks and what was changed', () => {
-  const REVIEW = { id: 'v1', coachName: 'Ola', at: 0, text: '', place: { number: 2, all: 4 }, changes: [] }
+  const REVIEW = { id: 'v1', coachName: 'Ola', at: 0, text: '', place: { number: 2, all: 4, mesocycle: null }, changes: [] }
   backend.queries['reviews:mine'] = [
     { ...REVIEW, text: 'Świetnie', changes: [{ kind: 'removed', what: 'exercise', name: 'Dipy' }, { kind: 'added', what: 'plan', name: '' }] },
     { ...REVIEW, id: 'v2' },

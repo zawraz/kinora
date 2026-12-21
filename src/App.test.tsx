@@ -39,7 +39,7 @@ const signedInAs = (role: 'coach' | 'client' | null, isAdmin = false) => {
     'coachings:board': [],
     'coachings:coach': null,
     'invitations:mine': 'abc123',
-    'trainings:ofClient': { id: 'u1', name: 'Ola', viewer: 'client', trainings: [], week: { sets: 0, bodyParts: [] } },
+    'trainings:ofClient': { id: 'u1', name: 'Ola', viewer: 'client', cycle: { kind: 'simple', repeats: 1 }, steps: [], trainings: [], week: { sets: 0, bodyParts: [] } },
   }
 }
 
@@ -50,6 +50,9 @@ const card = (id: string, name: string | null, fields: object = {}) => ({
   hasPlan: true,
   step: 1,
   steps: 4,
+  isStepEmpty: false,
+  isPeriodized: false,
+  mesocycle: null,
   completed: 0,
   skipped: 0,
   all: 8,

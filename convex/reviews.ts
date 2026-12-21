@@ -4,12 +4,13 @@ import { mutation, query, type QueryCtx } from './_generated/server'
 import { BODY_PARTS, vBodyPart, type BodyPart } from './model/bodyParts'
 import { arrangedClients } from './model/coachings'
 import { newComments } from './model/comments'
-import { stepsOf } from './model/cycles'
-import { checkDate } from './model/dates'
+import { mesocycleOf, stepsOf } from './model/cycles'
+import { addDays, checkDate } from './model/dates'
 import { bodyPartsOf, whatIs } from './model/ownExercises'
 import { showChange, untoldChanges, vPlanChange } from './model/planChanges'
 import { activeProgram, unreviewedSteps } from './model/programs'
 import { MAX_REMARKS } from './model/reviews'
+import { currentStep, finishedSteps } from './model/steps'
 import { checkText, requireTrainingClient, trainingClient, vMeasure, vSet } from './model/trainings'
 import { currentUser, requireCoach } from './model/users'
 
@@ -35,13 +36,32 @@ export const queue = query({
   },
 })
 
-/** Where a finished step was in its cycle, from 1. */
-const vPlace = v.object({ number: v.number(), all: v.number() })
+/** Where a finished step was in its cycle, from 1, and in which mesocycle, if there are any. */
+const vPlace = v.object({ number: v.number(), all: v.number(), mesocycle: v.union(v.string(), v.null()) })
 
 async function placeOf(ctx: QueryCtx, { programId, step }: Doc<'finishedSteps'>) {
   const program = await ctx.db.get('programs', programId)
   const steps = program ? stepsOf(program.cycle) : []
-  return { number: steps.indexOf(step) + 1, all: steps.length }
+  return {
+    number: steps.indexOf(step) + 1,
+    all: steps.length,
+    mesocycle: (program && mesocycleOf(program.cycle, step)?.name) ?? null,
+  }
+}
+
+/**
+ * The first day of the mesocycle of the step under review, or of the one the client is at without
+ * any; null for the first mesocycle and in a simple cycle.
+ */
+async function mesocycleStart(ctx: QueryCtx, program: Doc<'programs'>, reviewed?: Doc<'finishedSteps'>) {
+  const { _id, cycle } = program
+  const finished = await finishedSteps(ctx, _id)
+  const steps = stepsOf(cycle)
+  const step = reviewed?.programId === _id ? reviewed.step : (currentStep(cycle, finished) ?? steps.at(-1)!)
+  const first = mesocycleOf(cycle, step)?.microcycles[0]?.key
+  const before = first && steps[steps.indexOf(first) - 1]
+  const last = finished.find((each) => each.step === before)
+  return last ? addDays(last.finishedOn, 1) : null
 }
 
 /** The client, when the signed-in user is their coach. The id comes from the page's address. */
@@ -68,7 +88,7 @@ export const pending = query({
         }),
       ),
       changes: v.array(vPlanChange),
-      /** The first days of the cycle and of the whole program; empty from the very beginning. */
+      /** The first days of the cycle (the mesocycle, if there are any) and of the whole program; empty from the very beginning. */
       cycleFrom: v.string(),
       programFrom: v.string(),
     }),
@@ -77,12 +97,13 @@ export const pending = query({
     const client = await clientOfCoach(ctx, args.clientId)
     if (!client) return null
     const program = await activeProgram(ctx, client._id)
-    const cycleFrom = program?.startedOn ?? ''
+    const steps = await unreviewedSteps(ctx, client._id)
+    const startedOn = program?.startedOn ?? ''
     return {
       id: client._id,
       name: client.name ?? null,
       steps: await Promise.all(
-        (await unreviewedSteps(ctx, client._id)).map(async (finished) => {
+        steps.map(async (finished) => {
           const completions = await ctx.db
             .query('completions')
             .withIndex('by_programId_and_step', (q) => q.eq('programId', finished.programId).eq('step', finished.step))
@@ -102,8 +123,8 @@ export const pending = query({
         }),
       ),
       changes: (await untoldChanges(ctx, client._id)).map(showChange),
-      cycleFrom,
-      programFrom: program?.seriesStartedOn ?? cycleFrom,
+      cycleFrom: (program && (await mesocycleStart(ctx, program, steps[0]))) ?? startedOn,
+      programFrom: program?.seriesStartedOn ?? startedOn,
     }
   },
 })

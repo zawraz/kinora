@@ -52,7 +52,11 @@ const showPage = (trainings: unknown[] = [{ id: 't1', name: 'Trening A', color: 
     name: 'Marek',
     viewer: 'coach',
     cycle: { kind: 'simple', repeats: 2 },
-    steps: [{ key: '1', finishedOn: '2026-01-05' }, { key: '2', finishedOn: null }],
+    steps: ['2026-01-05', null].map((finishedOn, index) => ({
+      key: String(index + 1),
+      finishedOn,
+      trainings: trainings.length,
+    })),
     current: '2',
     draft: null,
     next: null,
@@ -148,6 +152,41 @@ describe('changing it', () => {
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('programs:setCycle', {
       plan: { clientId: 'u2' },
       cycle: { kind: 'simple', repeats: 4 },
+    })
+  })
+  it('keeps what the client has begun of a periodized plan', async () => {
+    showPage()
+    const block = (name: string, ...keys: string[]) => ({
+      name,
+      goal: '',
+      microcycles: keys.map((key) => ({ key, isLighter: false })),
+    })
+    backend.page = {
+      ...(backend.page as object),
+      cycle: { kind: 'periodized', mesocycles: [block('A', '1'), block('B', '2', '3'), block('C', '4')] },
+      steps: ['2026-01-05', '2026-01-12', null, null].map((finishedOn, index) => ({
+        key: String(index + 1),
+        finishedOn,
+        trainings: 1,
+      })),
+      current: '3',
+      shown: '3',
+    }
+    cleanup()
+    render(<Client id="u2" />)
+    expect(screen.getByText('Tydzień 3 z 4')).toBeInTheDocument()
+    await userEvent.click(button(t('cycle.change')))
+    expect(screen.queryByRole('group', { name: t('cycle.kind') })).not.toBeInTheDocument()
+    const weeks = (number: number) =>
+      within(sheet().getByRole('group', { name: `Mezocykl ${number}` })).getByLabelText(t('cycle.weekCount'))
+    expect(weeks(1)).toHaveAttribute('max', '1')
+    expect(weeks(2)).toHaveAttribute('min', '1')
+    expect(sheet().queryByRole('button', { name: 'Usuń mezocykl 2' })).not.toBeInTheDocument()
+    await userEvent.click(button('Usuń mezocykl 3'))
+    await userEvent.click(button(t('client.save')))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('programs:setCycle', {
+      plan: { clientId: 'u2' },
+      cycle: { kind: 'periodized', mesocycles: [block('A', '1'), block('B', '2', '3')] },
     })
   })
   it('adds a result, starting from the latest one', async () => {
@@ -258,7 +297,11 @@ describe('changing it', () => {
     expect(screen.getByText(t('client.noTrainings'))).toBeInTheDocument()
     await userEvent.click(button(t('client.addTraining')))
     await userEvent.type(screen.getByLabelText(t('client.trainingName')), 'Trening A{Enter}')
-    expect(backend.mutate).toHaveBeenLastCalledWith('trainings:create', { plan: { clientId: 'u2' }, name: 'Trening A' })
+    expect(backend.mutate).toHaveBeenLastCalledWith('trainings:create', {
+      plan: { clientId: 'u2' },
+      name: 'Trening A',
+      step: '2',
+    })
   })
 
   it('renames a training', async () => {
