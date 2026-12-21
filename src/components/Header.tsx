@@ -7,16 +7,19 @@ import { UserMenu } from './UserMenu'
 
 const FOCUS = 'focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-action'
 
-/** At the top of every screen: the app's name leads home, the user's button to the settings. */
+/**
+ * Stays at the top of every screen while the page scrolls under it: the app's name leads home, the
+ * user's button to the settings. Its height is `--spacing-header`, which the page leaves free.
+ */
 export function Header({ online }: { online: boolean }) {
   const { t } = useTranslation()
 
   return (
-    <header className="flex items-center justify-between gap-4 px-6 py-2 md:px-12 md:py-3">
+    <header className="fixed inset-x-0 top-0 z-30 flex h-header items-center justify-between gap-4 bg-white px-6 md:px-12">
       <button
         type="button"
         onClick={() => goTo(HOME)}
-        className={`min-h-12 cursor-pointer rounded-lg text-2xl font-extrabold md:text-3xl ${FOCUS}`}
+        className={`min-h-11 cursor-pointer rounded-lg text-2xl font-extrabold ${FOCUS}`}
       >
         {t('appTitle')}
       </button>
@@ -41,9 +44,9 @@ function SettingsButton() {
       aria-label={t('settings.title')}
       aria-current={path === SETTINGS ? 'page' : undefined}
       onClick={() => goTo(SETTINGS)}
-      className={`flex size-12 cursor-pointer items-center justify-center rounded-2xl bg-quiet aria-[current]:bg-ink aria-[current]:text-white md:size-14 ${FOCUS}`}
+      className={`flex size-11 cursor-pointer items-center justify-center rounded-2xl bg-quiet aria-[current]:bg-ink aria-[current]:text-white ${FOCUS}`}
     >
-      <SettingsIcon aria-hidden className="size-6 md:size-7" />
+      <SettingsIcon aria-hidden className="size-6" />
     </button>
   )
 }

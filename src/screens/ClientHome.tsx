@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next'
 import type { Id } from '../../convex/_generated/dataModel'
 import { api } from '../../convex/_generated/api'
 import { Title } from '../components/Title'
-import { YourPlan } from '../components/YourPlan'
 import { currentLanguage } from '../i18n'
 import { formatWeek, today, weekStart } from '../lib/dates'
 import { Plan } from './client/Plan'
@@ -31,7 +30,6 @@ export function ClientHome({ id, name }: { id: Id<'users'>; name: string | null 
             {yourCoach}
           </section>
         )}
-        <YourPlan />
       </main>
     )
   }
@@ -47,7 +45,6 @@ export function ClientHome({ id, name }: { id: Id<'users'>; name: string | null 
         )}
       </div>
       {page && <Plan client={page} week={week} />}
-      <YourPlan />
     </main>
   )
 }
