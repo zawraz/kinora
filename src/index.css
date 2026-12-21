@@ -44,3 +44,9 @@
 body {
   @apply bg-white font-sans text-ink;
 }
+
+/* Netlify's free plan adds a "Powered by Netlify" badge over the app's bottom edge: an iframe
+   with inline styles, hence !important. It only exists on deploys, not on the dev server. */
+#nl-badge-frame {
+  display: none !important;
+}
