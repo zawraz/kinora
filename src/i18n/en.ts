@@ -44,6 +44,12 @@ export const en: Messages = {
     yourCoach: 'Your coach',
     noCoach: 'Ask your coach for an invitation: a link or a QR code.',
     noName: 'No name',
+    move: 'Move: {{name}}',
+    moveHint: 'Press space to pick up the card, the arrows to move it, space to put it down, or escape to cancel.',
+    moving: 'Picked up {{name}}, place {{place}} of {{all}}.',
+    movedTo: '{{name}}: place {{place}} of {{all}}.',
+    dropped: 'Put down {{name}}, place {{place}} of {{all}}.',
+    moveCancelled: 'Moving cancelled: {{name}}.',
   },
   invite: {
     title: 'Invite clients',

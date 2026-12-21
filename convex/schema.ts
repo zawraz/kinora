@@ -45,6 +45,8 @@ export default defineSchema({
     coachId: v.id('users'),
     clientId: v.id('users'),
     endedAt: v.optional(v.number()),
+    /** Where the coach put the client among the others; missing until they do. */
+    position: v.optional(v.number()),
   })
     .index('by_coachId_and_endedAt', ['coachId', 'endedAt'])
     .index('by_clientId_and_endedAt', ['clientId', 'endedAt']),
