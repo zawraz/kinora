@@ -4,14 +4,16 @@ import { api } from '../convex/_generated/api'
 import { Header } from './components/Header'
 import { Message } from './components/Message'
 import { RoleSwitch } from './components/RoleSwitch'
-import { clientId, INVITE, invitationCode, SETTINGS, usePath } from './lib/path'
+import { clientId, INVITE, invitationCode, SETTINGS, trainingId, usePath } from './lib/path'
 import { Client } from './screens/client/Client'
 import { ChooseRole } from './screens/ChooseRole'
+import { ClientHome } from './screens/ClientHome'
 import { Home } from './screens/Home'
 import { Invite } from './screens/Invite'
 import { Join } from './screens/Join'
 import { Settings } from './screens/Settings'
 import { SignIn } from './screens/SignIn'
+import { Workout } from './screens/Workout'
 
 function SignedIn() {
   const { t } = useTranslation()
@@ -23,7 +25,10 @@ function SignedIn() {
   if (path === INVITE && me.role === 'coach') return <Invite />
   const client = clientId(path)
   if (client && me.role === 'coach') return <Client key={client} id={client} />
-  return <Home name={me.name} role={me.role} />
+  if (me.role === 'coach') return <Home name={me.name} />
+  const training = trainingId(path)
+  if (training) return <Workout key={training} id={training} clientId={me.id} />
+  return <ClientHome id={me.id} name={me.name} />
 }
 
 function Online() {

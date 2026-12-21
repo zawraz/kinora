@@ -3,6 +3,7 @@ import type { Doc, Id } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
 import { vBodyPart } from './bodyParts'
 import { activeCoaching } from './coachings'
+import type { Role } from './roles'
 import { currentUser } from './users'
 
 /** The card colours a training can have; see src/lib/trainingColors.ts. */
@@ -38,20 +39,38 @@ export const MAX_TRAININGS = 10
 export const MAX_EXERCISES = 20
 export const MAX_SETS = 10
 
+/** What can be done to a client's training, and who may: the client, or their current coach. */
+const MAY = {
+  changePlan: ['coach'],
+  enterResults: ['coach', 'client'],
+  comment: ['client'],
+  reply: ['coach'],
+} satisfies Record<string, readonly Role[]>
+export type TrainingAction = keyof typeof MAY
+
+export const may = (viewer: Role, action: TrainingAction) => (MAY[action] as readonly Role[]).includes(viewer)
+
 /**
- * The client whose training the signed-in user may see and change, or null when they may not. Only
- * the client's current coach may for now; this is the place to let clients in.
+ * The client whose training the signed-in user may see, and as whom they see it; null when they may
+ * not. Only the client and their current coach may.
  */
-export async function trainingClient(ctx: QueryCtx, clientId: Id<'users'>): Promise<Doc<'users'> | null> {
+export async function trainingClient(
+  ctx: QueryCtx,
+  clientId: Id<'users'>,
+): Promise<{ client: Doc<'users'>; viewer: Role } | null> {
   const user = await currentUser(ctx)
+  if (user?.role === 'client') return user._id === clientId ? { client: user, viewer: 'client' } : null
   if (user?.role !== 'coach') return null
   const coaching = await activeCoaching(ctx, clientId)
-  return coaching?.coachId === user._id ? await ctx.db.get('users', clientId) : null
+  const client = coaching?.coachId === user._id ? await ctx.db.get('users', clientId) : null
+  return client && { client, viewer: 'coach' }
 }
 
-/** Throws unless the signed-in user may change the client's training. */
-export async function requireTrainingClient(ctx: QueryCtx, clientId: Id<'users'>): Promise<void> {
-  if ((await trainingClient(ctx, clientId)) === null) throw new ConvexError({ code: 'NOT_YOUR_CLIENT' })
+/** Throws unless the signed-in user may do this to the client's training. */
+export async function requireTrainingClient(ctx: QueryCtx, clientId: Id<'users'>, action: TrainingAction): Promise<void> {
+  const access = await trainingClient(ctx, clientId)
+  if (access === null) throw new ConvexError({ code: 'NOT_YOUR_CLIENT' })
+  if (!may(access.viewer, action)) throw new ConvexError({ code: 'NOT_ALLOWED' })
 }
 
 /** A client's trainings, oldest first. */
@@ -70,19 +89,27 @@ export async function activeExercises(ctx: QueryCtx, trainingId: Id<'trainings'>
     .take(MAX_EXERCISES)
 }
 
-/** The training, when it is still in use and the signed-in user may change it. */
-export async function requireTraining(ctx: QueryCtx, id: Id<'trainings'>): Promise<Doc<'trainings'>> {
+/** The training, when it is still in use and the signed-in user may do this to it. */
+export async function requireTraining(
+  ctx: QueryCtx,
+  id: Id<'trainings'>,
+  action: TrainingAction,
+): Promise<Doc<'trainings'>> {
   const training = await ctx.db.get('trainings', id)
   if (!training || training.endedAt !== undefined) throw new ConvexError({ code: 'TRAINING_NOT_FOUND' })
-  await requireTrainingClient(ctx, training.clientId)
+  await requireTrainingClient(ctx, training.clientId, action)
   return training
 }
 
-/** The exercise, when it is still in use and the signed-in user may change it. */
-export async function requireExercise(ctx: QueryCtx, id: Id<'exercises'>): Promise<Doc<'exercises'>> {
+/** The exercise, when it is still in use and the signed-in user may do this to it. */
+export async function requireExercise(
+  ctx: QueryCtx,
+  id: Id<'exercises'>,
+  action: TrainingAction,
+): Promise<Doc<'exercises'>> {
   const exercise = await ctx.db.get('exercises', id)
   if (!exercise || exercise.endedAt !== undefined) throw new ConvexError({ code: 'EXERCISE_NOT_FOUND' })
-  await requireTraining(ctx, exercise.trainingId)
+  await requireTraining(ctx, exercise.trainingId, action)
   return exercise
 }
 
@@ -92,7 +119,7 @@ export function nextColor(trainings: Pick<Doc<'trainings'>, 'color'>[]): Trainin
   return COLORS.reduce((best, color) => (uses(color) < uses(best) ? color : best))
 }
 
-function checkText(text: string, max: number): string {
+export function checkText(text: string, max: number): string {
   const trimmed = text.trim()
   if (trimmed.length > max) throw new ConvexError({ code: 'TOO_LONG' })
   return trimmed

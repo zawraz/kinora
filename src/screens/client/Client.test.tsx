@@ -11,12 +11,15 @@ const backend = vi.hoisted(() => ({
   page: undefined as unknown,
   library: undefined as unknown,
   guide: undefined as unknown,
+  comments: undefined as unknown,
   mutate: vi.fn(),
 }))
 vi.mock('convex/react', () => ({
   useQuery: (query: FunctionReference<'query'>) => {
     const name = getFunctionName(query)
-    return name === 'library:list' ? backend.library : name === 'library:guide' ? backend.guide : backend.page
+    if (name === 'library:list') return backend.library
+    if (name === 'library:guide') return backend.guide
+    return name === 'comments:list' ? backend.comments : backend.page
   },
   useMutation: (mutation: FunctionReference<'mutation'>) => (args: unknown) =>
     backend.mutate(getFunctionName(mutation), args),
@@ -38,6 +41,7 @@ const showPage = (trainings: unknown[] = [{ id: 't1', name: 'Trening A', color: 
   backend.page = {
     id: 'u2',
     name: 'Marek',
+    viewer: 'coach',
     trainings,
     week: { sets: 2, bodyParts: BODY_PARTS.map((part) => ({ part, sets: part === 'hamstrings' ? 2 : 0 })) },
   }
@@ -61,6 +65,7 @@ const BENCH_PRESS = {
 
 beforeEach(() => {
   backend.library = [BENCH_PRESS, { ...BENCH_PRESS, id: 'l2', name: 'Plank', primary: ['abs'], equipment: 'body only' }]
+  backend.comments = []
   backend.guide = { instructions: ['Lie down.', 'Push.'], images: ['https://example.test/0.jpg', 'https://example.test/1.jpg'] }
   backend.mutate.mockReset().mockResolvedValue(null)
   vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -219,5 +224,44 @@ describe('changing it', () => {
     await userEvent.click(button('Zmień trening: Trening A'))
     await userEvent.type(screen.getByLabelText(t('client.trainingName')), ' i nogi{Enter}')
     expect(backend.mutate).toHaveBeenLastCalledWith('trainings:rename', { id: 't1', name: 'Trening A i nogi' })
+  })
+})
+
+describe('comments', () => {
+  const MESSAGE = { text: 'Boli kolano', authorName: 'Marek', isMine: false, at: Date.UTC(2026, 11, 21, 12) }
+  const REPLY = { id: 'c2', text: 'Mniej kg', authorName: 'Ola', isMine: true, at: Date.UTC(2026, 11, 21, 13) }
+
+  it('shows nothing about comments to a coach when there are none', async () => {
+    showPage()
+    expect(screen.queryByRole('button', { name: /^Komentarze/ })).not.toBeInTheDocument()
+    await userEvent.click(button(/^RDL/))
+    expect(sheet().queryByRole('heading', { name: t('comments.title') })).not.toBeInTheDocument()
+  })
+
+  it('lets the coach answer a comment but not change it', async () => {
+    backend.comments = [{ ...MESSAGE, id: 'c1', replies: [] }]
+    showPage([{ id: 't1', name: 'A', color: 'a', hasComments: true, exercises: [{ ...RDL, hasComments: true }] }])
+    await userEvent.click(button(/^RDL.*Są komentarze/))
+    expect(sheet().getByText('Boli kolano')).toBeInTheDocument()
+    expect(sheet().queryByRole('button', { name: t('comments.change') })).not.toBeInTheDocument()
+    expect(sheet().queryByRole('button', { name: t('comments.add') })).not.toBeInTheDocument()
+    await userEvent.click(button(t('comments.reply')))
+    await userEvent.type(screen.getByLabelText(t('comments.yourReply')), 'Mniej kg')
+    await userEvent.click(button(t('client.save')))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('comments:reply', { to: 'c1', text: 'Mniej kg' })
+  })
+
+  it('changes and deletes one’s own message', async () => {
+    backend.comments = [{ ...MESSAGE, id: 'c1', replies: [REPLY] }]
+    showPage([{ id: 't1', name: 'A', color: 'a', hasComments: true, exercises: [] }])
+    await userEvent.click(button('Komentarze: A'))
+    await userEvent.click(button(t('comments.change')))
+    await userEvent.type(screen.getByLabelText(t('comments.yourReply')), '!')
+    await userEvent.click(button(t('client.save')))
+    expect(backend.mutate).toHaveBeenLastCalledWith('comments:update', { id: 'c2', text: 'Mniej kg!' })
+    await userEvent.click(button(t('comments.change')))
+    await userEvent.click(button(t('comments.remove')))
+    await userEvent.click(button(t('comments.remove')))
+    expect(backend.mutate).toHaveBeenLastCalledWith('comments:remove', { id: 'c2' })
   })
 })

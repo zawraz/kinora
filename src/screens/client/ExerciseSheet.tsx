@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { api } from '../../../convex/_generated/api'
+import type { Role } from '../../../convex/model/roles'
 import type { ExerciseFields } from '../../../convex/model/trainings'
 import { Button } from '../../components/Button'
 import { ProgressChart } from '../../components/ProgressChart'
@@ -13,6 +14,7 @@ import { currentLanguage } from '../../i18n'
 import { formatFullDay } from '../../lib/dates'
 import { fieldsFrom, type Search } from '../../lib/library'
 import { changeOf, formatSets, pointsOf, quantitiesOf, type Exercise, type Quantity, type Result } from '../../lib/progress'
+import { Comments } from './Comments'
 import { ExerciseForm } from './ExerciseForm'
 import { Guide } from './Guide'
 import { LibraryPicker } from './LibraryPicker'
@@ -53,17 +55,42 @@ export function NewExerciseSheet({ trainingId, onClose }: { trainingId: Id<'trai
 
 type Mode = { kind: 'progress' } | { kind: 'exercise' } | { kind: 'result'; result?: Result }
 
-/** An exercise in detail: its graph and results, with the forms that change them in the same place. */
-export function ExerciseSheet({ exercise, onClose }: { exercise: Exercise; onClose: () => void }) {
+/**
+ * An exercise in detail: its graph, results and comments, with the forms that change them in the same
+ * place. Only the coach can change the exercise itself.
+ */
+export function ExerciseSheet({
+  trainingId,
+  exercise,
+  viewer,
+  onClose,
+}: {
+  trainingId: Id<'trainings'>
+  exercise: Exercise
+  viewer: Role
+  onClose: () => void
+}) {
   const { t } = useTranslation()
   const [mode, setMode] = useState<Mode>({ kind: 'progress' })
+  const [isWriting, setIsWriting] = useState(false)
   const update = useMutation(api.exercises.update)
   const remove = useMutation(api.exercises.remove)
   const showProgress = () => setMode({ kind: 'progress' })
+  // The comments leave the screen, along with a half-written one.
+  const change = (next: Mode) => {
+    setIsWriting(false)
+    setMode(next)
+  }
 
   return (
-    <Sheet title={exercise.name} keepOpen={mode.kind !== 'progress'} onClose={onClose}>
-      {mode.kind === 'progress' && <Progress exercise={exercise} onChange={setMode} />}
+    <Sheet title={exercise.name} keepOpen={mode.kind !== 'progress' || isWriting} onClose={onClose}>
+      {mode.kind === 'progress' && (
+        <>
+          <Progress exercise={exercise} viewer={viewer} onChange={change} />
+          <Comments trainingId={trainingId} exerciseId={exercise.id} viewer={viewer} onWriting={setIsWriting} />
+          {exercise.libraryId && <Guide libraryId={exercise.libraryId} />}
+        </>
+      )}
       {mode.kind === 'result' && <ResultForm exercise={exercise} result={mode.result} onDone={showProgress} />}
       {mode.kind === 'exercise' && (
         <>
@@ -89,7 +116,15 @@ export function ExerciseSheet({ exercise, onClose }: { exercise: Exercise; onClo
   )
 }
 
-function Progress({ exercise, onChange }: { exercise: Exercise; onChange: (mode: Mode) => void }) {
+function Progress({
+  exercise,
+  viewer,
+  onChange,
+}: {
+  exercise: Exercise
+  viewer: Role
+  onChange: (mode: Mode) => void
+}) {
   const { t } = useTranslation()
   const { results, measure, note } = exercise
   const quantities = quantitiesOf(exercise)
@@ -108,9 +143,11 @@ function Progress({ exercise, onChange }: { exercise: Exercise; onChange: (mode:
         <Button look="action" className="flex-auto md:flex-none" onClick={() => onChange({ kind: 'result' })}>
           {t('client.addResult')}
         </Button>
-        <Button look="quiet" className="flex-auto md:flex-none" onClick={() => onChange({ kind: 'exercise' })}>
-          {t('client.changeExercise')}
-        </Button>
+        {viewer === 'coach' && (
+          <Button look="quiet" className="flex-auto md:flex-none" onClick={() => onChange({ kind: 'exercise' })}>
+            {t('client.changeExercise')}
+          </Button>
+        )}
       </div>
       {progress ? (
         <div className="grid gap-8 md:grid-cols-[3fr_2fr] md:gap-10">
@@ -169,7 +206,6 @@ function Progress({ exercise, onChange }: { exercise: Exercise; onChange: (mode:
       ) : (
         <p className="rounded-3xl bg-quiet p-6 text-lg md:text-xl">{t('client.noResultsYet')}</p>
       )}
-      {exercise.libraryId && <Guide libraryId={exercise.libraryId} />}
     </>
   )
 }

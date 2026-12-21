@@ -1,0 +1,53 @@
+import { useQuery } from 'convex/react'
+import { useTranslation } from 'react-i18next'
+import type { Id } from '../../convex/_generated/dataModel'
+import { api } from '../../convex/_generated/api'
+import { Title } from '../components/Title'
+import { YourPlan } from '../components/YourPlan'
+import { currentLanguage } from '../i18n'
+import { formatWeek, today, weekStart } from '../lib/dates'
+import { Plan } from './client/Plan'
+
+/** Where a client lands: their trainings, or how to get them. */
+export function ClientHome({ id, name }: { id: Id<'users'>; name: string | null }) {
+  const { t } = useTranslation()
+  const week = weekStart(today())
+  const page = useQuery(api.trainings.ofClient, { clientId: id, weekStart: week })
+  const coach = useQuery(api.coachings.coach)
+  const greeting = <Title>{name ? t('home.greeting', { name }) : t('home.greetingNoName')}</Title>
+  const yourCoach = coach && (
+    <p>
+      {t('home.yourCoach')}: <strong>{coach.name ?? t('home.noName')}</strong>
+    </p>
+  )
+
+  if (page && page.trainings.length === 0) {
+    return (
+      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 p-6 md:max-w-5xl md:justify-center md:gap-8">
+        {greeting}
+        {coach !== undefined && (
+          <section className="flex flex-col gap-2 rounded-3xl bg-card-b p-6 text-lg md:p-10 md:text-2xl">
+            <p>{t(coach ? 'home.client' : 'home.noCoach')}</p>
+            {yourCoach}
+          </section>
+        )}
+        <YourPlan />
+      </main>
+    )
+  }
+  return (
+    <main className="mx-auto flex w-full max-w-[100rem] flex-1 flex-col gap-6 p-6 md:gap-8 md:px-12 min-[150rem]:max-w-[132rem]">
+      <div>
+        {greeting}
+        {page && (
+          <div className="flex flex-wrap gap-x-6 pt-1 text-lg md:text-2xl">
+            <p>{t('client.week', { week: formatWeek(week, currentLanguage()) })}</p>
+            {yourCoach}
+          </div>
+        )}
+      </div>
+      {page && <Plan client={page} week={week} />}
+      <YourPlan />
+    </main>
+  )
+}

@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest'
+import { api } from './_generated/api'
+import { setupTest, signInAs } from './test.setup'
+
+const FIELDS = { name: 'RDL', sets: 3, measure: 'reps', target: '', note: '', bodyParts: [] } as const
+
+async function setup() {
+  const t = setupTest()
+  const coach = await signInAs(t, { name: 'Ola', role: 'coach' })
+  const client = await signInAs(t, { name: 'Marek', role: 'client' })
+  await t.run((ctx) => ctx.db.insert('coachings', { coachId: coach.userId, clientId: client.userId }))
+  const trainingId = await coach.as.mutation(api.trainings.create, { clientId: client.userId, name: 'A' })
+  const exerciseId = await coach.as.mutation(api.exercises.create, { trainingId, fields: { ...FIELDS, bodyParts: [] } })
+  return { t, coach, client, trainingId, exerciseId }
+}
+
+describe('comments', () => {
+  it('go from the client to the coach, on an exercise and on a training, and get replies', async () => {
+    const { coach, client, trainingId, exerciseId } = await setup()
+    const id = await client.as.mutation(api.comments.create, { trainingId, exerciseId, text: ' Boli kolano ' })
+    await client.as.mutation(api.comments.create, { trainingId, text: 'Super trening' })
+    await coach.as.mutation(api.comments.reply, { to: id, text: 'Zmniejsz ciężar' })
+
+    expect(await coach.as.query(api.comments.list, { trainingId, exerciseId })).toMatchObject([
+      { id, text: 'Boli kolano', authorName: 'Marek', isMine: false, replies: [{ text: 'Zmniejsz ciężar', isMine: true }] },
+    ])
+    expect(await client.as.query(api.comments.list, { trainingId, exerciseId })).toMatchObject([
+      { isMine: true, replies: [{ authorName: 'Ola', isMine: false }] },
+    ])
+    expect(await coach.as.query(api.comments.list, { trainingId })).toMatchObject([{ text: 'Super trening', replies: [] }])
+    const page = await coach.as.query(api.trainings.ofClient, { clientId: client.userId, weekStart: '2026-12-14' })
+    expect(page!.trainings[0]).toMatchObject({ hasComments: true, exercises: [{ hasComments: true }] })
+  })
+
+  it('can be changed and deleted by their author only', async () => {
+    const { t, coach, client, trainingId } = await setup()
+    const id = await client.as.mutation(api.comments.create, { trainingId, text: 'A' })
+    const replyId = await coach.as.mutation(api.comments.reply, { to: id, text: 'B' })
+    await expect(coach.as.mutation(api.comments.update, { id, text: 'X' })).rejects.toThrow('NOT_ALLOWED')
+    await expect(coach.as.mutation(api.comments.remove, { id })).rejects.toThrow('NOT_ALLOWED')
+    await expect(client.as.mutation(api.comments.update, { id: replyId, text: 'X' })).rejects.toThrow('NOT_ALLOWED')
+    await expect(client.as.mutation(api.comments.remove, { id: replyId })).rejects.toThrow('NOT_ALLOWED')
+
+    await client.as.mutation(api.comments.update, { id, text: 'A2' })
+    await coach.as.mutation(api.comments.update, { id: replyId, text: 'B2' })
+    expect(await client.as.query(api.comments.list, { trainingId })).toMatchObject([{ text: 'A2', replies: [{ text: 'B2' }] }])
+    await client.as.mutation(api.comments.remove, { id })
+    expect(await t.run((ctx) => ctx.db.query('comments').collect())).toEqual([])
+    await expect(client.as.mutation(api.comments.remove, { id })).rejects.toThrow('COMMENT_NOT_FOUND')
+  })
+
+  it('leaves a former coach’s replies to them, out of the new coach’s reach', async () => {
+    const { t, coach, client, trainingId } = await setup()
+    const id = await client.as.mutation(api.comments.create, { trainingId, text: 'A' })
+    const replyId = await coach.as.mutation(api.comments.reply, { to: id, text: 'B' })
+    const next = await signInAs(t, { role: 'coach' })
+    await t.run(async (ctx) => {
+      await ctx.db.patch('coachings', (await ctx.db.query('coachings').unique())!._id, { endedAt: 1 })
+      await ctx.db.insert('coachings', { coachId: next.userId, clientId: client.userId })
+    })
+    await expect(next.as.mutation(api.comments.update, { id: replyId, text: 'X' })).rejects.toThrow('NOT_YOUR_COMMENT')
+    await expect(coach.as.mutation(api.comments.remove, { id: replyId })).rejects.toThrow('NOT_YOUR_CLIENT')
+    expect(await coach.as.query(api.comments.list, { trainingId })).toEqual([])
+    expect(await next.as.query(api.comments.list, { trainingId })).toHaveLength(1)
+  })
+
+  it('are closed to everyone else, and to the wrong side', async () => {
+    const { t, coach, client, trainingId, exerciseId } = await setup()
+    const to = await client.as.mutation(api.comments.create, { trainingId, text: 'A' })
+    for (const who of [(await signInAs(t, { role: 'coach' })).as, (await signInAs(t, { role: 'client' })).as, t]) {
+      expect(await who.query(api.comments.list, { trainingId })).toEqual([])
+      await expect(who.mutation(api.comments.create, { trainingId, exerciseId, text: 'X' })).rejects.toThrow('NOT_YOUR_CLIENT')
+      await expect(who.mutation(api.comments.reply, { to, text: 'X' })).rejects.toThrow('NOT_YOUR_CLIENT')
+      await expect(who.mutation(api.comments.update, { id: to, text: 'X' })).rejects.toThrow('NOT_YOUR_CLIENT')
+      await expect(who.mutation(api.comments.remove, { id: to })).rejects.toThrow('NOT_YOUR_CLIENT')
+    }
+    await expect(coach.as.mutation(api.comments.create, { trainingId, text: 'X' })).rejects.toThrow('NOT_ALLOWED')
+    await expect(client.as.mutation(api.comments.reply, { to, text: 'X' })).rejects.toThrow('NOT_ALLOWED')
+  })
+
+  it('refuses what makes no sense', async () => {
+    const { coach, client, trainingId, exerciseId } = await setup()
+    const comment = (text: string) => client.as.mutation(api.comments.create, { trainingId, text })
+    await expect(comment('  ')).rejects.toThrow('COMMENT_EMPTY')
+    await expect(comment('x'.repeat(1001))).rejects.toThrow('TOO_LONG')
+    const other = await coach.as.mutation(api.trainings.create, { clientId: client.userId, name: 'B' })
+    await expect(
+      client.as.mutation(api.comments.create, { trainingId: other, exerciseId, text: 'X' }),
+    ).rejects.toThrow('EXERCISE_NOT_FOUND')
+    const replyId = await coach.as.mutation(api.comments.reply, { to: await comment('A'), text: 'B' })
+    await expect(coach.as.mutation(api.comments.reply, { to: replyId, text: 'C' })).rejects.toThrow('NOT_A_COMMENT')
+  })
+})

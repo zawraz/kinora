@@ -74,4 +74,14 @@ export default defineSchema({
   })
     .index('by_exerciseId_and_date', ['exerciseId', 'date'])
     .index('by_clientId_and_date', ['clientId', 'date']),
+
+  // What a client writes about an exercise, or about the whole training when there is no
+  // `exerciseId`. The coach's answers have `replyTo`, the comment they are about.
+  comments: defineTable({
+    trainingId: v.id('trainings'),
+    exerciseId: v.optional(v.id('exercises')),
+    replyTo: v.optional(v.id('comments')),
+    authorId: v.id('users'),
+    text: v.string(),
+  }).index('by_trainingId_and_exerciseId_and_replyTo', ['trainingId', 'exerciseId', 'replyTo']),
 })

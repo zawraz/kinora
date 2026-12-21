@@ -1,27 +1,20 @@
 import { useQuery } from 'convex/react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
-import type { Role } from '../../convex/model/roles'
 import { Button } from '../components/Button'
 import { Title } from '../components/Title'
+import { YourPlan } from '../components/YourPlan'
 import { clientPath, goTo, INVITE } from '../lib/path'
 
-const CARD = 'rounded-3xl p-6 text-lg md:p-10 md:text-2xl'
-
-/** Where a signed-in user lands. The coach's board and the client's deck will take its place. */
-export function Home({ name, role }: { name: string | null; role: Role }) {
+/** Where a coach lands. Their board will take its place. */
+export function Home({ name }: { name: string | null }) {
   const { t } = useTranslation()
-  const plan = useQuery(api.billing.current)
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 md:max-w-5xl md:gap-8 p-6 md:justify-center">
       <Title>{name ? t('home.greeting', { name }) : t('home.greetingNoName')}</Title>
-      {role === 'coach' ? <Clients /> : <Coach />}
-      {plan && (
-        <p className="md:text-xl">
-          {t('billing.yourPlan')}: <strong>{t(`billing.plans.${plan.id}`)}</strong>
-        </p>
-      )}
+      <Clients />
+      <YourPlan />
     </main>
   )
 }
@@ -35,7 +28,7 @@ function Clients() {
   return (
     <section className="flex flex-col gap-4">
       {clients.length === 0 ? (
-        <p className={`${CARD} bg-card-a`}>{t('home.noClients')}</p>
+        <p className="rounded-3xl bg-card-a p-6 text-lg md:p-10 md:text-2xl">{t('home.noClients')}</p>
       ) : (
         <>
           <h2 className="text-2xl font-bold md:text-3xl">{t('home.clients')}</h2>
@@ -57,28 +50,6 @@ function Clients() {
       <Button look="action" className="md:self-start" onClick={() => goTo(INVITE)}>
         {t('home.invite')}
       </Button>
-    </section>
-  )
-}
-
-/** The client's coach, or how to get one. */
-function Coach() {
-  const { t } = useTranslation()
-  const coach = useQuery(api.coachings.coach)
-  if (coach === undefined) return null
-
-  return (
-    <section className={`${CARD} flex flex-col gap-2 bg-card-b`}>
-      {coach ? (
-        <>
-          <p>{t('home.client')}</p>
-          <p>
-            {t('home.yourCoach')}: <strong>{coach.name ?? t('home.noName')}</strong>
-          </p>
-        </>
-      ) : (
-        <p>{t('home.noCoach')}</p>
-      )}
     </section>
   )
 }

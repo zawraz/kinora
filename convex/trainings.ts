@@ -2,7 +2,9 @@ import { ConvexError, v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
 import { mutation, query, type QueryCtx } from './_generated/server'
 import { BODY_PARTS, currentParts, vBodyPart, type BodyPart } from './model/bodyParts'
+import { hasComments } from './model/comments'
 import { addDays, checkDate } from './model/dates'
+import { vRole } from './model/roles'
 import {
   activeExercises,
   activeTrainings,
@@ -27,16 +29,19 @@ const vExercise = vExerciseFields.extend({
   id: v.id('exercises'),
   /** Oldest first. */
   results: v.array(vResult),
+  hasComments: v.boolean(),
 })
 const vTraining = v.object({
   id: v.id('trainings'),
   name: v.string(),
   color: vTrainingColor,
+  /** On the training itself, not on its exercises. */
+  hasComments: v.boolean(),
   exercises: v.array(vExercise),
 })
 
 /**
- * Everything on a client's page; null when it is not the signed-in coach's client. `weekStart` is
+ * Everything on a client's page; null unless the signed-in user is that client or their coach. `weekStart` is
  * the first day of the week for the body map. The id comes from the page's address, so it may be
  * anything.
  */
@@ -47,25 +52,30 @@ export const ofClient = query({
     v.object({
       id: v.id('users'),
       name: v.union(v.string(), v.null()),
+      /** Whether it is the client looking, or their coach. */
+      viewer: vRole,
       trainings: v.array(vTraining),
       week: v.object({ sets: v.number(), bodyParts: v.array(v.object({ part: vBodyPart, sets: v.number() })) }),
     }),
   ),
   handler: async (ctx, args) => {
     const clientId = ctx.db.normalizeId('users', args.clientId)
-    const client = clientId && (await trainingClient(ctx, clientId))
-    if (!client) return null
+    const access = clientId && (await trainingClient(ctx, clientId))
+    if (!access) return null
+    const { client, viewer } = access
 
     const trainings = await activeTrainings(ctx, client._id)
     return {
       id: client._id,
       name: client.name ?? null,
+      viewer,
       week: await weekOf(ctx, client._id, args.weekStart),
       trainings: await Promise.all(
         trainings.map(async (training) => ({
           id: training._id,
           name: training.name,
           color: training.color,
+          hasComments: await hasComments(ctx, training._id),
           exercises: await Promise.all(
             (await activeExercises(ctx, training._id)).map((exercise) => withResults(ctx, exercise)),
           ),
@@ -84,7 +94,18 @@ async function withResults(ctx: QueryCtx, exercise: Doc<'exercises'>) {
     .order('desc')
     .take(MAX_RESULTS_SHOWN)
   const results = newest.reverse().map((result) => ({ id: result._id, date: result.date, sets: result.sets }))
-  return { id: _id, name, sets, measure, target, note, bodyParts, libraryId, results }
+  return {
+    id: _id,
+    name,
+    sets,
+    measure,
+    target,
+    note,
+    bodyParts,
+    libraryId,
+    results,
+    hasComments: await hasComments(ctx, exercise.trainingId, _id),
+  }
 }
 
 /** How many sets the client did in the week starting that day, and how many for each body part. */
@@ -119,7 +140,7 @@ export const create = mutation({
   args: { clientId: v.id('users'), name: v.string() },
   returns: v.id('trainings'),
   handler: async (ctx, { clientId, name }) => {
-    await requireTrainingClient(ctx, clientId)
+    await requireTrainingClient(ctx, clientId, 'changePlan')
     const trainings = await activeTrainings(ctx, clientId)
     if (trainings.length >= MAX_TRAININGS) throw new ConvexError({ code: 'TOO_MANY_TRAININGS' })
     return await ctx.db.insert('trainings', { clientId, name: checkName(name), color: nextColor(trainings) })
@@ -130,7 +151,7 @@ export const rename = mutation({
   args: { id: v.id('trainings'), name: v.string() },
   returns: v.null(),
   handler: async (ctx, { id, name }) => {
-    await requireTraining(ctx, id)
+    await requireTraining(ctx, id, 'changePlan')
     await ctx.db.patch('trainings', id, { name: checkName(name) })
     return null
   },
@@ -141,7 +162,7 @@ export const remove = mutation({
   args: { id: v.id('trainings') },
   returns: v.null(),
   handler: async (ctx, { id }) => {
-    await requireTraining(ctx, id)
+    await requireTraining(ctx, id, 'changePlan')
     await ctx.db.patch('trainings', id, { endedAt: Date.now() })
     return null
   },
