@@ -40,6 +40,11 @@ const button = (name: string) => screen.getByRole('button', { name })
 beforeEach(() => {
   const results = [{ id: 'r1', date: '2026-01-04', sets: [{ amount: 8, kg: 50 }] }, { id: 'r2', date: '2026-01-05', sets: [{ amount: 8, kg: 60 }] }]
   backend.queries = {
+    'coachings:board': [
+      { id: 'u2', name: 'Marek', hasPlan: true, steps: 4 },
+      { id: 'u3', name: 'Ewa', hasPlan: true, steps: 6 },
+      { id: 'u4', name: 'Nowy', hasPlan: false, steps: 1 },
+    ],
     'comments:fresh': [],
     'programs:templates': [{ id: 'p1', name: 'Siła', cycle: { kind: 'simple', repeats: 4 }, trainings: ['Góra'] }],
     'reviews:progress': {
@@ -95,6 +100,16 @@ it('starts the next cycle as a copy, or another plan', async () => {
   await userEvent.click(button(t('plans.extend')))
   expect(backend.mutate).toHaveBeenLastCalledWith('programs:prepare', { clientId: 'u2', from: { kind: 'client', clientId: 'u2' } })
   expect(window.location.pathname).toBe('/plans/p9')
+})
+
+it('starts another plan from another client’s, or from nothing', async () => {
+  show()
+  await userEvent.click(button(t('plans.replace')))
+  expect(screen.queryByRole('button', { name: /^(Marek|Nowy)/ })).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: /^Ewa/ }))
+  expect(backend.mutate).toHaveBeenLastCalledWith('programs:prepare', { clientId: 'u2', from: { kind: 'client', clientId: 'u3' } })
+  await userEvent.click(button(t('plans.fromScratch')))
+  expect(backend.mutate).toHaveBeenLastCalledWith('programs:prepare', { clientId: 'u2', from: { kind: 'scratch' } })
 })
 
 it('goes on with a plan already being prepared instead of starting another', () => {

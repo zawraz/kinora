@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from 'convex/react'
+import type { FunctionArgs } from 'convex/server'
 import { ConvexError } from 'convex/values'
 import { Pencil } from 'lucide-react'
 import { useState } from 'react'
@@ -162,29 +163,32 @@ function Assign({ plan }: { plan: Prepared }) {
       <Button look="action" className="md:self-start" onClick={() => setIsChoosing(true)}>
         {t('plans.assign')}
       </Button>
-      {isChoosing && <ClientPicker title={t('plans.assign')} from={plan.id} onClose={() => setIsChoosing(false)} />}
+      {isChoosing && <ClientPicker title={t('plans.assign')} from={{ kind: 'plan', id: plan.id }} onClose={() => setIsChoosing(false)} />}
     </>
   )
 }
 
+/** What a client's new plan is a copy of. */
+type Source = FunctionArgs<typeof api.programs.prepare>['from']
+
 /** Asks which client a plan is for, then opens their copy. */
-export function ClientPicker({ title, from, onClose }: { title: string; from: Prepared['id']; onClose: () => void }) {
+export function ClientPicker({ title, from, onClose }: { title: string; from: Source; onClose: () => void }) {
   const { t } = useTranslation()
-  const clients = useQuery(api.coachings.clients)
+  const clients = useQuery(api.coachings.clients)?.filter(({ id }) => from.kind !== 'client' || id !== from.clientId)
   const { prepare, state, hasDraft } = usePrepare()
 
   return (
     <Sheet title={title} onClose={onClose}>
       <p className="max-w-3xl text-lg md:text-xl">{t('plans.assignText')}</p>
       {hasDraft ? <Alert>{t('plans.draftExists')}</Alert> : state === 'failed' && <Alert>{t('client.failed')}</Alert>}
-      {clients?.length === 0 && <p className="rounded-3xl bg-card-a p-6 text-lg">{t('home.noClients')}</p>}
+      {clients?.length === 0 && <p className="rounded-3xl bg-card-a p-6 text-lg">{t(from.kind === 'client' ? 'plans.noOtherClients' : 'home.noClients')}</p>}
       <ul className="grid gap-3 md:grid-cols-2">
         {clients?.map(({ id, name }) => (
           <li key={id}>
             <button
               type="button"
               disabled={state === 'saving'}
-              onClick={() => void prepare({ clientId: id, from: { kind: 'plan', id: from } })}
+              onClick={() => void prepare({ clientId: id, from })}
               className="min-h-16 w-full cursor-pointer rounded-2xl bg-card-a px-5 py-3 text-left text-lg font-bold wrap-anywhere focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action disabled:opacity-60 md:text-xl"
             >
               {name ?? t('home.noName')}

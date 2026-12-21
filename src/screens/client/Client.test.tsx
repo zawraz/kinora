@@ -27,6 +27,7 @@ vi.mock('convex/react', () => ({
     if (name === 'ownExercises:get') return backend.ownInFull
     if (name === 'favorites:list') return backend.favorites
     if (name === 'comments:fresh') return backend.fresh
+    if (name === 'coachings:clients') return [{ id: 'u2', name: 'Marek' }, { id: 'u3', name: 'Ewa' }]
     return name === 'comments:list' ? backend.comments : backend.page
   },
   useMutation: (mutation: FunctionReference<'mutation'>) => (args: unknown) =>
@@ -446,4 +447,19 @@ describe('comments', () => {
     await userEvent.click(button(t('comments.remove')))
     expect(backend.mutate).toHaveBeenLastCalledWith('comments:remove', { id: 'c2' })
   })
+})
+
+it('copies the plan for another client, as a draft', async () => {
+  backend.mutate.mockResolvedValue('p9')
+  showPage()
+  await userEvent.click(screen.getByRole('button', { name: t('plans.copy') }))
+  const sheet = within(screen.getByRole('dialog'))
+  expect(sheet.queryByRole('button', { name: 'Marek' })).not.toBeInTheDocument()
+  await userEvent.click(sheet.getByRole('button', { name: 'Ewa' }))
+  expect(backend.mutate).toHaveBeenLastCalledWith('programs:prepare', {
+    clientId: 'u3',
+    from: { kind: 'client', clientId: 'u2' },
+  })
+  expect(window.location.pathname).toBe('/plans/p9')
+  window.history.replaceState(null, '', '/')
 })

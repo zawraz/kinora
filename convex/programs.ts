@@ -149,7 +149,7 @@ export const remove = mutation({
   },
 })
 
-/** What a new plan starts from: nothing, one of the coach's templates, or what a client has now. */
+/** What a new plan starts from: nothing, one of the coach's templates, or the plan one of their clients has now. */
 const vFrom = v.union(
   v.object({ kind: v.literal('scratch') }),
   v.object({ kind: v.literal('plan'), id: v.id('programs') }),
@@ -168,8 +168,8 @@ async function requireSource(
     if (template.state !== 'template') throw new ConvexError({ code: 'PLAN_NOT_FOUND' })
     return template
   }
-  if (from.clientId !== clientId) throw new ConvexError({ code: 'PLAN_NOT_FOUND' })
-  return await ensureProgram(ctx, clientId)
+  if (from.clientId !== clientId) await requireTrainingClient(ctx, from.clientId, 'changePlan')
+  return await ensureProgram(ctx, from.clientId)
 }
 
 /**

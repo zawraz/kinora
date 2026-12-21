@@ -227,3 +227,53 @@ describe('a plan for a client', () => {
     await expect(confirm(draft, 'now')).rejects.toThrow('PLAN_NOT_FOUND')
   })
 })
+
+describe('another client’s plan', () => {
+  /** The coach's second client, who has no plan. */
+  async function setupTwo() {
+    const setup = await setupPlan(3)
+    const { t, coach, client, a } = setup
+    const second = await signInAs(t, { role: 'client' })
+    await t.run((ctx) => ctx.db.insert('coachings', { coachId: coach.userId, clientId: second.userId }))
+    const exerciseId = await coach.as.mutation(api.exercises.create, { trainingId: a, fields: RDL })
+    await client.as.mutation(api.results.create, { exerciseId, date: DAY, sets: [{ amount: 8, kg: 50 }] })
+    await client.as.mutation(api.comments.create, { trainingId: a, text: 'Ciężko' })
+    const pageOf = async (clientId: Id<'users'>) =>
+      (await coach.as.query(api.trainings.ofClient, { clientId, weekStart: DAY }))!
+    return { ...setup, second, exerciseId, pageOf }
+  }
+
+  it('is copied whole, without results or comments, and is separate afterwards', async () => {
+    const { coach, clientId, second, exerciseId, pageOf } = await setupTwo()
+    const draft = await coach.as.mutation(api.programs.prepare, {
+      clientId: second.userId,
+      from: { kind: 'client', clientId },
+    })
+    expect((await pageOf(second.userId)).trainings).toEqual([])
+    await coach.as.mutation(api.programs.confirm, { id: draft, start: 'now', today: DAY })
+    const copied = await pageOf(second.userId)
+    expect(copied).toMatchObject({
+      cycle: { repeats: 3 },
+      trainings: [{ name: 'A', hasComments: false, exercises: [{ name: 'RDL', results: [] }] }, { name: 'B' }],
+    })
+    const copy = copied.trainings[0]!.exercises[0]!.id
+    await second.as.mutation(api.results.create, { exerciseId: copy, date: DAY, sets: [{ amount: 8, kg: 20 }] })
+    await coach.as.mutation(api.exercises.update, { id: copy, fields: { ...RDL, sets: 1 } })
+    const original = (await pageOf(clientId)).trainings[0]!.exercises[0]!
+    expect(original).toMatchObject({ id: exerciseId, sets: RDL.sets, results: [{ sets: [{ kg: 50 }] }] })
+  })
+
+  it('has to be of the coach’s own current client', async () => {
+    const { t, coach, clientId, second } = await setupTwo()
+    const stranger = await signInAs(t, { role: 'client' })
+    const prepare = (to: Id<'users'>, from: Id<'users'>) =>
+      coach.as.mutation(api.programs.prepare, { clientId: to, from: { kind: 'client', clientId: from } })
+    await expect(prepare(second.userId, stranger.userId)).rejects.toThrow('NOT_YOUR_CLIENT')
+    await expect(prepare(stranger.userId, clientId)).rejects.toThrow('NOT_YOUR_CLIENT')
+    await t.run(async (ctx) => {
+      const coaching = (await ctx.db.query('coachings').take(9)).find((each) => each.clientId === clientId)!
+      await ctx.db.patch('coachings', coaching._id, { endedAt: 1 })
+    })
+    await expect(prepare(second.userId, clientId)).rejects.toThrow('NOT_YOUR_CLIENT')
+  })
+})
