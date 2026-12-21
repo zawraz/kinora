@@ -1,5 +1,22 @@
 @import 'tailwindcss';
 
+/* The deck of cards: each training has its colour, violet is for actions. */
+@theme {
+  --font-sans: 'Rubik Variable', Arial, sans-serif;
+  --color-ink: #232323;
+  --color-action: #5b2bd9;
+  --color-panel: #e9e1ff;
+  --color-quiet: #ececf3;
+  --color-card-a: #b9e0ff;
+  --color-card-b: #ffc4da;
+  --color-card-c: #b4efc6;
+  --color-card-warmup: #ffe27a;
+}
+
 :root {
-  color-scheme: dark;
+  color-scheme: light;
+}
+
+body {
+  @apply bg-white font-sans text-ink;
 }

@@ -18,6 +18,8 @@
     "forceConsistentCasingInFileNames": true,
     "module": "ESNext",
     "isolatedModules": true,
+    /* The test helpers of @convex-dev/auth ship as TypeScript source. */
+    "allowImportingTsExtensions": true,
     "noEmit": true
   },
   "include": ["./**/*"],

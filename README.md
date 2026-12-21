@@ -24,6 +24,26 @@ A production build on Netlify deploys `convex/` first, then builds the app again
 - **Production** (a push to `main`): the Convex production deployment.
 - **Deploy previews** (a pull request into `main`): the Convex development deployment. All previews and `pnpm dev` share it, so the last one to push replaces the others' functions and schema.
 
+## Sign-in
+
+People sign in with Google through [Convex Auth](https://docs.convex.dev/auth/convex-auth), then choose once whether they are a coach or a client. Each Convex deployment needs its own environment variables (`pnpm exec convex env set NAME value`, with `--prod` for production); a deploy fails without the first two:
+
+| Variable | Development | Production |
+| --- | --- | --- |
+| `AUTH_GOOGLE_CLIENT_ID`, `AUTH_GOOGLE_CLIENT_SECRET` | the Google OAuth client | the Google OAuth client |
+| `SITE_URL` | not set: `http://localhost:5173` | `https://getkinora.netlify.app` |
+| `PREVIEW_SITE` | `getkinora`: lets its deploy previews sign in | not set |
+
+The Google OAuth client must allow the redirect address `<CONVEX_SITE_URL>/oauth/google/callback` of each deployment.
+
+## Billing plans
+
+What people pay for, as opposed to the training plans coaches write. Everyone is on the free, unlimited plan for now.
+
+- `convex/model/billingPlans.ts` lists the plans: who can have them, the price (free, one-time or subscription), and the limits. Add new ones there.
+- `billing.current` returns the signed-in user's plan. `hasRoomFor` checks a limit.
+- `billing.grant` and `billing.endGrant` move a user to another plan and back. They are internal, meant for a payment provider's webhook.
+
 ## Claude Code
 
 `.claude/settings.json` enables the Convex and Netlify plugins for this repo, which bring both MCP servers and their skills.

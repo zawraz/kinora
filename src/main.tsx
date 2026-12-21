@@ -1,7 +1,9 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ConvexProvider } from 'convex/react'
+import { ConvexAuthProvider } from '@convex-dev/auth/react'
 import { registerSW } from 'virtual:pwa-register'
+import '@fontsource-variable/rubik'
+import { api } from '../convex/_generated/api'
 import './i18n'
 import './index.css'
 import App from './App'
@@ -25,9 +27,16 @@ registerSW({
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     {convex ? (
-      <ConvexProvider client={convex}>
+      <ConvexAuthProvider
+        client={convex}
+        api={{
+          refreshSession: api.auth.refreshSession,
+          signOut: api.auth.signOut,
+          isAuthenticated: api.auth.isAuthenticated,
+        }}
+      >
         <App online />
-      </ConvexProvider>
+      </ConvexAuthProvider>
     ) : (
       <App online={false} />
     )}
