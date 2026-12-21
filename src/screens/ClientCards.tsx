@@ -24,8 +24,8 @@ import { useSaving } from '../lib/useSaving'
 
 type ClientSummary = FunctionReturnType<typeof api.coachings.board>[number]
 
-/** A coach's clients as cards. The grip moves one: with a mouse, a finger, or space and the arrows. */
-export function ClientCards({ clients, span }: { clients: ClientSummary[]; span: Span }) {
+/** A coach's clients as cards, and `last` as one more after them. The grip moves one: with a mouse, a finger, or space and the arrows. */
+export function ClientCards({ clients, span, last }: { clients: ClientSummary[]; span: Span; last: ReactNode }) {
   const { t } = useTranslation()
   const arrange = useMutation(api.coachings.arrange)
   // Shown at once, until the server's order arrives.
@@ -79,6 +79,7 @@ export function ClientCards({ clients, span }: { clients: ClientSummary[]; span:
             {shown.map((client) => (
               <ClientCard key={client.id} client={client} span={span} canMove={clients.length > 1} />
             ))}
+            <li>{last}</li>
           </ul>
         </SortableContext>
       </DndContext>

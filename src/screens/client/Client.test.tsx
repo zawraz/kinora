@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { getFunctionName, type FunctionReference } from 'convex/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -54,6 +54,8 @@ const showPage = (trainings: unknown[] = [{ id: 't1', name: 'Trening A', color: 
     cycle: { kind: 'simple', repeats: 2 },
     steps: [{ key: '1', finishedOn: '2026-01-05' }, { key: '2', finishedOn: null }],
     current: '2',
+    draft: null,
+    next: null,
     shown: '2',
     trainings,
     week: { sets: 2, bodyParts: BODY_PARTS.map((part) => ({ part, sets: part === 'hamstrings' ? 2 : 0 })) },
@@ -447,6 +449,19 @@ describe('comments', () => {
     await userEvent.click(button(t('comments.remove')))
     expect(backend.mutate).toHaveBeenLastCalledWith('comments:remove', { id: 'c2' })
   })
+})
+
+it('offers a new plan only when the client has nothing left to do', () => {
+  showPage([])
+  expect(screen.getByRole('button', { name: t('plans.give') })).toBeInTheDocument()
+  cleanup()
+  showPage()
+  expect(screen.queryByRole('button', { name: t('plans.replace') })).not.toBeInTheDocument()
+  cleanup()
+  backend.page = { ...(backend.page as object), current: null }
+  render(<Client id="u2" />)
+  expect(screen.getByRole('button', { name: t('plans.extend') })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: t('plans.replace') })).toBeInTheDocument()
 })
 
 it('copies the plan for another client, as a draft', async () => {

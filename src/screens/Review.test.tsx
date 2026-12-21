@@ -45,6 +45,9 @@ beforeEach(() => {
       { id: 'u3', name: 'Ewa', hasPlan: true, steps: 6 },
       { id: 'u4', name: 'Nowy', hasPlan: false, steps: 1 },
     ],
+    'programs:earlier': [
+      { id: 'p0', name: null, startedOn: '2025-11-03', cycle: { kind: 'simple', repeats: 4 }, trainings: ['FBW'] },
+    ],
     'comments:fresh': [],
     'programs:templates': [{ id: 'p1', name: 'Siła', cycle: { kind: 'simple', repeats: 4 }, trainings: ['Góra'] }],
     'reviews:progress': {
@@ -108,6 +111,8 @@ it('starts another plan from another client’s, or from nothing', async () => {
   expect(screen.queryByRole('button', { name: /^(Marek|Nowy)/ })).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: /^Ewa/ }))
   expect(backend.mutate).toHaveBeenLastCalledWith('programs:prepare', { clientId: 'u2', from: { kind: 'client', clientId: 'u3' } })
+  await userEvent.click(screen.getByRole('button', { name: /^Plan od 3 listopada 2025/ }))
+  expect(backend.mutate).toHaveBeenLastCalledWith('programs:prepare', { clientId: 'u2', from: { kind: 'plan', id: 'p0' } })
   await userEvent.click(button(t('plans.fromScratch')))
   expect(backend.mutate).toHaveBeenLastCalledWith('programs:prepare', { clientId: 'u2', from: { kind: 'scratch' } })
 })

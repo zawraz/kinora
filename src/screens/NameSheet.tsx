@@ -8,12 +8,14 @@ import { useSaving } from '../lib/useSaving'
 /** Asks for a name, and nothing else. */
 export function NameSheet({
   title,
+  text,
   label,
   initial = '',
   onSave,
   onClose,
 }: {
   title: string
+  text?: string
   label: string
   initial?: string
   onSave: (name: string) => Promise<unknown>
@@ -26,6 +28,7 @@ export function NameSheet({
   })
   return (
     <Sheet title={title} keepOpen onClose={onClose}>
+      {text && <p className="max-w-3xl text-lg md:text-xl">{text}</p>}
       <form
         className="flex flex-col gap-6"
         onSubmit={(event) => {

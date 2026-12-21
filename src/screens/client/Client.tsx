@@ -8,6 +8,7 @@ import { Title } from '../../components/Title'
 import { currentLanguage } from '../../i18n'
 import { formatWeek, today, weekStart } from '../../lib/dates'
 import { goBack } from '../../lib/path'
+import { NewPlan } from '../NewPlan'
 import { ClientPicker } from '../PreparedPlan'
 import { NewComments } from './Comments'
 import { Plan } from './Plan'
@@ -32,6 +33,9 @@ export function Client({ id }: { id: string }) {
     )
   }
 
+  // Nothing repeats by itself: after the last step the client waits for the coach.
+  const needsPlan = client.trainings.length === 0 || client.current === null
+
   return (
     <main className="mx-auto flex w-full max-w-[100rem] flex-1 min-[150rem]:max-w-[132rem] flex-col gap-6 p-6 md:gap-8 md:px-12">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -51,6 +55,9 @@ export function Client({ id }: { id: string }) {
         </div>
       </div>
       <PreparedNotice client={client} />
+      {needsPlan && client.draft === null && client.next === null && (
+        <NewPlan clientId={client.id} hasPlan={client.trainings.length > 0} />
+      )}
       <NewComments clientId={client.id} />
       <Plan client={client} week={week} />
       {isCopying && (

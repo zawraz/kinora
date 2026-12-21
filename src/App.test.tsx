@@ -191,6 +191,17 @@ it('shows on each card how far the client is, and what the coach should do', asy
   expect(window.location.pathname).toMatch(/^\/clients\/u2/)
 })
 
+it('prepares a plan for someone who hasn’t joined yet', async () => {
+  signedInAs('coach')
+  backend.mutate.mockResolvedValue('p9')
+  render(<App online />)
+  await userEvent.click(screen.getByRole('button', { name: new RegExp(`^${t('home.addClient')}`) }))
+  await userEvent.type(screen.getByLabelText(t('plans.name')), 'Kasia')
+  await userEvent.click(screen.getByRole('button', { name: t('client.save') }))
+  expect(backend.mutate).toHaveBeenLastCalledWith('programs:createTemplate', { name: 'Kasia' })
+  expect(window.location.pathname).toBe('/plans/p9')
+})
+
 it('has a pane for coaches with a list of clients, which folds away and can be only icons', async () => {
   signedInAs('coach')
   backend.queries['coachings:clients'] = [{ id: 'u2', name: 'Marek' }]

@@ -1,6 +1,6 @@
 import { ConvexError, v, type Infer } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
-import { mutation, query, type MutationCtx } from './_generated/server'
+import { mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
 import { checkCycle, DEFAULT_CYCLE, stepsOf, vCycle } from './model/cycles'
 import { checkDate } from './model/dates'
 import {
@@ -20,18 +20,31 @@ import {
 } from './model/programs'
 import { addChange, forgetChange, noteChange } from './model/planChanges'
 import { showTrainings, vShownTraining, vStep } from './model/shownTrainings'
-import { checkName, preparedProgram, requirePrepared, requireTrainingClient } from './model/trainings'
+import { checkName, preparedProgram, requirePrepared, requireTrainingClient, trainingClient } from './model/trainings'
 import { currentUser, requireCoach } from './model/users'
 
 /** They bound what the list of templates loads. */
 export const MAX_TEMPLATES = 100
 
+/** The newest of a client's earlier plans; older ones are rarely worth going back to. */
+const MAX_EARLIER = 20
+
 const vText = v.union(v.string(), v.null())
+
+/** Enough to choose a plan by; `trainings` are their names. */
+const vSummary = v.object({ id: v.id('programs'), name: vText, cycle: vCycle, trainings: v.array(v.string()) })
+
+const summaryOf = async (ctx: QueryCtx, { _id, name, cycle }: Doc<'programs'>) => ({
+  id: _id,
+  name: name ?? null,
+  cycle,
+  trainings: (await trainingsOf(ctx, _id)).map((training) => training.name),
+})
 
 /** The signed-in coach's templates, oldest first; empty for anyone else. */
 export const templates = query({
   args: {},
-  returns: v.array(v.object({ id: v.id('programs'), name: vText, cycle: vCycle, trainings: v.array(v.string()) })),
+  returns: v.array(vSummary),
   handler: async (ctx) => {
     const user = await currentUser(ctx)
     if (user?.role !== 'coach') return []
@@ -40,12 +53,24 @@ export const templates = query({
       .withIndex('by_coachId_and_state', (q) => q.eq('coachId', user._id).eq('state', 'template'))
       .take(MAX_TEMPLATES)
     return await Promise.all(
-      programs.map(async ({ _id, name, cycle }) => ({
-        id: _id,
-        name: name ?? null,
-        cycle,
-        trainings: (await trainingsOf(ctx, _id)).map((training) => training.name),
-      })),
+      programs.map((program) => summaryOf(ctx, program)),
+    )
+  },
+})
+
+/** The plans a client has had before, newest first, for their coach to use again; empty for anyone else. */
+export const earlier = query({
+  args: { clientId: v.id('users') },
+  returns: v.array(vSummary.extend({ startedOn: vText })),
+  handler: async (ctx, { clientId }) => {
+    if ((await trainingClient(ctx, clientId))?.viewer !== 'coach') return []
+    const programs = await ctx.db
+      .query('programs')
+      .withIndex('by_clientId_and_state', (q) => q.eq('clientId', clientId).eq('state', 'ended'))
+      .order('desc')
+      .take(MAX_EARLIER)
+    return await Promise.all(
+      programs.map(async (program) => ({ ...(await summaryOf(ctx, program)), startedOn: program.startedOn ?? null })),
     )
   },
 })
@@ -149,7 +174,7 @@ export const remove = mutation({
   },
 })
 
-/** What a new plan starts from: nothing, one of the coach's templates, or the plan one of their clients has now. */
+/** What a new plan starts from: nothing, one of the coach's templates or this client's earlier plans, or the plan one of their clients has now. */
 const vFrom = v.union(
   v.object({ kind: v.literal('scratch') }),
   v.object({ kind: v.literal('plan'), id: v.id('programs') }),
@@ -164,6 +189,9 @@ async function requireSource(
 ): Promise<Doc<'programs'> | null> {
   if (from.kind === 'scratch') return null
   if (from.kind === 'plan') {
+    const plan = await ctx.db.get('programs', from.id)
+    // The client's own history, which the coach may see.
+    if (plan?.state === 'ended' && plan.clientId === clientId) return plan
     const template = await requirePrepared(ctx, from.id)
     if (template.state !== 'template') throw new ConvexError({ code: 'PLAN_NOT_FOUND' })
     return template
