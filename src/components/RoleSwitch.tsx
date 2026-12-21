@@ -12,7 +12,7 @@ export function RoleSwitch({ role }: { role: Role }) {
   const { choose, state } = useChooseRole()
 
   return (
-    <div className="fixed bottom-0 left-0 z-50 text-xs font-semibold">
+    <div className="fixed bottom-(--footer) left-0 z-50 text-xs font-semibold">
       {state === 'failed' && (
         <p role="alert" className="rounded-tr-lg bg-card-warmup px-2 py-1">
           {t('chooseRole.failed')}

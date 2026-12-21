@@ -1,6 +1,7 @@
 import { useConvexAuth, useQuery } from 'convex/react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../convex/_generated/api'
+import { CoachNav } from './components/CoachNav'
 import { Header } from './components/Header'
 import { Message } from './components/Message'
 import { RoleSwitch } from './components/RoleSwitch'
@@ -25,7 +26,7 @@ function SignedIn() {
   if (path === INVITE && me.role === 'coach') return <Invite />
   const client = clientId(path)
   if (client && me.role === 'coach') return <Client key={client} id={client} />
-  if (me.role === 'coach') return <Home name={me.name} />
+  if (me.role === 'coach') return <Home />
   const training = trainingId(path)
   if (training) return <Workout key={training} id={training} clientId={me.id} />
   return <ClientHome id={me.id} name={me.name} />
@@ -40,6 +41,14 @@ function Online() {
   return isAuthenticated ? <SignedIn /> : <SignIn />
 }
 
+/** Beside every screen, for coaches only. Someone opening an invitation is about to be a client. */
+function Navigation() {
+  const { isAuthenticated } = useConvexAuth()
+  const me = useQuery(api.users.me)
+  const isJoining = invitationCode(usePath()) !== null
+  return isAuthenticated && me?.role === 'coach' && !isJoining ? <CoachNav /> : null
+}
+
 /** On top of every screen, for admins only. */
 function AdminTools() {
   const me = useQuery(api.users.me)
@@ -51,9 +60,10 @@ export default function App({ online }: { online: boolean }) {
   const path = usePath()
 
   return (
-    <div className="flex min-h-dvh flex-col pt-header">
+    <div className="app-frame flex min-h-dvh flex-col pt-header pb-(--footer) pl-(--pane)">
       <Header online={online} />
       {path === SETTINGS ? <Settings /> : online ? <Online /> : <Message>{t('backend.missing')}</Message>}
+      {online && <Navigation />}
       {online && <AdminTools />}
     </div>
   )
