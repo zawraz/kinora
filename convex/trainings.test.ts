@@ -93,13 +93,15 @@ describe('a client’s page', () => {
     ])
   })
 
-  it('opens for the client’s current coach only', async () => {
+  it('opens for the client and their current coach only', async () => {
     const t = setupTest()
     const { client, clientId, page } = await setupClient(t)
     const other = await signInAs(t, { role: 'coach' })
     const args = { clientId, weekStart: WEEK }
     expect(await other.as.query(api.trainings.ofClient, args)).toBeNull()
-    expect(await client.as.query(api.trainings.ofClient, args)).toBeNull()
+    expect(await client.as.query(api.trainings.ofClient, args)).toMatchObject({ id: clientId, viewer: 'client' })
+    const stranger = await signInAs(t, { role: 'client' })
+    expect(await stranger.as.query(api.trainings.ofClient, args)).toBeNull()
     expect(await t.query(api.trainings.ofClient, args)).toBeNull()
     expect(await other.as.query(api.trainings.ofClient, { ...args, clientId: 'nope' })).toBeNull()
 
@@ -108,6 +110,7 @@ describe('a client’s page', () => {
       await ctx.db.patch('coachings', coaching!._id, { endedAt: 1 })
     })
     expect(await page()).toBeNull()
+    expect(await client.as.query(api.trainings.ofClient, args)).not.toBeNull()
   })
 })
 
@@ -143,14 +146,15 @@ describe('changing the plan', () => {
     await expect(coach.as.mutation(api.results.remove, { id })).rejects.toThrow('RESULT_NOT_FOUND')
   })
 
-  it('is closed to everyone but the client’s coach', async () => {
+  it('is closed to everyone but the client and their coach', async () => {
     const t = setupTest()
-    const { coach, client, clientId, trainingId, exerciseId, page } = await setupExercise(t)
+    const { coach, clientId, trainingId, exerciseId, page } = await setupExercise(t)
     const resultId = await coach.as.mutation(api.results.create, { exerciseId, date: WEEK, sets: [{ amount: 8, kg: 80 }] })
     const before = await page()
     const other = await signInAs(t, { role: 'coach' })
+    const stranger = await signInAs(t, { role: 'client' })
     const sets = [{ amount: 1, kg: null }]
-    for (const who of [other.as, client.as, t]) {
+    for (const who of [other.as, stranger.as, t]) {
       const attempts = [
         who.mutation(api.trainings.create, { clientId, name: 'X' }),
         who.mutation(api.trainings.rename, { id: trainingId, name: 'X' }),
@@ -164,6 +168,30 @@ describe('changing the plan', () => {
       ]
       for (const attempt of attempts) await expect(attempt).rejects.toThrow('NOT_YOUR_CLIENT')
     }
+    expect(await page()).toEqual(before)
+  })
+
+  it('lets the client enter, change and delete results, but not change the plan', async () => {
+    const t = setupTest()
+    const { coach, client, clientId, trainingId, exerciseId, page } = await setupExercise(t)
+    const sets = [{ amount: 8, kg: 80 }]
+    const byCoach = await coach.as.mutation(api.results.create, { exerciseId, date: WEEK, sets })
+    const own = await client.as.mutation(api.results.create, { exerciseId, date: WEEK, sets })
+    await client.as.mutation(api.results.update, { id: byCoach, date: WEEK, sets: [...sets, ...sets] })
+    expect((await page())!.week.sets).toBe(3)
+    await client.as.mutation(api.results.remove, { id: own })
+    const before = await page()
+    expect(before!.trainings[0]!.exercises[0]!.results.map(({ id }) => id)).toEqual([byCoach])
+
+    const attempts = [
+      client.as.mutation(api.trainings.create, { clientId, name: 'X' }),
+      client.as.mutation(api.trainings.rename, { id: trainingId, name: 'X' }),
+      client.as.mutation(api.trainings.remove, { id: trainingId }),
+      client.as.mutation(api.exercises.create, { trainingId, fields: RDL }),
+      client.as.mutation(api.exercises.update, { id: exerciseId, fields: RDL }),
+      client.as.mutation(api.exercises.remove, { id: exerciseId }),
+    ]
+    for (const attempt of attempts) await expect(attempt).rejects.toThrow('NOT_ALLOWED')
     expect(await page()).toEqual(before)
   })
 

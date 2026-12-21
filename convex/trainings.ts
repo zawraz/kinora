@@ -3,6 +3,7 @@ import type { Doc, Id } from './_generated/dataModel'
 import { mutation, query, type QueryCtx } from './_generated/server'
 import { BODY_PARTS, currentParts, vBodyPart, type BodyPart } from './model/bodyParts'
 import { addDays, checkDate } from './model/dates'
+import { vRole } from './model/roles'
 import {
   activeExercises,
   activeTrainings,
@@ -36,7 +37,7 @@ const vTraining = v.object({
 })
 
 /**
- * Everything on a client's page; null when it is not the signed-in coach's client. `weekStart` is
+ * Everything on a client's page; null unless the signed-in user is that client or their coach. `weekStart` is
  * the first day of the week for the body map. The id comes from the page's address, so it may be
  * anything.
  */
@@ -47,19 +48,23 @@ export const ofClient = query({
     v.object({
       id: v.id('users'),
       name: v.union(v.string(), v.null()),
+      /** Whether it is the client looking, or their coach. */
+      viewer: vRole,
       trainings: v.array(vTraining),
       week: v.object({ sets: v.number(), bodyParts: v.array(v.object({ part: vBodyPart, sets: v.number() })) }),
     }),
   ),
   handler: async (ctx, args) => {
     const clientId = ctx.db.normalizeId('users', args.clientId)
-    const client = clientId && (await trainingClient(ctx, clientId))
-    if (!client) return null
+    const access = clientId && (await trainingClient(ctx, clientId))
+    if (!access) return null
+    const { client, viewer } = access
 
     const trainings = await activeTrainings(ctx, client._id)
     return {
       id: client._id,
       name: client.name ?? null,
+      viewer,
       week: await weekOf(ctx, client._id, args.weekStart),
       trainings: await Promise.all(
         trainings.map(async (training) => ({
@@ -119,7 +124,7 @@ export const create = mutation({
   args: { clientId: v.id('users'), name: v.string() },
   returns: v.id('trainings'),
   handler: async (ctx, { clientId, name }) => {
-    await requireTrainingClient(ctx, clientId)
+    await requireTrainingClient(ctx, clientId, 'changePlan')
     const trainings = await activeTrainings(ctx, clientId)
     if (trainings.length >= MAX_TRAININGS) throw new ConvexError({ code: 'TOO_MANY_TRAININGS' })
     return await ctx.db.insert('trainings', { clientId, name: checkName(name), color: nextColor(trainings) })
@@ -130,7 +135,7 @@ export const rename = mutation({
   args: { id: v.id('trainings'), name: v.string() },
   returns: v.null(),
   handler: async (ctx, { id, name }) => {
-    await requireTraining(ctx, id)
+    await requireTraining(ctx, id, 'changePlan')
     await ctx.db.patch('trainings', id, { name: checkName(name) })
     return null
   },
@@ -141,7 +146,7 @@ export const remove = mutation({
   args: { id: v.id('trainings') },
   returns: v.null(),
   handler: async (ctx, { id }) => {
-    await requireTraining(ctx, id)
+    await requireTraining(ctx, id, 'changePlan')
     await ctx.db.patch('trainings', id, { endedAt: Date.now() })
     return null
   },

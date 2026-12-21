@@ -8,7 +8,7 @@ import { checkSets, requireExercise, requireTraining, vSet } from './model/train
 async function requireResult(ctx: QueryCtx, id: Id<'results'>): Promise<Doc<'results'>> {
   const result = await ctx.db.get('results', id)
   if (!result) throw new ConvexError({ code: 'RESULT_NOT_FOUND' })
-  await requireExercise(ctx, result.exerciseId)
+  await requireExercise(ctx, result.exerciseId, 'enterResults')
   return result
 }
 
@@ -17,8 +17,8 @@ export const create = mutation({
   args: { exerciseId: v.id('exercises'), date: v.string(), sets: v.array(vSet) },
   returns: v.id('results'),
   handler: async (ctx, { exerciseId, date, sets }) => {
-    const { trainingId } = await requireExercise(ctx, exerciseId)
-    const { clientId } = await requireTraining(ctx, trainingId)
+    const { trainingId } = await requireExercise(ctx, exerciseId, 'enterResults')
+    const { clientId } = await requireTraining(ctx, trainingId, 'enterResults')
     return await ctx.db.insert('results', { clientId, exerciseId, date: checkDate(date), sets: checkSets(sets) })
   },
 })
