@@ -1,17 +1,341 @@
 import { render, screen } from '@testing-library/react'
-import { expect, it } from 'vitest'
+import userEvent from '@testing-library/user-event'
+import { getFunctionName, type FunctionReference } from 'convex/server'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
-import { setLanguage } from './i18n'
+import { loadLanguage, setLanguage } from './i18n'
 import { t } from './test/t'
 
-it('shows the app and says when no backend is configured', () => {
+// The backend as the screens see it: each test sets what it answers.
+const backend = vi.hoisted(() => ({
+  auth: { isLoading: false, isAuthenticated: false },
+  queries: {} as Record<string, unknown>,
+  chooseRole: vi.fn(),
+  mutate: vi.fn(),
+  signIn: vi.fn(),
+  signOut: vi.fn(),
+  flowError: null as { error: string } | null,
+}))
+vi.mock('convex/react', () => ({
+  useConvexAuth: () => backend.auth,
+  useQuery: (query: FunctionReference<'query'>) => backend.queries[getFunctionName(query)],
+  useMutation: (mutation: FunctionReference<'mutation'>) => {
+    const name = getFunctionName(mutation)
+    return name === 'users:chooseRole' ? backend.chooseRole : (args: unknown) => backend.mutate(name, args)
+  },
+}))
+vi.mock('@convex-dev/auth/react', () => ({ useAuthActions: () => ({ signOut: backend.signOut }) }))
+vi.mock('@convex-dev/auth/methods/google/react', () => ({
+  useSignInWithGoogle: () => ({ signIn: backend.signIn }),
+  useOauth: () => ({ flowError: backend.flowError }),
+}))
+
+const signedInAs = (role: 'coach' | 'client' | null, isAdmin = false) => {
+  backend.auth = { isLoading: false, isAuthenticated: true }
+  backend.queries = {
+    'users:me': { id: 'u1', name: 'Ola', role, isAdmin },
+    'billing:current': role && { id: 'free' },
+    'coachings:clients': [],
+    'coachings:coach': null,
+    'invitations:mine': 'abc123',
+  }
+}
+
+beforeEach(() => {
+  backend.auth = { isLoading: false, isAuthenticated: false }
+  backend.queries = {}
+  backend.flowError = null
+  backend.chooseRole.mockReset().mockResolvedValue(null)
+  backend.mutate.mockReset().mockResolvedValue(null)
+  backend.signIn.mockReset().mockResolvedValue({ status: 'redirect' })
+  backend.signOut.mockReset()
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  window.history.replaceState(null, '', '/')
+})
+
+it('says when no backend is configured', () => {
   render(<App online={false} />)
-  expect(screen.getByRole('heading', { name: 'Kinora' })).toBeInTheDocument()
   expect(screen.getByRole('status')).toHaveTextContent(t('backend.missing'))
 })
 
-it('follows the chosen language', () => {
+it('waits for the session before showing a screen', () => {
+  backend.auth = { isLoading: true, isAuthenticated: false }
+  render(<App online />)
+  expect(screen.getByRole('status')).toHaveTextContent(t('backend.connecting'))
+})
+
+it('offers Google to someone signed out, in the chosen language', async () => {
   setLanguage('en')
-  render(<App online={false} />)
-  expect(screen.getByText('Workout tracker')).toBeInTheDocument()
+  render(<App online />)
+  await userEvent.click(screen.getByRole('button', { name: 'Continue with Google' }))
+  expect(backend.signIn).toHaveBeenCalledOnce()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
+it('explains a sign-in that could not start', async () => {
+  backend.signIn.mockResolvedValue({ status: 'error', userError: { error: 'OTHER_ERROR', cause: 'x' } })
+  render(<App online />)
+  await userEvent.click(screen.getByRole('button', { name: t('signIn.google') }))
+  expect(await screen.findByRole('alert')).toHaveTextContent(t('signIn.errors.failed'))
+})
+
+it('explains a sign-in cancelled at Google', () => {
+  backend.flowError = { error: 'ACCESS_DENIED' }
+  render(<App online />)
+  expect(screen.getByRole('alert')).toHaveTextContent(t('signIn.errors.cancelled'))
+})
+
+it('asks a new user for their role and saves it', async () => {
+  signedInAs(null)
+  render(<App online />)
+  await userEvent.click(screen.getByRole('button', { name: new RegExp(t('chooseRole.coach.title')) }))
+  expect(backend.chooseRole).toHaveBeenCalledWith({ role: 'coach' })
+})
+
+it('lets them try again when saving the role fails', async () => {
+  signedInAs(null)
+  backend.chooseRole.mockRejectedValue(new Error('offline'))
+  render(<App online />)
+  const client = screen.getByRole('button', { name: new RegExp(t('chooseRole.client.title')) })
+  await userEvent.click(client)
+  expect(await screen.findByRole('alert')).toHaveTextContent(t('chooseRole.failed'))
+  expect(client).toBeEnabled()
+})
+
+it.each(['coach', 'client'] as const)('greets a %s, shows their plan and signs them out', async (role) => {
+  signedInAs(role)
+  render(<App online />)
+  expect(screen.getByRole('heading')).toHaveTextContent('Cześć, Ola!')
+  expect(screen.getByText(t(role === 'coach' ? 'home.noClients' : 'home.noCoach'))).toBeInTheDocument()
+  expect(screen.getByText(t('billing.plans.free'))).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: t('home.signOut') }))
+  expect(backend.signOut).toHaveBeenCalledOnce()
+  expect(screen.queryByRole('group', { name: t('roleSwitch.label') })).not.toBeInTheDocument()
+})
+
+it('lets an admin switch to the other interface', async () => {
+  signedInAs('coach', true)
+  render(<App online />)
+  expect(screen.getByRole('button', { name: t('roleSwitch.coach') })).toHaveAttribute('aria-pressed', 'true')
+  await userEvent.click(screen.getByRole('button', { name: t('roleSwitch.coach') }))
+  expect(backend.chooseRole).not.toHaveBeenCalled()
+  await userEvent.click(screen.getByRole('button', { name: t('roleSwitch.client') }))
+  expect(backend.chooseRole).toHaveBeenCalledWith({ role: 'client' })
+})
+
+it('keeps the admin’s switch on other screens, and says when switching fails', async () => {
+  signedInAs('coach', true)
+  backend.chooseRole.mockRejectedValue(new Error('offline'))
+  window.history.replaceState(null, '', '/invite')
+  render(<App online />)
+  await userEvent.click(screen.getByRole('button', { name: t('roleSwitch.client') }))
+  expect(await screen.findByRole('alert')).toHaveTextContent(t('chooseRole.failed'))
+})
+
+it('lists a coach’s clients', () => {
+  signedInAs('coach')
+  backend.queries['coachings:clients'] = [
+    { id: 'u2', name: 'Marek' },
+    { id: 'u3', name: null },
+  ]
+  render(<App online />)
+  expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Marek', t('home.noName')])
+})
+
+it('names a client’s coach', () => {
+  signedInAs('client')
+  backend.queries['coachings:coach'] = { name: 'Jan Nowak' }
+  render(<App online />)
+  expect(screen.getByText('Jan Nowak')).toBeInTheDocument()
+})
+
+describe('inviting', () => {
+  const LINK = 'http://localhost:3000/join/abc123'
+
+  it('shows the link and its QR code, copies the link, and goes back', async () => {
+    const user = userEvent.setup()
+    signedInAs('coach')
+    render(<App online />)
+    await user.click(screen.getByRole('button', { name: t('home.invite') }))
+    expect(screen.getByRole('img', { name: t('invite.qrLabel') })).toBeInTheDocument()
+    expect(screen.getByText(LINK)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: t('invite.copy') }))
+    expect(await screen.findByRole('status')).toHaveTextContent(t('invite.copied'))
+    expect(await navigator.clipboard.readText()).toBe(LINK)
+
+    await user.click(screen.getByRole('button', { name: t('invite.back') }))
+    expect(screen.getByRole('heading')).toHaveTextContent('Cześć, Ola!')
+  })
+
+  it('says when the link could not be copied', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'))
+    signedInAs('coach')
+    window.history.replaceState(null, '', '/invite')
+    render(<App online />)
+    await user.click(screen.getByRole('button', { name: t('invite.copy') }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('invite.copyFailed'))
+  })
+
+  it('makes the invitation on the first visit, and offers a retry when that fails', async () => {
+    signedInAs('coach')
+    backend.queries['invitations:mine'] = null
+    backend.mutate.mockRejectedValue(new Error('offline'))
+    window.history.replaceState(null, '', '/invite')
+    render(<App online />)
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('invite.failed'))
+    expect(backend.mutate).toHaveBeenCalledOnce()
+    await userEvent.click(screen.getByRole('button', { name: t('invite.retry') }))
+    expect(backend.mutate.mock.calls.map(([name]) => name)).toEqual(['invitations:create', 'invitations:create'])
+  })
+
+  it('warns before replacing the link', async () => {
+    signedInAs('coach')
+    window.history.replaceState(null, '', '/invite')
+    render(<App online />)
+    await userEvent.click(screen.getByRole('button', { name: t('invite.replace') }))
+    expect(screen.getByRole('alert')).toHaveTextContent(t('invite.replaceWarning'))
+    expect(backend.mutate).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: t('invite.replace') }))
+    expect(backend.mutate).toHaveBeenCalledWith('invitations:replace', undefined)
+    expect(await screen.findByRole('button', { name: t('invite.copy') })).toBeInTheDocument()
+  })
+
+  it('is for coaches only', () => {
+    signedInAs('client')
+    window.history.replaceState(null, '', '/invite')
+    render(<App online />)
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+  })
+})
+
+describe('an invitation', () => {
+  const invitedBy = (coachName: string | null, status: string) => {
+    window.history.replaceState(null, '', '/join/abc123')
+    backend.queries['invitations:open'] = { coachName, status }
+  }
+
+  it('says who invites and offers Google to someone signed out', async () => {
+    invitedBy('Jan Nowak', 'open')
+    render(<App online />)
+    expect(screen.getByRole('heading')).toHaveTextContent('Jan Nowak zaprasza Cię do treningów')
+    await userEvent.click(screen.getByRole('button', { name: t('signIn.google') }))
+    expect(backend.signIn).toHaveBeenCalledOnce()
+  })
+
+  it('lets a new user join without choosing a role first', async () => {
+    signedInAs(null)
+    invitedBy('Jan Nowak', 'open')
+    render(<App online />)
+    await userEvent.click(screen.getByRole('button', { name: t('join.accept') }))
+    expect(backend.mutate).toHaveBeenCalledWith('invitations:accept', { code: 'abc123' })
+  })
+
+  it('offers another try when joining fails', async () => {
+    signedInAs('client')
+    invitedBy('Jan Nowak', 'open')
+    backend.mutate.mockRejectedValue(new Error('offline'))
+    render(<App online />)
+    await userEvent.click(screen.getByRole('button', { name: t('join.accept') }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('join.failed'))
+    expect(screen.getByRole('button', { name: t('join.accept') })).toBeEnabled()
+  })
+
+  it('opens the app for someone who already joined', () => {
+    signedInAs('client')
+    invitedBy('Jan Nowak', 'joined')
+    render(<App online />)
+    expect(screen.getByRole('heading')).toHaveTextContent('Cześć, Ola!')
+    expect(window.location.pathname).toBe('/')
+  })
+
+  it.each(['forClients', 'hasOtherCoach', 'coachIsFull'] as const)('explains why it cannot be accepted: %s', async (status) => {
+    signedInAs('client')
+    invitedBy(null, status)
+    render(<App online />)
+    expect(screen.getByRole('heading')).toHaveTextContent(t('join.titleNoName'))
+    expect(screen.getByText(t(`join.${status}`))).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: t('join.accept') })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: t('join.home') }))
+    expect(screen.getByRole('heading')).toHaveTextContent('Cześć, Ola!')
+  })
+
+  it('says when the link no longer works', () => {
+    window.history.replaceState(null, '', '/join/old')
+    backend.queries['invitations:open'] = null
+    render(<App online />)
+    expect(screen.getByRole('heading')).toHaveTextContent(t('join.invalidTitle'))
+  })
+})
+
+describe('settings', () => {
+  const open = () => userEvent.click(screen.getByRole('button', { name: t('settings.title') }))
+
+  it('switches every text to the chosen language and remembers it', async () => {
+    signedInAs('coach')
+    const { unmount } = render(<App online />)
+    await open()
+    expect(screen.getByRole('radio', { name: 'Polski' })).toBeChecked()
+
+    await userEvent.click(screen.getByRole('radio', { name: 'English' }))
+    expect(screen.getByRole('radio', { name: 'English' })).toBeChecked()
+    expect(screen.getByRole('heading')).toHaveTextContent('Settings')
+    expect(document.documentElement).toHaveAttribute('lang', 'en')
+    expect(loadLanguage()).toBe('en')
+    unmount()
+
+    window.history.replaceState(null, '', '/')
+    render(<App online />)
+    expect(screen.getByRole('heading')).toHaveTextContent('Hi, Ola!')
+  })
+
+  it('returns to the screen it was opened from, also for someone signed out', async () => {
+    window.history.replaceState(null, '', '/join/abc123')
+    backend.queries['invitations:open'] = { coachName: 'Jan Nowak', status: 'open' }
+    render(<App online />)
+    await open()
+    await userEvent.click(screen.getByRole('button', { name: t('settings.back') }))
+    expect(await screen.findByRole('heading', { name: /Jan Nowak/ })).toBeInTheDocument()
+  })
+
+  it('goes home when opened by its address', async () => {
+    signedInAs('client')
+    window.history.replaceState(null, '', '/settings')
+    render(<App online />)
+    await userEvent.click(screen.getByRole('button', { name: t('settings.back') }))
+    expect(screen.getByRole('heading')).toHaveTextContent('Cześć, Ola!')
+  })
+
+  it('keeps the admin’s switch', () => {
+    signedInAs('coach', true)
+    window.history.replaceState(null, '', '/settings')
+    render(<App online />)
+    expect(screen.getByRole('group', { name: t('roleSwitch.label') })).toBeInTheDocument()
+  })
+})
+
+describe('a coach’s clients', () => {
+  beforeEach(() => {
+    signedInAs('coach')
+    backend.queries['coachings:clients'] = [{ id: 'u2', name: 'Marek' }]
+    backend.queries['trainings:ofClient'] = null
+  })
+
+  it('opens a client’s page from the list, and goes back', async () => {
+    render(<App online />)
+    await userEvent.click(screen.getByRole('button', { name: 'Marek' }))
+    expect(window.location.pathname).toBe('/clients/u2')
+    expect(screen.getByText(t('client.notFound'))).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: t('client.back') }))
+    expect(await screen.findByRole('button', { name: 'Marek' })).toBeInTheDocument()
+  })
+
+  it('is not for clients', () => {
+    signedInAs('client')
+    window.history.replaceState(null, '', '/clients/u2')
+    render(<App online />)
+    expect(screen.queryByText(t('client.notFound'))).not.toBeInTheDocument()
+    expect(screen.getByText(t('home.noCoach'))).toBeInTheDocument()
+  })
 })

@@ -1,5 +1,46 @@
 @import 'tailwindcss';
 
+/* The deck of cards: each training has its colour, violet is for actions. */
+@theme {
+  --font-sans: 'Rubik Variable', Arial, sans-serif;
+  --color-ink: #232323;
+  --color-action: #5b2bd9;
+  --color-panel: #e9e1ff;
+  --color-quiet: #ececf3;
+  --color-card-a: #b9e0ff;
+  --color-card-b: #ffc4da;
+  --color-card-c: #b4efc6;
+  --color-card-warmup: #ffe27a;
+  --color-field: #8a8a9c;
+  --color-grid: #dedee7;
+  /* The body map: head and hands, outlines, then from a few sets to many. */
+  --color-map-none: #dedee7;
+  --color-map-line: #77778c;
+  --color-map-1: #cdbbfa;
+  --color-map-2: #9670ee;
+  --color-map-3: #5b2bd9;
+
+  --animate-sheet: sheet 200ms ease-out;
+  @keyframes sheet {
+    from {
+      transform: translateY(100%);
+    }
+  }
+}
+
 :root {
-  color-scheme: dark;
+  color-scheme: light;
+  /* Every size is in rem, so this scales the whole app: the browser's own size up to a full HD
+     window, then growing with it. The fixed part keeps browser zoom working on big screens. */
+  font-size: max(100%, 25% + min(0.6vw, 1.2vh));
+}
+
+/* Nothing scrolls behind an open sheet. */
+:root:has(dialog[open]) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
+body {
+  @apply bg-white font-sans text-ink;
 }

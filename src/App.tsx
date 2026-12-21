@@ -1,22 +1,55 @@
-import { useQuery } from 'convex/react'
-import { Dumbbell } from 'lucide-react'
+import { useConvexAuth, useQuery } from 'convex/react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../convex/_generated/api'
+import { Header } from './components/Header'
+import { Message } from './components/Message'
+import { RoleSwitch } from './components/RoleSwitch'
+import { clientId, INVITE, invitationCode, SETTINGS, usePath } from './lib/path'
+import { Client } from './screens/client/Client'
+import { ChooseRole } from './screens/ChooseRole'
+import { Home } from './screens/Home'
+import { Invite } from './screens/Invite'
+import { Join } from './screens/Join'
+import { Settings } from './screens/Settings'
+import { SignIn } from './screens/SignIn'
 
-function BackendStatus() {
+function SignedIn() {
   const { t } = useTranslation()
-  const status = useQuery(api.status.get)
-  return <p role="status">{t(status === 'ok' ? 'backend.connected' : 'backend.connecting')}</p>
+  const path = usePath()
+  const me = useQuery(api.users.me)
+  if (me === undefined) return <Message>{t('backend.connecting')}</Message>
+  if (me === null) return <SignIn />
+  if (me.role === null) return <ChooseRole isAdmin={me.isAdmin} />
+  if (path === INVITE && me.role === 'coach') return <Invite />
+  const client = clientId(path)
+  if (client && me.role === 'coach') return <Client key={client} id={client} />
+  return <Home name={me.name} role={me.role} />
+}
+
+function Online() {
+  const { t } = useTranslation()
+  const { isLoading, isAuthenticated } = useConvexAuth()
+  const code = invitationCode(usePath())
+  if (isLoading) return <Message>{t('backend.connecting')}</Message>
+  if (code) return <Join code={code} />
+  return isAuthenticated ? <SignedIn /> : <SignIn />
+}
+
+/** On top of every screen, for admins only. */
+function AdminTools() {
+  const me = useQuery(api.users.me)
+  return me?.isAdmin && me.role ? <RoleSwitch role={me.role} /> : null
 }
 
 export default function App({ online }: { online: boolean }) {
   const { t } = useTranslation()
+  const path = usePath()
+
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-gray-900 p-6 text-gray-100">
-      <Dumbbell aria-hidden className="size-12 text-emerald-400" />
-      <h1 className="text-3xl font-semibold">{t('appTitle')}</h1>
-      <p className="text-gray-400">{t('tagline')}</p>
-      {online ? <BackendStatus /> : <p role="status">{t('backend.missing')}</p>}
-    </main>
+    <div className="flex min-h-dvh flex-col">
+      <Header />
+      {path === SETTINGS ? <Settings /> : online ? <Online /> : <Message>{t('backend.missing')}</Message>}
+      {online && <AdminTools />}
+    </div>
   )
 }

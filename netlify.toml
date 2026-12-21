@@ -1,6 +1,8 @@
 [build]
   # Deploys the backend functions (convex/) first, then builds the app pointed at it.
-  # Needs CONVEX_DEPLOY_KEY (a production deploy key) in Netlify's environment variables.
+  # CONVEX_DEPLOY_KEY in Netlify's environment variables decides where to: the production context has
+  # a key for the production deployment, deploy previews have one for the development deployment.
+  # All previews share that one development deployment, also used by `pnpm dev`: the last push wins.
   command = "pnpm exec convex deploy --cmd 'pnpm run build'"
   publish = "dist"
 
@@ -8,13 +10,7 @@
   # Vite 8 needs Node 20.19+ or 22.12+.
   NODE_VERSION = "22"
 
-# Previews and branch builds don't deploy anything to Convex (it refuses a production key outside
-# production): they use the development deployment, kept up to date by `npx convex dev`.
-[context.deploy-preview]
-  command = "pnpm run build"
-  [context.deploy-preview.environment]
-    VITE_CONVEX_URL = "https://coordinated-salmon-493.convex.cloud"
-
+# Branch builds have no key and deploy nothing to Convex: they only read the development deployment.
 [context.branch-deploy]
   command = "pnpm run build"
   [context.branch-deploy.environment]
@@ -23,6 +19,27 @@
 [dev]
   command = "vite"
   port = 5173
+
+# Screens with their own address (src/lib/path.ts): the app itself decides what to show there.
+[[redirects]]
+  from = "/invite"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/settings"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/clients/*"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/join/*"
+  to = "/index.html"
+  status = 200
 
 # Built JS/CSS have content hashes in their names, so they can be cached forever.
 [[headers]]

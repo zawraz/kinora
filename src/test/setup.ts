@@ -9,3 +9,11 @@ beforeEach(async () => {
   localStorage.clear()
 })
 afterEach(() => cleanup())
+
+// jsdom has no modal dialogs yet: these open and close them, without the backdrop or the focus.
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+  this.open = true
+}
+HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+  this.open = false
+}
