@@ -123,6 +123,15 @@ it('lets an admin switch to the other interface', async () => {
   expect(backend.chooseRole).toHaveBeenCalledWith({ role: 'client' })
 })
 
+it('keeps the admin’s switch on other screens, and says when switching fails', async () => {
+  signedInAs('coach', true)
+  backend.chooseRole.mockRejectedValue(new Error('offline'))
+  window.history.replaceState(null, '', '/invite')
+  render(<App online />)
+  await userEvent.click(screen.getByRole('button', { name: t('roleSwitch.client') }))
+  expect(await screen.findByRole('alert')).toHaveTextContent(t('chooseRole.failed'))
+})
+
 it('lists a coach’s clients', () => {
   signedInAs('coach')
   backend.queries['coachings:clients'] = [

@@ -2,6 +2,7 @@ import { useConvexAuth, useQuery } from 'convex/react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../convex/_generated/api'
 import { Message } from './components/Message'
+import { RoleSwitch } from './components/RoleSwitch'
 import { INVITE, invitationCode, usePath } from './lib/path'
 import { ChooseRole } from './screens/ChooseRole'
 import { Home } from './screens/Home'
@@ -16,8 +17,12 @@ function SignedIn() {
   if (me === undefined) return <Message>{t('backend.connecting')}</Message>
   if (me === null) return <SignIn />
   if (me.role === null) return <ChooseRole isAdmin={me.isAdmin} />
-  if (path === INVITE && me.role === 'coach') return <Invite />
-  return <Home name={me.name} role={me.role} isAdmin={me.isAdmin} />
+  return (
+    <>
+      {path === INVITE && me.role === 'coach' ? <Invite /> : <Home name={me.name} role={me.role} />}
+      {me.isAdmin && <RoleSwitch role={me.role} />}
+    </>
+  )
 }
 
 function Online() {

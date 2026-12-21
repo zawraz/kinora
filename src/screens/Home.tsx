@@ -4,21 +4,19 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
 import type { Role } from '../../convex/model/roles'
 import { Button } from '../components/Button'
-import { RoleSwitch } from '../components/RoleSwitch'
 import { Title } from '../components/Title'
 import { goTo, INVITE } from '../lib/path'
 
 const CARD = 'rounded-3xl p-6 text-lg md:p-10 md:text-2xl'
 
 /** Where a signed-in user lands. The coach's board and the client's deck will take its place. */
-export function Home({ name, role, isAdmin }: { name: string | null; role: Role; isAdmin: boolean }) {
+export function Home({ name, role }: { name: string | null; role: Role }) {
   const { t } = useTranslation()
   const { signOut } = useAuthActions()
   const plan = useQuery(api.billing.current)
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-3xl flex-col gap-6 md:max-w-5xl md:gap-8 p-6 md:justify-center">
-      {isAdmin && <RoleSwitch role={role} />}
       <Title>{name ? t('home.greeting', { name }) : t('home.greetingNoName')}</Title>
       {role === 'coach' ? <Clients /> : <Coach />}
       <section className="flex flex-wrap items-center justify-between gap-4">
