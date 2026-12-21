@@ -11,6 +11,7 @@
 import type * as auth from "../auth.js";
 import type * as billing from "../billing.js";
 import type * as coachings from "../coachings.js";
+import type * as comments from "../comments.js";
 import type * as exercises from "../exercises.js";
 import type * as invitations from "../invitations.js";
 import type * as library from "../library.js";
@@ -19,6 +20,7 @@ import type * as model_billing from "../model/billing.js";
 import type * as model_billingPlans from "../model/billingPlans.js";
 import type * as model_bodyParts from "../model/bodyParts.js";
 import type * as model_coachings from "../model/coachings.js";
+import type * as model_comments from "../model/comments.js";
 import type * as model_dates from "../model/dates.js";
 import type * as model_invitations from "../model/invitations.js";
 import type * as model_library from "../model/library.js";
@@ -42,6 +44,7 @@ declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   billing: typeof billing;
   coachings: typeof coachings;
+  comments: typeof comments;
   exercises: typeof exercises;
   invitations: typeof invitations;
   library: typeof library;
@@ -50,6 +53,7 @@ declare const fullApi: ApiFromModules<{
   "model/billingPlans": typeof model_billingPlans;
   "model/bodyParts": typeof model_bodyParts;
   "model/coachings": typeof model_coachings;
+  "model/comments": typeof model_comments;
   "model/dates": typeof model_dates;
   "model/invitations": typeof model_invitations;
   "model/library": typeof model_library;

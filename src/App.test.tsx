@@ -38,6 +38,7 @@ const signedInAs = (role: 'coach' | 'client' | null, isAdmin = false) => {
     'coachings:clients': [],
     'coachings:coach': null,
     'invitations:mine': 'abc123',
+    'trainings:ofClient': { id: 'u1', name: 'Ola', viewer: 'client', trainings: [], week: { sets: 0, bodyParts: [] } },
   }
 }
 

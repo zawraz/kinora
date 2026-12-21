@@ -58,7 +58,19 @@ A coach's **invitation** is a link (`/join/<code>`) shown as text and as a QR co
 
 ## Training
 
-A coach opens a client from their list, at `/clients/<id>`: the week on a body map, and the client's trainings with the progress in every exercise. They change the plan and enter results there. Only the client's current coach can see or change any of it; `trainingClient` in `convex/model/trainings.ts` is the one place that decides.
+A coach opens a client from their list, at `/clients/<id>`: the week on a body map, and the client's trainings with the progress in every exercise. They change the plan and enter results there.
+
+A client sees the same trainings on their start screen, without the buttons that change the plan. Starting one opens it card by card, at `/trainings/<id>`: every set is saved as soon as it is entered, so a training can be left and picked up again the same day.
+
+Only the client and their current coach can see any of it. `trainingClient` in `convex/model/trainings.ts` is the one place that decides, and `MAY` next to it says who may do what:
+
+| | Coach | Client |
+| --- | --- | --- |
+| Change workouts and exercises | yes | no |
+| Enter, change and delete results | yes | yes |
+| Comment on an exercise or a training | replies only | yes |
+
+Everyone changes and deletes only their own `comments`. Deleting a comment deletes its replies too.
 
 - `trainings` (A, B, C…) have `exercises`, which have `results`: the sets done on one day. Removed trainings and exercises stay in the database, because results point at them; a deleted result is gone.
 - The body map counts the sets done from Monday to Sunday. Exercises without body parts don't count towards it.

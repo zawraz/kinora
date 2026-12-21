@@ -37,12 +37,19 @@ export const INVITE = '/invite'
 export const SETTINGS = '/settings'
 const CLIENT = '/clients/'
 const JOIN = '/join/'
+const TRAINING = '/trainings/'
 
 /** A client's page, for their coach. */
 export const clientPath = (id: string) => `${CLIENT}${id}`
 
 /** The client whose page an address is; null on any other screen. */
 export const clientId = (path: string) => (path.startsWith(CLIENT) && path.slice(CLIENT.length)) || null
+
+/** One of the client's own trainings, card by card. */
+export const trainingPath = (id: string) => `${TRAINING}${id}`
+
+/** The training whose cards an address shows; null on any other screen. */
+export const trainingId = (path: string) => (path.startsWith(TRAINING) && path.slice(TRAINING.length)) || null
 
 /** The link a coach shares, also as a QR code. */
 export const invitationLink = (code: string) => `${window.location.origin}${JOIN}${code}`

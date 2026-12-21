@@ -43,8 +43,12 @@ export const MAX_SETS = 10
 const MAY = {
   changePlan: ['coach'],
   enterResults: ['coach', 'client'],
+  comment: ['client'],
+  reply: ['coach'],
 } satisfies Record<string, readonly Role[]>
 export type TrainingAction = keyof typeof MAY
+
+export const may = (viewer: Role, action: TrainingAction) => (MAY[action] as readonly Role[]).includes(viewer)
 
 /**
  * The client whose training the signed-in user may see, and as whom they see it; null when they may
@@ -66,8 +70,7 @@ export async function trainingClient(
 export async function requireTrainingClient(ctx: QueryCtx, clientId: Id<'users'>, action: TrainingAction): Promise<void> {
   const access = await trainingClient(ctx, clientId)
   if (access === null) throw new ConvexError({ code: 'NOT_YOUR_CLIENT' })
-  const roles: readonly Role[] = MAY[action]
-  if (!roles.includes(access.viewer)) throw new ConvexError({ code: 'NOT_ALLOWED' })
+  if (!may(access.viewer, action)) throw new ConvexError({ code: 'NOT_ALLOWED' })
 }
 
 /** A client's trainings, oldest first. */
@@ -116,7 +119,7 @@ export function nextColor(trainings: Pick<Doc<'trainings'>, 'color'>[]): Trainin
   return COLORS.reduce((best, color) => (uses(color) < uses(best) ? color : best))
 }
 
-function checkText(text: string, max: number): string {
+export function checkText(text: string, max: number): string {
   const trimmed = text.trim()
   if (trimmed.length > max) throw new ConvexError({ code: 'TOO_LONG' })
   return trimmed

@@ -20,6 +20,13 @@
   --color-map-2: #9670ee;
   --color-map-3: #5b2bd9;
 
+  --animate-card: card 200ms ease-out;
+  @keyframes card {
+    from {
+      transform: translateX(1rem);
+      opacity: 0;
+    }
+  }
   --animate-sheet: sheet 200ms ease-out;
   @keyframes sheet {
     from {

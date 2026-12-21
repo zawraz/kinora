@@ -1,32 +1,67 @@
-import { Check, Pencil } from 'lucide-react'
+import { Check, MessageCircle, Pencil } from 'lucide-react'
 import { useState, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { Role } from '../../../convex/model/roles'
 import { MAX_EXERCISES } from '../../../convex/model/trainings'
+import { Button } from '../../components/Button'
 import { ProgressChart } from '../../components/ProgressChart'
 import { currentLanguage } from '../../i18n'
-import { changeOf, formatSets, pointsOf, quantitiesOf, type Exercise, type Training } from '../../lib/progress'
+import { today } from '../../lib/dates'
+import { goTo, trainingPath } from '../../lib/path'
+import { aimOf, changeOf, formatSets, pointsOf, quantitiesOf, type Exercise, type Training } from '../../lib/progress'
 import { TRAINING_COLORS } from '../../lib/trainingColors'
-import type { Open } from './Client'
+import type { Open } from './Plan'
 
 const FOCUS = 'focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action'
+const ICON_BUTTON = `flex size-12 cursor-pointer items-center justify-center rounded-2xl bg-white ${FOCUS}`
 
-/** One training: its exercises, each with the latest result and how far the client has come. */
-export function TrainingCard({ training, week, onOpen }: { training: Training; week: string; onOpen: (open: Open) => void }) {
+/**
+ * One training: its exercises, each with the latest result and how far the client has come. The coach
+ * changes it here, the client starts it.
+ */
+export function TrainingCard({
+  training,
+  viewer,
+  week,
+  onOpen,
+}: {
+  training: Training
+  viewer: Role
+  week: string
+  onOpen: (open: Open) => void
+}) {
   const { t } = useTranslation()
-  const { id, name, color, exercises } = training
+  const { id, name, color, exercises, hasComments } = training
+  const isCoach = viewer === 'coach'
+  const isStarted = exercises.some(({ results }) => results.at(-1)?.date === today())
 
   return (
     <article className={`flex min-w-0 flex-col gap-3 rounded-3xl p-4 md:p-5 ${TRAINING_COLORS[color]}`}>
       <header className="flex items-center justify-between gap-3 pl-2">
         <h3 className="min-w-0 text-2xl font-extrabold wrap-anywhere md:text-3xl">{name}</h3>
-        <button
-          type="button"
-          aria-label={t('client.changeTraining', { name })}
-          onClick={() => onOpen({ kind: 'training', id })}
-          className={`flex size-12 flex-none cursor-pointer items-center justify-center rounded-2xl bg-white ${FOCUS}`}
-        >
-          <Pencil aria-hidden className="size-5" />
-        </button>
+        <div className="flex flex-none gap-2">
+          {/* The coach only answers comments, so there is nothing to open without any. */}
+          {(!isCoach || hasComments) && (
+            <button
+              type="button"
+              aria-label={t('comments.ofTraining', { name })}
+              onClick={() => onOpen({ kind: 'comments', id })}
+              className={ICON_BUTTON}
+            >
+              <MessageCircle aria-hidden className={`size-5 ${hasComments ? 'fill-action text-action' : ''}`} />
+            </button>
+          )}
+          {isCoach && (
+            <button
+              type="button"
+              aria-label={t('client.changeTraining', { name })}
+              onClick={() => onOpen({ kind: 'training', id })}
+              className={ICON_BUTTON}
+            >
+              <Pencil aria-hidden className="size-5" />
+            </button>
+          )}
+        </div>
       </header>
       {exercises.length > 0 && (
         <ul className="flex flex-col gap-2">
@@ -40,7 +75,12 @@ export function TrainingCard({ training, week, onOpen }: { training: Training; w
           ))}
         </ul>
       )}
-      {exercises.length < MAX_EXERCISES && (
+      {!isCoach && exercises.length > 0 && (
+        <Button look="action" onClick={() => goTo(trainingPath(id))}>
+          {t(isStarted ? 'workout.resume' : 'workout.start')}
+        </Button>
+      )}
+      {isCoach && exercises.length < MAX_EXERCISES && (
         <button
           type="button"
           onClick={() => onOpen({ kind: 'newExercise', trainingId: id })}
@@ -58,13 +98,13 @@ function ExerciseRow({ exercise, week, onOpen }: { exercise: Exercise; week: str
   const { t } = useTranslation()
   const [preview, setPreview] = useState<'above' | 'below' | null>(null)
   const language = currentLanguage()
-  const { name, sets, measure, target, results } = exercise
+  const { name, sets, measure, results, hasComments } = exercise
   const quantity = quantitiesOf(exercise)[0]!
   const points = pointsOf(results, quantity)
   const change = changeOf(points, quantity, language)
   const progress = change && (change.from === null ? change.to : t('client.change', { from: change.from, to: change.to }))
   const latest = results.at(-1)
-  const aim = target ? `${target}${measure === 'seconds' ? ' s' : ''}` : t(`client.measures.${measure}`)
+  const aim = aimOf(exercise, t(`client.measures.${measure}`))
 
   const showPreview = ({ currentTarget }: SyntheticEvent) => {
     const { top, bottom } = currentTarget.getBoundingClientRect()
@@ -96,6 +136,13 @@ function ExerciseRow({ exercise, week, onOpen }: { exercise: Exercise; week: str
                 aria-label={t('client.doneThisWeek')}
                 strokeWidth={4}
                 className="ml-2 inline size-5 align-[-0.15em] text-action"
+              />
+            )}
+            {hasComments && (
+              <MessageCircle
+                role="img"
+                aria-label={t('comments.has')}
+                className="ml-2 inline size-5 fill-action align-[-0.15em] text-action"
               />
             )}
           </span>

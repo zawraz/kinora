@@ -2,6 +2,7 @@ import { ConvexError, v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
 import { mutation, query, type QueryCtx } from './_generated/server'
 import { BODY_PARTS, currentParts, vBodyPart, type BodyPart } from './model/bodyParts'
+import { hasComments } from './model/comments'
 import { addDays, checkDate } from './model/dates'
 import { vRole } from './model/roles'
 import {
@@ -28,11 +29,14 @@ const vExercise = vExerciseFields.extend({
   id: v.id('exercises'),
   /** Oldest first. */
   results: v.array(vResult),
+  hasComments: v.boolean(),
 })
 const vTraining = v.object({
   id: v.id('trainings'),
   name: v.string(),
   color: vTrainingColor,
+  /** On the training itself, not on its exercises. */
+  hasComments: v.boolean(),
   exercises: v.array(vExercise),
 })
 
@@ -71,6 +75,7 @@ export const ofClient = query({
           id: training._id,
           name: training.name,
           color: training.color,
+          hasComments: await hasComments(ctx, training._id),
           exercises: await Promise.all(
             (await activeExercises(ctx, training._id)).map((exercise) => withResults(ctx, exercise)),
           ),
@@ -89,7 +94,18 @@ async function withResults(ctx: QueryCtx, exercise: Doc<'exercises'>) {
     .order('desc')
     .take(MAX_RESULTS_SHOWN)
   const results = newest.reverse().map((result) => ({ id: result._id, date: result.date, sets: result.sets }))
-  return { id: _id, name, sets, measure, target, note, bodyParts, libraryId, results }
+  return {
+    id: _id,
+    name,
+    sets,
+    measure,
+    target,
+    note,
+    bodyParts,
+    libraryId,
+    results,
+    hasComments: await hasComments(ctx, exercise.trainingId, _id),
+  }
 }
 
 /** How many sets the client did in the week starting that day, and how many for each body part. */

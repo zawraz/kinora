@@ -11,6 +11,18 @@ export type Result = Exercise['results'][number]
 export type Quantity = 'kg' | 'reps' | 'seconds'
 export type Point = { result: Result; value: number }
 
+/** The result of a day, and the latest one from before it. */
+export function resultsAround(results: Result[], day: string): { now?: Result; before?: Result } {
+  return {
+    now: results.findLast(({ date }) => date === day),
+    before: results.findLast(({ date }) => date < day),
+  }
+}
+
+/** What to aim for in a set, such as "6–10" or "45–60 s"; `fallback` when the coach left it empty. */
+export const aimOf = ({ target, measure }: Pick<Exercise, 'target' | 'measure'>, fallback: string) =>
+  target ? `${target}${UNITS[measure]}` : fallback
+
 /** What an exercise's progress can be shown in, the most telling first. */
 export function quantitiesOf({ measure, results }: Pick<Exercise, 'measure' | 'results'>): Quantity[] {
   const hasWeight = results.some(({ sets }) => sets.some(({ kg }) => kg !== null))
