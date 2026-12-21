@@ -143,7 +143,7 @@ describe('a template', () => {
 
   it('gives a client a copy that has nothing more to do with it', async () => {
     const { coach, client, clientId, template, exerciseId, prepared, confirm, page } = await setupTemplate()
-    const draft = await coach.as.mutation(api.programs.prepare, { clientId, from: template })
+    const draft = await coach.as.mutation(api.programs.prepare, { clientId, from: { kind: 'plan', id: template } })
     expect(await prepared(draft)).toMatchObject({ state: 'draft', client: { name: 'Marek' }, isClientBusy: true })
     // Adjusted for this client, who still sees the old plan.
     const copy = (await prepared(draft))!.trainings[0]!
@@ -164,7 +164,7 @@ describe('a template', () => {
   it('is closed to everyone but its coach', async () => {
     const { t, coach, client, clientId, template, trainingId, exerciseId } = await setupTemplate()
     const other = await signInAs(t, { role: 'coach' })
-    const draft = await coach.as.mutation(api.programs.prepare, { clientId, from: template })
+    const draft = await coach.as.mutation(api.programs.prepare, { clientId, from: { kind: 'plan', id: template } })
     for (const who of [other.as, client.as, t]) {
       for (const id of [template, draft]) {
         expect(await who.query(api.programs.prepared, { id })).toBeNull()
@@ -175,12 +175,12 @@ describe('a template', () => {
       }
       await expect(who.mutation(api.trainings.remove, { id: trainingId })).rejects.toThrow('PLAN_NOT_FOUND')
       await expect(who.mutation(api.exercises.update, { id: exerciseId, fields: RDL })).rejects.toThrow('PLAN_NOT_FOUND')
-      await expect(who.mutation(api.programs.prepare, { clientId, from: template })).rejects.toThrow(/NOT_YOUR_CLIENT|NOT_ALLOWED/)
+      await expect(who.mutation(api.programs.prepare, { clientId, from: { kind: 'plan', id: template } })).rejects.toThrow(/NOT_YOUR_CLIENT|NOT_ALLOWED/)
     }
     expect(await other.as.query(api.programs.templates, {})).toEqual([])
     // Nor may the coach use someone else's template, or do in one what only a client's plan has.
     const theirs = await other.as.mutation(api.programs.createTemplate, { name: 'Y' })
-    await expect(coach.as.mutation(api.programs.prepare, { clientId, from: theirs })).rejects.toThrow('PLAN_NOT_FOUND')
+    await expect(coach.as.mutation(api.programs.prepare, { clientId, from: { kind: 'plan', id: theirs } })).rejects.toThrow('PLAN_NOT_FOUND')
     await expect(
       coach.as.mutation(api.results.create, { exerciseId, date: DAY, sets: [{ amount: 1, kg: null }] }),
     ).rejects.toThrow('NOT_ALLOWED')
@@ -190,11 +190,11 @@ describe('a template', () => {
 describe('a plan for a client', () => {
   it('can wait until the one they have is over', async () => {
     const { coach, clientId, a, b, template, confirm, page, complete, prepared } = await setupTemplate(1)
-    const first = await coach.as.mutation(api.programs.prepare, { clientId, from: template })
-    await expect(coach.as.mutation(api.programs.prepare, { clientId, from: template })).rejects.toThrow('DRAFT_EXISTS')
+    const first = await coach.as.mutation(api.programs.prepare, { clientId, from: { kind: 'plan', id: template } })
+    await expect(coach.as.mutation(api.programs.prepare, { clientId, from: { kind: 'plan', id: template } })).rejects.toThrow('DRAFT_EXISTS')
     await confirm(first, 'after')
     // Another one for later takes its place.
-    const next = await coach.as.mutation(api.programs.prepare, { clientId, from: template })
+    const next = await coach.as.mutation(api.programs.prepare, { clientId, from: { kind: 'plan', id: template } })
     await confirm(next, 'after')
     expect(await prepared(first)).toBeNull()
     expect(await page()).toMatchObject({ next, draft: null, trainings: [{ name: 'A' }, { name: 'B' }] })
@@ -207,7 +207,7 @@ describe('a plan for a client', () => {
     const { t, coach, a, b, clientId, template, confirm, page, complete } = await setupTemplate(1)
     await complete(a)
     await complete(b)
-    const draft = await coach.as.mutation(api.programs.prepare, { clientId, from: template })
+    const draft = await coach.as.mutation(api.programs.prepare, { clientId, from: { kind: 'plan', id: template } })
     await confirm(draft, 'after')
     expect(await page()).toMatchObject({ next: null, current: '1', trainings: [{ name: 'T' }] })
     // The old plan stays, but closed.
@@ -218,7 +218,7 @@ describe('a plan for a client', () => {
   it('needs a training, and a client who is still the coach’s', async () => {
     const { t, coach, clientId, confirm } = await setupTemplate()
     const empty = await coach.as.mutation(api.programs.createTemplate, { name: 'E' })
-    const draft = await coach.as.mutation(api.programs.prepare, { clientId, from: empty })
+    const draft = await coach.as.mutation(api.programs.prepare, { clientId, from: { kind: 'plan', id: empty } })
     await expect(confirm(draft, 'now')).rejects.toThrow('PLAN_EMPTY')
     await t.run(async (ctx) => {
       const coaching = await ctx.db.query('coachings').unique()

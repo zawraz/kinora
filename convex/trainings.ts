@@ -19,6 +19,7 @@ import {
   trainingsOf,
   vPlanOf,
 } from './model/programs'
+import { noteChange, type PlanChange } from './model/planChanges'
 import { vRole } from './model/roles'
 import { showTrainings, vShownTraining, vStep } from './model/shownTrainings'
 import {
@@ -169,6 +170,12 @@ export const skip = mutation({
   },
 })
 
+/** Tells the client with the next review what happened to a training. */
+async function noteTraining(ctx: MutationCtx, id: Id<'trainings'>, kind: PlanChange['kind']): Promise<void> {
+  const training = await ctx.db.get('trainings', id)
+  if (training) await noteChange(ctx, training, { kind, what: 'training', name: training.name, subject: id })
+}
+
 /** Adds a training to a client's plan, or to one being prepared. */
 export const create = mutation({
   args: { plan: vPlanOf, name: v.string() },
@@ -177,13 +184,15 @@ export const create = mutation({
     const program = await requirePlan(ctx, plan)
     const trainings = await trainingsOf(ctx, program._id)
     if (trainings.length >= MAX_TRAININGS) throw new ConvexError({ code: 'TOO_MANY_TRAININGS' })
-    return await ctx.db.insert('trainings', {
+    const id = await ctx.db.insert('trainings', {
       // On an active plan only; see the schema.
       clientId: program.state === 'active' ? program.clientId : undefined,
       programId: program._id,
       name: checkName(name),
       color: nextColor(trainings),
     })
+    await noteTraining(ctx, id, 'added')
+    return id
   },
 })
 
@@ -193,6 +202,7 @@ export const rename = mutation({
   handler: async (ctx, { id, name }) => {
     await requireTraining(ctx, id, 'changePlan')
     await ctx.db.patch('trainings', id, { name: checkName(name) })
+    await noteTraining(ctx, id, 'changed')
     return null
   },
 })
@@ -204,6 +214,7 @@ export const remove = mutation({
   handler: async (ctx, { id }) => {
     const { clientId } = await requireTraining(ctx, id, 'changePlan')
     await ctx.db.patch('trainings', id, { endedAt: Date.now() })
+    await noteTraining(ctx, id, 'removed')
     // It may have been the only one left in this step.
     const program = clientId && (await activeProgram(ctx, clientId))
     if (program) await finishStep(ctx, clientId, program)

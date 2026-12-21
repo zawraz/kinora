@@ -184,7 +184,7 @@ export function ClientPicker({ title, from, onClose }: { title: string; from: Pr
             <button
               type="button"
               disabled={state === 'saving'}
-              onClick={() => void prepare({ clientId: id, from })}
+              onClick={() => void prepare({ clientId: id, from: { kind: 'plan', id: from } })}
               className="min-h-16 w-full cursor-pointer rounded-2xl bg-card-a px-5 py-3 text-left text-lg font-bold wrap-anywhere focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action disabled:opacity-60 md:text-xl"
             >
               {name ?? t('home.noName')}

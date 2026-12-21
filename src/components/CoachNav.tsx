@@ -3,7 +3,7 @@ import { ChevronDown, Layers, PanelLeftClose, PanelLeftOpen, UserPlus, Users, ty
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
-import { clientId, clientPath, goTo, HOME, INVITE, PLANS, usePath } from '../lib/path'
+import { clientId, clientPath, goTo, HOME, INVITE, PLANS, reviewedClientId, usePath } from '../lib/path'
 
 const PANE_KEY = 'kinora:pane'
 const FOCUS = 'focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-action'
@@ -106,7 +106,8 @@ function PaneItem({
 function MyClients({ isClosed }: { isClosed: boolean }) {
   const { t } = useTranslation()
   const clients = useQuery(api.coachings.clients) ?? []
-  const open = clientId(usePath())
+  const path = usePath()
+  const open = clientId(path) ?? reviewedClientId(path)
   const listId = useId()
   const [isFolded, setIsFolded] = useState(false)
   const hasList = !isClosed && clients.length > 0

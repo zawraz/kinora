@@ -72,7 +72,7 @@ it('gives a template to a client as a draft, unless one is already being prepare
   await userEvent.click(button('Marek'))
   expect(screen.getByRole('alert')).toHaveTextContent(t('plans.draftExists'))
   await userEvent.click(button('Marek'))
-  expect(backend.mutate).toHaveBeenLastCalledWith('programs:prepare', { clientId: 'u2', from: 'p1' })
+  expect(backend.mutate).toHaveBeenLastCalledWith('programs:prepare', { clientId: 'u2', from: { kind: 'plan', id: 'p1' } })
   expect(window.location.pathname).toBe('/plans/p9')
 })
 

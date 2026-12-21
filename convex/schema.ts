@@ -6,6 +6,7 @@ import { vCycle } from './model/cycles'
 import { vLibraryFields } from './model/library'
 import { vOwnFields } from './model/ownExercises'
 import { vRole } from './model/roles'
+import { vPlanChange } from './model/planChanges'
 import { vExerciseFields, vOwnInPlan, vSet, vTrainingColor } from './model/trainings'
 
 const inTraining = {
@@ -78,6 +79,10 @@ export default defineSchema({
     cycle: vCycle,
     /** The day it became active; missing for a client's first plan, which has everything from the start. */
     startedOn: v.optional(v.string()),
+    /** The plan this one is the next cycle of. */
+    continues: v.optional(v.id('programs')),
+    /** The day the first of these cycles became active. */
+    seriesStartedOn: v.optional(v.string()),
   })
     .index('by_clientId_and_state', ['clientId', 'state'])
     .index('by_coachId_and_state', ['coachId', 'state']),
@@ -91,7 +96,28 @@ export default defineSchema({
     finishedOn: v.string(),
     completed: v.number(),
     skipped: v.number(),
-  }).index('by_programId', ['programId']),
+    /** Missing until the coach has reviewed it. */
+    reviewId: v.optional(v.id('reviews')),
+  })
+    .index('by_programId', ['programId'])
+    .index('by_clientId_and_reviewId', ['clientId', 'reviewId']),
+
+  // What a coach told a client about their progress. The `text` may be empty: then all is well.
+  reviews: defineTable({
+    clientId: v.id('users'),
+    coachId: v.id('users'),
+    text: v.string(),
+  }).index('by_clientId', ['clientId']),
+
+  // What the coach changed in a plan the client had already begun, to tell them with the next review.
+  planChanges: defineTable({
+    clientId: v.id('users'),
+    ...vPlanChange.fields,
+    /** What was changed, so that changing it again adds nothing. */
+    subject: v.string(),
+    /** Missing until the client is told. */
+    reviewId: v.optional(v.id('reviews')),
+  }).index('by_clientId_and_reviewId', ['clientId', 'reviewId']),
 
   // The trainings of a plan (A, B, C…), each with its exercises. Ended ones are no longer in the
   // plan; they stay, because results point at them. Without `programId` they are from before there

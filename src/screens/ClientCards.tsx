@@ -18,7 +18,8 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
 import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
-import { clientPath, goTo } from '../lib/path'
+import { Choice } from '../components/Choice'
+import { clientPath, goTo, reviewPath } from '../lib/path'
 import { useSaving } from '../lib/useSaving'
 
 type ClientSummary = FunctionReturnType<typeof api.coachings.board>[number]
@@ -172,7 +173,7 @@ function ClientCard({ client, span, canMove }: { client: ClientSummary; span: Sp
         <p className="px-1 text-lg">{t('home.noPlan')}</p>
       )}
       {completed > 0 && (
-        <Button look={toReview > 0 ? 'action' : 'dark'} className="mt-auto min-h-12! py-2" aria-label={t('home.reviewOf', { name })} onClick={open}>
+        <Button look={toReview > 0 ? 'action' : 'dark'} className="mt-auto min-h-12! py-2" aria-label={t('home.reviewOf', { name })} onClick={() => goTo(reviewPath(id))}>
           {t('home.review')}
         </Button>
       )}
@@ -192,19 +193,6 @@ function Sign({ icon: Icon, look, children }: { icon: LucideIcon; look: string; 
 /** Switches what every card counts. */
 export function SpanSwitch({ span, onChange }: { span: Span; onChange: (span: Span) => void }) {
   const { t } = useTranslation()
-  return (
-    <div role="group" aria-label={t('home.count')} className="flex gap-1 self-start rounded-2xl bg-quiet p-1">
-      {(['cycle', 'week'] as const).map((each) => (
-        <button
-          key={each}
-          type="button"
-          aria-pressed={each === span}
-          onClick={() => onChange(each)}
-          className={`min-h-11 cursor-pointer rounded-xl px-4 font-semibold aria-pressed:bg-ink aria-pressed:text-white md:text-lg ${FOCUS}`}
-        >
-          {t(`home.spans.${each}`)}
-        </button>
-      ))}
-    </div>
-  )
+  const options = (['cycle', 'week'] as const).map((value) => ({ value, label: t(`home.spans.${value}`) }))
+  return <Choice label={t('home.count')} options={options} value={span} onChange={onChange} />
 }
