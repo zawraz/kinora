@@ -2,6 +2,7 @@ import { defineSchema, defineTable } from 'convex/server'
 import { v } from 'convex/values'
 import { vBillingPlanId } from './model/billingPlans'
 import { vRole } from './model/roles'
+import { vExerciseFields, vSet, vTrainingColor } from './model/trainings'
 
 export default defineSchema({
   // Google account ids and sessions live in the Convex Auth components.
@@ -39,4 +40,26 @@ export default defineSchema({
   })
     .index('by_coachId_and_endedAt', ['coachId', 'endedAt'])
     .index('by_clientId_and_endedAt', ['clientId', 'endedAt']),
+  // A client's training plan: trainings (A, B, C…), each with its exercises. Ended ones are no
+  // longer in the plan; they stay, because results point at them.
+  trainings: defineTable({
+    clientId: v.id('users'),
+    name: v.string(),
+    color: vTrainingColor,
+    endedAt: v.optional(v.number()),
+  }).index('by_clientId_and_endedAt', ['clientId', 'endedAt']),
+  exercises: defineTable(
+    vExerciseFields.extend({ trainingId: v.id('trainings'), endedAt: v.optional(v.number()) }),
+  ).index('by_trainingId_and_endedAt', ['trainingId', 'endedAt']),
+
+  // What a client did of one exercise on one day, `YYYY-MM-DD`. `clientId` repeats the training's,
+  // to find everything done in a week.
+  results: defineTable({
+    clientId: v.id('users'),
+    exerciseId: v.id('exercises'),
+    date: v.string(),
+    sets: v.array(vSet),
+  })
+    .index('by_exerciseId_and_date', ['exerciseId', 'date'])
+    .index('by_clientId_and_date', ['clientId', 'date']),
 })

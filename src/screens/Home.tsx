@@ -5,7 +5,7 @@ import { api } from '../../convex/_generated/api'
 import type { Role } from '../../convex/model/roles'
 import { Button } from '../components/Button'
 import { Title } from '../components/Title'
-import { goTo, INVITE } from '../lib/path'
+import { clientPath, goTo, INVITE } from '../lib/path'
 
 const CARD = 'rounded-3xl p-6 text-lg md:p-10 md:text-2xl'
 
@@ -48,11 +48,14 @@ function Clients() {
           <h2 className="text-2xl font-bold md:text-3xl">{t('home.clients')}</h2>
           <ul className="grid gap-3 md:grid-cols-3 md:gap-4">
             {clients.map((client) => (
-              <li
-                key={client.id}
-                className="rounded-3xl bg-card-a p-5 text-xl font-bold wrap-anywhere md:min-h-36 md:p-6 md:text-2xl"
-              >
-                {client.name ?? t('home.noName')}
+              <li key={client.id}>
+                <button
+                  type="button"
+                  onClick={() => goTo(clientPath(client.id))}
+                  className="flex min-h-16 w-full cursor-pointer items-start rounded-3xl bg-card-a p-5 text-left text-xl font-bold wrap-anywhere focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-action md:min-h-36 md:p-6 md:text-2xl"
+                >
+                  {client.name ?? t('home.noName')}
+                </button>
               </li>
             ))}
           </ul>

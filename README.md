@@ -51,6 +51,21 @@ A coach's **invitation** is a link (`/join/<code>`) shown as text and as a QR co
 - `coachings` says who trains with whom. Ended ones are kept as history.
 - Links point at the site they were made on: on a preview they open that preview, and on `localhost` a phone can't open them.
 
+## Training
+
+A coach opens a client from their list, at `/clients/<id>`: the week on a body map, and the client's trainings with the progress in every exercise. They change the plan and enter results there. Only the client's current coach can see or change any of it; `trainingClient` in `convex/model/trainings.ts` is the one place that decides.
+
+- `trainings` (A, B, C…) have `exercises`, which have `results`: the sets done on one day. Removed trainings and exercises stay in the database, because results point at them; a deleted result is gone.
+- The body map counts the sets done from Monday to Sunday. Exercises without body parts don't count towards it.
+- The graphs show the heaviest set of each result, or the most reps or seconds when there is no weight. The newest 52 results are shown.
+
+To try it with a made-up client on the development deployment:
+
+```sh
+pnpm exec convex run samples:addClient '{"coachId":"<your id in users>","today":"2026-01-31"}'
+pnpm exec convex run samples:removeClients '{"coachId":"<your id in users>"}'
+```
+
 ## Billing plans
 
 What people pay for, as opposed to the training plans coaches write. Everyone is on the free, unlimited plan for now.

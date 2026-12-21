@@ -1,6 +1,6 @@
 # Body map
 
-Status: feature idea, drawn in the app design, not built.
+Status: built for coaches on a client's page (the week's sets) and in the exercise form. Not built: the map of a whole plan, and the client's own view.
 
 A heatmap on a front and back figure that shows which body parts are covered and which still need work.
 
@@ -11,7 +11,7 @@ A heatmap on a front and back figure that shows which body parts are covered and
 - **Coach, writing a plan:** the map shows which parts the plan's exercises cover, and which have no exercise yet.
 - **Client, during the week:** the map fills in as sets are logged, and shows which parts are still to do.
 
-## Proposed, not decided
+## Proposed, used for now
 
 - Body parts: traps, shoulders, chest, biceps, triceps, forearms, abs, obliques, back, lower back, glutes, hip abductors, adductors, quads, hamstrings, calves.
 - Strength of colour follows the number of sets: 0, 1–3, 4–6, 7 or more.

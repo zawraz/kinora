@@ -35,7 +35,14 @@ export function goBack(): void {
 export const HOME = '/'
 export const INVITE = '/invite'
 export const SETTINGS = '/settings'
+const CLIENT = '/clients/'
 const JOIN = '/join/'
+
+/** A client's page, for their coach. */
+export const clientPath = (id: string) => `${CLIENT}${id}`
+
+/** The client whose page an address is; null on any other screen. */
+export const clientId = (path: string) => (path.startsWith(CLIENT) && path.slice(CLIENT.length)) || null
 
 /** The link a coach shares, also as a QR code. */
 export const invitationLink = (code: string) => `${window.location.origin}${JOIN}${code}`

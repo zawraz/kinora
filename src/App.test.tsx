@@ -314,3 +314,28 @@ describe('settings', () => {
     expect(screen.getByRole('group', { name: t('roleSwitch.label') })).toBeInTheDocument()
   })
 })
+
+describe('a coach’s clients', () => {
+  beforeEach(() => {
+    signedInAs('coach')
+    backend.queries['coachings:clients'] = [{ id: 'u2', name: 'Marek' }]
+    backend.queries['trainings:ofClient'] = null
+  })
+
+  it('opens a client’s page from the list, and goes back', async () => {
+    render(<App online />)
+    await userEvent.click(screen.getByRole('button', { name: 'Marek' }))
+    expect(window.location.pathname).toBe('/clients/u2')
+    expect(screen.getByText(t('client.notFound'))).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: t('client.back') }))
+    expect(await screen.findByRole('button', { name: 'Marek' })).toBeInTheDocument()
+  })
+
+  it('is not for clients', () => {
+    signedInAs('client')
+    window.history.replaceState(null, '', '/clients/u2')
+    render(<App online />)
+    expect(screen.queryByText(t('client.notFound'))).not.toBeInTheDocument()
+    expect(screen.getByText(t('home.noCoach'))).toBeInTheDocument()
+  })
+})

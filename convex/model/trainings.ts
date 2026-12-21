@@ -1,0 +1,132 @@
+import { ConvexError, v, type Infer } from 'convex/values'
+import type { Doc, Id } from '../_generated/dataModel'
+import type { QueryCtx } from '../_generated/server'
+import { vBodyPart } from './bodyParts'
+import { activeCoaching } from './coachings'
+import { currentUser } from './users'
+
+/** The card colours a training can have; see src/lib/trainingColors.ts. */
+export const vTrainingColor = v.union(v.literal('a'), v.literal('b'), v.literal('c'))
+export type TrainingColor = Infer<typeof vTrainingColor>
+const COLORS: readonly TrainingColor[] = vTrainingColor.members.map((member) => member.value)
+
+/** What a set is counted in. */
+export const vMeasure = v.union(v.literal('reps'), v.literal('seconds'))
+export type Measure = Infer<typeof vMeasure>
+
+/** One set as done. `kg` is null without a weight, and negative when a machine takes weight off. */
+export const vSet = v.object({ amount: v.number(), kg: v.union(v.number(), v.null()) })
+export type TrainingSet = Infer<typeof vSet>
+
+/** What a coach writes about an exercise. */
+export const vExerciseFields = v.object({
+  name: v.string(),
+  sets: v.number(),
+  measure: vMeasure,
+  /** Reps or seconds to aim for, in the coach's own words, such as "6–10"; may be empty. */
+  target: v.string(),
+  note: v.string(),
+  /** Which parts it works, for the body map; may be empty. */
+  bodyParts: v.array(vBodyPart),
+})
+export type ExerciseFields = Infer<typeof vExerciseFields>
+
+// They bound what one screen loads, too.
+export const MAX_TRAININGS = 10
+export const MAX_EXERCISES = 20
+export const MAX_SETS = 10
+
+/**
+ * The client whose training the signed-in user may see and change, or null when they may not. Only
+ * the client's current coach may for now; this is the place to let clients in.
+ */
+export async function trainingClient(ctx: QueryCtx, clientId: Id<'users'>): Promise<Doc<'users'> | null> {
+  const user = await currentUser(ctx)
+  if (user?.role !== 'coach') return null
+  const coaching = await activeCoaching(ctx, clientId)
+  return coaching?.coachId === user._id ? await ctx.db.get('users', clientId) : null
+}
+
+/** Throws unless the signed-in user may change the client's training. */
+export async function requireTrainingClient(ctx: QueryCtx, clientId: Id<'users'>): Promise<void> {
+  if ((await trainingClient(ctx, clientId)) === null) throw new ConvexError({ code: 'NOT_YOUR_CLIENT' })
+}
+
+/** A client's trainings, oldest first. */
+export async function activeTrainings(ctx: QueryCtx, clientId: Id<'users'>): Promise<Doc<'trainings'>[]> {
+  return await ctx.db
+    .query('trainings')
+    .withIndex('by_clientId_and_endedAt', (q) => q.eq('clientId', clientId).eq('endedAt', undefined))
+    .take(MAX_TRAININGS)
+}
+
+/** A training's exercises, oldest first. */
+export async function activeExercises(ctx: QueryCtx, trainingId: Id<'trainings'>): Promise<Doc<'exercises'>[]> {
+  return await ctx.db
+    .query('exercises')
+    .withIndex('by_trainingId_and_endedAt', (q) => q.eq('trainingId', trainingId).eq('endedAt', undefined))
+    .take(MAX_EXERCISES)
+}
+
+/** The training, when it is still in use and the signed-in user may change it. */
+export async function requireTraining(ctx: QueryCtx, id: Id<'trainings'>): Promise<Doc<'trainings'>> {
+  const training = await ctx.db.get('trainings', id)
+  if (!training || training.endedAt !== undefined) throw new ConvexError({ code: 'TRAINING_NOT_FOUND' })
+  await requireTrainingClient(ctx, training.clientId)
+  return training
+}
+
+/** The exercise, when it is still in use and the signed-in user may change it. */
+export async function requireExercise(ctx: QueryCtx, id: Id<'exercises'>): Promise<Doc<'exercises'>> {
+  const exercise = await ctx.db.get('exercises', id)
+  if (!exercise || exercise.endedAt !== undefined) throw new ConvexError({ code: 'EXERCISE_NOT_FOUND' })
+  await requireTraining(ctx, exercise.trainingId)
+  return exercise
+}
+
+/** The colour the fewest of the client's trainings have, so that neighbours differ. */
+export function nextColor(trainings: Pick<Doc<'trainings'>, 'color'>[]): TrainingColor {
+  const uses = (color: TrainingColor) => trainings.filter((training) => training.color === color).length
+  return COLORS.reduce((best, color) => (uses(color) < uses(best) ? color : best))
+}
+
+function checkText(text: string, max: number): string {
+  const trimmed = text.trim()
+  if (trimmed.length > max) throw new ConvexError({ code: 'TOO_LONG' })
+  return trimmed
+}
+
+export const MAX_NAME = 80
+export const MAX_TARGET = 40
+export const MAX_NOTE = 500
+
+export function checkName(name: string): string {
+  const trimmed = checkText(name, MAX_NAME)
+  if (!trimmed) throw new ConvexError({ code: 'NAME_MISSING' })
+  return trimmed
+}
+
+const isCount = (value: number, max: number) => Number.isInteger(value) && value >= 1 && value <= max
+
+export function checkExercise(fields: ExerciseFields): ExerciseFields {
+  if (!isCount(fields.sets, MAX_SETS)) throw new ConvexError({ code: 'INVALID_SETS' })
+  return {
+    ...fields,
+    name: checkName(fields.name),
+    target: checkText(fields.target, MAX_TARGET),
+    note: checkText(fields.note, MAX_NOTE),
+    bodyParts: [...new Set(fields.bodyParts)],
+  }
+}
+
+export const MAX_AMOUNT = 3600
+export const MAX_KG = 1000
+
+export function checkSets(sets: TrainingSet[]): TrainingSet[] {
+  const isValid = ({ amount, kg }: TrainingSet) =>
+    isCount(amount, MAX_AMOUNT) && (kg === null || (Number.isFinite(kg) && Math.abs(kg) <= MAX_KG))
+  if (sets.length < 1 || sets.length > MAX_SETS || !sets.every(isValid)) {
+    throw new ConvexError({ code: 'INVALID_SETS' })
+  }
+  return sets
+}

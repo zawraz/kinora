@@ -1,0 +1,122 @@
+import { Check, Pencil } from 'lucide-react'
+import { useState, type SyntheticEvent } from 'react'
+import { useTranslation } from 'react-i18next'
+import { MAX_EXERCISES } from '../../../convex/model/trainings'
+import { ProgressChart } from '../../components/ProgressChart'
+import { currentLanguage } from '../../i18n'
+import { changeOf, formatSets, pointsOf, quantitiesOf, type Exercise, type Training } from '../../lib/progress'
+import { TRAINING_COLORS } from '../../lib/trainingColors'
+import type { Open } from './Client'
+
+const FOCUS = 'focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action'
+
+/** One training: its exercises, each with the latest result and how far the client has come. */
+export function TrainingCard({ training, week, onOpen }: { training: Training; week: string; onOpen: (open: Open) => void }) {
+  const { t } = useTranslation()
+  const { id, name, color, exercises } = training
+
+  return (
+    <article className={`flex min-w-0 flex-col gap-3 rounded-3xl p-4 md:p-5 ${TRAINING_COLORS[color]}`}>
+      <header className="flex items-center justify-between gap-3 pl-2">
+        <h3 className="min-w-0 text-2xl font-extrabold wrap-anywhere md:text-3xl">{name}</h3>
+        <button
+          type="button"
+          aria-label={t('client.changeTraining', { name })}
+          onClick={() => onOpen({ kind: 'training', id })}
+          className={`flex size-12 flex-none cursor-pointer items-center justify-center rounded-2xl bg-white ${FOCUS}`}
+        >
+          <Pencil aria-hidden className="size-5" />
+        </button>
+      </header>
+      {exercises.length > 0 && (
+        <ul className="flex flex-col gap-2">
+          {exercises.map((exercise) => (
+            <ExerciseRow
+              key={exercise.id}
+              exercise={exercise}
+              week={week}
+              onOpen={() => onOpen({ kind: 'exercise', id: exercise.id })}
+            />
+          ))}
+        </ul>
+      )}
+      {exercises.length < MAX_EXERCISES && (
+        <button
+          type="button"
+          onClick={() => onOpen({ kind: 'newExercise', trainingId: id })}
+          className={`min-h-12 cursor-pointer rounded-2xl border-2 border-dashed border-ink/50 px-4 text-lg font-semibold ${FOCUS}`}
+        >
+          {t('client.addExercise')}
+        </button>
+      )}
+    </article>
+  )
+}
+
+/** Opens the exercise. Until then, the mouse or the keyboard on it shows a preview of its graph. */
+function ExerciseRow({ exercise, week, onOpen }: { exercise: Exercise; week: string; onOpen: () => void }) {
+  const { t } = useTranslation()
+  const [preview, setPreview] = useState<'above' | 'below' | null>(null)
+  const language = currentLanguage()
+  const { name, sets, measure, target, results } = exercise
+  const quantity = quantitiesOf(exercise)[0]!
+  const points = pointsOf(results, quantity)
+  const change = changeOf(points, quantity, language)
+  const progress = change && (change.from === null ? change.to : t('client.change', { from: change.from, to: change.to }))
+  const latest = results.at(-1)
+  const aim = target ? `${target}${measure === 'seconds' ? ' s' : ''}` : t(`client.measures.${measure}`)
+
+  const showPreview = ({ currentTarget }: SyntheticEvent) => {
+    const { top, bottom } = currentTarget.getBoundingClientRect()
+    setPreview(window.innerHeight - bottom > top ? 'below' : 'above')
+  }
+
+  return (
+    <li className="relative">
+      <button
+        type="button"
+        // Fingers don't hover: a tap goes straight to the full graph.
+        onPointerEnter={(event) => event.pointerType === 'mouse' && showPreview(event)}
+        onPointerLeave={() => setPreview(null)}
+        onFocus={(event) => event.currentTarget.matches(':focus-visible') && showPreview(event)}
+        onBlur={() => setPreview(null)}
+        onKeyDown={(event) => event.key === 'Escape' && setPreview(null)}
+        onClick={() => {
+          setPreview(null)
+          onOpen()
+        }}
+        className={`flex w-full cursor-pointer flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-2xl bg-white/70 px-4 py-3 text-left hover:bg-white ${FOCUS}`}
+      >
+        <span className="min-w-0 flex-[1_1_12rem]">
+          <span className="block text-lg leading-snug font-bold wrap-anywhere md:text-xl">
+            {name}
+            {latest && latest.date >= week && (
+              <Check
+                role="img"
+                aria-label={t('client.doneThisWeek')}
+                strokeWidth={4}
+                className="ml-2 inline size-5 align-[-0.15em] text-action"
+              />
+            )}
+          </span>
+          <span className="block wrap-anywhere">
+            {sets} × {aim}
+            {latest && `, ${t('client.latest', { sets: formatSets(latest.sets, measure, language) })}`}
+          </span>
+        </span>
+        <span className="font-semibold">{progress ?? t('client.noResults')}</span>
+      </button>
+      {preview && progress && (
+        <div
+          aria-hidden
+          className={`pointer-events-none absolute inset-x-3 z-10 rounded-3xl bg-white p-5 shadow-xl ring-1 ring-ink/15 ${preview === 'below' ? 'top-full mt-2' : 'bottom-full mb-2'}`}
+        >
+          <p className="font-semibold">
+            {t(`client.quantities.${quantity}`)}: {progress}
+          </p>
+          <ProgressChart points={points} measure={measure} label="" isPreview className="h-28" />
+        </div>
+      )}
+    </li>
+  )
+}

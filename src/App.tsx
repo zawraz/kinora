@@ -4,7 +4,8 @@ import { api } from '../convex/_generated/api'
 import { Header } from './components/Header'
 import { Message } from './components/Message'
 import { RoleSwitch } from './components/RoleSwitch'
-import { INVITE, invitationCode, SETTINGS, usePath } from './lib/path'
+import { clientId, INVITE, invitationCode, SETTINGS, usePath } from './lib/path'
+import { Client } from './screens/client/Client'
 import { ChooseRole } from './screens/ChooseRole'
 import { Home } from './screens/Home'
 import { Invite } from './screens/Invite'
@@ -20,6 +21,8 @@ function SignedIn() {
   if (me === null) return <SignIn />
   if (me.role === null) return <ChooseRole isAdmin={me.isAdmin} />
   if (path === INVITE && me.role === 'coach') return <Invite />
+  const client = clientId(path)
+  if (client && me.role === 'coach') return <Client key={client} id={client} />
   return <Home name={me.name} role={me.role} />
 }
 

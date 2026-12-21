@@ -1,0 +1,67 @@
+import type { FunctionReturnType } from 'convex/server'
+import type { api } from '../../convex/_generated/api'
+import type { Language } from '../i18n'
+
+export type ClientPage = NonNullable<FunctionReturnType<typeof api.trainings.ofClient>>
+export type Training = ClientPage['trainings'][number]
+export type Exercise = Training['exercises'][number]
+export type Result = Exercise['results'][number]
+
+/** What a graph shows. Weight and reps have different scales, so they never share one. */
+export type Quantity = 'kg' | 'reps' | 'seconds'
+export type Point = { result: Result; value: number }
+
+/** What an exercise's progress can be shown in, the most telling first. */
+export function quantitiesOf({ measure, results }: Pick<Exercise, 'measure' | 'results'>): Quantity[] {
+  const hasWeight = results.some(({ sets }) => sets.some(({ kg }) => kg !== null))
+  return hasWeight ? ['kg', measure] : [measure]
+}
+
+/** The best set of each result, oldest first. Results without a weight are not on the weight graph. */
+export function pointsOf(results: Result[], quantity: Quantity): Point[] {
+  return results.flatMap((result) => {
+    const values = result.sets.flatMap(({ amount, kg }) => (quantity === 'kg' ? (kg ?? []) : amount))
+    return values.length > 0 ? [{ result, value: Math.max(...values) }] : []
+  })
+}
+
+/** Round numbers around the values, for the graph's lines. */
+export function ticksFor(values: number[]): number[] {
+  const min = Math.min(...values)
+  const max = Math.max(...values)
+  const rough = Math.max((max - min) / 4, 1)
+  const power = 10 ** Math.floor(Math.log10(rough))
+  const step = [1, 2, 5, 10].map((times) => times * power).find((size) => size >= rough)!
+  const first = Math.floor(min / step)
+  // At least one step apart, also when all the values are the same.
+  const last = Math.max(Math.ceil(max / step), first + 1)
+  return Array.from({ length: last - first + 1 }, (_, index) => (first + index) * step)
+}
+
+export const formatNumber = (value: number, language: Language) =>
+  new Intl.NumberFormat(language, { maximumFractionDigits: 2 }).format(value).replace('-', '−')
+
+const UNITS: Record<Quantity, string> = { kg: ' kg', reps: '', seconds: ' s' }
+
+/** Such as "8, 8, 7 × 16 kg", or each set on its own when the weight changed. */
+export function formatSets(sets: Result['sets'], measure: Exercise['measure'], language: Language): string {
+  const number = (value: number) => formatNumber(value, language)
+  const unit = UNITS[measure]
+  const weight = (kg: number | null) => (kg === null ? '' : ` × ${number(kg)} kg`)
+  const first = sets[0]?.kg ?? null
+  if (sets.every(({ kg }) => kg === first)) {
+    return `${sets.map(({ amount }) => number(amount)).join(', ')}${unit}${weight(first)}`
+  }
+  return sets.map(({ amount, kg }) => `${number(amount)}${unit}${weight(kg)}`).join(', ')
+}
+
+/** The first and the latest value with their unit; null without results. */
+export function changeOf(points: Point[], quantity: Quantity, language: Language) {
+  const first = points[0]
+  const last = points.at(-1)
+  if (!first || !last) return null
+  return {
+    from: first.value === last.value ? null : formatNumber(first.value, language),
+    to: `${formatNumber(last.value, language)}${UNITS[quantity]}`,
+  }
+}
