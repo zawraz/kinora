@@ -19,7 +19,10 @@ On a new checkout, run `pnpm exec convex dev` once: it asks for the Convex proje
 
 ## Deploys
 
-A production build on Netlify deploys `convex/` first, then builds the app against it (`netlify.toml`). It needs `CONVEX_DEPLOY_KEY`, a Convex production deploy key, in Netlify's environment variables. Deploy previews use the development deployment.
+A production build on Netlify deploys `convex/` first, then builds the app against it (`netlify.toml`). The `CONVEX_DEPLOY_KEY` in Netlify's environment variables decides which deployment that is:
+
+- **Production** (a push to `main`): the Convex production deployment.
+- **Deploy previews** (a pull request into `main`): the Convex development deployment. All previews and `pnpm dev` share it, so the last one to push replaces the others' functions and schema.
 
 ## Claude Code
 
