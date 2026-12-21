@@ -32,7 +32,6 @@ export function Join({ code }: { code: string }) {
   const isOpen = status === 'open'
   return (
     <SplitScreen picture={<CardFan />}>
-      <strong className="text-2xl font-extrabold md:text-3xl">{t('appTitle')}</strong>
       <Title>
         {!invitation
           ? t('join.invalidTitle')

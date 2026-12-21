@@ -9,7 +9,6 @@ export function SignIn() {
 
   return (
     <SplitScreen picture={<CardFan />}>
-      <strong className="text-2xl font-extrabold md:text-3xl">{t('appTitle')}</strong>
       <Title>{t('signIn.title')}</Title>
       <p className="text-lg md:text-2xl">{t('signIn.lead')}</p>
       <div className="mt-auto flex flex-col gap-4 md:mt-4">

@@ -27,7 +27,7 @@ export function Invite() {
   if (code) return <Invitation link={invitationLink(code)} />
   if (state !== 'failed') return <Message>{t('backend.connecting')}</Message>
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-4 p-6 md:max-w-xl">
+    <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-4 p-6 md:max-w-xl">
       <Alert>{t('invite.failed')}</Alert>
       <Button onClick={() => void make()}>{t('invite.retry')}</Button>
       <Button look="quiet" onClick={() => goTo(HOME)}>

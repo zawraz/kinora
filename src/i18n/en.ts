@@ -6,6 +6,7 @@ export const en: Messages = {
     connecting: 'Connecting to the server…',
     missing: 'No server: set VITE_CONVEX_URL',
   },
+  settings: { title: 'Settings', language: 'Language', back: 'Back' },
   signIn: {
     title: 'Training, card by card',
     lead: 'Your coach writes the plan, you turn over the next card.',

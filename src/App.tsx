@@ -1,13 +1,15 @@
 import { useConvexAuth, useQuery } from 'convex/react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../convex/_generated/api'
+import { Header } from './components/Header'
 import { Message } from './components/Message'
 import { RoleSwitch } from './components/RoleSwitch'
-import { INVITE, invitationCode, usePath } from './lib/path'
+import { INVITE, invitationCode, SETTINGS, usePath } from './lib/path'
 import { ChooseRole } from './screens/ChooseRole'
 import { Home } from './screens/Home'
 import { Invite } from './screens/Invite'
 import { Join } from './screens/Join'
+import { Settings } from './screens/Settings'
 import { SignIn } from './screens/SignIn'
 
 function SignedIn() {
@@ -17,12 +19,8 @@ function SignedIn() {
   if (me === undefined) return <Message>{t('backend.connecting')}</Message>
   if (me === null) return <SignIn />
   if (me.role === null) return <ChooseRole isAdmin={me.isAdmin} />
-  return (
-    <>
-      {path === INVITE && me.role === 'coach' ? <Invite /> : <Home name={me.name} role={me.role} />}
-      {me.isAdmin && <RoleSwitch role={me.role} />}
-    </>
-  )
+  if (path === INVITE && me.role === 'coach') return <Invite />
+  return <Home name={me.name} role={me.role} />
 }
 
 function Online() {
@@ -34,7 +32,21 @@ function Online() {
   return isAuthenticated ? <SignedIn /> : <SignIn />
 }
 
+/** On top of every screen, for admins only. */
+function AdminTools() {
+  const me = useQuery(api.users.me)
+  return me?.isAdmin && me.role ? <RoleSwitch role={me.role} /> : null
+}
+
 export default function App({ online }: { online: boolean }) {
   const { t } = useTranslation()
-  return online ? <Online /> : <Message>{t('backend.missing')}</Message>
+  const path = usePath()
+
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <Header />
+      {path === SETTINGS ? <Settings /> : online ? <Online /> : <Message>{t('backend.missing')}</Message>}
+      {online && <AdminTools />}
+    </div>
+  )
 }

@@ -14,15 +14,27 @@ const subscribe = (onChange: () => void) => {
 /** The address of the current screen; the browser's back button changes it too. */
 export const usePath = () => useSyncExternalStore(subscribe, () => window.location.pathname)
 
+/** Marks the screens opened from another one, so that there is something to go back to. */
+type Entry = { hasPrevious?: boolean } | null
+
 /** Opens another screen. `replace` leaves the current one out of the browser's history. */
 export function goTo(path: string, { replace = false } = {}): void {
-  window.history[replace ? 'replaceState' : 'pushState'](null, '', path)
+  if (path === window.location.pathname) return
+  if (replace) window.history.replaceState(window.history.state, '', path)
+  else window.history.pushState({ hasPrevious: true } satisfies Entry, '', path)
   window.dispatchEvent(new Event(CHANGED))
+}
+
+/** Returns to the screen this one was opened from, or home when it was opened by its address. */
+export function goBack(): void {
+  if ((window.history.state as Entry)?.hasPrevious) window.history.back()
+  else goTo(HOME, { replace: true })
 }
 
 // Each address besides HOME needs a rewrite to index.html in netlify.toml.
 export const HOME = '/'
 export const INVITE = '/invite'
+export const SETTINGS = '/settings'
 const JOIN = '/join/'
 
 /** The link a coach shares, also as a QR code. */

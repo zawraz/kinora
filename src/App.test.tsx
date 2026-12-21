@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { getFunctionName, type FunctionReference } from 'convex/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
-import { setLanguage } from './i18n'
+import { loadLanguage, setLanguage } from './i18n'
 import { t } from './test/t'
 
 // The backend as the screens see it: each test sets what it answers.
@@ -266,5 +266,51 @@ describe('an invitation', () => {
     backend.queries['invitations:open'] = null
     render(<App online />)
     expect(screen.getByRole('heading')).toHaveTextContent(t('join.invalidTitle'))
+  })
+})
+
+describe('settings', () => {
+  const open = () => userEvent.click(screen.getByRole('button', { name: t('settings.title') }))
+
+  it('switches every text to the chosen language and remembers it', async () => {
+    signedInAs('coach')
+    const { unmount } = render(<App online />)
+    await open()
+    expect(screen.getByRole('radio', { name: 'Polski' })).toBeChecked()
+
+    await userEvent.click(screen.getByRole('radio', { name: 'English' }))
+    expect(screen.getByRole('radio', { name: 'English' })).toBeChecked()
+    expect(screen.getByRole('heading')).toHaveTextContent('Settings')
+    expect(document.documentElement).toHaveAttribute('lang', 'en')
+    expect(loadLanguage()).toBe('en')
+    unmount()
+
+    window.history.replaceState(null, '', '/')
+    render(<App online />)
+    expect(screen.getByRole('heading')).toHaveTextContent('Hi, Ola!')
+  })
+
+  it('returns to the screen it was opened from, also for someone signed out', async () => {
+    window.history.replaceState(null, '', '/join/abc123')
+    backend.queries['invitations:open'] = { coachName: 'Jan Nowak', status: 'open' }
+    render(<App online />)
+    await open()
+    await userEvent.click(screen.getByRole('button', { name: t('settings.back') }))
+    expect(await screen.findByRole('heading', { name: /Jan Nowak/ })).toBeInTheDocument()
+  })
+
+  it('goes home when opened by its address', async () => {
+    signedInAs('client')
+    window.history.replaceState(null, '', '/settings')
+    render(<App online />)
+    await userEvent.click(screen.getByRole('button', { name: t('settings.back') }))
+    expect(screen.getByRole('heading')).toHaveTextContent('Cześć, Ola!')
+  })
+
+  it('keeps the admin’s switch', () => {
+    signedInAs('coach', true)
+    window.history.replaceState(null, '', '/settings')
+    render(<App online />)
+    expect(screen.getByRole('group', { name: t('roleSwitch.label') })).toBeInTheDocument()
   })
 })

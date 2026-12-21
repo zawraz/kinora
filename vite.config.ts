@@ -15,7 +15,7 @@ export default defineConfig({
         name: 'Kinora',
         short_name: 'Kinora',
         description: 'Workout tracker',
-        lang: 'pl',
+        lang: 'en',
         theme_color: '#ffffff',
         background_color: '#ffffff',
         display: 'standalone',

@@ -17,6 +17,10 @@ pnpm preview     # serve the production build
 
 On a new checkout, run `pnpm exec convex dev` once: it asks for the Convex project and writes `.env.local`.
 
+## Languages
+
+Polish and English, chosen at `/settings` (the button in the header). The choice is kept on the device; before one is made, the app follows the device's language. To add a language, copy `src/i18n/en.ts`, then add it in `src/i18n/index.ts` and `src/screens/Settings.tsx`: the type check reports any missing text.
+
 ## Deploys
 
 A production build on Netlify deploys `convex/` first, then builds the app against it (`netlify.toml`). The `CONVEX_DEPLOY_KEY` in Netlify's environment variables decides which deployment that is:

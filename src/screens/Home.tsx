@@ -16,7 +16,7 @@ export function Home({ name, role }: { name: string | null; role: Role }) {
   const plan = useQuery(api.billing.current)
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-3xl flex-col gap-6 md:max-w-5xl md:gap-8 p-6 md:justify-center">
+    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 md:max-w-5xl md:gap-8 p-6 md:justify-center">
       <Title>{name ? t('home.greeting', { name }) : t('home.greetingNoName')}</Title>
       {role === 'coach' ? <Clients /> : <Coach />}
       <section className="flex flex-wrap items-center justify-between gap-4">

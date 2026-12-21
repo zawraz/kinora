@@ -4,6 +4,7 @@ export const pl = {
     connecting: 'Łączenie z serwerem…',
     missing: 'Brak serwera: ustaw VITE_CONVEX_URL',
   },
+  settings: { title: 'Ustawienia', language: 'Język', back: 'Wróć' },
   signIn: {
     title: 'Trening karta po karcie',
     lead: 'Trener układa plan, a Ty odkrywasz kolejne karty.',

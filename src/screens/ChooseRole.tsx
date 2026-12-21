@@ -15,7 +15,7 @@ export function ChooseRole({ isAdmin }: { isAdmin: boolean }) {
   const { choose, state } = useChooseRole()
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-3xl flex-col justify-center gap-6 md:max-w-5xl md:gap-8 p-6">
+    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-6 md:max-w-5xl md:gap-8 p-6">
       <Title>{t('chooseRole.title')}</Title>
       <div className="grid gap-4 md:grid-cols-2">
         {CARDS.map(({ role, color }) => (
