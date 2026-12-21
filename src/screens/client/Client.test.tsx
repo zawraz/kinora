@@ -11,6 +11,9 @@ const backend = vi.hoisted(() => ({
   page: undefined as unknown,
   library: undefined as unknown,
   guide: undefined as unknown,
+  own: [] as unknown[],
+  ownInFull: undefined as unknown,
+  favorites: [] as string[],
   comments: undefined as unknown,
   mutate: vi.fn(),
 }))
@@ -19,6 +22,9 @@ vi.mock('convex/react', () => ({
     const name = getFunctionName(query)
     if (name === 'library:list') return backend.library
     if (name === 'library:guide') return backend.guide
+    if (name === 'ownExercises:list') return backend.own
+    if (name === 'ownExercises:get') return backend.ownInFull
+    if (name === 'favorites:list') return backend.favorites
     return name === 'comments:list' ? backend.comments : backend.page
   },
   useMutation: (mutation: FunctionReference<'mutation'>) => (args: unknown) =>
@@ -63,7 +69,21 @@ const BENCH_PRESS = {
   category: 'strength',
 }
 
+const { id: _, ...BENCH_TRAITS } = BENCH_PRESS
+const OWN = { ...BENCH_PRESS, id: 'o1', name: 'Landmine press', primary: ['shoulders'] }
+const OWN_IN_FULL = {
+  ...BENCH_TRAITS,
+  name: 'Landmine press',
+  primary: ['shoulders'],
+  instructions: ['Stań prosto.'],
+  images: ['https://example.test/own.jpg'],
+  videos: ['https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'https://www.tiktok.com/@a/video/7106594312292453675'],
+}
+
 beforeEach(() => {
+  backend.own = [OWN]
+  backend.ownInFull = OWN_IN_FULL
+  backend.favorites = []
   backend.library = [BENCH_PRESS, { ...BENCH_PRESS, id: 'l2', name: 'Plank', primary: ['abs'], equipment: 'body only' }]
   backend.comments = []
   backend.guide = { instructions: ['Lie down.', 'Push.'], images: ['https://example.test/0.jpg', 'https://example.test/1.jpg'] }
@@ -141,7 +161,7 @@ describe('changing it', () => {
   it('adds an exercise picked from the library, found with a filter', async () => {
     showPage()
     await userEvent.click(button(t('client.addExercise')))
-    expect(sheet().getByText('Znalezione: 2')).toBeInTheDocument()
+    expect(sheet().getByText('Znalezione: 3')).toBeInTheDocument()
     await userEvent.selectOptions(sheet().getByLabelText('Sprzęt'), 'Sztanga')
     expect(sheet().queryByRole('button', { name: /^Plank/ })).not.toBeInTheDocument()
     await userEvent.click(button(/^Bench Press/))
@@ -224,6 +244,134 @@ describe('changing it', () => {
     await userEvent.click(button('Zmień trening: Trening A'))
     await userEvent.type(screen.getByLabelText(t('client.trainingName')), ' i nogi{Enter}')
     expect(backend.mutate).toHaveBeenLastCalledWith('trainings:rename', { id: 't1', name: 'Trening A i nogi' })
+  })
+})
+
+describe('the coach’s own exercises', () => {
+  const inPlan = { ...SPLIT_SQUAT, name: 'Landmine press', ownId: 'o1', bodyParts: ['shoulders'] }
+  const plan = { sets: 3, measure: 'reps', target: '6–8', note: '' }
+
+  it('are found among the others, and picked without a copy of the name', async () => {
+    showPage()
+    await userEvent.click(button(t('client.addExercise')))
+    await userEvent.type(sheet().getByLabelText(t('library.search')), 'land')
+    expect(sheet().getByText('Znalezione: 1')).toBeInTheDocument()
+    await userEvent.click(button(/^Landmine press.*Twoje/))
+    expect(sheet().queryByLabelText(t('client.exerciseName'))).not.toBeInTheDocument()
+    await userEvent.click(button(t('client.save')))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('exercises:create', {
+      trainingId: 't1',
+      fields: { ...plan, target: '', ownId: 'o1' },
+    })
+  })
+
+  it('are marked as favorites, like any other, and shown alone', async () => {
+    backend.favorites = ['l1']
+    showPage()
+    await userEvent.click(button(t('client.addExercise')))
+    expect(button('Ulubione: Bench Press')).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(button('Ulubione: Landmine press'))
+    expect(backend.mutate).toHaveBeenLastCalledWith('favorites:set', { exerciseId: 'o1', isFavorite: true })
+    await userEvent.click(button('Ulubione: Bench Press'))
+    expect(backend.mutate).toHaveBeenLastCalledWith('favorites:set', { exerciseId: 'l1', isFavorite: false })
+
+    await userEvent.click(sheet().getByRole('checkbox', { name: 'Ulubione' }))
+    expect(sheet().getByText('Znalezione: 1')).toBeInTheDocument()
+    await userEvent.selectOptions(sheet().getByLabelText('Mięśnie'), 'Brzuch')
+    expect(sheet().getByText(t('library.nothing'))).toBeInTheDocument()
+    await userEvent.click(button(t('library.clear')))
+    expect(sheet().getByText('Znalezione: 3')).toBeInTheDocument()
+  })
+
+  it('are added with everything the filters need, then used in the training', async () => {
+    backend.mutate.mockResolvedValue('o2')
+    showPage()
+    await userEvent.click(button(t('client.addExercise')))
+    await userEvent.click(button(t('own.add')))
+    await userEvent.type(sheet().getByLabelText(t('client.exerciseName')), 'Press')
+    await userEvent.click(button('Barki'))
+    await userEvent.click(button(t('own.secondary')))
+    await userEvent.click(button('Triceps'))
+    for (const [trait, value] of [['Sprzęt', 'Sztanga'], ['Rodzaj', 'Siłowe'], ['Poziom', 'Średni'], ['Mechanika', 'Wielostawowe']]) {
+      await userEvent.selectOptions(sheet().getByLabelText(trait!), value!)
+    }
+    await userEvent.type(sheet().getByLabelText('Krok 1'), 'Stań prosto.')
+    await userEvent.click(button(t('own.addVideo')))
+    await userEvent.type(sheet().getByLabelText('Film 1'), 'https://vm.tiktok.com/ZM1/')
+    expect(sheet().getByText(t('own.videoHint'))).toBeInTheDocument()
+    expect(sheet().getByLabelText('Film 1')).toBeInvalid()
+    await userEvent.clear(sheet().getByLabelText('Film 1'))
+    await userEvent.type(sheet().getByLabelText('Film 1'), 'https://youtu.be/dQw4w9WgXcQ')
+    // One trait is still missing.
+    await userEvent.click(button(t('client.save')))
+    expect(backend.mutate).not.toHaveBeenCalled()
+    await userEvent.selectOptions(sheet().getByLabelText('Ruch'), 'Pchanie')
+    await userEvent.click(button(t('client.save')))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('ownExercises:create', {
+      fields: {
+        name: 'Press',
+        primary: ['shoulders'],
+        secondary: ['triceps'],
+        equipment: 'barbell',
+        category: 'strength',
+        level: 'intermediate',
+        mechanic: 'compound',
+        force: 'push',
+        instructions: ['Stań prosto.'],
+        images: [],
+        videos: ['https://youtu.be/dQw4w9WgXcQ'],
+      },
+    })
+    await userEvent.click(button(t('client.save')))
+    expect(backend.mutate).toHaveBeenLastCalledWith('exercises:create', {
+      trainingId: 't1',
+      fields: { ...plan, target: '', ownId: 'o2' },
+    })
+  })
+
+  it('are changed and deleted from the list, only after asking', async () => {
+    showPage()
+    await userEvent.click(button(t('client.addExercise')))
+    expect(screen.queryByRole('button', { name: 'Zmień: Bench Press' })).not.toBeInTheDocument()
+    await userEvent.click(button('Zmień: Landmine press'))
+    await userEvent.type(sheet().getByLabelText(t('client.exerciseName')), ' 2')
+    await userEvent.click(button(t('client.save')))
+    expect(backend.mutate).toHaveBeenLastCalledWith('ownExercises:update', {
+      id: 'o1',
+      fields: { ...OWN_IN_FULL, name: 'Landmine press 2' },
+    })
+    await userEvent.click(button('Zmień: Landmine press'))
+    await userEvent.click(button(t('own.remove')))
+    expect(screen.getByRole('alert')).toHaveTextContent(t('own.removeWarning'))
+    await userEvent.click(button(t('own.remove')))
+    expect(backend.mutate).toHaveBeenLastCalledWith('ownExercises:remove', { id: 'o1' })
+    expect(sheet().getByLabelText(t('library.search'))).toBeInTheDocument()
+  })
+
+  it('play their videos in the plan, and change there for every plan', async () => {
+    showPage([{ id: 't1', name: 'A', color: 'a', exercises: [inPlan] }])
+    await userEvent.click(button(/^Landmine press/))
+    expect(sheet().getByText('Stań prosto.')).toBeInTheDocument()
+    expect(sheet().getByTitle('YouTube, film 1')).toHaveAttribute('src', 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ')
+    expect(sheet().getByTitle('TikTok, film 2')).toHaveAttribute('src', 'https://www.tiktok.com/player/v1/7106594312292453675')
+    await userEvent.click(button(t('client.changeExercise')))
+    await userEvent.click(button(t('client.save')))
+    expect(backend.mutate).toHaveBeenLastCalledWith('exercises:update', { id: 'e2', fields: { ...plan, ownId: 'o1' } })
+    await userEvent.click(button(t('client.changeExercise')))
+    await userEvent.click(button(t('own.change')))
+    await userEvent.click(button(t('client.save')))
+    expect(backend.mutate).toHaveBeenLastCalledWith('ownExercises:update', { id: 'o1', fields: OWN_IN_FULL })
+  })
+
+  it('leave a card once deleted, with the results and a way to take it out', async () => {
+    showPage([{ id: 't1', name: 'A', color: 'a', exercises: [{ ...RDL, name: '', bodyParts: [], missing: 'deleted' }] }])
+    await userEvent.click(button(/^Ćwiczenie usunięte/))
+    expect(sheet().getByText('8, 6 × 80 kg')).toBeInTheDocument()
+    expect(sheet().queryByRole('button', { name: t('client.addResult') })).not.toBeInTheDocument()
+    expect(sheet().queryByRole('button', { name: t('client.changeExercise') })).not.toBeInTheDocument()
+    await userEvent.click(button(t('client.removeExercise')))
+    await userEvent.click(button(t('client.removeExercise')))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('exercises:remove', { id: 'e1' })
   })
 })
 

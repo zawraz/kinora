@@ -78,7 +78,7 @@ Everyone changes and deletes only their own `comments`. Deleting a comment delet
 
 ### Exercise library
 
-Coaches pick exercises from a library of about 900, or type their own. It comes from [free-exercise-db](https://github.com/yuhonas/free-exercise-db), which is in the public domain. Its names and instructions stay in English; the muscle groups and filters have names in every language of the app.
+Coaches pick exercises from a library of about 900, add their own to it, or type one for a single training. The library comes from [free-exercise-db](https://github.com/yuhonas/free-exercise-db), which is in the public domain. Its names and instructions stay in English; the muscle groups and filters have names in every language of the app.
 
 Fill it once on each deployment. Running it again only writes what changed:
 
@@ -91,6 +91,16 @@ pnpm exec convex run library:importAll --prod
 - Pictures are links to the dataset's files on GitHub; none are stored.
 - `BODY_PARTS` in `convex/model/bodyParts.ts` has exactly the dataset's muscles. Older exercises may still say "back" or "obliques": they are shown as lats and middle back, and as abdominals.
 - A training gets its own copy of the name and the muscles, which the coach can change, and a link to the library for how to do the exercise.
+
+### A coach's own exercises
+
+An exercise a coach adds is in `ownExercises`, found with the same search and filters. Only that coach and their current clients see it: `list` and `get` in `convex/ownExercises.ts` and `whatIs` in `convex/model/ownExercises.ts` check that. The library's own queries are public and never include it.
+
+- A training only points at it (`ownId`), without a copy, so a change shows in every plan at once.
+- Deleting one sets `endedAt`. Plans show an "Exercise deleted" card in its place; the results stay and still count on the body map, which needs its muscles.
+- A client who changes coaches sees an "Exercise unavailable" card for the previous coach's exercises, and so does the new coach.
+- Pictures and videos are links. `videoOf` in `convex/model/videos.ts` knows which YouTube, TikTok and Instagram links can be played, and builds the player's address from the video's id alone. TikTok's shortened links (`vm.tiktok.com`) don't have the id, so they are refused.
+- `favorites` has the exercises each coach marked, from the library or their own. Importing the library again changes neither table.
 
 ### Made-up client
 

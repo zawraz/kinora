@@ -8,7 +8,7 @@ import { ProgressChart } from '../../components/ProgressChart'
 import { currentLanguage } from '../../i18n'
 import { today } from '../../lib/dates'
 import { goTo, trainingPath } from '../../lib/path'
-import { aimOf, changeOf, formatSets, pointsOf, quantitiesOf, type Exercise, type Training } from '../../lib/progress'
+import { aimOf, changeOf, formatSets, nameOf, pointsOf, quantitiesOf, type Exercise, type Training } from '../../lib/progress'
 import { TRAINING_COLORS } from '../../lib/trainingColors'
 import type { Open } from './Plan'
 
@@ -98,7 +98,7 @@ function ExerciseRow({ exercise, week, onOpen }: { exercise: Exercise; week: str
   const { t } = useTranslation()
   const [preview, setPreview] = useState<'above' | 'below' | null>(null)
   const language = currentLanguage()
-  const { name, sets, measure, results, hasComments } = exercise
+  const { missing, sets, measure, results, hasComments } = exercise
   const quantity = quantitiesOf(exercise)[0]!
   const points = pointsOf(results, quantity)
   const change = changeOf(points, quantity, language)
@@ -129,7 +129,7 @@ function ExerciseRow({ exercise, week, onOpen }: { exercise: Exercise; week: str
       >
         <span className="min-w-0 flex-[1_1_12rem]">
           <span className="block text-lg leading-snug font-bold wrap-anywhere md:text-xl">
-            {name}
+            {nameOf(exercise, t)}
             {latest && latest.date >= week && (
               <Check
                 role="img"
@@ -146,10 +146,12 @@ function ExerciseRow({ exercise, week, onOpen }: { exercise: Exercise; week: str
               />
             )}
           </span>
-          <span className="block wrap-anywhere">
-            {sets} × {aim}
-            {latest && `, ${t('client.latest', { sets: formatSets(latest.sets, measure, language) })}`}
-          </span>
+          {!missing && (
+            <span className="block wrap-anywhere">
+              {sets} × {aim}
+              {latest && `, ${t('client.latest', { sets: formatSets(latest.sets, measure, language) })}`}
+            </span>
+          )}
         </span>
         <span className="font-semibold">{progress ?? t('client.noResults')}</span>
       </button>

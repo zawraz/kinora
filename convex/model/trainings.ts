@@ -19,20 +19,30 @@ export type Measure = Infer<typeof vMeasure>
 export const vSet = v.object({ amount: v.number(), kg: v.union(v.number(), v.null()) })
 export type TrainingSet = Infer<typeof vSet>
 
-/** What a coach writes about an exercise. */
-export const vExerciseFields = v.object({
-  name: v.string(),
+/** What a coach writes about an exercise for one training. */
+export const vPlanFields = v.object({
   sets: v.number(),
   measure: vMeasure,
   /** Reps or seconds to aim for, in the coach's own words, such as "6–10"; may be empty. */
   target: v.string(),
   note: v.string(),
+})
+export type PlanFields = Infer<typeof vPlanFields>
+
+/** An exercise that belongs to one training: typed by the coach, or copied from the library. */
+export const vExerciseFields = vPlanFields.extend({
+  name: v.string(),
   /** Which parts it works, for the body map; may be empty. */
   bodyParts: v.array(vBodyPart),
   /** Where it was picked from, for how to do it; missing when the coach typed it. */
   libraryId: v.optional(v.id('library')),
 })
 export type ExerciseFields = Infer<typeof vExerciseFields>
+
+/** One of the coach's own exercises in a training. Its name and body parts are only there, so they never differ. */
+export const vOwnInPlan = vPlanFields.extend({ ownId: v.id('ownExercises') })
+export const vAnyExercise = v.union(vExerciseFields, vOwnInPlan)
+export type AnyExercise = Infer<typeof vAnyExercise>
 
 // They bound what one screen loads, too.
 export const MAX_TRAININGS = 10
@@ -137,15 +147,11 @@ export function checkName(name: string): string {
 
 const isCount = (value: number, max: number) => Number.isInteger(value) && value >= 1 && value <= max
 
-export function checkExercise(fields: ExerciseFields): ExerciseFields {
+export function checkExercise(fields: AnyExercise): AnyExercise {
   if (!isCount(fields.sets, MAX_SETS)) throw new ConvexError({ code: 'INVALID_SETS' })
-  return {
-    ...fields,
-    name: checkName(fields.name),
-    target: checkText(fields.target, MAX_TARGET),
-    note: checkText(fields.note, MAX_NOTE),
-    bodyParts: [...new Set(fields.bodyParts)],
-  }
+  const checked = { target: checkText(fields.target, MAX_TARGET), note: checkText(fields.note, MAX_NOTE) }
+  if ('ownId' in fields) return { ...fields, ...checked }
+  return { ...fields, ...checked, name: checkName(fields.name), bodyParts: [...new Set(fields.bodyParts)] }
 }
 
 export const MAX_AMOUNT = 3600
