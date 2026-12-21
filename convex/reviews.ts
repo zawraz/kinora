@@ -6,7 +6,7 @@ import { arrangedClients } from './model/coachings'
 import { newComments } from './model/comments'
 import { mesocycleOf, stepsOf } from './model/cycles'
 import { addDays, checkDate } from './model/dates'
-import { bodyPartsOf, whatIs } from './model/ownExercises'
+import { bodyPartsOf, ownFinder, whatIs } from './model/ownExercises'
 import { showChange, untoldChanges, vPlanChange } from './model/planChanges'
 import { activeProgram, unreviewedSteps } from './model/programs'
 import { MAX_REMARKS } from './model/reviews'
@@ -19,6 +19,8 @@ const MAX_REVIEWS_SHOWN = 10
 // Years of training several times a week.
 const MAX_RESULTS = 5000
 const MAX_COMPLETIONS = 2000
+// Each week of a periodized plan has its own. A query may look up 4096 documents one by one.
+const MAX_EXERCISES = 3000
 
 /** Every step of the signed-in coach's current clients waiting for a review, oldest first. */
 export const queue = query({
@@ -57,7 +59,7 @@ async function mesocycleStart(ctx: QueryCtx, program: Doc<'programs'>, reviewed?
   const { _id, cycle } = program
   const finished = await finishedSteps(ctx, _id)
   const steps = stepsOf(cycle)
-  const step = reviewed?.programId === _id ? reviewed.step : (currentStep(cycle, finished) ?? steps.at(-1)!)
+  const step = reviewed?.step ?? currentStep(cycle, finished) ?? steps.at(-1)!
   const first = mesocycleOf(cycle, step)?.microcycles[0]?.key
   const before = first && steps[steps.indexOf(first) - 1]
   const last = finished.find((each) => each.step === before)
@@ -96,8 +98,11 @@ export const pending = query({
   handler: async (ctx, args) => {
     const client = await clientOfCoach(ctx, args.clientId)
     if (!client) return null
-    const program = await activeProgram(ctx, client._id)
     const steps = await unreviewedSteps(ctx, client._id)
+    // After the last step the next plan may have started, but the one to look at is the one reviewed.
+    const program = steps[0]
+      ? await ctx.db.get('programs', steps[0].programId)
+      : await activeProgram(ctx, client._id)
     const startedOn = program?.startedOn ?? ''
     return {
       id: client._id,
@@ -178,12 +183,13 @@ export const progress = query({
     }
     const setsOf = new Map<BodyPart, number>()
     const exercises = new Map<string, { id: Id<'exercises'>; name: string; measure: 'reps' | 'seconds'; missing?: 'deleted' | 'private'; results: Doc<'results'>[] }>()
-    for (const [id, done] of results) {
+    const findOwn = ownFinder(ctx)
+    for (const [id, done] of [...results].slice(-MAX_EXERCISES)) {
       const exercise = await ctx.db.get('exercises', id)
       if (!exercise) continue
       const sets = done.reduce((sum, result) => sum + result.sets.length, 0)
-      for (const part of await bodyPartsOf(ctx, exercise)) setsOf.set(part, (setsOf.get(part) ?? 0) + sets)
-      const { name, missing } = await whatIs(ctx, exercise, coachId)
+      for (const part of await bodyPartsOf(ctx, exercise, findOwn)) setsOf.set(part, (setsOf.get(part) ?? 0) + sets)
+      const { name, missing } = await whatIs(ctx, exercise, coachId, findOwn)
       const { measure } = exercise
       const key = missing ? id : `${measure} ${name.toLowerCase()}`
       const same = exercises.get(key)

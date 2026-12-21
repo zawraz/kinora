@@ -74,10 +74,24 @@ const partsOf = ({ primary, secondary }: Pick<OwnFields, 'primary' | 'secondary'
   ...secondary,
 ]
 
+/** Reads a coach's own exercise, a repeated one only once: a long plan has the same one in every week. */
+export function ownFinder(ctx: QueryCtx) {
+  const found = new Map<Id<'ownExercises'>, Promise<Doc<'ownExercises'> | null>>()
+  return (id: Id<'ownExercises'>) => {
+    const own = found.get(id) ?? ctx.db.get('ownExercises', id)
+    found.set(id, own)
+    return own
+  }
+}
+
 /** The parts an exercise works, for counting what was done, also after it is deleted. */
-export async function bodyPartsOf(ctx: QueryCtx, exercise: Doc<'exercises'>): Promise<BodyPart[]> {
+export async function bodyPartsOf(
+  ctx: QueryCtx,
+  exercise: Doc<'exercises'>,
+  findOwn = ownFinder(ctx),
+): Promise<BodyPart[]> {
   if (!('ownId' in exercise)) return currentParts(exercise.bodyParts)
-  const own = await ctx.db.get('ownExercises', exercise.ownId)
+  const own = await findOwn(exercise.ownId)
   return own ? partsOf(own) : []
 }
 
@@ -89,6 +103,7 @@ export async function whatIs(
   ctx: QueryCtx,
   exercise: Doc<'exercises'>,
   coachId: Id<'users'> | undefined,
+  findOwn = ownFinder(ctx),
 ): Promise<{
   name: string
   bodyParts: BodyPart[]
@@ -100,7 +115,7 @@ export async function whatIs(
     const { name, libraryId } = exercise
     return { name, libraryId, bodyParts: currentParts(exercise.bodyParts) }
   }
-  const own = await ctx.db.get('ownExercises', exercise.ownId)
+  const own = await findOwn(exercise.ownId)
   if (!own || own.endedAt !== undefined) return { name: '', bodyParts: [], missing: 'deleted' }
   if (own.coachId !== coachId) return { name: '', bodyParts: [], missing: 'private' }
   return { name: own.name, ownId: own._id, bodyParts: partsOf(own) }

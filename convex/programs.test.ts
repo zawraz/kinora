@@ -102,10 +102,7 @@ describe('a simple cycle', () => {
 
   it('is one round for a plan from before cycles, which can then be changed', async () => {
     const { t, clientId, a, page, setCycle, complete } = await setupPlan()
-    await t.run(async (ctx) => {
-      for (const { _id } of await ctx.db.query('trainings').take(9)) await ctx.db.patch('trainings', _id, { programId: undefined })
-      for (const { _id } of await ctx.db.query('programs').take(9)) await ctx.db.delete('programs', _id)
-    })
+    await forgetProgram(t, clientId)
     expect(await page()).toMatchObject({ cycle: { repeats: 1 }, current: '1', trainings: [{ name: 'A' }, { name: 'B' }] })
     await complete(a)
     await setCycle(2)
@@ -113,6 +110,19 @@ describe('a simple cycle', () => {
     expect(await t.run((ctx) => ctx.db.query('programs').withIndex('by_clientId_and_state', (q) => q.eq('clientId', clientId)).take(9))).toHaveLength(1)
   })
 })
+
+/** Makes the client's plan one from before programs: trainings only. */
+const forgetProgram = (t: Awaited<ReturnType<typeof setupPlan>>['t'], clientId: Id<'users'>) =>
+  t.run(async (ctx) => {
+    const active = await ctx.db
+      .query('programs')
+      .withIndex('by_clientId_and_state', (q) => q.eq('clientId', clientId).eq('state', 'active'))
+      .unique()
+    for (const training of await ctx.db.query('trainings').take(9)) {
+      if (training.programId === active!._id) await ctx.db.patch('trainings', training._id, { programId: undefined })
+    }
+    await ctx.db.delete('programs', active!._id)
+  })
 
 /** A template of the coach's with one training of one exercise. */
 async function setupTemplate(repeats = 2) {
@@ -201,6 +211,45 @@ describe('a plan for a client', () => {
     await complete(a)
     await complete(b)
     expect(await page()).toMatchObject({ next: null, current: '1', steps: [{}, {}, {}], trainings: [{ name: 'T' }] })
+  })
+
+  it('can wait for a plan from before cycles too', async () => {
+    const { t, coach, clientId, template, confirm, page, prepared } = await setupTemplate(1)
+    await forgetProgram(t, clientId)
+    const draft = await coach.as.mutation(api.programs.prepare, { clientId, from: { kind: 'plan', id: template } })
+    expect(await prepared(draft)).toMatchObject({ isClientBusy: true })
+    await confirm(draft, 'after')
+    expect(await page()).toMatchObject({ next: draft, trainings: [{ name: 'A' }, { name: 'B' }] })
+  })
+
+  it('does not start once it is emptied, until the coach fills and confirms it', async () => {
+    const { coach, clientId, a, b, template, confirm, page, complete, prepared } = await setupTemplate(1)
+    const next = await coach.as.mutation(api.programs.prepare, { clientId, from: { kind: 'plan', id: template } })
+    await confirm(next, 'after')
+    await coach.as.mutation(api.trainings.remove, { id: (await prepared(next))!.trainings[0]!.id })
+    await complete(a)
+    await complete(b)
+    expect(await page()).toMatchObject({ next, current: null, trainings: [{ name: 'A' }, { name: 'B' }] })
+    await coach.as.mutation(api.trainings.create, { plan: { programId: next }, name: 'N' })
+    await confirm(next, 'now')
+    expect(await page()).toMatchObject({ next: null, current: '1', trainings: [{ name: 'N' }] })
+  })
+
+  it('left as a draft by an earlier coach is hidden, and gives way to a new one', async () => {
+    const { t, coach, clientId, template, page, prepared } = await setupTemplate(1)
+    const old = await coach.as.mutation(api.programs.prepare, { clientId, from: { kind: 'plan', id: template } })
+    const other = await signInAs(t, { name: 'Ewa', role: 'coach' })
+    await t.run(async (ctx) => {
+      const coaching = await ctx.db.query('coachings').unique()
+      await ctx.db.patch('coachings', coaching!._id, { endedAt: 1 })
+      await ctx.db.insert('coachings', { coachId: other.userId, clientId })
+    })
+    expect(await page().catch(() => null)).toBeNull()
+    const seen = () => other.as.query(api.trainings.ofClient, { clientId, weekStart: DAY })
+    expect(await seen()).toMatchObject({ draft: null })
+    const draft = await other.as.mutation(api.programs.prepare, { clientId, from: { kind: 'scratch' } })
+    expect(await seen()).toMatchObject({ draft })
+    expect(await prepared(old)).toBeNull()
   })
 
   it('starts at once when there is nothing left to do', async () => {

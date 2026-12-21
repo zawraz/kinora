@@ -9,12 +9,14 @@ import {
   checkNewCycle,
   copyTrainings,
   countTrainings,
+  currentProgram,
   deletePrepared,
   ensureProgram,
   fitTrainings,
   programFor,
   requirePlan,
   startNextWhenOver,
+  trainingsIn,
   trainingsInStep,
   trainingsOf,
   vPlanOf,
@@ -121,9 +123,9 @@ export const prepared = query({
       name: name ?? null,
       client: client ? { id: client._id, name: client.name ?? null } : null,
       isClientBusy:
-        now !== null &&
-        currentStep(now.cycle, await finishedSteps(ctx, now._id)) !== null &&
-        (await trainingsOf(ctx, now._id)).length > 0,
+        clientId !== undefined &&
+        (now === null || currentStep(now.cycle, await finishedSteps(ctx, now._id)) !== null) &&
+        (await trainingsIn(ctx, clientId, now)).length > 0,
       cycle,
       steps: steps.map((key) => ({ key, finishedOn: null, trainings: counts.get(key)! })),
       shown,
@@ -226,7 +228,10 @@ export const prepare = mutation({
     await requireTrainingClient(ctx, clientId, 'changePlan')
     const { _id: coachId } = await requireCoach(ctx)
     const source = await requireSource(ctx, clientId, from)
-    if (await programFor(ctx, clientId, 'draft')) throw new ConvexError({ code: 'DRAFT_EXISTS' })
+    const draft = await programFor(ctx, clientId, 'draft')
+    if (draft?.coachId === coachId) throw new ConvexError({ code: 'DRAFT_EXISTS' })
+    // Left by a coach the client no longer has.
+    if (draft) await deletePrepared(ctx, draft._id)
     const isSameClient = source?.clientId === clientId
     const id = await ctx.db.insert('programs', {
       clientId,
@@ -253,7 +258,7 @@ export const confirm = mutation({
     const { clientId } = program
     if (!clientId) throw new ConvexError({ code: 'PLAN_NOT_FOUND' })
     if ((await trainingsOf(ctx, id)).length === 0) throw new ConvexError({ code: 'PLAN_EMPTY' })
-    const old = await activeProgram(ctx, clientId)
+    const old = await currentProgram(ctx, clientId)
     const isOver = !old || currentStep(old.cycle, await finishedSteps(ctx, old._id)) === null
     if (start === 'now' || isOver) {
       await activate(ctx, clientId, program, checkDate(today))

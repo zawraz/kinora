@@ -88,8 +88,11 @@ export const ofClient = query({
     const counts = countTrainings(cycle, all)
     const trainings = all.filter(({ microcycle }) => microcycle === microcycleAt(cycle, shown))
     const coachId = (await activeCoaching(ctx, client._id))?.coachId
-    const prepared = async (state: 'draft' | 'next') =>
-      viewer === 'coach' ? ((await programFor(ctx, client._id, state))?._id ?? null) : null
+    const prepared = async (state: 'draft' | 'next') => {
+      const plan = viewer === 'coach' ? await programFor(ctx, client._id, state) : null
+      // One left by an earlier coach isn't this one's to open.
+      return plan && plan.coachId === coachId ? plan._id : null
+    }
     return {
       id: client._id,
       name: client.name ?? null,

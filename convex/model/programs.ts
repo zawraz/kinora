@@ -92,6 +92,12 @@ export async function ensureProgram(ctx: MutationCtx, clientId: Id<'users'>): Pr
   return (await ctx.db.get('programs', programId))!
 }
 
+/** The plan a client follows now, with its row made when only trainings are there; null without any plan. */
+export async function currentProgram(ctx: MutationCtx, clientId: Id<'users'>): Promise<Doc<'programs'> | null> {
+  const hasTrainings = (await trainingsIn(ctx, clientId, null)).length > 0
+  return hasTrainings ? await ensureProgram(ctx, clientId) : await activeProgram(ctx, clientId)
+}
+
 /** Which plan a coach is changing: the one a client follows, or one that is being prepared. */
 export const vPlanOf = v.union(v.object({ clientId: v.id('users') }), v.object({ programId: v.id('programs') }))
 export type PlanOf = Infer<typeof vPlanOf>
@@ -152,6 +158,8 @@ export async function startNextWhenOver(ctx: MutationCtx, clientId: Id<'users'>,
   const next = await programFor(ctx, clientId, 'next')
   // A coach the client has since left has no say in what they do.
   if (!next || next.coachId !== (await activeCoaching(ctx, clientId))?.coachId) return
+  // It may have been emptied since it was confirmed. The coach can fill it and confirm it again.
+  if ((await trainingsOf(ctx, next._id)).length === 0) return
   const lastDay = finished.map(({ finishedOn }) => finishedOn).reduce((last, day) => (day > last ? day : last))
   await activate(ctx, clientId, next, lastDay)
 }
@@ -163,8 +171,7 @@ export async function activate(
   program: Doc<'programs'>,
   startedOn: string,
 ): Promise<void> {
-  const hasTrainings = (await trainingsIn(ctx, clientId, null)).length > 0
-  const old = hasTrainings ? await ensureProgram(ctx, clientId) : await activeProgram(ctx, clientId)
+  const old = await currentProgram(ctx, clientId)
   if (old) await ctx.db.patch('programs', old._id, { state: 'ended' })
   for (const { _id } of await trainingsOf(ctx, program._id)) await ctx.db.patch('trainings', _id, { clientId })
   const { continues, name } = program
