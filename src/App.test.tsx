@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { getFunctionName, type FunctionReference } from 'convex/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -33,13 +33,16 @@ vi.mock('@convex-dev/auth/methods/google/react', () => ({
 const signedInAs = (role: 'coach' | 'client' | null, isAdmin = false) => {
   backend.auth = { isLoading: false, isAuthenticated: true }
   backend.queries = {
-    'users:me': { id: 'u1', name: 'Ola', role, isAdmin },
+    'users:me': { id: 'u1', name: 'Ola', picture: null, role, isAdmin },
     'billing:current': role && { id: 'free' },
     'coachings:clients': [],
     'coachings:coach': null,
     'invitations:mine': 'abc123',
   }
 }
+
+const menuButton = () => screen.getByRole('button', { name: new RegExp(`^${t('userMenu.label')}`) })
+const openMenu = () => userEvent.click(menuButton())
 
 beforeEach(() => {
   backend.auth = { isLoading: false, isAuthenticated: false }
@@ -102,13 +105,15 @@ it('lets them try again when saving the role fails', async () => {
   expect(client).toBeEnabled()
 })
 
-it.each(['coach', 'client'] as const)('greets a %s, shows their plan and signs them out', async (role) => {
+it.each(['coach', 'client'] as const)('greets a %s, shows their plan and signs them out from the menu', async (role) => {
   signedInAs(role)
   render(<App online />)
   expect(screen.getByRole('heading')).toHaveTextContent('Cześć, Ola!')
   expect(screen.getByText(t(role === 'coach' ? 'home.noClients' : 'home.noCoach'))).toBeInTheDocument()
   expect(screen.getByText(t('billing.plans.free'))).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: t('home.signOut') }))
+  expect(screen.queryByText(t('userMenu.signOut'))).not.toBeInTheDocument()
+  await openMenu()
+  await userEvent.click(screen.getByRole('menuitem', { name: t('userMenu.signOut') }))
   expect(backend.signOut).toHaveBeenCalledOnce()
   expect(screen.queryByRole('group', { name: t('roleSwitch.label') })).not.toBeInTheDocument()
 })
@@ -269,8 +274,70 @@ describe('an invitation', () => {
   })
 })
 
+describe('the user’s menu', () => {
+  const items = () => screen.getAllByRole('menuitem')
+
+  it('shows the Google picture, and the first letter when it doesn’t load', () => {
+    signedInAs('client')
+    backend.queries['users:me'] = { ...(backend.queries['users:me'] as object), picture: 'https://example.com/ola.jpg' }
+    render(<App online />)
+    const picture = menuButton().querySelector('img')!
+    expect(picture).toHaveAttribute('src', 'https://example.com/ola.jpg')
+    fireEvent.error(picture)
+    expect(menuButton().querySelector('img')).toBeNull()
+    expect(menuButton()).toHaveTextContent('OOla')
+  })
+
+  it('has a name for someone without one', () => {
+    signedInAs('client')
+    backend.queries['users:me'] = { ...(backend.queries['users:me'] as object), name: null }
+    render(<App online />)
+    expect(screen.getByRole('button', { name: t('userMenu.label') })).toBeInTheDocument()
+  })
+
+  it('works with the keyboard', async () => {
+    signedInAs('coach')
+    render(<App online />)
+    menuButton().focus()
+    await userEvent.keyboard('{Enter}')
+    expect(menuButton()).toHaveAttribute('aria-expanded', 'true')
+    expect(items()[0]).toHaveFocus()
+    await userEvent.keyboard('{ArrowDown}')
+    expect(items()[1]).toHaveFocus()
+    await userEvent.keyboard('{ArrowDown}')
+    expect(items()[0]).toHaveFocus()
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    expect(menuButton()).toHaveFocus()
+  })
+
+  it('closes on a click beside it', async () => {
+    signedInAs('coach')
+    render(<App online />)
+    await openMenu()
+    await userEvent.click(screen.getByRole('heading'))
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  })
+
+  it('leaves the settings when signing out there', async () => {
+    signedInAs('coach')
+    window.history.replaceState(null, '', '/settings')
+    render(<App online />)
+    await openMenu()
+    await userEvent.click(items()[1])
+    expect(backend.signOut).toHaveBeenCalledOnce()
+    expect(window.location.pathname).toBe('/')
+  })
+})
+
 describe('settings', () => {
-  const open = () => userEvent.click(screen.getByRole('button', { name: t('settings.title') }))
+  // From the menu when signed in, from the settings button otherwise.
+  const open = async () => {
+    if (backend.auth.isAuthenticated) {
+      await openMenu()
+      await userEvent.click(screen.getByRole('menuitem', { name: t('settings.title') }))
+    } else await userEvent.click(screen.getByRole('button', { name: t('settings.title') }))
+  }
 
   it('switches every text to the chosen language and remembers it', async () => {
     signedInAs('coach')

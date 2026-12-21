@@ -19,7 +19,7 @@ On a new checkout, run `pnpm exec convex dev` once: it asks for the Convex proje
 
 ## Languages
 
-Polish and English, chosen at `/settings` (the button in the header). The choice is kept on the device; before one is made, the app follows the device's language. To add a language, copy `src/i18n/en.ts`, then add it in `src/i18n/index.ts` and `src/screens/Settings.tsx`: the type check reports any missing text.
+Polish and English, chosen at `/settings` (in the menu under your name in the header, or the settings button when signed out). The choice is kept on the device; before one is made, the app follows the device's language. To add a language, copy `src/i18n/en.ts`, then add it in `src/i18n/index.ts` and `src/screens/Settings.tsx`: the type check reports any missing text.
 
 ## Branches
 

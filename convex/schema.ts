@@ -10,6 +10,8 @@ export default defineSchema({
   // Google account ids and sessions live in the Convex Auth components.
   users: defineTable({
     name: v.optional(v.string()),
+    /** Address of the Google account's picture, renewed at every sign-in. */
+    picture: v.optional(v.string()),
     /** Chosen right after the first sign-in; missing until then. */
     role: v.optional(vRole),
     /** Admins can switch their role at any time. Checked at every sign-in; see ADMIN_EMAILS. */
