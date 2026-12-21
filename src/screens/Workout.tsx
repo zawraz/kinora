@@ -90,7 +90,7 @@ function Deck({ page, training }: { page: ClientPage; training: Training }) {
           {exercise ? (
             <Card key={exercise.id} training={training} index={index} exercise={exercise} onGo={setChosen} />
           ) : (
-            <Summary training={training} onGo={setChosen} />
+            <Summary training={training} step={page.current} onGo={setChosen} />
           )}
         </div>
         <div className={exercise ? 'hidden xl:block' : ''}>
@@ -308,13 +308,22 @@ function Stepper({
 }
 
 /** After the last card: what was done, a word to the coach, and the client's say that this is it. */
-function Summary({ training, onGo }: { training: Training; onGo: (index: number) => void }) {
+function Summary({
+  training,
+  step,
+  onGo,
+}: {
+  training: Training
+  step: string | null
+  onGo: (index: number) => void
+}) {
   const { t } = useTranslation()
-  const { id, completedOn } = training
-  const isCompleted = completedOn === today()
+  const { id, decision } = training
+  // Nothing is left to complete once the cycle is over.
+  const isCompleted = step === null || decision?.isSkipped === false
   const complete = useMutation(api.trainings.complete)
   const { save: finish, state } = useSaving(async () => {
-    await complete({ id, date: today() })
+    if (step !== null) await complete({ id, step, date: today() })
     goTo(HOME)
   })
   const exercises = training.exercises.filter(({ missing }) => !missing)

@@ -16,6 +16,7 @@ vi.mock('convex/react', () => ({
     backend.mutate(getFunctionName(mutation), args),
 }))
 
+const CYCLE = { cycle: { kind: 'simple', repeats: 2 }, steps: [{ key: '1', finishedOn: null }, { key: '2', finishedOn: null }], current: '1', shown: '1' }
 const ME = 'u2' as Id<'users'>
 const exercise = (id: string, name: string, fields: object = {}) => ({
   id,
@@ -37,7 +38,8 @@ const setPage = (exercises: unknown[], fields: object = {}) => {
     id: ME,
     name: 'Marek',
     viewer: 'client',
-    trainings: [{ id: 't1', name: 'Trening A', color: 'a', hasComments: false, completedOn: null, exercises, ...fields }],
+    ...CYCLE,
+    trainings: [{ id: 't1', name: 'Trening A', color: 'a', hasComments: false, decision: null, exercises, ...fields }],
     week: { sets: 0, bodyParts: BODY_PARTS.map((part) => ({ part, sets: 0 })) },
   }
 }
@@ -70,6 +72,25 @@ describe('a client’s start', () => {
     await userEvent.click(button(t('sheet.close')))
     await userEvent.click(button(t('workout.start')))
     expect(window.location.pathname).toBe('/trainings/t1')
+  })
+
+  it('skips a training only after asking, and has nothing to start once the cycle is over', async () => {
+    setPage([exercise('e1', 'RDL')])
+    const { unmount } = render(<ClientHome id={ME} name="Marek" />)
+    expect(screen.getByText('Runda 1 z 2')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: t('cycle.change') })).not.toBeInTheDocument()
+    await userEvent.click(button(t('cycle.skip')))
+    expect(backend.mutate).not.toHaveBeenCalled()
+    await userEvent.click(button(t('cycle.skip')))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('trainings:skip', { id: 't1', step: '1', date: today() })
+    unmount()
+
+    setPage([exercise('e1', 'RDL')], { decision: { isSkipped: true, date: '2026-01-05' } })
+    Object.assign(backend.queries['trainings:ofClient'] as object, { current: null })
+    render(<ClientHome id={ME} name="Marek" />)
+    expect(screen.getByText(t('cycle.over'))).toBeInTheDocument()
+    expect(screen.getByText('Pominięty 5 sty')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: t('workout.start') })).not.toBeInTheDocument()
   })
 
   it('leaves a comment on the training', async () => {
@@ -157,7 +178,7 @@ describe('a training, card by card', () => {
     expect(backend.mutate).not.toHaveBeenCalled()
     window.history.replaceState(null, '', '/trainings/t1')
     await userEvent.click(button(t('workout.complete')))
-    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('trainings:complete', { id: 't1', date: today() })
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('trainings:complete', { id: 't1', step: '1', date: today() })
     expect(window.location.pathname).toBe('/')
   })
 
@@ -168,7 +189,7 @@ describe('a training, card by card', () => {
     await userEvent.click(button(t('workout.complete')))
     expect(screen.getByRole('alert')).toHaveTextContent(t('client.failed'))
     unmount()
-    setPage(done, { completedOn: today() })
+    setPage(done, { decision: { isSkipped: false, date: today() } })
     render(<Workout id="t1" clientId={ME} />)
     expect(screen.getByRole('status')).toHaveTextContent(t('workout.completed'))
     expect(screen.queryByRole('button', { name: t('workout.complete') })).not.toBeInTheDocument()

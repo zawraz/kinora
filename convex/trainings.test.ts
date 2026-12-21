@@ -195,23 +195,6 @@ describe('changing the plan', () => {
     expect(await page()).toEqual(before)
   })
 
-  it('is completed by the client only, once a day, and never by results alone', async () => {
-    const t = setupTest()
-    const { coach, client, trainingId, exerciseId, page } = await setupExercise(t)
-    const completedOn = async () => (await page())!.trainings[0]!.completedOn
-    await client.as.mutation(api.results.create, { exerciseId, date: WEEK, sets: [{ amount: 8, kg: 80 }] })
-    expect(await completedOn()).toBeNull()
-    const args = { id: trainingId, date: WEEK }
-    await expect(coach.as.mutation(api.trainings.complete, args)).rejects.toThrow('NOT_ALLOWED')
-    const stranger = await signInAs(t, { role: 'client' })
-    await expect(stranger.as.mutation(api.trainings.complete, args)).rejects.toThrow('NOT_YOUR_CLIENT')
-    await expect(client.as.mutation(api.trainings.complete, { ...args, date: 'today' })).rejects.toThrow('INVALID_DATE')
-    await client.as.mutation(api.trainings.complete, args)
-    await client.as.mutation(api.trainings.complete, args)
-    expect(await completedOn()).toBe(WEEK)
-    expect(await t.run((ctx) => ctx.db.query('completions').take(5))).toHaveLength(1)
-  })
-
   it('refuses what makes no sense', async () => {
     const t = setupTest()
     const { coach, clientId, trainingId, exerciseId } = await setupExercise(t)

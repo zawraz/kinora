@@ -2,6 +2,7 @@ import { defineSchema, defineTable } from 'convex/server'
 import { v } from 'convex/values'
 import { vBillingPlanId } from './model/billingPlans'
 import { vStoredBodyPart } from './model/bodyParts'
+import { vCycle } from './model/cycles'
 import { vLibraryFields } from './model/library'
 import { vOwnFields } from './model/ownExercises'
 import { vRole } from './model/roles'
@@ -47,14 +48,37 @@ export default defineSchema({
   })
     .index('by_coachId_and_endedAt', ['coachId', 'endedAt'])
     .index('by_clientId_and_endedAt', ['clientId', 'endedAt']),
-  // A client's training plan: trainings (A, B, C…), each with its exercises. Ended ones are no
-  // longer in the plan; they stay, because results point at them.
+  // A client's training plan over time: how often its trainings are repeated. A client has at most
+  // one that is active; the others are their history.
+  programs: defineTable({
+    clientId: v.id('users'),
+    /** Who wrote it; missing when the client had no coach by the time the row was made. */
+    coachId: v.optional(v.id('users')),
+    state: v.union(v.literal('active'), v.literal('ended')),
+    cycle: vCycle,
+  }).index('by_clientId_and_state', ['clientId', 'state']),
+
+  // The steps of a plan a client has been through: each training completed or skipped. `finishedOn`
+  // is the day of the last one.
+  finishedSteps: defineTable({
+    clientId: v.id('users'),
+    programId: v.id('programs'),
+    step: v.string(),
+    finishedOn: v.string(),
+  }).index('by_programId', ['programId']),
+
+  // The trainings of a plan (A, B, C…), each with its exercises. Ended ones are no longer in the
+  // plan; they stay, because results point at them. Without `programId` they are from before there
+  // were programs; see convex/model/programs.ts.
   trainings: defineTable({
     clientId: v.id('users'),
+    programId: v.optional(v.id('programs')),
     name: v.string(),
     color: vTrainingColor,
     endedAt: v.optional(v.number()),
-  }).index('by_clientId_and_endedAt', ['clientId', 'endedAt']),
+  })
+    .index('by_programId_and_endedAt', ['programId', 'endedAt'])
+    .index('by_clientId_and_programId_and_endedAt', ['clientId', 'programId', 'endedAt']),
   exercises: defineTable(
     v.union(
       vExerciseFields.omit('bodyParts').extend({ bodyParts: v.array(vStoredBodyPart), ...inTraining }),
@@ -90,13 +114,18 @@ export default defineSchema({
     .index('by_exerciseId_and_date', ['exerciseId', 'date'])
     .index('by_clientId_and_date', ['clientId', 'date']),
 
-  // The days a client marked a training as completed, `YYYY-MM-DD`. Results alone don't say it: an
-  // interrupted training has some too. One a day for each training at most.
+  // Which trainings a client completed or skipped in a step of their plan, and on what day,
+  // `YYYY-MM-DD`. Results alone don't say it: an interrupted training has some too. One for each
+  // training in a step.
   completions: defineTable({
     clientId: v.id('users'),
     trainingId: v.id('trainings'),
+    /** Missing on what was completed before there were programs. */
+    programId: v.optional(v.id('programs')),
+    step: v.optional(v.string()),
+    isSkipped: v.optional(v.boolean()),
     date: v.string(),
-  }).index('by_trainingId_and_date', ['trainingId', 'date']),
+  }).index('by_programId_and_step', ['programId', 'step']),
 
   // What a client writes about an exercise, or about the whole training when there is no
   // `exerciseId`. The coach's answers have `replyTo`, the comment they are about.

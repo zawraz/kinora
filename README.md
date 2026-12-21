@@ -68,13 +68,15 @@ Only the client and their current coach can see any of it. `trainingClient` in `
 | --- | --- | --- |
 | Change workouts and exercises | yes | no |
 | Enter, change and delete results | yes | yes |
-| Mark a training as completed | no | yes |
+| Complete or skip a training | no | yes |
 | Comment on an exercise or a training | replies only | yes |
 
 Everyone changes and deletes only their own `comments`. Deleting a comment deletes its replies too.
 
 - `trainings` (A, B, C…) have `exercises`, which have `results`: the sets done on one day. Removed trainings and exercises stay in the database, because results point at them; a deleted result is gone.
-- `completions` has the days a client marked a training as completed. Only they decide that, whatever they skipped; results alone don't complete anything.
+- `programs` says how a client's trainings are spread over time (`convex/model/cycles.ts`). In a simple cycle every training once is a round, repeated a number of times.
+- `completions` has which trainings the client completed or skipped in each round. Only they decide that, whatever they left out; results alone don't complete anything. Once every training is decided, the round goes to `finishedSteps` and the next one starts. After the last one nothing repeats by itself.
+- Plans from before `programs` have no row there. They are read as one round, and get their row with the first change (`ensureProgram`).
 - The body map counts the sets done from Monday to Sunday. Exercises without body parts don't count towards it.
 - The graphs show the heaviest set of each result, or the most reps or seconds when there is no weight. The newest 52 results are shown.
 

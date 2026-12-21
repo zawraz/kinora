@@ -113,6 +113,7 @@ export const en: Messages = {
     quantities: { kg: 'Weight', reps: 'Reps', seconds: 'Seconds' },
     latest: 'last time {{sets}}',
     completedOn: 'Completed {{day}}',
+    skippedOn: 'Skipped {{day}}',
     doneThisWeek: 'Done this week',
     noResults: 'No results',
     noResultsYet: 'The graph will appear after the first result.',
@@ -135,6 +136,17 @@ export const en: Messages = {
     cancel: 'Cancel',
     keep: 'Keep it',
     failed: 'It wasn’t saved. Try again.',
+  },
+  cycle: {
+    title: 'Training cycle',
+    change: 'Change the cycle',
+    simpleText:
+      'All trainings done once make a round, normally a week. Set how many rounds the client does before the next plan.',
+    repeats: 'Number of rounds',
+    round: 'Round {{number}} of {{all}}',
+    over: 'Cycle completed',
+    skip: 'Skip training',
+    skipWarning: 'The training won’t come back in this round. Your coach will see that you skipped it.',
   },
   workout: {
     start: 'Start training',
