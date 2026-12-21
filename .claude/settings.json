@@ -1,0 +1,34 @@
+{
+  "enabledPlugins": {
+    "convex@convex": true,
+    "netlify-skills@netlify-context-and-tools": true
+  },
+  "extraKnownMarketplaces": {
+    "convex": {
+      "source": {
+        "source": "github",
+        "repo": "convex/convex-backend-skill"
+      }
+    },
+    "netlify-context-and-tools": {
+      "source": {
+        "source": "github",
+        "repo": "netlify/context-and-tools"
+      }
+    }
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/convex-typecheck.mjs\"",
+            "timeout": 120,
+            "statusMessage": "Type-checking convex/"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,19 @@
+# Body map
+
+Status: feature idea, drawn in the app design, not built.
+
+A heatmap on a front and back figure that shows which body parts are covered and which still need work.
+
+## How it works
+
+- An exercise has an **optional** multi-select field, **body parts**. The coach fills it in by tapping the figure or picking from a list.
+- An exercise without body parts works as usual. It just doesn't count towards the map.
+- **Coach, writing a plan:** the map shows which parts the plan's exercises cover, and which have no exercise yet.
+- **Client, during the week:** the map fills in as sets are logged, and shows which parts are still to do.
+
+## Proposed, not decided
+
+- Body parts: traps, shoulders, chest, biceps, triceps, forearms, abs, obliques, back, lower back, glutes, hip abductors, adductors, quads, hamstrings, calves.
+- Strength of colour follows the number of sets: 0, 1–3, 4–6, 7 or more.
+- Warm-up exercises don't count.
+- All body parts picked for an exercise count equally; there is no main and secondary part.
