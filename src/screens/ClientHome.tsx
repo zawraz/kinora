@@ -9,7 +9,7 @@ import { formatWeek, today, weekStart } from '../lib/dates'
 import { hasTrainings } from '../lib/plan'
 import { useKept } from '../lib/useKept'
 import { Plan } from './client/Plan'
-import { MyReviews } from './MyReviews'
+import { ReviewToast } from './ReviewToast'
 
 /** Where a client lands: their trainings, or how to get them. */
 export function ClientHome({ id, name }: { id: Id<'users'>; name: string | null }) {
@@ -35,7 +35,7 @@ export function ClientHome({ id, name }: { id: Id<'users'>; name: string | null 
             {yourCoach}
           </section>
         )}
-        <MyReviews />
+        <ReviewToast />
       </main>
     )
   }
@@ -55,7 +55,7 @@ export function ClientHome({ id, name }: { id: Id<'users'>; name: string | null 
       {page && page.current === null && (
         <p className="slab bg-card-b p-6 text-lg md:p-8 md:text-2xl">{t(coach ? 'home.cycleOver' : 'home.cycleOverNoCoach')}</p>
       )}
-      <MyReviews />
+      <ReviewToast />
       {page && <Plan client={page} week={week} onShow={setStep} />}
     </main>
   )

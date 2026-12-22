@@ -259,7 +259,6 @@ export const en: Messages = {
     fromCoach: 'From your coach',
     about: 'round {{number}} of {{all}}',
     aboutWeek: 'week {{number}} of {{all}} ({{mesocycle}})',
-    earlier: 'Earlier reviews: {{number}}',
     training: { added: 'Added training: {{name}}', changed: 'Changed training: {{name}}', removed: 'Removed training: {{name}}' },
     exercise: { added: 'Added exercise: {{name}}', changed: 'Changed exercise: {{name}}', removed: 'Removed exercise: {{name}}' },
     cycle: 'Changed the cycle',

@@ -4,8 +4,8 @@ import { getFunctionName, type FunctionReference } from 'convex/server'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { today, weekStart } from '../lib/dates'
 import { t } from '../test/t'
-import { MyReviews } from './MyReviews'
 import { Review } from './Review'
+import { ReviewToast } from './ReviewToast'
 
 const backend = vi.hoisted(() => ({ queries: {} as Record<string, unknown>, asked: {} as Record<string, unknown>, mutate: vi.fn() }))
 vi.mock('convex/react', () => ({
@@ -128,16 +128,27 @@ it('goes on with a plan already being prepared instead of starting another', () 
   expect(screen.queryByRole('button', { name: t('plans.extend') })).not.toBeInTheDocument()
 })
 
-it('tells the client the remarks and what was changed', () => {
+it('tells the client the newest remarks and what was changed, until they close it', async () => {
+  localStorage.clear()
   const REVIEW = { id: 'v1', coachName: 'Ola', at: 0, text: '', place: { number: 2, all: 4, mesocycle: null }, changes: [] }
   backend.queries['reviews:mine'] = [
     { ...REVIEW, text: 'Świetnie', changes: [{ kind: 'removed', what: 'exercise', name: 'Dipy' }, { kind: 'added', what: 'plan', name: '' }] },
-    { ...REVIEW, id: 'v2' },
+    { ...REVIEW, id: 'v0', text: 'Starsze' },
   ]
-  render(<MyReviews />)
+  const { unmount } = render(<ReviewToast />)
+  expect(screen.getByRole('status')).toHaveTextContent(t('review.fromCoach'))
   expect(screen.getByText('Świetnie')).toBeInTheDocument()
   expect(screen.getByText('Usunięte ćwiczenie: Dipy')).toBeInTheDocument()
   expect(screen.getByText(t('review.plan'))).toBeInTheDocument()
-  expect(screen.getByText('Wcześniejsze uwagi: 1')).toBeInTheDocument()
+  expect(screen.queryByText('Starsze')).not.toBeInTheDocument()
+
+  await userEvent.click(button(t('sheet.close')))
+  expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  unmount()
+  // Closed stays closed, until the coach writes again.
+  render(<ReviewToast />)
+  expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  backend.queries['reviews:mine'] = [{ ...REVIEW, id: 'v2' }]
+  render(<ReviewToast />)
   expect(screen.getByText(t('review.allWell'))).toBeInTheDocument()
 })
