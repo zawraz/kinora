@@ -178,7 +178,7 @@ describe('a training, card by card', () => {
   it.each([
     ['the last set, within both ranges', { target: '6–8', weight: '70–80' }, 7, 75],
     ['the coach’s minimum when it is above the last set', { target: '8–12', weight: '80–90' }, 8, 80],
-    ['the coach’s minimum when the last set is above the range', { target: '4–6', weight: '60–70' }, 4, 60],
+    ['the coach’s maximum when the last set is above the range', { target: '4–6', weight: '60–70' }, 6, 70],
     ['the coach’s own values when they are not a range', { target: '10', weight: '80' }, 10, 80],
     ['the coach’s minimum when some sets were left out', { sets: 3, target: '6–8', weight: '70–80' }, 6, 70],
     ['the last time, however short, without the coach’s numbers', { sets: 3, target: '' }, 7, 75],
@@ -186,6 +186,25 @@ describe('a training, card by card', () => {
     start([exercise('e1', 'RDL', { results: [LAST_TIME], ...fields })])
     expect(screen.getByLabelText('Powtórzenia')).toHaveValue(amount)
     expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(kg)
+  })
+
+  it('warns about a number outside what the coach suggested, on the ruler and on a saved set', async () => {
+    const outside = t('workout.outside')
+    const set = { id: 'r2', date: today(), sets: [{ amount: 7, kg: 72.5 }] }
+    start([exercise('e1', 'RDL', { target: '6–8', weight: '60–70', results: [set] })])
+    expect(screen.getByLabelText('Powtórzenia')).not.toHaveAccessibleDescription()
+    expect(screen.getByLabelText('Ciężar, kg')).toHaveAccessibleDescription(outside)
+    expect(button(`Popraw serię 1: 7 × 72,5 kg, ${outside}`)).toBeInTheDocument()
+    await ruler('Ciężar, kg', '{ArrowLeft}'.repeat(5))
+    expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(70)
+    expect(screen.getByLabelText('Ciężar, kg')).not.toHaveAccessibleDescription()
+    await ruler('Powtórzenia', '{ArrowRight}{ArrowRight}')
+    expect(screen.getByLabelText('Powtórzenia')).toHaveAccessibleDescription(outside)
+    // An empty field has nothing to warn about, and a warning doesn't stop saving.
+    await userEvent.clear(screen.getByLabelText('Powtórzenia'))
+    expect(screen.getByLabelText('Powtórzenia')).not.toHaveAccessibleDescription()
+    await userEvent.type(screen.getByLabelText('Powtórzenia'), '12')
+    expect(button('Zapisz serię 2')).toBeEnabled()
   })
 
   it('starts at the coach’s lowest weight without a round before, and shows it', async () => {

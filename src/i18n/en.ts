@@ -355,6 +355,7 @@ export const en: Messages = {
     home: 'Back to start',
     ruler: '{{what}}: ruler',
     lastTime: 'last time',
+    outside: 'outside your coach’s suggestion',
   },
   comments: {
     title: 'Comments',

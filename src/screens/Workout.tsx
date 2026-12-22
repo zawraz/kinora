@@ -8,6 +8,7 @@ import { MAX_AMOUNT, MAX_KG } from '../../convex/model/trainings'
 import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
 import { Ruler, type Scale } from '../components/Ruler'
+import { Warning } from '../components/Warning'
 import { Message } from '../components/Message'
 import { Title } from '../components/Title'
 import { currentLanguage } from '../i18n'
@@ -25,7 +26,7 @@ import {
 } from '../lib/progress'
 import { TRAINING_COLORS, TRAINING_TINTS } from '../lib/trainingColors'
 import { useSaving } from '../lib/useSaving'
-import { aimRange, startFrom, weightRange } from '../lib/targets'
+import { aimRange, isOutside, startFrom, weightRange } from '../lib/targets'
 import { Comments } from './client/Comments'
 import { ExerciseSheet } from './client/ExerciseSheet'
 import { WeekMap } from './client/WeekMap'
@@ -211,6 +212,8 @@ function Card({
   // The same set in the round before, marked on the rulers to go by.
   const last = before?.sets[place] ?? before?.sets.at(-1)
   const { amount: startAmount, kg: startKg } = startOf(exercise, fixing ?? done.at(-1), before)
+  const aims = aimRange(exercise.target)
+  const weights = weightRange(exercise.weight)
   const isWriting = editing !== null || !isFull
   // A set is saved only with both numbers; skipping needs neither.
   const form = useRef<HTMLFormElement>(null)
@@ -264,13 +267,14 @@ function Card({
                 {Array.from({ length: Math.max(sets, done.length) }, (_, position) => {
                   const set = done[position]
                   const text = set ? formatSets([set], measure, language) : t('client.set', { number: position + 1 })
+                  const isOff = !!set && (isOutside(aims, set.amount) || isOutside(weights, kgOf(set)))
                   const isHere = isWriting && position === place
                   const look = isHere
                     ? 'border-2 border-ink bg-signal text-ink'
                     : set
                       ? 'border-2 border-ink bg-ink text-white'
                       : 'border-2 border-ink bg-white'
-                  const box = `flex min-h-12 w-full items-center justify-center rounded-2xl px-1 text-center font-bold md:min-h-14 md:text-xl short:min-h-10 tiny:min-h-9 short:md:text-lg ${look}`
+                  const box = `relative flex min-h-12 w-full items-center justify-center gap-1 rounded-2xl px-1 text-center font-bold md:min-h-14 md:text-xl short:min-h-10 tiny:min-h-9 short:md:text-lg ${look}`
                   // A saved set opens to be corrected; the next one goes back to it.
                   const opens = set ? position : position === done.length && editing !== null ? null : undefined
                   return (
@@ -281,10 +285,13 @@ function Card({
                         <button
                           type="button"
                           aria-current={isHere ? 'step' : undefined}
-                          aria-label={set ? t('workout.changeSet', { number: position + 1, set: text }) : undefined}
+                          aria-label={set ? t('workout.changeSet', { number: position + 1, set: isOff ? `${text}, ${t('workout.outside')}` : text }) : undefined}
+                          title={isOff ? t('workout.outside') : undefined}
                           onClick={() => setEditing(opens === editing ? null : opens)}
                           className={`${box} cursor-pointer ${FOCUS}`}
                         >
+                          {/* On the corner on a phone, where the tile has no room to spare. */}
+                          {isOff && <Warning className="size-4.5 max-md:absolute max-md:-top-2.5 max-md:-left-2.5 md:size-6" />}
                           {text}
                         </button>
                       )}
@@ -312,6 +319,8 @@ function Card({
                       start={startAmount}
                       last={last?.amount}
                       lastLabel={t('workout.lastTime')}
+                      range={aims}
+                      outsideLabel={t('workout.outside')}
                       rest={measure === 'seconds' ? 30 : 10}
                       isWhole
                       onChange={check}
@@ -324,6 +333,8 @@ function Card({
                       start={startKg}
                       last={last && kgOf(last)}
                       lastLabel={t('workout.lastTime')}
+                      range={weights}
+                      outsideLabel={t('workout.outside')}
                       rest={0}
                       onChange={check}
                     />

@@ -19,10 +19,12 @@ export const weightRange = (weight = '') => {
 export const aimRange = (target: string) => rangeOf(target.match(/\d+/g)?.map(Number) ?? [])
 
 /**
- * Where the first set of an exercise starts: at what was done last time when the coach's range has
- * it, otherwise at the range's minimum. A single value is a range of its own, so it always wins.
+ * Where the first set of an exercise starts: at what was done last time, brought within the coach's
+ * range; at its minimum without a last time. A single value is a range of its own, so it always wins.
  */
-export const startFrom = (range: Range | undefined, last: number | undefined) => {
-  if (!range) return last
-  return last !== undefined && last >= range.min && last <= range.max ? last : range.min
-}
+export const startFrom = (range: Range | undefined, last: number | undefined) =>
+  range ? Math.min(range.max, Math.max(range.min, last ?? range.min)) : last
+
+/** Whether a value is not what the coach asked for; never when they gave no numbers. */
+export const isOutside = (range: Range | undefined, value: number) =>
+  !!range && (value < range.min || value > range.max)
