@@ -76,7 +76,7 @@ export const lowestWeight = (weight = '') => {
 }
 
 /** The lowest number in the coach's aim, such as 6 in "6–10"; none when they left it empty. */
-export const lowestAim = (target: string) => {
+const lowestAim = (target: string) => {
   const numbers = target.match(/\d+/g)?.map(Number) ?? []
   return numbers.length > 0 ? Math.min(...numbers) : undefined
 }
