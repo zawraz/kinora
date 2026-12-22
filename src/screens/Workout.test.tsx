@@ -31,6 +31,10 @@ const exercise = (id: string, name: string, fields: object = {}) => ({
   ...fields,
 })
 const LAST_TIME = { id: 'r1', date: '2026-01-05', sets: [{ amount: 8, kg: 80 }, { amount: 7, kg: 75 }] }
+const ruler = async (what: string, keys: string) => {
+  screen.getByRole('slider', { name: `${what}: miarka` }).focus()
+  await userEvent.keyboard(keys)
+}
 const todays = (count: number) => ({ id: 'r2', date: today(), sets: Array(count).fill({ amount: 9, kg: 82.5 }) })
 
 const setPage = (exercises: unknown[], fields: object = {}) => {
@@ -127,10 +131,11 @@ describe('a training, card by card', () => {
     expect(screen.getByText('Karta 1 z 2')).toBeInTheDocument()
     expect(card()).toHaveTextContent('RDL')
     expect(screen.getByLabelText('Powtórzenia')).toHaveValue(8)
-    await userEvent.click(button('Powtórzenia: więcej'))
+    // The ruler moves a mark at a time with the arrows, half a kilo for the weight.
+    await ruler('Powtórzenia', '{ArrowRight}')
     await userEvent.clear(screen.getByLabelText('Ciężar, kg'))
     await userEvent.type(screen.getByLabelText('Ciężar, kg'), '82.5')
-    await userEvent.click(button('Ciężar, kg: mniej'))
+    await ruler('Ciężar, kg', '{ArrowLeft}{ArrowLeft}')
     await userEvent.click(button('Zapisz serię 1'))
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('results:create', {
       exerciseId: 'e1',
@@ -139,27 +144,34 @@ describe('a training, card by card', () => {
     })
   })
 
-  it('adds the next sets to the same result, with the weight just used', async () => {
+  it('adds the next sets to the same result, starting from the same set the round before', async () => {
     start([exercise('e1', 'RDL', { results: [LAST_TIME, todays(1)] })])
     expect(screen.getByLabelText('Powtórzenia')).toHaveValue(7)
-    expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(82.5)
+    expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(75)
+    // Marked on the rulers too, to go by.
+    expect(screen.getByRole('slider', { name: 'Ciężar, kg: miarka' })).toHaveAttribute('aria-valuetext', '75, ostatnio: 75')
     await userEvent.click(button('Zapisz serię 2'))
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('results:update', {
       id: 'r2',
       date: today(),
-      sets: [{ amount: 9, kg: 82.5 }, { amount: 7, kg: 82.5 }],
+      sets: [{ amount: 9, kg: 82.5 }, { amount: 7, kg: 75 }],
     })
+  })
+
+  it('starts at the coach’s lowest aim without a round before, and the weight just used after a set', async () => {
+    start([exercise('e1', 'RDL', { target: '8–12', results: [todays(1)] })])
+    expect(screen.getByLabelText('Powtórzenia')).toHaveValue(8)
+    expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(82.5)
+    expect(screen.getByRole('slider', { name: 'Powtórzenia: miarka' })).toHaveAttribute('aria-valuetext', '8')
   })
 
   it('saves a set only with both numbers, 0 kg as no weight, and says when saving fails', async () => {
     backend.mutate.mockRejectedValue(new Error('offline'))
-    start([exercise('e1', 'Plank', { measure: 'seconds' }), exercise('e2', 'Dipy')])
+    start([exercise('e1', 'Plank', { measure: 'seconds', target: '45–60' }), exercise('e2', 'Dipy')])
+    expect(screen.getByLabelText('Sekundy')).toHaveValue(45)
     expect(button('Zapisz serię 1')).toBeDisabled()
     expect(screen.getByText(t('workout.fillSet'))).toBeInTheDocument()
-    await userEvent.type(screen.getByLabelText('Sekundy'), '45')
-    expect(button('Zapisz serię 1')).toBeDisabled()
-    await userEvent.click(button('Ciężar, kg: więcej'))
-    await userEvent.click(button('Ciężar, kg: mniej'))
+    await ruler('Ciężar, kg', '{ArrowRight}{ArrowLeft}')
     expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(0)
     expect(button('Zapisz serię 1')).toBeEnabled()
     expect(screen.getByText(t('workout.noWeight'))).toBeInTheDocument()
@@ -172,6 +184,15 @@ describe('a training, card by card', () => {
     expect(button('Zapisz serię 1')).toBeDisabled()
     await userEvent.click(button(t('workout.skip')))
     expect(card()).toHaveTextContent('Dipy')
+  })
+
+  it('stacks the exercises still to do under the card, in the order they come', async () => {
+    start([exercise('e1', 'RDL'), exercise('e2', 'Dipy', { results: [todays(3)] }), exercise('e3', 'Plank'), exercise('e4', 'Wiosłowanie')])
+    const article = card().closest('article')!
+    const stack = [...article.parentElement!.children].filter((each) => each !== article).map((peek) => peek.textContent)
+    // The furthest first, as they lie: Plank comes next, then Wiosłowanie; Dipy is done.
+    expect(stack).toEqual(['Wiosłowanie', 'Plank'])
+    expect(stack).not.toContain('Dipy')
   })
 
   it('opens the first card not done yet, and goes through the rest to the summary', async () => {

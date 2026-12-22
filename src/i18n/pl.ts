@@ -338,8 +338,8 @@ export const pl = {
     cardsDone: 'Karty w całości',
     details: 'Wyniki i komentarze',
     home: 'Wróć na start',
-    less: '{{what}}: mniej',
-    more: '{{what}}: więcej',
+    ruler: '{{what}}: miarka',
+    lastTime: 'ostatnio',
   },
   comments: {
     title: 'Komentarze',

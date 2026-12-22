@@ -340,8 +340,8 @@ export const en: Messages = {
     cardsDone: 'Cards completed',
     details: 'Results and comments',
     home: 'Back to start',
-    less: '{{what}}: less',
-    more: '{{what}}: more',
+    ruler: '{{what}}: ruler',
+    lastTime: 'last time',
   },
   comments: {
     title: 'Comments',
