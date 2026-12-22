@@ -47,3 +47,39 @@ it('tells the coach how each client is doing', async () => {
   expect(await card()).toMatchObject({ step: null, completed: 3, all: 4, toReview: 2 })
   expect(await client.as.query(api.coachings.board, { weekStart: '2026-12-14' })).toEqual([])
 })
+
+it('lets the coach give a client a name that only the coach sees', async () => {
+  const t = setupTest()
+  const coach = await signInAs(t, { role: 'coach' })
+  const other = await signInAs(t, { role: 'coach' })
+  const client = await signInAs(t, { name: 'Marek', role: 'client' })
+  const clientId = client.userId
+  await t.run((ctx) => ctx.db.insert('coachings', { coachId: coach.userId, clientId }))
+
+  await coach.as.mutation(api.coachings.rename, { clientId, name: '  Marek (mornings) ' })
+  expect(await coach.as.query(api.coachings.clients, {})).toEqual([{ id: clientId, name: 'Marek (mornings)' }])
+  expect((await coach.as.query(api.coachings.board, { weekStart: '2026-12-14' }))[0]!.name).toBe('Marek (mornings)')
+  expect((await client.as.query(api.users.me, {}))?.name).toBe('Marek')
+
+  await expect(coach.as.mutation(api.coachings.rename, { clientId, name: ' ' })).rejects.toThrow()
+  await expect(other.as.mutation(api.coachings.rename, { clientId, name: 'X' })).rejects.toThrow('NOT_YOUR_CLIENT')
+  await expect(client.as.mutation(api.coachings.rename, { clientId, name: 'X' })).rejects.toThrow('NOT_A_COACH')
+})
+
+it('ends a coaching, keeping the client’s plan', async () => {
+  const t = setupTest()
+  const coach = await signInAs(t, { role: 'coach' })
+  const other = await signInAs(t, { role: 'coach' })
+  const client = await signInAs(t, { name: 'Marek', role: 'client' })
+  const clientId = client.userId
+  await t.run((ctx) => ctx.db.insert('coachings', { coachId: coach.userId, clientId }))
+  await coach.as.mutation(api.trainings.create, { plan: { clientId }, name: 'A' })
+
+  await expect(other.as.mutation(api.coachings.end, { clientId })).rejects.toThrow('NOT_YOUR_CLIENT')
+  await coach.as.mutation(api.coachings.end, { clientId })
+  expect(await coach.as.query(api.coachings.clients, {})).toEqual([])
+  expect(await client.as.query(api.coachings.coach, {})).toBeNull()
+  const rows = await t.run((ctx) => ctx.db.query('trainings').collect())
+  expect(rows).toHaveLength(1)
+  await expect(coach.as.mutation(api.coachings.end, { clientId })).rejects.toThrow('NOT_YOUR_CLIENT')
+})

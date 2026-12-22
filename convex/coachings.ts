@@ -1,8 +1,9 @@
 import { v } from 'convex/values'
 import { mutation, query } from './_generated/server'
-import { activeCoaching, arrangedClients } from './model/coachings'
+import { activeCoaching, arrangedClients, clientNameFor, requireOwnClient } from './model/coachings'
 import { newComments } from './model/comments'
 import { addDays, checkDate } from './model/dates'
+import { checkName } from './model/trainings'
 import { progressOf } from './model/programs'
 import { currentUser, requireCoach } from './model/users'
 
@@ -17,10 +18,7 @@ export const clients = query({
     if (user?.role !== 'coach') return []
     const coachings = await arrangedClients(ctx, user._id)
     return await Promise.all(
-      coachings.map(async ({ clientId }) => ({
-        id: clientId,
-        name: (await ctx.db.get('users', clientId))?.name ?? null,
-      })),
+      coachings.map(async (coaching) => ({ id: coaching.clientId, name: await clientNameFor(ctx, coaching) })),
     )
   },
 })
@@ -62,14 +60,15 @@ export const board = query({
     if (user?.role !== 'coach') return []
     const from = checkDate(weekStart)
     return await Promise.all(
-      (await arrangedClients(ctx, user._id)).map(async ({ clientId }) => {
+      (await arrangedClients(ctx, user._id)).map(async (coaching) => {
+        const { clientId } = coaching
         const week = await ctx.db
           .query('completions')
           .withIndex('by_clientId_and_date', (q) => q.eq('clientId', clientId).gte('date', from).lt('date', addDays(from, 7)))
           .take(MAX_WEEK_COMPLETIONS)
         return {
           id: clientId,
-          name: (await ctx.db.get('users', clientId))?.name ?? null,
+          name: await clientNameFor(ctx, coaching),
           ...(await progressOf(ctx, clientId)),
           completedThisWeek: week.filter(({ isSkipped }) => !isSkipped).length,
           newComments: (await newComments(ctx, clientId)).length,
@@ -93,6 +92,33 @@ export const arrange = mutation({
       const next = index === -1 ? undefined : index
       if (next !== position) await ctx.db.patch('coachings', _id, { position: next })
     }
+    return null
+  },
+})
+
+/** Gives the signed-in coach's client a name that only the coach sees. */
+export const rename = mutation({
+  args: { clientId: v.id('users'), name: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { clientId, name }) => {
+    const coach = await requireCoach(ctx)
+    const coaching = await requireOwnClient(ctx, coach._id, clientId)
+    await ctx.db.patch('coachings', coaching._id, { name: checkName(name) })
+    return null
+  },
+})
+
+/**
+ * Ends the signed-in coach's coaching of the client: they leave the coach's list. The client keeps
+ * their account, plans and results, and can join again with the coach's link.
+ */
+export const end = mutation({
+  args: { clientId: v.id('users') },
+  returns: v.null(),
+  handler: async (ctx, { clientId }) => {
+    const coach = await requireCoach(ctx)
+    const coaching = await requireOwnClient(ctx, coach._id, clientId)
+    await ctx.db.patch('coachings', coaching._id, { endedAt: Date.now(), position: undefined })
     return null
   },
 })

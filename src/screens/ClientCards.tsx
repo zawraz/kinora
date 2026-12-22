@@ -12,7 +12,7 @@ import { arrayMove, rectSortingStrategy, SortableContext, sortableKeyboardCoordi
 import { CSS } from '@dnd-kit/utilities'
 import { useMutation } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
-import { CircleAlert, ClipboardCheck, GripVertical, MessageCircle, type LucideIcon } from 'lucide-react'
+import { CircleAlert, ClipboardCheck, GripVertical, MessageCircle, Settings, type LucideIcon } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
@@ -22,6 +22,7 @@ import { Choice } from '../components/Choice'
 import { upAndDownInOneColumn } from '../lib/dragging'
 import { clientPath, goTo, reviewPath } from '../lib/path'
 import { useSaving } from '../lib/useSaving'
+import { ClientSettings } from './ClientSettings'
 
 type ClientSummary = FunctionReturnType<typeof api.coachings.board>[number]
 
@@ -136,6 +137,7 @@ function ClientCard({
   const { isStepEmpty, isPeriodized, mesocycle } = client
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id })
   const name = client.name ?? t('home.noName')
+  const [isSetting, setIsSetting] = useState(false)
   const isOver = hasPlan && step === null
   const open = () => goTo(clientPath(id))
 
@@ -175,10 +177,19 @@ function ClientCard({
         <button
           type="button"
           onClick={open}
-          className={`min-h-11 min-w-0 flex-1 cursor-pointer px-1 text-left text-xl font-extrabold wrap-anywhere after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:outline-3 focus-visible:after:outline-offset-3 focus-visible:after:outline-action md:text-2xl`}
+          className={`min-h-11 min-w-0 cursor-pointer px-1 text-left text-xl font-extrabold wrap-anywhere after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:outline-3 focus-visible:after:outline-offset-3 focus-visible:after:outline-action md:text-2xl`}
         >
           {name}
         </button>
+        <button
+          type="button"
+          aria-label={t('home.settings', { name })}
+          onClick={() => setIsSetting(true)}
+          className={`relative z-10 -my-2 -ml-1 flex size-11 flex-none cursor-pointer items-center justify-center hover:bg-ink/10 ${FOCUS}`}
+        >
+          <Settings aria-hidden className="size-5" />
+        </button>
+        <span className="flex-1" />
         {badges.length > 0 && (
           <ul className="relative z-10 flex flex-none gap-1.5">
             {badges.map((badge) => {
@@ -234,6 +245,7 @@ function ClientCard({
           {t(action.label)}
         </Button>
       )}
+      {isSetting && <ClientSettings clientId={id} name={client.name ?? ''} onClose={() => setIsSetting(false)} />}
     </li>
   )
 }
