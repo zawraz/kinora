@@ -46,6 +46,8 @@ export type AnyExercise = Infer<typeof vAnyExercise>
 
 // They bound what one screen loads, too.
 export const MAX_TRAININGS = 10
+/** In a whole periodized plan: five a week for a year. */
+export const MAX_PLAN_TRAININGS = 260
 export const MAX_EXERCISES = 20
 export const MAX_SETS = 10
 

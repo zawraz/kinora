@@ -13,7 +13,8 @@ import { Sheet } from '../components/Sheet'
 import { Title } from '../components/Title'
 import { today, weekStart } from '../lib/dates'
 import { clientPath, goBack, goTo, planPath, PLANS } from '../lib/path'
-import { planPrepared, type PreparedPlan as Prepared } from '../lib/plan'
+import { hasTrainings, planPrepared, type PreparedPlan as Prepared } from '../lib/plan'
+import { useKept } from '../lib/useKept'
 import { useSaving } from '../lib/useSaving'
 import { TrainingList } from './client/TrainingList'
 import { NameSheet } from './NameSheet'
@@ -24,7 +25,8 @@ import { NameSheet } from './NameSheet'
  */
 export function PreparedPlan({ id }: { id: string }) {
   const { t } = useTranslation()
-  const plan = useQuery(api.programs.prepared, { id })
+  const [step, setStep] = useState<string>()
+  const plan = useKept(useQuery(api.programs.prepared, { id, step }))
   const [isLeaving, setIsLeaving] = useState(false)
 
   // Once it is confirmed or deleted there is no such plan any more, a moment before this screen goes.
@@ -39,10 +41,18 @@ export function PreparedPlan({ id }: { id: string }) {
       </main>
     )
   }
-  return <Preparing plan={plan} onLeave={setIsLeaving} />
+  return <Preparing plan={plan} onShow={setStep} onLeave={setIsLeaving} />
 }
 
-function Preparing({ plan, onLeave }: { plan: Prepared; onLeave: (isLeaving: boolean) => void }) {
+function Preparing({
+  plan,
+  onShow,
+  onLeave,
+}: {
+  plan: Prepared
+  onShow: (step: string) => void
+  onLeave: (isLeaving: boolean) => void
+}) {
   const { t } = useTranslation()
   const { id, state, client } = plan
   const [isNaming, setIsNaming] = useState(false)
@@ -74,7 +84,7 @@ function Preparing({ plan, onLeave }: { plan: Prepared; onLeave: (isLeaving: boo
           {t('client.back')}
         </Button>
       </div>
-      <TrainingList plan={planPrepared(plan)} week={weekStart(today())} />
+      <TrainingList plan={planPrepared(plan)} week={weekStart(today())} onShow={onShow} />
       {client ? <Confirm plan={plan} clientId={client.id} onLeave={onLeave} /> : <Assign plan={plan} />}
       <Remove
         label={t(`plans.remove.${state}`)}
@@ -105,7 +115,7 @@ function Preparing({ plan, onLeave }: { plan: Prepared; onLeave: (isLeaving: boo
 
 /** Gives the plan to its client. While they still follow another one, the coach chooses when. */
 function Confirm({
-  plan: { id, state, isClientBusy, trainings },
+  plan,
   clientId,
   onLeave,
 }: {
@@ -114,6 +124,7 @@ function Confirm({
   onLeave: (isLeaving: boolean) => void
 }) {
   const { t } = useTranslation()
+  const { id, state, isClientBusy, cycle, trainings } = plan
   const confirm = useMutation(api.programs.confirm)
   const { save, state: saving } = useSaving(async (start: 'now' | 'after') => {
     onLeave(true)
@@ -125,7 +136,9 @@ function Confirm({
     }
     goTo(clientPath(clientId), { replace: true })
   })
-  const isEmpty = trainings.every(({ exercises }) => exercises.length === 0)
+  // Only one week of a periodized plan is here, and it may be an empty one.
+  const isEmpty =
+    cycle.kind === 'periodized' ? !hasTrainings(plan) : trainings.every(({ exercises }) => exercises.length === 0)
   const isDisabled = isEmpty || saving === 'saving'
 
   return (

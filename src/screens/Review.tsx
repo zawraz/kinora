@@ -17,6 +17,7 @@ import { Title } from '../components/Title'
 import { currentLanguage } from '../i18n'
 import { formatDay, formatFullDay, today, weekStart } from '../lib/dates'
 import { clientPath, goBack, goTo, HOME } from '../lib/path'
+import { hasTrainings } from '../lib/plan'
 import { changeOf, nameOf, pointsOf, quantitiesOf } from '../lib/progress'
 import { useSaving } from '../lib/useSaving'
 import { ChangeList } from './ChangeList'
@@ -51,6 +52,7 @@ export function Review({ clientId, onDone = () => goTo(HOME) }: { clientId: stri
   }
   const [step] = pending.steps
   const name = pending.name ?? t('home.noName')
+  const hasPlan = hasTrainings(client)
   const isPreparing = client.draft !== null || client.next !== null
 
   return (
@@ -60,7 +62,10 @@ export function Review({ clientId, onDone = () => goTo(HOME) }: { clientId: stri
           <Title>{name}</Title>
           <p className="pt-1 text-lg md:text-2xl">
             {step
-              ? t('review.step', { ...step.place, day: formatFullDay(step.finishedOn, currentLanguage()) })
+              ? t(step.place.mesocycle === null ? 'review.step' : 'review.week', {
+                  ...step.place,
+                  day: formatFullDay(step.finishedOn, currentLanguage()),
+                })
               : t('review.soFar')}
           </p>
           {pending.steps.length > 1 && <p className="text-lg">{t('review.more', { number: pending.steps.length - 1 })}</p>}
@@ -74,12 +79,12 @@ export function Review({ clientId, onDone = () => goTo(HOME) }: { clientId: stri
       <Progress pending={pending} />
       <section className="flex flex-col gap-4">
         <h2 className="text-2xl font-bold md:text-3xl">{t('review.whatNext')}</h2>
-        {client.trainings.length > 0 && client.current === null && !isPreparing && (
+        {hasPlan && client.current === null && !isPreparing && (
           <p className="max-w-3xl rounded-2xl bg-card-warmup p-4 text-lg md:text-xl">{t('review.over')}</p>
         )}
         <PreparedNotice client={client} />
-        {client.draft === null && <NewPlan clientId={pending.id} hasPlan={client.trainings.length > 0} />}
-        {client.trainings.length > 0 && (
+        {client.draft === null && <NewPlan clientId={pending.id} hasPlan={hasPlan} />}
+        {hasPlan && (
           <Button look="quiet" className="md:self-start" onClick={() => goTo(clientPath(pending.id))}>
             {t('review.changePlan')}
           </Button>

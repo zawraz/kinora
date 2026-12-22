@@ -114,7 +114,7 @@ describe('a review', () => {
 
 describe('the next cycle', () => {
   it('is a copy to adjust, whose graphs go on, and the earlier plan stays in the history', async () => {
-    const { t, coach, clientId, exerciseId, complete, lift, page, pending, extend, confirm } = await setup(1)
+    const { t, coach, clientId, exerciseId, complete, lift, page, pending, extend, confirm, finish } = await setup(1)
     await lift(exerciseId, '2026-12-01', 50)
     await complete('1', '2026-12-01')
     expect((await page()).current).toBeNull()
@@ -134,6 +134,9 @@ describe('the next cycle', () => {
     const old = (await page()).trainings[0]!.exercises[0]!.results[0]!
     await coach.as.mutation(api.results.update, { id: old.id, date: old.date, sets: [{ amount: 8, kg: 52.5 }] })
 
+    // The round waiting is of the plan before, and so is the time to look at.
+    expect(await pending()).toMatchObject({ steps: [{}], cycleFrom: '', programFrom: '' })
+    await finish()
     // This cycle, the whole program and the whole history are different times.
     expect(await pending()).toMatchObject({ cycleFrom: '2026-12-07', programFrom: '' })
     const kgSince = async (from: string) =>

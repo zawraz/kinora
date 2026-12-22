@@ -94,11 +94,12 @@ export type Span = 'cycle' | 'week'
 
 /**
  * How a client is doing. The card turns yellow when there is no next training until the coach gives
- * them a new plan, which is more urgent than a review.
+ * them a new plan or fills the week, which is more urgent than a review.
  */
 function ClientCard({ client, span, canMove }: { client: ClientSummary; span: Span; canMove: boolean }) {
   const { t } = useTranslation()
   const { id, step, steps, completed, completedThisWeek, skipped, all, toReview, newComments, hasPlan } = client
+  const { isStepEmpty, isPeriodized, mesocycle } = client
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id })
   const name = client.name ?? t('home.noName')
   const isOver = hasPlan && step === null
@@ -108,7 +109,7 @@ function ClientCard({ client, span, canMove }: { client: ClientSummary; span: Sp
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={`relative flex min-w-0 flex-col gap-3 rounded-3xl p-4 md:p-5 ${isOver ? 'bg-card-warmup' : 'bg-card-a'} ${isDragging ? 'z-10 shadow-xl' : ''}`}
+      className={`relative flex min-w-0 flex-col gap-3 rounded-3xl p-4 md:p-5 ${isOver || isStepEmpty ? 'bg-card-warmup' : 'bg-card-a'} ${isDragging ? 'z-10 shadow-xl' : ''}`}
     >
       <div className="flex items-start gap-2">
         <button
@@ -131,11 +132,16 @@ function ClientCard({ client, span, canMove }: { client: ClientSummary; span: Sp
           </button>
         )}
       </div>
-      {(isOver || toReview > 0 || newComments > 0) && (
+      {(isOver || isStepEmpty || toReview > 0 || newComments > 0) && (
         <ul className="flex flex-wrap gap-2 px-1 font-semibold">
           {isOver && (
             <Sign icon={CircleAlert} look="bg-ink text-white">
               {t('home.needsPlan')}
+            </Sign>
+          )}
+          {isStepEmpty && (
+            <Sign icon={CircleAlert} look="bg-ink text-white">
+              {t('home.emptyWeek')}
             </Sign>
           )}
           {toReview > 0 && (
@@ -154,7 +160,8 @@ function ClientCard({ client, span, canMove }: { client: ClientSummary; span: Sp
         <div className="flex flex-col gap-2 px-1">
           <p className="flex flex-wrap justify-between gap-x-4 text-lg">
             <span className="font-semibold">
-              {isOver ? t('cycle.over') : t('cycle.round', { number: step, all: steps })}
+              {isOver ? t('cycle.over') : t(isPeriodized ? 'cycle.week' : 'cycle.round', { number: step, all: steps })}
+              {mesocycle && `, ${mesocycle}`}
             </span>
             <span>
               {span === 'week'

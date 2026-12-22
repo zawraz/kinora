@@ -8,18 +8,22 @@ import {
   activeProgram,
   checkNewCycle,
   copyTrainings,
-  currentStep,
+  countTrainings,
+  currentProgram,
   deletePrepared,
   ensureProgram,
-  finishedSteps,
+  fitTrainings,
   programFor,
   requirePlan,
   startNextWhenOver,
+  trainingsIn,
+  trainingsInStep,
   trainingsOf,
   vPlanOf,
 } from './model/programs'
 import { addChange, forgetChange, noteChange } from './model/planChanges'
 import { showTrainings, vShownTraining, vStep } from './model/shownTrainings'
+import { currentStep, finishedSteps } from './model/steps'
 import { checkName, preparedProgram, requirePrepared, requireTrainingClient, trainingClient } from './model/trainings'
 import { currentUser, requireCoach } from './model/users'
 
@@ -38,7 +42,8 @@ const summaryOf = async (ctx: QueryCtx, { _id, name, cycle }: Doc<'programs'>) =
   id: _id,
   name: name ?? null,
   cycle,
-  trainings: (await trainingsOf(ctx, _id)).map((training) => training.name),
+  // Those of a periodized plan come back every week.
+  trainings: [...new Set((await trainingsOf(ctx, _id)).map((training) => training.name))],
 })
 
 /** The signed-in coach's templates, oldest first; empty for anyone else. */
@@ -80,7 +85,11 @@ export const earlier = query({
  * id comes from the page's address, so it may be anything.
  */
 export const prepared = query({
-  args: { id: v.string() },
+  args: {
+    id: v.string(),
+    /** The step to show; the first one when missing or gone. */
+    step: v.optional(v.string()),
+  },
   returns: v.union(
     v.null(),
     v.object({
@@ -93,6 +102,8 @@ export const prepared = query({
       isClientBusy: v.boolean(),
       cycle: vCycle,
       steps: v.array(vStep),
+      /** The step whose trainings are here. */
+      shown: v.string(),
       trainings: v.array(vShownTraining),
     }),
   ),
@@ -102,6 +113,9 @@ export const prepared = query({
     if (!program || program.state === 'active' || program.state === 'ended') return null
     const { _id, state, name, cycle, clientId, coachId } = program
     const client = clientId && (await ctx.db.get('users', clientId))
+    const steps = stepsOf(cycle)
+    const shown = steps.find((step) => step === args.step) ?? steps[0]!
+    const counts = countTrainings(cycle, await trainingsOf(ctx, _id))
     const now = clientId ? await activeProgram(ctx, clientId) : null
     return {
       id: _id,
@@ -109,12 +123,13 @@ export const prepared = query({
       name: name ?? null,
       client: client ? { id: client._id, name: client.name ?? null } : null,
       isClientBusy:
-        now !== null &&
-        currentStep(now.cycle, await finishedSteps(ctx, now._id)) !== null &&
-        (await trainingsOf(ctx, now._id)).length > 0,
+        clientId !== undefined &&
+        (now === null || currentStep(now.cycle, await finishedSteps(ctx, now._id)) !== null) &&
+        (await trainingsIn(ctx, clientId, now)).length > 0,
       cycle,
-      steps: stepsOf(cycle).map((key) => ({ key, finishedOn: null })),
-      trainings: await showTrainings(ctx, await trainingsOf(ctx, _id), { clientId, coachId }),
+      steps: steps.map((key) => ({ key, finishedOn: null, trainings: counts.get(key)! })),
+      shown,
+      trainings: await showTrainings(ctx, await trainingsInStep(ctx, program, shown), { clientId, coachId }),
     }
   },
 })
@@ -123,9 +138,11 @@ export const prepared = query({
 export const setCycle = mutation({
   args: { plan: vPlanOf, cycle: vCycle },
   returns: v.null(),
-  handler: async (ctx, { plan, cycle }) => {
-    const program = await requirePlan(ctx, plan)
-    await checkNewCycle(ctx, program, checkCycle(cycle))
+  handler: async (ctx, args) => {
+    const program = await requirePlan(ctx, args.plan)
+    const cycle = checkCycle(args.cycle)
+    await checkNewCycle(ctx, program, cycle)
+    await fitTrainings(ctx, program, cycle)
     await ctx.db.patch('programs', program._id, { cycle })
     const { clientId, _id: programId } = program
     // A shorter cycle may be over now.
@@ -211,7 +228,10 @@ export const prepare = mutation({
     await requireTrainingClient(ctx, clientId, 'changePlan')
     const { _id: coachId } = await requireCoach(ctx)
     const source = await requireSource(ctx, clientId, from)
-    if (await programFor(ctx, clientId, 'draft')) throw new ConvexError({ code: 'DRAFT_EXISTS' })
+    const draft = await programFor(ctx, clientId, 'draft')
+    if (draft?.coachId === coachId) throw new ConvexError({ code: 'DRAFT_EXISTS' })
+    // Left by a coach the client no longer has.
+    if (draft) await deletePrepared(ctx, draft._id)
     const isSameClient = source?.clientId === clientId
     const id = await ctx.db.insert('programs', {
       clientId,
@@ -238,7 +258,7 @@ export const confirm = mutation({
     const { clientId } = program
     if (!clientId) throw new ConvexError({ code: 'PLAN_NOT_FOUND' })
     if ((await trainingsOf(ctx, id)).length === 0) throw new ConvexError({ code: 'PLAN_EMPTY' })
-    const old = await activeProgram(ctx, clientId)
+    const old = await currentProgram(ctx, clientId)
     const isOver = !old || currentStep(old.cycle, await finishedSteps(ctx, old._id)) === null
     if (start === 'now' || isOver) {
       await activate(ctx, clientId, program, checkDate(today))

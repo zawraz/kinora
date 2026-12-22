@@ -16,7 +16,7 @@ vi.mock('convex/react', () => ({
     backend.mutate(getFunctionName(mutation), args),
 }))
 
-const CYCLE = { cycle: { kind: 'simple', repeats: 2 }, steps: [{ key: '1', finishedOn: null }, { key: '2', finishedOn: null }], current: '1', shown: '1' }
+const CYCLE = { cycle: { kind: 'simple', repeats: 2 }, steps: [{ key: '1', finishedOn: null, trainings: 1 }, { key: '2', finishedOn: null, trainings: 1 }], current: '1', shown: '1' }
 const ME = 'u2' as Id<'users'>
 const exercise = (id: string, name: string, fields: object = {}) => ({
   id,

@@ -8,6 +8,8 @@ import { Title } from '../../components/Title'
 import { currentLanguage } from '../../i18n'
 import { formatWeek, today, weekStart } from '../../lib/dates'
 import { goBack } from '../../lib/path'
+import { hasTrainings } from '../../lib/plan'
+import { useKept } from '../../lib/useKept'
 import { NewPlan } from '../NewPlan'
 import { ClientPicker } from '../PreparedPlan'
 import { NewComments } from './Comments'
@@ -19,7 +21,8 @@ export function Client({ id }: { id: string }) {
   const { t } = useTranslation()
   const week = weekStart(today())
   const [isCopying, setIsCopying] = useState(false)
-  const client = useQuery(api.trainings.ofClient, { clientId: id, weekStart: week })
+  const [step, setStep] = useState<string>()
+  const client = useKept(useQuery(api.trainings.ofClient, { clientId: id, weekStart: week, step }))
 
   if (client === undefined) return <Message>{t('backend.connecting')}</Message>
   if (client === null) {
@@ -34,7 +37,7 @@ export function Client({ id }: { id: string }) {
   }
 
   // Nothing repeats by itself: after the last step the client waits for the coach.
-  const needsPlan = client.trainings.length === 0 || client.current === null
+  const needsPlan = !hasTrainings(client) || client.current === null
 
   return (
     <main className="mx-auto flex w-full max-w-[100rem] flex-1 min-[150rem]:max-w-[132rem] flex-col gap-6 p-6 md:gap-8 md:px-12">
@@ -44,7 +47,7 @@ export function Client({ id }: { id: string }) {
           <p className="pt-1 text-lg md:text-2xl">{t('client.week', { week: formatWeek(week, currentLanguage()) })}</p>
         </div>
         <div className="flex flex-wrap gap-3">
-          {client.trainings.length > 0 && (
+          {hasTrainings(client) && (
             <Button look="quiet" onClick={() => setIsCopying(true)}>
               {t('plans.copy')}
             </Button>
@@ -56,10 +59,10 @@ export function Client({ id }: { id: string }) {
       </div>
       <PreparedNotice client={client} />
       {needsPlan && client.draft === null && client.next === null && (
-        <NewPlan clientId={client.id} hasPlan={client.trainings.length > 0} />
+        <NewPlan clientId={client.id} hasPlan={hasTrainings(client)} />
       )}
       <NewComments clientId={client.id} />
-      <Plan client={client} week={week} />
+      <Plan client={client} week={week} onShow={setStep} />
       {isCopying && (
         <ClientPicker
           title={t('plans.copy')}

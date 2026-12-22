@@ -1,15 +1,20 @@
+import { useMutation } from 'convex/react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
 import type { Role } from '../../../convex/model/roles'
 import { MAX_TRAININGS } from '../../../convex/model/trainings'
+import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
 import { Sheet } from '../../components/Sheet'
-import { isPrepared, type PlanView } from '../../lib/plan'
+import { hasTrainings, isPrepared, type PlanView } from '../../lib/plan'
 import type { Training } from '../../lib/progress'
+import { useSaving } from '../../lib/useSaving'
 import { Comments } from './Comments'
 import { CycleBar } from './CycleBar'
 import { ExerciseSheet, NewExerciseSheet } from './ExerciseSheet'
+import { StepPicker } from './StepPicker'
 import { TrainingCard } from './TrainingCard'
 import { TrainingSheet } from './TrainingSheet'
 
@@ -22,17 +27,35 @@ export type Open =
   | { kind: 'comments'; id: Id<'trainings'> }
 
 /** A plan's cycle and trainings. The coach changes them here, the client starts one. */
-export function TrainingList({ plan, week }: { plan: PlanView; week: string }) {
+export function TrainingList({
+  plan,
+  week,
+  onShow,
+}: {
+  plan: PlanView
+  week: string
+  /** Shows another step of the plan. */
+  onShow: (step: string) => void
+}) {
   const { t } = useTranslation()
   const [open, setOpen] = useState<Open | null>(null)
-  const { trainings, viewer, current } = plan
+  const { cycle, steps, trainings, viewer, current, shown } = plan
+  const isPeriodized = cycle.kind === 'periodized'
+  const place = steps.findIndex(({ key }) => key === shown)
+  const isPast = isPeriodized && !!steps[place]?.finishedOn
 
   return (
     <section className="flex min-w-0 flex-1 flex-col gap-4">
       <h2 className="text-2xl font-bold md:text-3xl">{t('client.trainings')}</h2>
-      {(trainings.length > 0 || isPrepared(plan)) && <CycleBar plan={plan} />}
+      {(hasTrainings(plan) || isPrepared(plan)) && <CycleBar plan={plan} />}
+      <StepPicker plan={plan} onShow={onShow} />
       {trainings.length === 0 && (
-        <p className="rounded-3xl bg-card-a p-6 text-lg md:p-10 md:text-2xl">{t('client.noTrainings')}</p>
+        <p className="rounded-3xl bg-card-a p-6 text-lg md:p-10 md:text-2xl">
+          {t(!isPeriodized ? 'client.noTrainings' : viewer === 'coach' ? 'cycle.emptyWeek' : 'cycle.emptyWeekForClient')}
+        </p>
+      )}
+      {viewer === 'coach' && isPeriodized && trainings.length === 0 && !isPast && !!steps[place - 1]?.trainings && (
+        <CopyPrevious plan={plan} />
       )}
       <div className="grid items-start gap-4 md:grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))]">
         {trainings.map((training) => (
@@ -41,15 +64,15 @@ export function TrainingList({ plan, week }: { plan: PlanView; week: string }) {
             training={training}
             viewer={viewer}
             week={week}
-            step={current}
+            step={current === shown ? current : null}
             isPrepared={isPrepared(plan)}
             onOpen={setOpen}
           />
         ))}
       </div>
-      {viewer === 'coach' && trainings.length < MAX_TRAININGS && (
+      {viewer === 'coach' && !isPast && trainings.length < MAX_TRAININGS && (
         <Button
-          look={isPrepared(plan) ? 'quiet' : 'action'}
+          look={isPrepared(plan) || (isPeriodized && trainings.length === 0) ? 'quiet' : 'action'}
           className="md:self-start"
           onClick={() => setOpen({ kind: 'newTraining' })}
         >
@@ -58,6 +81,21 @@ export function TrainingList({ plan, week }: { plan: PlanView; week: string }) {
       )}
       {open && <OpenSheet plan={plan} open={open} onClose={() => setOpen(null)} />}
     </section>
+  )
+}
+
+/** Fills an empty week with the trainings of the one before it, to change from there. */
+function CopyPrevious({ plan: { of, shown } }: { plan: PlanView }) {
+  const { t } = useTranslation()
+  const copy = useMutation(api.trainings.copyPrevious)
+  const { save, state } = useSaving(async () => void (await copy({ plan: of, step: shown })))
+  return (
+    <>
+      {state === 'failed' && <Alert>{t('client.failed')}</Alert>}
+      <Button look="action" className="md:self-start" disabled={state === 'saving'} onClick={() => void save()}>
+        {t('cycle.copyPrevious')}
+      </Button>
+    </>
   )
 }
 

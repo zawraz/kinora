@@ -83,6 +83,7 @@ Everyone changes and deletes only their own `comments`. Deleting a comment delet
 - "Add new client" makes a template too. The invitation link is the same for everyone, so nothing tells who a plan is meant for: the coach gives it by hand once the person has joined.
 - Trainings get their `clientId` only when the plan becomes active. Until then only the coach who prepares it can reach them (`requirePrepared`).
 - In a copy for the same client, exercises keep a link to the ones they come from (`lineId`), so the graphs go on from one plan to the next.
+- A `periodized` cycle has mesocycles made of microcycles (weeks). Each week is a step with trainings of its own (`trainings.microcycle`), which the coach can copy from the week before. A week keeps its key when others are added or removed, and nothing can change before what the client has begun. The default template is a suggestion for coaches to change, and the app doesn't claim it works better than the simple one.
 - A client's comment is new to the coach (`newFrom`) until they reply or mark it as read. `coachings.board` has what the client cards show.
 - A coach reviews each finished round at `/clients/<id>/review`, or how things are going without one. `reviews` has their remarks. `planChanges` notes what they change in a plan the client has begun, and the next review tells the client. The client goes on without waiting.
 - `/reviews` leads the coach through every round waiting for a review, oldest first.

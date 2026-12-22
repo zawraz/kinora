@@ -1,10 +1,13 @@
 import { useQuery } from 'convex/react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Id } from '../../convex/_generated/dataModel'
 import { api } from '../../convex/_generated/api'
 import { Title } from '../components/Title'
 import { currentLanguage } from '../i18n'
 import { formatWeek, today, weekStart } from '../lib/dates'
+import { hasTrainings } from '../lib/plan'
+import { useKept } from '../lib/useKept'
 import { Plan } from './client/Plan'
 import { MyReviews } from './MyReviews'
 
@@ -12,7 +15,8 @@ import { MyReviews } from './MyReviews'
 export function ClientHome({ id, name }: { id: Id<'users'>; name: string | null }) {
   const { t } = useTranslation()
   const week = weekStart(today())
-  const page = useQuery(api.trainings.ofClient, { clientId: id, weekStart: week })
+  const [step, setStep] = useState<string>()
+  const page = useKept(useQuery(api.trainings.ofClient, { clientId: id, weekStart: week, step }))
   const coach = useQuery(api.coachings.coach)
   const greeting = <Title>{name ? t('home.greeting', { name }) : t('home.greetingNoName')}</Title>
   const yourCoach = coach && (
@@ -21,7 +25,7 @@ export function ClientHome({ id, name }: { id: Id<'users'>; name: string | null 
     </p>
   )
 
-  if (page && page.trainings.length === 0) {
+  if (page && !hasTrainings(page)) {
     return (
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 p-6 md:max-w-5xl md:justify-center md:gap-8">
         {greeting}
@@ -50,7 +54,7 @@ export function ClientHome({ id, name }: { id: Id<'users'>; name: string | null 
         <p className="rounded-3xl bg-card-b p-6 text-lg md:p-8 md:text-2xl">{t(coach ? 'home.cycleOver' : 'home.cycleOverNoCoach')}</p>
       )}
       <MyReviews />
-      {page && <Plan client={page} week={week} />}
+      {page && <Plan client={page} week={week} onShow={setStep} />}
     </main>
   )
 }

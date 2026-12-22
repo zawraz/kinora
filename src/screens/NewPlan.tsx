@@ -3,12 +3,12 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Id } from '../../convex/_generated/dataModel'
 import { api } from '../../convex/_generated/api'
-import { stepsOf } from '../../convex/model/cycles'
 import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
 import { Sheet } from '../components/Sheet'
 import { currentLanguage } from '../i18n'
 import { formatFullDay, today, weekStart } from '../lib/dates'
+import { lengthOf } from '../lib/plan'
 import { usePrepare } from './PreparedPlan'
 
 /**
@@ -73,7 +73,7 @@ function SourceSheet({ clientId, onClose }: { clientId: Id<'users'>; onClose: ()
             <li key={id}>
               <SourceButton
                 name={name ?? t('home.noName')}
-                text={`${t('cycle.rounds', { number: stepsOf(cycle).length })}. ${trainings.join(', ')}`}
+                text={`${lengthOf(cycle, t)}. ${trainings.join(', ')}`}
                 disabled={isSaving}
                 onClick={() => void prepare({ clientId, from: { kind: 'plan', id } })}
               />
@@ -95,7 +95,7 @@ function SourceSheet({ clientId, onClose }: { clientId: Id<'users'>; onClose: ()
                       ? t('plans.since', { day: formatFullDay(startedOn, currentLanguage()) })
                       : t('plans.first'))
                   }
-                  text={`${t('cycle.rounds', { number: stepsOf(cycle).length })}. ${trainings.join(', ')}`}
+                  text={`${lengthOf(cycle, t)}. ${trainings.join(', ')}`}
                   disabled={isSaving}
                   onClick={() => void prepare({ clientId, from: { kind: 'plan', id } })}
                 />
@@ -108,12 +108,12 @@ function SourceSheet({ clientId, onClose }: { clientId: Id<'users'>; onClose: ()
         <section className="flex flex-col gap-3">
           <h3 className="text-xl font-bold md:text-2xl">{t('plans.fromClient')}</h3>
           <ul className="grid gap-3 md:grid-cols-2">
-            {others.map(({ id, name, steps }) => (
+            {others.map(({ id, name, steps, isPeriodized }) => (
               <li key={id}>
                 <SourceButton
                   look="bg-card-a"
                   name={name ?? t('home.noName')}
-                  text={t('cycle.rounds', { number: steps })}
+                  text={t(isPeriodized ? 'cycle.weeks' : 'cycle.rounds', { number: steps })}
                   disabled={isSaving}
                   onClick={() => void prepare({ clientId, from: { kind: 'client', clientId: id } })}
                 />

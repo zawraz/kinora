@@ -8,20 +8,24 @@ import { addDays, checkDate } from './model/dates'
 import { bodyPartsOf } from './model/ownExercises'
 import {
   activeProgram,
+  checkOpenStep,
+  checkRoom,
   completionsIn,
-  currentStep,
+  copyPreviousStep,
+  countTrainings,
   ensureProgram,
-  finishedSteps,
   finishStep,
+  microcycleAt,
   programFor,
   requirePlan,
   trainingsIn,
-  trainingsOf,
+  trainingsInStep,
   vPlanOf,
 } from './model/programs'
 import { noteChange, type PlanChange } from './model/planChanges'
 import { vRole } from './model/roles'
 import { showTrainings, vShownTraining, vStep } from './model/shownTrainings'
+import { currentStep, finishedSteps } from './model/steps'
 import {
   checkName,
   MAX_TRAININGS,
@@ -30,6 +34,7 @@ import {
   requireTraining,
   trainingClient,
 } from './model/trainings'
+import { requireCoach } from './model/users'
 
 /** Far more results than one person has in a week. */
 const MAX_WEEK_RESULTS = 500
@@ -40,7 +45,12 @@ const MAX_WEEK_RESULTS = 500
  * anything.
  */
 export const ofClient = query({
-  args: { clientId: v.string(), weekStart: v.string() },
+  args: {
+    clientId: v.string(),
+    weekStart: v.string(),
+    /** The step to show; the one the client is at when missing or gone. */
+    step: v.optional(v.string()),
+  },
   returns: v.union(
     v.null(),
     v.object({
@@ -52,7 +62,7 @@ export const ofClient = query({
       steps: v.array(vStep),
       /** The step the client is at; null after the last one. */
       current: v.union(v.string(), v.null()),
-      /** The step whose decisions are shown: the current one, or the last one after it. */
+      /** The step whose trainings are here: the one asked for, the current one, or the last one after it. */
       shown: v.string(),
       /** Plans the coach is preparing for this client, or has ready for later. Only the coach is told. */
       draft: v.union(v.id('programs'), v.null()),
@@ -72,18 +82,27 @@ export const ofClient = query({
     const finished = program ? await finishedSteps(ctx, program._id) : []
     const steps = stepsOf(cycle)
     const current = currentStep(cycle, finished)
-    const shown = current ?? steps.at(-1)!
+    const shown = steps.find((step) => step === args.step) ?? current ?? steps.at(-1)!
     const completions = program ? await completionsIn(ctx, program._id, shown) : []
-    const trainings = await trainingsIn(ctx, client._id, program)
+    const all = await trainingsIn(ctx, client._id, program)
+    const counts = countTrainings(cycle, all)
+    const trainings = all.filter(({ microcycle }) => microcycle === microcycleAt(cycle, shown))
     const coachId = (await activeCoaching(ctx, client._id))?.coachId
-    const prepared = async (state: 'draft' | 'next') =>
-      viewer === 'coach' ? ((await programFor(ctx, client._id, state))?._id ?? null) : null
+    const prepared = async (state: 'draft' | 'next') => {
+      const plan = viewer === 'coach' ? await programFor(ctx, client._id, state) : null
+      // One left by an earlier coach isn't this one's to open.
+      return plan && plan.coachId === coachId ? plan._id : null
+    }
     return {
       id: client._id,
       name: client.name ?? null,
       viewer,
       cycle,
-      steps: steps.map((key) => ({ key, finishedOn: finished.find(({ step }) => step === key)?.finishedOn ?? null })),
+      steps: steps.map((key) => ({
+        key,
+        finishedOn: finished.find(({ step }) => step === key)?.finishedOn ?? null,
+        trainings: counts.get(key)!,
+      })),
       current,
       shown,
       week: await weekOf(ctx, client._id, args.weekStart),
@@ -136,7 +155,8 @@ async function decide(
   const decided = (await completionsIn(ctx, program._id, step)).find(({ trainingId }) => trainingId === id)
   // Pressed twice: the first one counts, also when it has finished the step.
   if (decided && (isSkipped || !decided.isSkipped)) return
-  if (step !== currentStep(program.cycle, await finishedSteps(ctx, program._id))) {
+  const isOfStep = training.microcycle === microcycleAt(program.cycle, step)
+  if (!isOfStep || step !== currentStep(program.cycle, await finishedSteps(ctx, program._id))) {
     throw new ConvexError({ code: 'NOT_THIS_STEP' })
   }
   // A skipped training can still be done while the step lasts.
@@ -176,23 +196,37 @@ async function noteTraining(ctx: MutationCtx, id: Id<'trainings'>, kind: PlanCha
   if (training) await noteChange(ctx, training, { kind, what: 'training', name: training.name, subject: id })
 }
 
-/** Adds a training to a client's plan, or to one being prepared. */
+/** Adds a training to a client's plan, or to one being prepared. In a periodized plan, to one of its steps. */
 export const create = mutation({
-  args: { plan: vPlanOf, name: v.string() },
+  args: { plan: vPlanOf, name: v.string(), step: v.optional(v.string()) },
   returns: v.id('trainings'),
-  handler: async (ctx, { plan, name }) => {
+  handler: async (ctx, { plan, name, step = '' }) => {
     const program = await requirePlan(ctx, plan)
-    const trainings = await trainingsOf(ctx, program._id)
+    if (program.cycle.kind === 'periodized') await checkOpenStep(ctx, program, step)
+    const trainings = await trainingsInStep(ctx, program, step)
     if (trainings.length >= MAX_TRAININGS) throw new ConvexError({ code: 'TOO_MANY_TRAININGS' })
+    await checkRoom(ctx, program, 1)
     const id = await ctx.db.insert('trainings', {
       // On an active plan only; see the schema.
       clientId: program.state === 'active' ? program.clientId : undefined,
       programId: program._id,
       name: checkName(name),
       color: nextColor(trainings),
+      microcycle: microcycleAt(program.cycle, step),
     })
     await noteTraining(ctx, id, 'added')
     return id
+  },
+})
+
+/** Fills an empty microcycle with the trainings of the one before it, to change from there. */
+export const copyPrevious = mutation({
+  args: { plan: vPlanOf, step: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { plan, step }) => {
+    const program = await requirePlan(ctx, plan)
+    await copyPreviousStep(ctx, program, step, (await requireCoach(ctx))._id)
+    return null
   },
 })
 
