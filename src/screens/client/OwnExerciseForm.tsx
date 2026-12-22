@@ -17,13 +17,14 @@ import { MAX_NAME } from '../../../convex/model/trainings'
 import { isPictureLink, videoOf } from '../../../convex/model/videos'
 import { BodyMap } from '../../components/BodyMap'
 import { Button } from '../../components/Button'
-import { Field, INPUT } from '../../components/Field'
+import { Field } from '../../components/Field'
 import { Remove } from '../../components/Remove'
 import { SaveButtons } from '../../components/SaveButtons'
-import { useSheetTop } from '../../components/Sheet'
 import { FILTER_NAMES, FILTERS, type LibraryExercise } from '../../lib/library'
 import { useSaving } from '../../lib/useSaving'
 import { useTraitNames } from './useTraitNames'
+import { INPUT } from '../../components/classes'
+import { useSheetTop } from '../../lib/useSheetTop'
 
 type Props = {
   onSaved: (exercise: LibraryExercise) => void

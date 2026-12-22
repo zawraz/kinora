@@ -3,11 +3,12 @@ import { useTranslation } from 'react-i18next'
 import { BODY_PARTS, type BodyPart } from '../../../convex/model/bodyParts'
 import { MAX_NAME, MAX_NOTE, MAX_SETS, MAX_TARGET, type AnyExercise, type Measure } from '../../../convex/model/trainings'
 import { BodyMap } from '../../components/BodyMap'
-import { Field, INPUT } from '../../components/Field'
+import { Field } from '../../components/Field'
 import { SaveButtons } from '../../components/SaveButtons'
-import { useSheetTop } from '../../components/Sheet'
 import type { ExerciseStart } from '../../lib/library'
 import { useSaving } from '../../lib/useSaving'
+import { INPUT } from '../../components/classes'
+import { useSheetTop } from '../../lib/useSheetTop'
 
 const MEASURES: readonly Measure[] = ['reps', 'seconds']
 

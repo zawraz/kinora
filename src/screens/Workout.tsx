@@ -29,7 +29,8 @@ import { lowestAim, lowestWeight } from '../lib/targets'
 import { Comments } from './client/Comments'
 import { ExerciseSheet } from './client/ExerciseSheet'
 import { WeekMap } from './client/WeekMap'
-import { ActionBar, BAR_BUTTON } from '../components/ActionBar'
+import { ActionBar } from '../components/ActionBar'
+import { BAR_BUTTON } from '../components/classes'
 
 const FOCUS = 'focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action'
 

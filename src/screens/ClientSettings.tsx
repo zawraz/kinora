@@ -10,9 +10,7 @@ import { Field } from '../components/Field'
 import { SaveButtons } from '../components/SaveButtons'
 import { Sheet } from '../components/Sheet'
 import { useSaving } from '../lib/useSaving'
-
-/** How long a pressed "Delete client" waits for the second press. */
-export const ARMED_FOR = 3000
+import { ARMED_FOR } from '../lib/armed'
 
 /** A client's name as the coach sees it, and ending the coaching. */
 export function ClientSettings({

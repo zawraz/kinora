@@ -37,5 +37,3 @@ export function ActionBar({ label, children }: { label: string; children: ReactN
   )
 }
 
-/** Buttons in the bar: smaller than the page's own, so the bar takes little of a phone's screen. */
-export const BAR_BUTTON = 'min-h-12! px-4! py-2 text-base! md:min-h-14! md:text-lg!'

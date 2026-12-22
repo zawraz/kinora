@@ -4,7 +4,7 @@ import { Pencil } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
-import { ActionBar, BAR_BUTTON } from '../components/ActionBar'
+import { ActionBar } from '../components/ActionBar'
 import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
 import { Message } from '../components/Message'
@@ -19,6 +19,7 @@ import { usePrepare } from '../lib/usePrepare'
 import { useSaving } from '../lib/useSaving'
 import { TrainingList } from './client/TrainingList'
 import { NameSheet } from './NameSheet'
+import { BAR_BUTTON } from '../components/classes'
 
 /**
  * A plan no client follows yet: a template, or one for a client, who gets it only once the coach

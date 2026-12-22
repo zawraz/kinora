@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next'
 import { BODY_PARTS, type BodyPart } from '../../../convex/model/bodyParts'
-import { BodyMap, BodyMapLegend, levelOf } from '../../components/BodyMap'
-import type { ClientPage } from '../../lib/progress'
+import { BodyMap, BodyMapLegend } from '../../components/BodyMap'
+import { levelOf } from '../../lib/bodyMap'
+import { leftOf, type ClientPage } from '../../lib/progress'
 import { TRAINING_COLORS } from '../../lib/trainingColors'
 import { RoundVolume, SeeSummary } from './RoundVolume'
 
@@ -17,10 +18,6 @@ function useWeek({ week }: Pick<ClientPage, 'week'>) {
       : t('client.mapEmpty')
   return { setsOf, worked, mapLabel }
 }
-
-/** The trainings of the round the client is at that are neither completed nor skipped yet. */
-export const leftOf = ({ trainings, current, shown }: Pick<ClientPage, 'trainings' | 'current' | 'shown'>) =>
-  current !== null && current === shown ? trainings.filter(({ decision }) => !decision).map(({ name }) => name) : []
 
 /**
  * Which body parts the client has worked this week, and which training still brings the others.

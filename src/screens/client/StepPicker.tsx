@@ -2,8 +2,8 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { mesocycleOf } from '../../../convex/model/cycles'
 import { Button } from '../../components/Button'
-import { INPUT } from '../../components/Field'
 import type { PlanView } from '../../lib/plan'
+import { INPUT } from '../../components/classes'
 
 const ARROW =
   'flex size-12 flex-none cursor-pointer items-center justify-center rounded-2xl bg-quiet focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action disabled:cursor-default disabled:opacity-40'
