@@ -164,12 +164,12 @@ function Card({
       {/* As tall as the screen allows, down to the buttons. */}
       <div className="flex flex-1 flex-col motion-safe:animate-card">
         {under.map((each, place) => {
-          const inset = ['mx-3', 'mx-6', 'mx-9'][under.length - 1 - place]
+          const inset = ['mx-2', 'mx-4', 'mx-6'][under.length - 1 - place]
           const tint = TRAINING_TINTS[color][place === under.length - 1 ? 'near' : 'far']
-          return <Peek key={each.id} name={nameOf(each, t)} className={`${inset} ${place > 0 ? '-mt-6' : ''} ${tint}`} />
+          return <Peek key={each.id} name={nameOf(each, t)} className={`${inset} ${place > 0 ? '-mt-3' : ''} ${tint}`} />
         })}
         <article
-          className={`relative flex flex-1 flex-col gap-4 slab p-5 md:gap-6 md:p-8 ${under.length > 0 ? '-mt-6' : ''} ${TRAINING_COLORS[color]}`}
+          className={`relative flex flex-1 flex-col gap-4 slab p-5 md:gap-6 md:p-8 ${under.length > 0 ? '-mt-3' : ''} ${TRAINING_COLORS[color]}`}
         >
           <h2 className="text-3xl leading-tight font-extrabold tracking-tight wrap-anywhere md:text-5xl">{nameOf(exercise, t)}</h2>
           {missing ? (
@@ -279,10 +279,13 @@ function Card({
   )
 }
 
-/** The top edge of a card further down the deck. */
+/**
+ * The top edge of a card further down the deck: a thin strip with a small name. The card in front
+ * covers the rest, as it comes later on the page.
+ */
 function Peek({ name, className }: { name: string; className: string }) {
   return (
-    <div aria-hidden className={`relative truncate border-3 border-b-0 border-ink px-5 pt-2 pb-8 font-semibold ${className}`}>
+    <div aria-hidden className={`relative truncate border-3 border-b-0 border-ink px-3 pt-0.5 pb-3 text-xs leading-4 font-semibold ${className}`}>
       {name}
     </div>
   )

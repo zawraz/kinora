@@ -155,7 +155,7 @@ export function Ruler({
         {last !== undefined && Math.abs(last - value) <= AROUND * scale.step && (
           <span
             aria-hidden
-            className="absolute bottom-1 left-1/2 flex flex-col items-center"
+            className="absolute bottom-1 left-1/2 z-10 flex flex-col items-center"
             style={{ transform: `translateX(calc(-50% + ${((last - value) / scale.step) * scale.gap}px))` }}
           >
             <span className="size-0 border-x-5 border-b-5 border-x-transparent border-b-ink" />
