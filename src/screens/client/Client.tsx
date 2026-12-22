@@ -1,4 +1,5 @@
 import { useQuery } from 'convex/react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import { Button } from '../../components/Button'
@@ -7,6 +8,7 @@ import { Title } from '../../components/Title'
 import { currentLanguage } from '../../i18n'
 import { formatWeek, today, weekStart } from '../../lib/dates'
 import { goBack } from '../../lib/path'
+import { ClientPicker } from '../PreparedPlan'
 import { NewComments } from './Comments'
 import { Plan } from './Plan'
 import { PreparedNotice } from './PreparedNotice'
@@ -15,6 +17,7 @@ import { PreparedNotice } from './PreparedNotice'
 export function Client({ id }: { id: string }) {
   const { t } = useTranslation()
   const week = weekStart(today())
+  const [isCopying, setIsCopying] = useState(false)
   const client = useQuery(api.trainings.ofClient, { clientId: id, weekStart: week })
 
   if (client === undefined) return <Message>{t('backend.connecting')}</Message>
@@ -36,13 +39,27 @@ export function Client({ id }: { id: string }) {
           <Title>{client.name ?? t('home.noName')}</Title>
           <p className="pt-1 text-lg md:text-2xl">{t('client.week', { week: formatWeek(week, currentLanguage()) })}</p>
         </div>
-        <Button look="quiet" onClick={goBack}>
-          {t('client.back')}
-        </Button>
+        <div className="flex flex-wrap gap-3">
+          {client.trainings.length > 0 && (
+            <Button look="quiet" onClick={() => setIsCopying(true)}>
+              {t('plans.copy')}
+            </Button>
+          )}
+          <Button look="quiet" onClick={goBack}>
+            {t('client.back')}
+          </Button>
+        </div>
       </div>
       <PreparedNotice client={client} />
       <NewComments clientId={client.id} />
       <Plan client={client} week={week} />
+      {isCopying && (
+        <ClientPicker
+          title={t('plans.copy')}
+          from={{ kind: 'client', clientId: client.id }}
+          onClose={() => setIsCopying(false)}
+        />
+      )}
     </main>
   )
 }

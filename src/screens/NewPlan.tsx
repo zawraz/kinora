@@ -7,6 +7,7 @@ import { stepsOf } from '../../convex/model/cycles'
 import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
 import { Sheet } from '../components/Sheet'
+import { today, weekStart } from '../lib/dates'
 import { usePrepare } from './PreparedPlan'
 
 /**
@@ -44,6 +45,9 @@ export function NewPlan({ clientId, hasPlan }: { clientId: Id<'users'>; hasPlan:
 function SourceSheet({ clientId, onClose }: { clientId: Id<'users'>; onClose: () => void }) {
   const { t } = useTranslation()
   const templates = useQuery(api.programs.templates)
+  const others = useQuery(api.coachings.board, { weekStart: weekStart(today()) })?.filter(
+    ({ id, hasPlan }) => hasPlan && id !== clientId,
+  )
   const { prepare, state } = usePrepare()
   const isSaving = state === 'saving'
 
@@ -75,16 +79,36 @@ function SourceSheet({ clientId, onClose }: { clientId: Id<'users'>; onClose: ()
           ))}
         </ul>
       </section>
+      {others && others.length > 0 && (
+        <section className="flex flex-col gap-3">
+          <h3 className="text-xl font-bold md:text-2xl">{t('plans.fromClient')}</h3>
+          <ul className="grid gap-3 md:grid-cols-2">
+            {others.map(({ id, name, steps }) => (
+              <li key={id}>
+                <SourceButton
+                  look="bg-card-a"
+                  name={name ?? t('home.noName')}
+                  text={t('cycle.rounds', { number: steps })}
+                  disabled={isSaving}
+                  onClick={() => void prepare({ clientId, from: { kind: 'client', clientId: id } })}
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </Sheet>
   )
 }
 
 function SourceButton({
+  look = 'bg-card-c',
   name,
   text,
   disabled,
   onClick,
 }: {
+  look?: string
   name: string
   text: string
   disabled: boolean
@@ -95,7 +119,7 @@ function SourceButton({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="flex size-full min-h-16 cursor-pointer flex-col gap-1 rounded-2xl bg-card-c px-5 py-4 text-left wrap-anywhere focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action disabled:opacity-60"
+      className={`flex size-full min-h-16 cursor-pointer flex-col gap-1 rounded-2xl px-5 py-4 text-left wrap-anywhere focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action disabled:opacity-60 ${look}`}
     >
       <strong className="text-lg md:text-xl">{name}</strong>
       {text}
