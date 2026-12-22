@@ -25,6 +25,7 @@ import {
 } from '../lib/progress'
 import { TRAINING_COLORS, TRAINING_TINTS } from '../lib/trainingColors'
 import { useSaving } from '../lib/useSaving'
+import { lowestAim, lowestWeight } from '../lib/targets'
 import { Comments } from './client/Comments'
 import { ExerciseSheet } from './client/ExerciseSheet'
 import { WeekMap } from './client/WeekMap'
@@ -64,22 +65,6 @@ const isDone = (exercise: Exercise, day: string) => !!exercise.missing || doneOn
 const REPS: Scale = { step: 1, gap: 30, labelEvery: 1, longEvery: 5, min: 1, max: MAX_AMOUNT }
 const SECONDS: Scale = { step: 5, gap: 12, labelEvery: 30, longEvery: 30, midEvery: 15, min: 5, max: MAX_AMOUNT }
 const KG: Scale = { step: 0.5, gap: 12, labelEvery: 10, longEvery: 10, midEvery: 5, min: -MAX_KG, max: MAX_KG }
-
-/**
- * The lowest weight the coach gave, such as 60 in "60–70" or −30 in "−30 to −20"; none when they gave
- * none. A dash right after a number is a range, not a minus.
- */
-export const lowestWeight = (weight = '') => {
-  const ranges = weight.replace(/(\d)\s*-/g, '$1 – ').replaceAll('−', '-')
-  const numbers = ranges.match(/-?\d+(?:[.,]\d+)?/g)?.map((each) => Number(each.replace(',', '.'))) ?? []
-  return numbers.length > 0 ? Math.min(...numbers) : undefined
-}
-
-/** The lowest number in the coach's aim, such as 6 in "6–10"; none when they left it empty. */
-const lowestAim = (target: string) => {
-  const numbers = target.match(/\d+/g)?.map(Number) ?? []
-  return numbers.length > 0 ? Math.min(...numbers) : undefined
-}
 
 /** The training as a deck: a card for each exercise, then the summary. */
 function Deck({ page, training, day }: { page: ClientPage; training: Training; day: string }) {

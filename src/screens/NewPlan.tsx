@@ -9,7 +9,7 @@ import { Sheet } from '../components/Sheet'
 import { currentLanguage } from '../i18n'
 import { formatFullDay, today, weekStart } from '../lib/dates'
 import { lengthOf } from '../lib/plan'
-import { usePrepare } from './PreparedPlan'
+import { usePrepare } from '../lib/usePrepare'
 
 /**
  * The ways to a client's next plan: their current one again, as a copy to adjust, or a new one. Each
