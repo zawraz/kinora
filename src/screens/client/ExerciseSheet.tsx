@@ -142,7 +142,7 @@ export function ExerciseSheet({
       {mode.kind === 'exercise' && (
         <>
           {exercise.ownId && (
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-quiet p-5">
+            <div className="flex flex-wrap items-center justify-between gap-4 slab bg-quiet p-5">
               <p className="flex-[1_1_16rem] text-lg">{t('own.everywhere')}</p>
               <Button className="flex-auto md:flex-none" onClick={() => setMode({ kind: 'own' })}>
                 {t('own.change')}
@@ -259,7 +259,7 @@ function Progress({
           </section>
         </div>
       ) : (
-        !missing && <p className="rounded-3xl bg-quiet p-6 text-lg md:text-xl">{t('client.noResultsYet')}</p>
+        !missing && <p className="slab bg-quiet p-6 text-lg md:text-xl">{t('client.noResultsYet')}</p>
       )}
     </>
   )

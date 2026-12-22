@@ -50,7 +50,7 @@ export function TrainingList({
       {(hasTrainings(plan) || isPrepared(plan)) && <CycleBar plan={plan} />}
       <StepPicker plan={plan} onShow={onShow} />
       {trainings.length === 0 && (
-        <p className="rounded-3xl bg-card-a p-6 text-lg md:p-10 md:text-2xl">
+        <p className="slab bg-card-a p-6 text-lg md:p-10 md:text-2xl">
           {t(!isPeriodized ? 'client.noTrainings' : viewer === 'coach' ? 'cycle.emptyWeek' : 'cycle.emptyWeekForClient')}
         </p>
       )}

@@ -77,7 +77,7 @@ export function UserMenu({ name, picture }: { name: string | null; picture: stri
           aria-label={t('userMenu.label')}
           aria-describedby={planId}
           onKeyDown={onKeyDown}
-          className="absolute top-full right-0 z-40 mt-2 w-max max-w-[calc(100vw-3rem)] min-w-full rounded-2xl bg-white p-2 shadow-xl ring-1 ring-grid"
+          className="absolute top-full right-0 z-40 mt-2 w-max max-w-[calc(100vw-3rem)] min-w-full slab rounded-2xl bg-white p-2"
         >
           <YourPlan id={planId} />
           <button

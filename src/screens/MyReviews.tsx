@@ -15,7 +15,7 @@ export function MyReviews() {
   if (!newest) return null
 
   return (
-    <section className="flex flex-col gap-4 rounded-3xl bg-panel p-5 md:p-8">
+    <section className="flex flex-col gap-4 slab bg-panel p-5 md:p-8">
       <h2 className="text-2xl font-bold md:text-3xl">{t('review.fromCoach')}</h2>
       <ReviewText review={newest} />
       {earlier.length > 0 && (

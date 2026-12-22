@@ -24,7 +24,7 @@ export function Plans() {
         </Button>
       </div>
       {templates?.length === 0 && (
-        <p className="rounded-3xl bg-card-c p-6 text-lg md:p-10 md:text-2xl">{t('plans.empty')}</p>
+        <p className="slab bg-card-c p-6 text-lg md:p-10 md:text-2xl">{t('plans.empty')}</p>
       )}
       {templates && templates.length > 0 && (
         <ul className="grid gap-3 md:grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] md:gap-4">
@@ -33,7 +33,7 @@ export function Plans() {
               <button
                 type="button"
                 onClick={() => goTo(planPath(id))}
-                className="flex size-full min-h-36 cursor-pointer flex-col gap-3 rounded-3xl bg-card-c p-5 text-left focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-action"
+                className="flex size-full min-h-36 cursor-pointer flex-col gap-3 slab bg-card-c p-5 text-left focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-action"
               >
                 <strong className="text-xl wrap-anywhere md:text-2xl">{name ?? t('home.noName')}</strong>
                 <span className="text-lg font-semibold">{lengthOf(cycle, t)}</span>

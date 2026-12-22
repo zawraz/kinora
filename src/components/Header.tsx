@@ -15,11 +15,11 @@ export function Header({ online }: { online: boolean }) {
   const { t } = useTranslation()
 
   return (
-    <header className="fixed top-0 right-0 left-(--pane) z-30 flex h-header items-center justify-between gap-4 bg-white px-6 md:px-12">
+    <header className="fixed top-0 right-0 left-(--pane) z-30 flex h-header items-center justify-between gap-4 border-b-3 border-ink bg-concrete px-6 md:px-12">
       <button
         type="button"
         onClick={() => goTo(HOME)}
-        className={`min-h-11 cursor-pointer rounded-lg text-2xl font-extrabold ${FOCUS}`}
+        className={`min-h-11 cursor-pointer rounded-lg text-2xl font-extrabold tracking-tight ${FOCUS}`}
       >
         {t('appTitle')}
       </button>

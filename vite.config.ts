@@ -16,8 +16,8 @@ export default defineConfig({
         short_name: 'Kinora',
         description: 'Workout tracker',
         lang: 'en',
-        theme_color: '#ffffff',
-        background_color: '#ffffff',
+        theme_color: '#bdbab3',
+        background_color: '#bdbab3',
         display: 'standalone',
         start_url: '/',
         icons: [
@@ -28,7 +28,7 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,woff2}'],
         // Alphabets that neither Polish nor English uses: loaded only if a name needs them.
-        globIgnores: ['**/rubik-{arabic,cyrillic,hebrew}*'],
+        globIgnores: ['**/archivo*vietnamese*'],
       },
     }),
   ],

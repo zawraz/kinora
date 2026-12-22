@@ -170,7 +170,7 @@ function Progress({ pending }: { pending: Pending }) {
             </div>
           </div>
           {progress.exercises.length === 0 ? (
-            <p className="flex-1 self-start rounded-3xl bg-quiet p-6 text-lg md:text-xl">{t('review.nothing')}</p>
+            <p className="flex-1 self-start slab bg-quiet p-6 text-lg md:text-xl">{t('review.nothing')}</p>
           ) : (
             <ul className="grid min-w-0 flex-1 content-start gap-3 md:grid-cols-[repeat(auto-fill,minmax(18rem,1fr))]">
               {progress.exercises.map((exercise) => {
@@ -179,7 +179,7 @@ function Progress({ pending }: { pending: Pending }) {
                 const change = changeOf(points, quantity, language)
                 const text = change && (change.from === null ? change.to : t('client.change', { from: change.from, to: change.to }))
                 return (
-                  <li key={exercise.id} className="flex min-w-0 flex-col gap-1 rounded-3xl bg-quiet p-4 md:p-5">
+                  <li key={exercise.id} className="flex min-w-0 flex-col gap-1 slab bg-quiet p-4 md:p-5">
                     <h3 className="text-lg font-bold wrap-anywhere md:text-xl">{nameOf(exercise, t)}</h3>
                     <p>
                       {t(`client.quantities.${quantity}`)}: <strong>{text}</strong>
@@ -218,7 +218,7 @@ function Finish({ pending: { id, steps, changes }, onDone }: { pending: Pending;
 
   return (
     <form
-      className="flex flex-col gap-4 rounded-3xl bg-panel p-5 md:p-8"
+      className="flex flex-col gap-4 slab bg-panel p-5 md:p-8"
       onSubmit={(event) => {
         event.preventDefault()
         void save()

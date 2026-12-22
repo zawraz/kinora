@@ -6,13 +6,13 @@ import { api } from '../../convex/_generated/api'
 import { clientId, clientPath, goTo, HOME, INVITE, PLANS, reviewedClientId, REVIEWS, usePath } from '../lib/path'
 
 const PANE_KEY = 'kinora:pane'
-const FOCUS = 'focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-action'
-const ITEM = `flex min-h-12 w-full min-w-0 cursor-pointer items-center gap-3 rounded-2xl px-3.5 text-left text-lg font-semibold hover:bg-white/70 aria-[current=page]:bg-ink aria-[current=page]:text-white ${FOCUS}`
+const FOCUS = 'focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-signal'
+const ITEM = `flex min-h-12 w-full min-w-0 cursor-pointer items-center gap-3 rounded-2xl px-3.5 text-left text-lg font-semibold hover:bg-white/15 aria-[current=page]:bg-signal aria-[current=page]:text-ink ${FOCUS}`
 
 /** How many reviews wait for the coach. */
 const usePending = () => useQuery(api.reviews.queue)?.length ?? 0
 
-const COUNT = 'flex h-6 min-w-6 flex-none items-center justify-center rounded-full bg-action px-1.5 text-sm font-bold text-white'
+const COUNT = 'flex h-6 min-w-6 flex-none items-center justify-center rounded-full bg-signal px-1.5 text-sm font-bold text-ink ring-2 ring-ink'
 
 /** Whether the pane is only icons: as it was left on this device, or on small windows to start with. */
 function usePaneClosed() {
@@ -58,14 +58,14 @@ function Pane() {
     <nav
       aria-label={t('nav.title')}
       data-pane={isClosed ? 'closed' : 'open'}
-      className="fixed inset-y-0 left-0 z-30 hidden w-(--pane) flex-col gap-1 bg-panel px-3 pb-7 md:flex"
+      className="fixed inset-y-0 left-0 z-30 hidden w-(--pane) flex-col gap-1 bg-ink px-3 pb-7 text-white md:flex"
     >
       <div className="flex h-header flex-none items-center">
         <button
           type="button"
           aria-label={t(isClosed ? 'nav.open' : 'nav.close')}
           onClick={() => setIsClosed(!isClosed)}
-          className={`flex size-11 flex-none cursor-pointer items-center justify-center rounded-2xl hover:bg-white/70 ${isClosed ? 'mx-auto' : 'ml-0.5'} ${FOCUS}`}
+          className={`flex size-11 flex-none cursor-pointer items-center justify-center rounded-2xl hover:bg-white/15 ${isClosed ? 'mx-auto' : 'ml-0.5'} ${FOCUS}`}
         >
           <Toggle aria-hidden className="size-6" />
         </button>
@@ -135,7 +135,7 @@ function MyClients({ isClosed }: { isClosed: boolean }) {
             aria-expanded={!isFolded}
             aria-controls={listId}
             onClick={() => setIsFolded(!isFolded)}
-            className={`flex size-12 flex-none cursor-pointer items-center justify-center rounded-2xl hover:bg-white/70 ${FOCUS}`}
+            className={`flex size-12 flex-none cursor-pointer items-center justify-center rounded-2xl hover:bg-white/15 ${FOCUS}`}
           >
             <ChevronDown aria-hidden className={`size-5 ${isFolded ? '' : 'rotate-180'}`} />
           </button>
@@ -150,7 +150,7 @@ function MyClients({ isClosed }: { isClosed: boolean }) {
                 type="button"
                 aria-current={open === id ? 'page' : undefined}
                 onClick={() => goTo(clientPath(id))}
-                className={`min-h-11 w-full cursor-pointer truncate rounded-2xl pr-3 pl-12.5 text-left font-medium hover:bg-white/70 aria-[current=page]:bg-ink aria-[current=page]:text-white ${FOCUS}`}
+                className={`min-h-11 w-full cursor-pointer truncate rounded-2xl pr-3 pl-12.5 text-left font-medium hover:bg-white/15 aria-[current=page]:bg-signal aria-[current=page]:text-ink ${FOCUS}`}
               >
                 {name ?? t('home.noName')}
               </button>
@@ -175,7 +175,7 @@ function Footer() {
   return (
     <nav
       aria-label={t('nav.title')}
-      className="fixed inset-x-0 bottom-0 z-30 flex h-(--footer) bg-panel pb-[env(safe-area-inset-bottom)] md:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 flex h-(--footer) bg-ink pb-[env(safe-area-inset-bottom)] text-white md:hidden"
     >
       {items.map(({ path, label, icon: Icon, count = 0 }) => (
         <button
@@ -186,7 +186,7 @@ function Footer() {
           onClick={() => goTo(path)}
           className={`group flex min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 px-0.5 text-xs font-semibold min-[23rem]:text-sm ${FOCUS}`}
         >
-          <span className="relative flex h-8 w-14 items-center justify-center rounded-2xl group-aria-[current=page]:bg-ink group-aria-[current=page]:text-white">
+          <span className="relative flex h-8 w-14 items-center justify-center rounded-2xl group-aria-[current=page]:bg-signal group-aria-[current=page]:text-ink">
             <Icon aria-hidden className="size-6" />
             {count > 0 && <span className={`${COUNT} absolute -top-1 -right-1`}>{count}</span>}
           </span>

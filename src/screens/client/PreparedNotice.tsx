@@ -15,7 +15,7 @@ export function PreparedNotice({ client: { draft, next } }: { client: ClientPage
       ].map(
         ({ id, text, action }) =>
           id && (
-            <li key={id} className="flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-card-c p-5">
+            <li key={id} className="flex flex-wrap items-center justify-between gap-4 slab bg-card-c p-5">
               <p className="min-w-0 flex-[1_1_16rem] text-lg md:text-xl">{text}</p>
               <Button className="flex-auto md:flex-none" onClick={() => goTo(planPath(id))}>
                 {action}

@@ -30,7 +30,7 @@ export function ClientHome({ id, name }: { id: Id<'users'>; name: string | null 
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 p-6 md:max-w-5xl md:justify-center md:gap-8">
         {greeting}
         {coach !== undefined && (
-          <section className="flex flex-col gap-2 rounded-3xl bg-card-b p-6 text-lg md:p-10 md:text-2xl">
+          <section className="flex flex-col gap-2 slab bg-card-b p-6 text-lg md:p-10 md:text-2xl">
             <p>{t(coach ? 'home.client' : 'home.noCoach')}</p>
             {yourCoach}
           </section>
@@ -51,7 +51,7 @@ export function ClientHome({ id, name }: { id: Id<'users'>; name: string | null 
         )}
       </div>
       {page && page.current === null && (
-        <p className="rounded-3xl bg-card-b p-6 text-lg md:p-8 md:text-2xl">{t(coach ? 'home.cycleOver' : 'home.cycleOverNoCoach')}</p>
+        <p className="slab bg-card-b p-6 text-lg md:p-8 md:text-2xl">{t(coach ? 'home.cycleOver' : 'home.cycleOverNoCoach')}</p>
       )}
       <MyReviews />
       {page && <Plan client={page} week={week} onShow={setStep} />}

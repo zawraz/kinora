@@ -33,7 +33,7 @@ function LanguageSetting() {
           <label
             key={language}
             lang={language}
-            className="flex min-h-16 cursor-pointer items-center gap-4 rounded-3xl bg-quiet px-6 text-xl font-semibold has-checked:bg-card-a has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-action md:min-h-24 md:px-8 md:text-2xl"
+            className="flex min-h-16 cursor-pointer items-center gap-4 slab bg-quiet px-6 text-xl font-semibold has-checked:bg-card-a has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-action md:min-h-24 md:px-8 md:text-2xl"
           >
             <input
               type="radio"

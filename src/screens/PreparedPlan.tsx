@@ -194,7 +194,7 @@ export function ClientPicker({ title, from, onClose }: { title: string; from: So
     <Sheet title={title} onClose={onClose}>
       <p className="max-w-3xl text-lg md:text-xl">{t('plans.assignText')}</p>
       {hasDraft ? <Alert>{t('plans.draftExists')}</Alert> : state === 'failed' && <Alert>{t('client.failed')}</Alert>}
-      {clients?.length === 0 && <p className="rounded-3xl bg-card-a p-6 text-lg">{t(from.kind === 'client' ? 'plans.noOtherClients' : 'home.noClients')}</p>}
+      {clients?.length === 0 && <p className="slab bg-card-a p-6 text-lg">{t(from.kind === 'client' ? 'plans.noOtherClients' : 'home.noClients')}</p>}
       <ul className="grid gap-3 md:grid-cols-2">
         {clients?.map(({ id, name }) => (
           <li key={id}>
