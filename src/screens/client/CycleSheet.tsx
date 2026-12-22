@@ -161,7 +161,7 @@ function Mesocycles({
           const least = isPast ? block.keys.length : Math.max(1, begunIn(block))
           return (
             <li key={block.id}>
-              <fieldset className="flex h-full min-w-0 flex-col gap-4 rounded-3xl bg-panel p-4 md:p-5">
+              <fieldset className="flex h-full min-w-0 flex-col gap-4 slab bg-panel p-4 md:p-5">
                 <legend className="float-left text-xl font-bold md:text-2xl">
                   {t('cycle.mesocycle', { number: index + 1 })}
                 </legend>

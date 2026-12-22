@@ -19,7 +19,7 @@ export function Home() {
       {/* The navigation already says where this is; screen readers still need a heading. */}
       <h1 className="sr-only">{t('home.clients')}</h1>
       {clients?.length === 0 && (
-        <p className="rounded-3xl bg-card-a p-6 text-lg md:p-10 md:text-2xl">{t('home.noClients')}</p>
+        <p className="slab bg-card-a p-6 text-lg md:p-10 md:text-2xl">{t('home.noClients')}</p>
       )}
       {clients && clients.length > 0 && <SpanSwitch span={span} onChange={setSpan} />}
       {clients && <ClientCards clients={clients} span={span} last={<AddClient />} />}
@@ -37,7 +37,7 @@ function AddClient() {
       <button
         type="button"
         onClick={() => setIsNaming(true)}
-        className="flex size-full min-h-36 cursor-pointer flex-col justify-center gap-2 rounded-3xl border-2 border-dashed border-ink/50 p-5 text-left focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-action"
+        className="flex size-full min-h-36 cursor-pointer flex-col justify-center gap-2 border-3 border-dashed border-ink p-5 text-left focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-action"
       >
         <span className="flex items-center gap-3 text-xl font-bold md:text-2xl">
           <UserPlus aria-hidden className="size-6 flex-none" />

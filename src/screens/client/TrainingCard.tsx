@@ -14,7 +14,7 @@ import type { Open } from './TrainingList'
 import { SkipTraining } from './SkipTraining'
 
 const FOCUS = 'focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action'
-const ICON_BUTTON = `flex size-12 cursor-pointer items-center justify-center rounded-2xl bg-white ${FOCUS}`
+const ICON_BUTTON = `flex size-12 cursor-pointer items-center justify-center rounded-2xl border-2 border-ink bg-white ${FOCUS}`
 
 /**
  * One training: its exercises, each with the latest result and how far the client has come. The coach
@@ -43,7 +43,7 @@ export function TrainingCard({
   const isStarted = exercises.some(({ results }) => results.at(-1)?.date === today())
 
   return (
-    <article className={`flex min-w-0 flex-col gap-3 rounded-3xl p-4 md:p-5 ${TRAINING_COLORS[color]}`}>
+    <article className={`flex min-w-0 flex-col gap-3 slab p-4 md:p-5 ${TRAINING_COLORS[color]}`}>
       <header className="flex items-center justify-between gap-3 pl-2">
         <h3 className="min-w-0 text-2xl font-extrabold wrap-anywhere md:text-3xl">{name}</h3>
         <div className="flex flex-none gap-2">
@@ -109,7 +109,7 @@ export function TrainingCard({
         <button
           type="button"
           onClick={() => onOpen({ kind: 'newExercise', trainingId: id })}
-          className={`min-h-12 cursor-pointer rounded-2xl border-2 border-dashed border-ink/50 px-4 text-lg font-semibold ${FOCUS}`}
+          className={`min-h-12 cursor-pointer rounded-2xl border-3 border-dashed border-ink px-4 text-lg font-semibold ${FOCUS}`}
         >
           {t('client.addExercise')}
         </button>
@@ -160,7 +160,7 @@ function ExerciseRow({
           setPreview(null)
           onOpen()
         }}
-        className={`flex w-full cursor-pointer flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-2xl bg-white/70 px-4 py-3 text-left hover:bg-white ${FOCUS}`}
+        className={`flex w-full cursor-pointer flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-2xl border-2 border-ink bg-white/70 px-4 py-3 text-left hover:bg-white ${FOCUS}`}
       >
         <span className="min-w-0 flex-[1_1_12rem]">
           <span className="block text-lg leading-snug font-bold wrap-anywhere md:text-xl">
@@ -193,7 +193,7 @@ function ExerciseRow({
       {preview && progress && (
         <div
           aria-hidden
-          className={`pointer-events-none absolute inset-x-3 z-10 rounded-3xl bg-white p-5 shadow-xl ring-1 ring-ink/15 ${preview === 'below' ? 'top-full mt-2' : 'bottom-full mb-2'}`}
+          className={`pointer-events-none absolute inset-x-3 z-10 slab bg-white p-5 ${preview === 'below' ? 'top-full mt-2' : 'bottom-full mb-2'}`}
         >
           <p className="font-semibold">
             {t(`client.quantities.${quantity}`)}: {progress}

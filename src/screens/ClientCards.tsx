@@ -109,13 +109,13 @@ function ClientCard({ client, span, canMove }: { client: ClientSummary; span: Sp
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={`relative flex min-w-0 flex-col gap-3 rounded-3xl p-4 md:p-5 ${isOver || isStepEmpty ? 'bg-card-warmup' : 'bg-card-a'} ${isDragging ? 'z-10 shadow-xl' : ''}`}
+      className={`relative flex min-w-0 flex-col gap-3 slab p-4 md:p-5 ${isOver || isStepEmpty ? 'bg-card-warmup' : 'bg-card-a'} ${isDragging ? 'z-10 shadow-xl' : ''}`}
     >
       <div className="flex items-start gap-2">
         <button
           type="button"
           onClick={open}
-          className={`min-h-11 min-w-0 flex-1 cursor-pointer rounded-xl px-1 text-left text-xl font-bold wrap-anywhere md:text-2xl ${FOCUS}`}
+          className={`min-h-11 min-w-0 flex-1 cursor-pointer rounded-xl px-1 text-left text-xl font-extrabold wrap-anywhere md:text-2xl ${FOCUS}`}
         >
           {name}
         </button>
@@ -126,7 +126,7 @@ function ClientCard({ client, span, canMove }: { client: ClientSummary; span: Sp
             {...attributes}
             {...listeners}
             aria-label={t('home.move', { name })}
-            className={`flex size-11 flex-none cursor-grab touch-none items-center justify-center rounded-xl hover:bg-white/50 active:cursor-grabbing ${FOCUS}`}
+            className={`flex size-11 flex-none cursor-grab touch-none items-center justify-center rounded-xl hover:bg-ink/10 active:cursor-grabbing ${FOCUS}`}
           >
             <GripVertical aria-hidden className="size-6" />
           </button>
@@ -145,12 +145,12 @@ function ClientCard({ client, span, canMove }: { client: ClientSummary; span: Sp
             </Sign>
           )}
           {toReview > 0 && (
-            <Sign icon={ClipboardCheck} look="bg-white">
+            <Sign icon={ClipboardCheck} look="border-2 border-ink bg-white">
               {t('home.toReview', { number: toReview })}
             </Sign>
           )}
           {newComments > 0 && (
-            <Sign icon={MessageCircle} look="bg-white">
+            <Sign icon={MessageCircle} look="border-2 border-ink bg-white">
               {t('home.newComments', { number: newComments })}
             </Sign>
           )}
@@ -170,7 +170,7 @@ function ClientCard({ client, span, canMove }: { client: ClientSummary; span: Sp
             </span>
           </p>
           {span === 'cycle' && (
-            <div aria-hidden className="flex h-2.5 overflow-hidden rounded-full bg-white/80">
+            <div aria-hidden className="flex h-3.5 overflow-hidden border-2 border-ink bg-white">
               <span className="bg-action" style={{ width: `${(100 * completed) / all}%` }} />
               <span className="bg-map-1" style={{ width: `${(100 * skipped) / all}%` }} />
             </div>

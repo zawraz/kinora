@@ -140,7 +140,7 @@ function Card({
         {afterNext && <Peek name={nameOf(afterNext, t)} className={`mx-6 ${TRAINING_TINTS[color].far}`} />}
         {next && <Peek name={nameOf(next, t)} className={`mx-3 ${afterNext ? '-mt-6' : ''} ${TRAINING_TINTS[color].near}`} />}
         <article
-          className={`relative flex flex-col gap-4 rounded-3xl p-5 md:gap-6 md:p-8 ${next ? '-mt-6' : ''} ${TRAINING_COLORS[color]}`}
+          className={`relative flex flex-col gap-4 slab p-5 md:gap-6 md:p-8 ${next ? '-mt-6' : ''} ${TRAINING_COLORS[color]}`}
         >
           <h2 className="text-3xl leading-tight font-extrabold tracking-tight wrap-anywhere md:text-5xl">{nameOf(exercise, t)}</h2>
           {missing ? (
@@ -151,13 +151,13 @@ function Card({
                 {sets} × {aimOf(exercise, t(`client.measures.${measure}`))}
                 {before && `, ${t('client.latest', { sets: formatSets(before.sets, measure, language) })}`}
               </p>
-              {note && <p className="rounded-2xl bg-white/60 px-4 py-3 text-lg whitespace-pre-wrap wrap-anywhere">{note}</p>}
+              {note && <p className="rounded-2xl border-2 border-ink bg-white/60 px-4 py-3 text-lg whitespace-pre-wrap wrap-anywhere">{note}</p>}
               <ol aria-label={t('client.sets')} className="grid grid-cols-3 gap-2">
                 {Array.from({ length: Math.max(sets, done.length) }, (_, position) => {
                   const set = done[position]
                   const look = set
-                    ? 'bg-ink text-white'
-                    : `bg-white ${position === done.length ? 'ring-3 ring-action ring-inset' : ''}`
+                    ? 'border-2 border-ink bg-ink text-white'
+                    : `border-2 border-ink ${position === done.length ? 'bg-signal' : 'bg-white'}`
                   return (
                     <li
                       key={position}
@@ -203,7 +203,7 @@ function Card({
           <button
             type="button"
             onClick={() => setIsOpen(true)}
-            className={`min-h-12 cursor-pointer self-start rounded-2xl bg-white/70 px-5 font-semibold md:text-lg ${FOCUS}`}
+            className={`min-h-12 cursor-pointer self-start rounded-2xl border-2 border-ink bg-white/70 px-5 font-semibold md:text-lg ${FOCUS}`}
           >
             {t('workout.details')}
           </button>
@@ -211,7 +211,7 @@ function Card({
       </div>
       {state === 'failed' && <Alert>{t('client.failed')}</Alert>}
       {/* Within reach of the thumb however long the card is. */}
-      <div className="sticky bottom-0 -mb-6 flex gap-3 bg-white pt-2 pb-6">
+      <div className="sticky bottom-0 -mb-6 flex gap-3 bg-concrete pt-2 pb-6">
         {index > 0 && (
           <Button look="quiet" aria-label={t('workout.previous')} className="flex-none px-4!" onClick={() => onGo(index - 1)}>
             <ChevronLeft aria-hidden className="size-6" />
@@ -242,7 +242,7 @@ function Card({
 /** The top edge of a card further down the deck. */
 function Peek({ name, className }: { name: string; className: string }) {
   return (
-    <div aria-hidden className={`relative truncate rounded-t-3xl px-5 pt-2 pb-8 font-semibold ${className}`}>
+    <div aria-hidden className={`relative truncate border-3 border-b-0 border-ink px-5 pt-2 pb-8 font-semibold ${className}`}>
       {name}
     </div>
   )
@@ -273,7 +273,7 @@ function Stepper({
     const value = Math.min(max, Math.max(min, Number(input.current!.value) + by))
     input.current!.value = String(Number(value.toFixed(2)))
   }
-  const button = `flex size-14 flex-none cursor-pointer items-center justify-center rounded-2xl bg-white text-3xl font-semibold ${FOCUS}`
+  const button = `flex size-14 flex-none cursor-pointer items-center justify-center rounded-2xl border-2 border-ink bg-white text-3xl font-semibold ${FOCUS}`
 
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

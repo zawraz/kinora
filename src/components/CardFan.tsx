@@ -10,7 +10,7 @@ export function CardFan() {
   return (
     <div aria-hidden className="relative mx-auto h-56 w-36 md:h-72 md:w-44 lg:h-112 lg:w-72">
       {CARDS.map((card) => (
-        <div key={card} className={`absolute inset-x-0 inset-y-4 rounded-3xl ${card}`} />
+        <div key={card} className={`absolute inset-x-0 inset-y-4 slab ${card}`} />
       ))}
     </div>
   )

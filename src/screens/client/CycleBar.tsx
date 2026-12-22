@@ -18,7 +18,7 @@ export function CycleBar({ plan }: { plan: PlanView }) {
   const place = steps.findIndex(({ key }) => key === current)
 
   return (
-    <section aria-label={t('cycle.title')} className="flex items-center gap-4 rounded-3xl bg-panel p-4 md:p-5">
+    <section aria-label={t('cycle.title')} className="flex items-center gap-4 slab bg-panel p-4 md:p-5">
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         <p className="text-lg font-bold md:text-xl">
           {isPrepared(plan)
@@ -36,7 +36,7 @@ export function CycleBar({ plan }: { plan: PlanView }) {
                   .map(({ key, finishedOn }) => (
                     <span
                       key={key}
-                      className={`h-2.5 min-w-0 flex-1 rounded-full ${finishedOn ? 'bg-action' : key === current ? 'bg-map-2' : 'bg-white'}`}
+                      className={`h-3 min-w-0 flex-1 border-2 border-ink ${finishedOn ? 'bg-action' : key === current ? 'bg-map-2' : 'bg-white'}`}
                     />
                   ))}
               </div>
@@ -50,7 +50,7 @@ export function CycleBar({ plan }: { plan: PlanView }) {
           type="button"
           aria-label={t('cycle.change')}
           onClick={() => setIsOpen(true)}
-          className="flex size-12 flex-none cursor-pointer items-center justify-center rounded-2xl bg-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action"
+          className="flex size-12 flex-none cursor-pointer items-center justify-center rounded-2xl border-2 border-ink bg-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action"
         >
           <Pencil aria-hidden className="size-5" />
         </button>

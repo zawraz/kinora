@@ -16,7 +16,7 @@ export function Reviews() {
   return (
     <main className="mx-auto flex w-full max-w-[100rem] flex-1 flex-col gap-6 p-6 md:gap-8 md:px-12 min-[150rem]:max-w-[132rem]">
       <Title>{t('review.title')}</Title>
-      <p className="rounded-3xl bg-card-c p-6 text-lg md:p-8 md:text-2xl">{t('review.none')}</p>
+      <p className="slab bg-card-c p-6 text-lg md:p-8 md:text-2xl">{t('review.none')}</p>
     </main>
   )
 }
