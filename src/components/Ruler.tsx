@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { isOutside, type Range } from '../lib/targets'
+import { Warning } from './Warning'
 
 const FOCUS = 'focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action'
 
@@ -36,6 +38,8 @@ export function Ruler({
   rest,
   last,
   lastLabel,
+  range,
+  outsideLabel,
   isWhole = false,
   onChange,
 }: {
@@ -52,6 +56,10 @@ export function Ruler({
   last?: number
   /** The mark's words, such as "last time". */
   lastLabel: string
+  /** What the coach asked for; a number outside it gets a warning sign. */
+  range?: Range
+  /** The sign's words. */
+  outsideLabel: string
   /** Whole numbers only, such as reps; otherwise decimals and a minus. */
   isWhole?: boolean
   onChange?: () => void
@@ -60,6 +68,7 @@ export function Ruler({
   const [text, setText] = useState(start === undefined ? '' : String(start))
   const typed = text.trim() === '' ? NaN : Number(text.replace(',', '.'))
   const value = Number.isFinite(typed) ? round(typed, { ...scale, step: 0.01 }) : rest
+  const isWarning = Number.isFinite(typed) && isOutside(range, typed)
   const drag = useRef<{ x: number; from: number } | null>(null)
 
   useEffect(() => onChange?.(), [text]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -96,8 +105,15 @@ export function Ruler({
         <label htmlFor={id} className="pb-1.5 font-semibold md:text-xl">
           {label}
         </label>
+        {isWarning && (
+          <span id={`${id}-outside`} title={outsideLabel} className="mb-1.5 ml-auto tiny:mb-0.5">
+            <Warning className="size-7 md:size-8 tiny:size-6" />
+            <span className="sr-only">{outsideLabel}</span>
+          </span>
+        )}
         <input
           id={id}
+          aria-describedby={isWarning ? `${id}-outside` : undefined}
           name={name}
           type="number"
           // No inputMode for the weight: phone keyboards for decimals have no minus.

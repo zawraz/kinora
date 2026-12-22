@@ -353,6 +353,7 @@ export const pl = {
     home: 'Wróć na start',
     ruler: '{{what}}: miarka',
     lastTime: 'ostatnio',
+    outside: 'poza zaleceniem trenera',
   },
   comments: {
     title: 'Komentarze',
