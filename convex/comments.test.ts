@@ -32,6 +32,30 @@ describe('comments', () => {
     expect(page!.trainings[0]).toMatchObject({ hasComments: true, exercises: [{ hasComments: true }] })
   })
 
+  it('are new to the coach until they reply or mark them as read', async () => {
+    const { t, coach, client, trainingId, exerciseId } = await setup()
+    const fresh = () => coach.as.query(api.comments.fresh, { clientId: client.userId })
+    const first = await client.as.mutation(api.comments.create, { trainingId, exerciseId, text: 'A' })
+    const second = await client.as.mutation(api.comments.create, { trainingId, text: 'B' })
+    expect(await fresh()).toMatchObject([
+      { id: first, training: 'A', exercise: 'RDL', canReply: true },
+      { id: second, training: 'A', exercise: null },
+    ])
+    await coach.as.mutation(api.comments.reply, { to: first, text: 'C' })
+    expect(await fresh()).toMatchObject([{ id: second }])
+    // Still there to read once the training is out of the plan.
+    await coach.as.mutation(api.trainings.remove, { id: trainingId })
+    expect(await fresh()).toMatchObject([{ id: second, canReply: false }])
+
+    const other = await signInAs(t, { role: 'coach' })
+    await expect(client.as.mutation(api.comments.markRead, { id: second })).rejects.toThrow('NOT_ALLOWED')
+    await expect(other.as.mutation(api.comments.markRead, { id: second })).rejects.toThrow('NOT_YOUR_CLIENT')
+    expect(await client.as.query(api.comments.fresh, { clientId: client.userId })).toEqual([])
+    expect(await other.as.query(api.comments.fresh, { clientId: client.userId })).toEqual([])
+    await coach.as.mutation(api.comments.markRead, { id: second })
+    expect(await fresh()).toEqual([])
+  })
+
   it('can be changed and deleted by their author only', async () => {
     const { t, coach, client, trainingId } = await setup()
     const id = await client.as.mutation(api.comments.create, { trainingId, text: 'A' })

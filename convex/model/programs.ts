@@ -88,8 +88,45 @@ export async function finishStep(ctx: MutationCtx, clientId: Id<'users'>, progra
   const completions = await completionsIn(ctx, program._id, step)
   const isLeft = trainings.some(({ _id }) => !completions.some(({ trainingId }) => trainingId === _id))
   if (trainings.length === 0 || isLeft) return
-  const finishedOn = completions.map(({ date }) => date).reduce((last, date) => (date > last ? date : last))
-  await ctx.db.insert('finishedSteps', { clientId, programId: program._id, step, finishedOn })
+  await ctx.db.insert('finishedSteps', {
+    clientId,
+    programId: program._id,
+    step,
+    finishedOn: completions.map(({ date }) => date).reduce((last, date) => (date > last ? date : last)),
+    ...countDecisions(completions),
+  })
+}
+
+const countDecisions = (completions: Doc<'completions'>[]) => {
+  const skipped = completions.filter(({ isSkipped }) => isSkipped).length
+  return { completed: completions.length - skipped, skipped }
+}
+
+/** How far a client is in their plan, for a glance. */
+export async function progressOf(ctx: QueryCtx, clientId: Id<'users'>) {
+  const program = await activeProgram(ctx, clientId)
+  const cycle = program?.cycle ?? DEFAULT_CYCLE
+  const steps = stepsOf(cycle)
+  const finished = program ? await finishedSteps(ctx, program._id) : []
+  const current = currentStep(cycle, finished)
+  const trainings = await trainingsIn(ctx, clientId, program)
+  const decided = program && current !== null ? await completionsIn(ctx, program._id, current) : []
+  // A training taken out of the plan is no longer among those counted in this step.
+  const now = decided.filter(({ trainingId }) => trainings.some(({ _id }) => _id === trainingId))
+  const counts = [...finished, countDecisions(now)]
+  const sum = (key: 'completed' | 'skipped') => counts.reduce((total, count) => total + count[key], 0)
+  return {
+    hasPlan: trainings.length > 0,
+    /** From 1; null after the last step. */
+    step: current === null ? null : steps.indexOf(current) + 1,
+    steps: steps.length,
+    completed: sum('completed'),
+    skipped: sum('skipped'),
+    /** What the finished steps had, and what the plan has now for the others. */
+    all: finished.reduce((total, { completed, skipped }) => total + completed + skipped, 0) + trainings.length * (steps.length - finished.length),
+    /** Steps the coach hasn't reviewed. */
+    toReview: finished.length,
+  }
 }
 
 /** Throws when a changed cycle has no place for a step that is finished or begun. */

@@ -12,18 +12,19 @@ import { arrayMove, rectSortingStrategy, SortableContext, sortableKeyboardCoordi
 import { CSS } from '@dnd-kit/utilities'
 import { useMutation } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
-import { GripVertical } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { CircleAlert, ClipboardCheck, GripVertical, MessageCircle, type LucideIcon } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
 import { Alert } from '../components/Alert'
+import { Button } from '../components/Button'
 import { clientPath, goTo } from '../lib/path'
 import { useSaving } from '../lib/useSaving'
 
-type ClientSummary = FunctionReturnType<typeof api.coachings.clients>[number]
+type ClientSummary = FunctionReturnType<typeof api.coachings.board>[number]
 
 /** A coach's clients as cards. The grip moves one: with a mouse, a finger, or space and the arrows. */
-export function ClientCards({ clients }: { clients: ClientSummary[] }) {
+export function ClientCards({ clients, span }: { clients: ClientSummary[]; span: Span }) {
   const { t } = useTranslation()
   const arrange = useMutation(api.coachings.arrange)
   // Shown at once, until the server's order arrives.
@@ -73,9 +74,9 @@ export function ClientCards({ clients }: { clients: ClientSummary[] }) {
         accessibility={{ announcements, screenReaderInstructions: { draggable: t('home.moveHint') } }}
       >
         <SortableContext items={ids} strategy={rectSortingStrategy}>
-          <ul className="grid gap-3 md:grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] md:gap-4">
+          <ul className="grid gap-3 md:grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] md:gap-4">
             {shown.map((client) => (
-              <ClientCard key={client.id} client={client} canMove={clients.length > 1} />
+              <ClientCard key={client.id} client={client} span={span} canMove={clients.length > 1} />
             ))}
           </ul>
         </SortableContext>
@@ -86,36 +87,124 @@ export function ClientCards({ clients }: { clients: ClientSummary[] }) {
 
 const FOCUS = 'focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-action'
 
-function ClientCard({ client: { id, name }, canMove }: { client: ClientSummary; canMove: boolean }) {
+/** The span the cards count completed trainings in. */
+export type Span = 'cycle' | 'week'
+
+/**
+ * How a client is doing. The card turns yellow when there is no next training until the coach gives
+ * them a new plan, which is more urgent than a review.
+ */
+function ClientCard({ client, span, canMove }: { client: ClientSummary; span: Span; canMove: boolean }) {
   const { t } = useTranslation()
+  const { id, step, steps, completed, completedThisWeek, skipped, all, toReview, newComments, hasPlan } = client
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id })
-  const shownName = name ?? t('home.noName')
+  const name = client.name ?? t('home.noName')
+  const isOver = hasPlan && step === null
+  const open = () => goTo(clientPath(id))
 
   return (
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={`relative flex items-start gap-2 rounded-3xl bg-card-a p-4 md:min-h-36 md:p-5 ${isDragging ? 'z-10 shadow-xl' : ''}`}
+      className={`relative flex min-w-0 flex-col gap-3 rounded-3xl p-4 md:p-5 ${isOver ? 'bg-card-warmup' : 'bg-card-a'} ${isDragging ? 'z-10 shadow-xl' : ''}`}
     >
-      <button
-        type="button"
-        onClick={() => goTo(clientPath(id))}
-        className={`min-h-11 min-w-0 flex-1 cursor-pointer rounded-xl px-1 text-left text-xl font-bold wrap-anywhere md:text-2xl ${FOCUS}`}
-      >
-        {shownName}
-      </button>
-      {canMove && (
+      <div className="flex items-start gap-2">
         <button
-          ref={setActivatorNodeRef}
           type="button"
-          {...attributes}
-          {...listeners}
-          aria-label={t('home.move', { name: shownName })}
-          className={`flex size-11 flex-none cursor-grab touch-none items-center justify-center rounded-xl hover:bg-white/50 active:cursor-grabbing ${FOCUS}`}
+          onClick={open}
+          className={`min-h-11 min-w-0 flex-1 cursor-pointer rounded-xl px-1 text-left text-xl font-bold wrap-anywhere md:text-2xl ${FOCUS}`}
         >
-          <GripVertical aria-hidden className="size-6" />
+          {name}
         </button>
+        {canMove && (
+          <button
+            ref={setActivatorNodeRef}
+            type="button"
+            {...attributes}
+            {...listeners}
+            aria-label={t('home.move', { name })}
+            className={`flex size-11 flex-none cursor-grab touch-none items-center justify-center rounded-xl hover:bg-white/50 active:cursor-grabbing ${FOCUS}`}
+          >
+            <GripVertical aria-hidden className="size-6" />
+          </button>
+        )}
+      </div>
+      {(isOver || toReview > 0 || newComments > 0) && (
+        <ul className="flex flex-wrap gap-2 px-1 font-semibold">
+          {isOver && (
+            <Sign icon={CircleAlert} look="bg-ink text-white">
+              {t('home.needsPlan')}
+            </Sign>
+          )}
+          {toReview > 0 && (
+            <Sign icon={ClipboardCheck} look="bg-white">
+              {t('home.toReview', { number: toReview })}
+            </Sign>
+          )}
+          {newComments > 0 && (
+            <Sign icon={MessageCircle} look="bg-white">
+              {t('home.newComments', { number: newComments })}
+            </Sign>
+          )}
+        </ul>
+      )}
+      {hasPlan ? (
+        <div className="flex flex-col gap-2 px-1">
+          <p className="flex flex-wrap justify-between gap-x-4 text-lg">
+            <span className="font-semibold">
+              {isOver ? t('cycle.over') : t('cycle.round', { number: step, all: steps })}
+            </span>
+            <span>
+              {span === 'week'
+                ? t('home.doneThisWeek', { number: completedThisWeek })
+                : t('home.doneInCycle', { done: completed, all })}
+            </span>
+          </p>
+          {span === 'cycle' && (
+            <div aria-hidden className="flex h-2.5 overflow-hidden rounded-full bg-white/80">
+              <span className="bg-action" style={{ width: `${(100 * completed) / all}%` }} />
+              <span className="bg-map-1" style={{ width: `${(100 * skipped) / all}%` }} />
+            </div>
+          )}
+          {span === 'cycle' && skipped > 0 && <p>{t('home.skipped', { number: skipped })}</p>}
+        </div>
+      ) : (
+        <p className="px-1 text-lg">{t('home.noPlan')}</p>
+      )}
+      {completed > 0 && (
+        <Button look={toReview > 0 ? 'action' : 'dark'} className="mt-auto min-h-12! py-2" aria-label={t('home.reviewOf', { name })} onClick={open}>
+          {t('home.review')}
+        </Button>
       )}
     </li>
+  )
+}
+
+function Sign({ icon: Icon, look, children }: { icon: LucideIcon; look: string; children: ReactNode }) {
+  return (
+    <li className={`flex items-center gap-2 rounded-xl px-3 py-1.5 ${look}`}>
+      <Icon aria-hidden className="size-5 flex-none" />
+      {children}
+    </li>
+  )
+}
+
+/** Switches what every card counts. */
+export function SpanSwitch({ span, onChange }: { span: Span; onChange: (span: Span) => void }) {
+  const { t } = useTranslation()
+  return (
+    <div role="group" aria-label={t('home.count')} className="flex gap-1 self-start rounded-2xl bg-quiet p-1">
+      {(['cycle', 'week'] as const).map((each) => (
+        <button
+          key={each}
+          type="button"
+          aria-pressed={each === span}
+          onClick={() => onChange(each)}
+          className={`min-h-11 cursor-pointer rounded-xl px-4 font-semibold aria-pressed:bg-ink aria-pressed:text-white md:text-lg ${FOCUS}`}
+        >
+          {t(`home.spans.${each}`)}
+        </button>
+      ))}
+    </div>
   )
 }

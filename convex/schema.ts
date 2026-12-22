@@ -60,13 +60,15 @@ export default defineSchema({
     cycle: vCycle,
   }).index('by_clientId_and_state', ['clientId', 'state']),
 
-  // The steps of a plan a client has been through: each training completed or skipped. `finishedOn`
-  // is the day of the last one.
+  // The steps of a plan a client has been through: how many trainings they completed and skipped.
+  // `finishedOn` is the day of the last one.
   finishedSteps: defineTable({
     clientId: v.id('users'),
     programId: v.id('programs'),
     step: v.string(),
     finishedOn: v.string(),
+    completed: v.number(),
+    skipped: v.number(),
   }).index('by_programId', ['programId']),
 
   // The trainings of a plan (A, B, C…), each with its exercises. Ended ones are no longer in the
@@ -127,7 +129,9 @@ export default defineSchema({
     step: v.optional(v.string()),
     isSkipped: v.optional(v.boolean()),
     date: v.string(),
-  }).index('by_programId_and_step', ['programId', 'step']),
+  })
+    .index('by_programId_and_step', ['programId', 'step'])
+    .index('by_clientId_and_date', ['clientId', 'date']),
 
   // What a client writes about an exercise, or about the whole training when there is no
   // `exerciseId`. The coach's answers have `replyTo`, the comment they are about.
@@ -137,5 +141,9 @@ export default defineSchema({
     replyTo: v.optional(v.id('comments')),
     authorId: v.id('users'),
     text: v.string(),
-  }).index('by_trainingId_and_exerciseId_and_replyTo', ['trainingId', 'exerciseId', 'replyTo']),
+    /** Whose training it is, on a client's comment until the coach replies or marks it as read. */
+    newFrom: v.optional(v.id('users')),
+  })
+    .index('by_trainingId_and_exerciseId_and_replyTo', ['trainingId', 'exerciseId', 'replyTo'])
+    .index('by_newFrom', ['newFrom']),
 })

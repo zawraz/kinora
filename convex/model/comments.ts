@@ -31,6 +31,14 @@ export async function repliesTo(ctx: QueryCtx, comment: Doc<'comments'>): Promis
     .take(MAX_REPLIES)
 }
 
+/** What a client wrote that their coach hasn't replied to or marked as read, oldest first. */
+export async function newComments(ctx: QueryCtx, clientId: Id<'users'>): Promise<Doc<'comments'>[]> {
+  return await ctx.db
+    .query('comments')
+    .withIndex('by_newFrom', (q) => q.eq('newFrom', clientId))
+    .take(MAX_COMMENTS_SHOWN)
+}
+
 export function checkComment(text: string): string {
   const trimmed = checkText(text, MAX_COMMENT)
   if (!trimmed) throw new ConvexError({ code: 'COMMENT_EMPTY' })

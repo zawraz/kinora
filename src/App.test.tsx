@@ -36,11 +36,28 @@ const signedInAs = (role: 'coach' | 'client' | null, isAdmin = false) => {
     'users:me': { id: 'u1', name: 'Ola', picture: null, role, isAdmin },
     'billing:current': role && { id: 'free' },
     'coachings:clients': [],
+    'coachings:board': [],
     'coachings:coach': null,
     'invitations:mine': 'abc123',
     'trainings:ofClient': { id: 'u1', name: 'Ola', viewer: 'client', trainings: [], week: { sets: 0, bodyParts: [] } },
   }
 }
+
+/** A client on the coach's home screen. */
+const card = (id: string, name: string | null, fields: object = {}) => ({
+  id,
+  name,
+  hasPlan: true,
+  step: 1,
+  steps: 4,
+  completed: 0,
+  skipped: 0,
+  all: 8,
+  completedThisWeek: 0,
+  toReview: 0,
+  newComments: 0,
+  ...fields,
+})
 
 const menuButton = () => screen.getByRole('button', { name: new RegExp(`^${t('userMenu.label')}`) })
 const openMenu = () => userEvent.click(menuButton())
@@ -143,12 +160,35 @@ it('keeps the admin’s switch on other screens, and says when switching fails',
 
 it('lists a coach’s clients', () => {
   signedInAs('coach')
-  backend.queries['coachings:clients'] = [
-    { id: 'u2', name: 'Marek' },
-    { id: 'u3', name: null },
+  backend.queries['coachings:board'] = [card('u2', 'Marek'), card('u3', null, { hasPlan: false })]
+  render(<App online />)
+  const [first, second] = screen.getAllByRole('listitem')
+  expect(within(first!).getByRole('button', { name: 'Marek' })).toBeInTheDocument()
+  expect(second).toHaveTextContent(t('home.noName'))
+  expect(second).toHaveTextContent(t('home.noPlan'))
+})
+
+it('shows on each card how far the client is, and what the coach should do', async () => {
+  signedInAs('coach')
+  backend.queries['coachings:board'] = [
+    card('u2', 'Marek', { step: 2, completed: 3, skipped: 1, all: 8, completedThisWeek: 2, toReview: 1, newComments: 2 }),
+    card('u3', 'Ewa', { step: null, completed: 8, all: 8, toReview: 0 }),
+    card('u4', 'Jan'),
   ]
   render(<App online />)
-  expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Marek', t('home.noName')])
+  const cardOf = (name: string) => within(screen.getByRole('button', { name }).closest('li')!)
+  for (const text of ['Runda 2 z 4', 'Ukończone: 3 z 8', 'Pominięte: 1', 'Do sprawdzenia: 1', 'Nowe komentarze: 2']) {
+    expect(cardOf('Marek').getByText(text)).toBeInTheDocument()
+  }
+  expect(cardOf('Marek').queryByText(t('home.needsPlan'))).not.toBeInTheDocument()
+  // Urgent whether or not everything is reviewed.
+  expect(cardOf('Ewa').getByText(t('home.needsPlan'))).toBeInTheDocument()
+  // Nothing completed, nothing to review.
+  expect(screen.queryByRole('button', { name: 'Sprawdź: Jan' })).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: t('home.spans.week') }))
+  expect(cardOf('Marek').getByText('Ukończone: 2')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Sprawdź: Marek' }))
+  expect(window.location.pathname).toMatch(/^\/clients\/u2/)
 })
 
 it('has a pane for coaches with a list of clients, which folds away and can be only icons', async () => {
@@ -414,7 +454,7 @@ describe('settings', () => {
 describe('a coach’s clients', () => {
   beforeEach(() => {
     signedInAs('coach')
-    backend.queries['coachings:clients'] = [{ id: 'u2', name: 'Marek' }]
+    backend.queries['coachings:board'] = [card('u2', 'Marek')]
     backend.queries['trainings:ofClient'] = null
   })
 
