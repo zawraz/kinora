@@ -34,7 +34,7 @@ export function TrainingList({ plan, week }: { plan: PlanView; week: string }) {
       {trainings.length === 0 && (
         <p className="rounded-3xl bg-card-a p-6 text-lg md:p-10 md:text-2xl">{t('client.noTrainings')}</p>
       )}
-      <div className="grid items-start gap-4 xl:grid-cols-2 min-[150rem]:grid-cols-3">
+      <div className="grid items-start gap-4 md:grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))]">
         {trainings.map((training) => (
           <TrainingCard
             key={training.id}

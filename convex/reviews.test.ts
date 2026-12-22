@@ -143,6 +143,26 @@ describe('the next cycle', () => {
     expect(await t.run((ctx) => ctx.db.query('programs').take(9))).toMatchObject([{ state: 'ended' }, { state: 'active' }])
   })
 
+  it('can be an earlier plan of the same client, and nobody else’s', async () => {
+    const { t, coach, client, clientId, exerciseId, complete, lift, page, confirm } = await setup(1)
+    await lift(exerciseId, '2026-12-01', 50)
+    await complete('1', '2026-12-01')
+    const scratch = await coach.as.mutation(api.programs.prepare, { clientId, from: { kind: 'scratch' } })
+    await coach.as.mutation(api.trainings.create, { plan: { programId: scratch }, name: 'N' })
+    expect(await coach.as.query(api.programs.earlier, { clientId })).toEqual([])
+    await confirm(scratch, '2026-12-08')
+    const [earlier] = await coach.as.query(api.programs.earlier, { clientId })
+    expect(earlier).toMatchObject({ name: null, startedOn: null, trainings: ['A'] })
+    expect(await client.as.query(api.programs.earlier, { clientId })).toEqual([])
+
+    const other = await signInAs(t, { role: 'client' })
+    await t.run((ctx) => ctx.db.insert('coachings', { coachId: coach.userId, clientId: other.userId }))
+    const from = { kind: 'plan' as const, id: earlier!.id }
+    await expect(coach.as.mutation(api.programs.prepare, { clientId: other.userId, from })).rejects.toThrow('PLAN_NOT_FOUND')
+    await confirm(await coach.as.mutation(api.programs.prepare, { clientId, from }), '2026-12-15')
+    expect((await page()).trainings).toMatchObject([{ name: 'A', exercises: [{ results: [{ date: '2026-12-01' }] }] }])
+  })
+
   it('is never given by a review alone, which leaves the client in urgent need of a plan', async () => {
     const { coach, clientId, complete, finish, page, mine } = await setup(1)
     await complete('1', '2026-12-01')

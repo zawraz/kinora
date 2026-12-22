@@ -7,7 +7,8 @@ import { stepsOf } from '../../convex/model/cycles'
 import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
 import { Sheet } from '../components/Sheet'
-import { today, weekStart } from '../lib/dates'
+import { currentLanguage } from '../i18n'
+import { formatFullDay, today, weekStart } from '../lib/dates'
 import { usePrepare } from './PreparedPlan'
 
 /**
@@ -48,6 +49,7 @@ function SourceSheet({ clientId, onClose }: { clientId: Id<'users'>; onClose: ()
   const others = useQuery(api.coachings.board, { weekStart: weekStart(today()) })?.filter(
     ({ id, hasPlan }) => hasPlan && id !== clientId,
   )
+  const earlier = useQuery(api.programs.earlier, { clientId })
   const { prepare, state } = usePrepare()
   const isSaving = state === 'saving'
 
@@ -79,6 +81,29 @@ function SourceSheet({ clientId, onClose }: { clientId: Id<'users'>; onClose: ()
           ))}
         </ul>
       </section>
+      {earlier && earlier.length > 0 && (
+        <section className="flex flex-col gap-3">
+          <h3 className="text-xl font-bold md:text-2xl">{t('plans.fromEarlier')}</h3>
+          <ul className="grid gap-3 md:grid-cols-2">
+            {earlier.map(({ id, name, startedOn, cycle, trainings }) => (
+              <li key={id}>
+                <SourceButton
+                  look="bg-quiet"
+                  name={
+                    name ??
+                    (startedOn
+                      ? t('plans.since', { day: formatFullDay(startedOn, currentLanguage()) })
+                      : t('plans.first'))
+                  }
+                  text={`${t('cycle.rounds', { number: stepsOf(cycle).length })}. ${trainings.join(', ')}`}
+                  disabled={isSaving}
+                  onClick={() => void prepare({ clientId, from: { kind: 'plan', id } })}
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {others && others.length > 0 && (
         <section className="flex flex-col gap-3">
           <h3 className="text-xl font-bold md:text-2xl">{t('plans.fromClient')}</h3>
