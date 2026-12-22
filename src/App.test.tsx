@@ -194,6 +194,48 @@ it('shows on each card how far the client is, and what the coach should do', asy
   expect(window.location.pathname).toMatch(/^\/clients\/u2/)
 })
 
+it('ranks the badges on a card and gives a button only to the most important one', async () => {
+  signedInAs('coach')
+  backend.queries['coachings:board'] = [
+    card('u2', 'Marek', { step: 2, completed: 3, all: 8, toReview: 1, newComments: 2 }),
+    card('u3', 'Ewa', { step: null, completed: 8, all: 8, toReview: 2 }),
+    card('u4', 'Jan', { step: 1, isStepEmpty: true, newComments: 1 }),
+    card('u5', 'Ola', { step: 3, completed: 5, all: 8, newComments: 3 }),
+    card('u6', 'Kuba', { hasPlan: false }),
+  ]
+  render(<App online />)
+  const cardOf = (name: string) => within(screen.getByRole('button', { name }).closest('li')!)
+  const badges = (name: string) =>
+    cardOf(name).getAllByRole('button', { expanded: false }).map((badge) => badge.getAttribute('aria-label'))
+  expect(badges('Marek')).toEqual(['Do sprawdzenia: 1', 'Nowe komentarze: 2'])
+  expect(badges('Ewa')).toEqual([t('home.needsPlan'), 'Do sprawdzenia: 2'])
+  expect(badges('Jan')).toEqual([t('home.emptyWeek'), 'Nowe komentarze: 1'])
+  for (const [name, action] of [
+    ['Marek', 'home.actions.review'],
+    ['Ewa', 'home.actions.plan'],
+    ['Jan', 'home.actions.week'],
+    ['Ola', 'home.actions.comments'],
+    ['Kuba', 'home.actions.plan'],
+  ] as const) {
+    const buttons = cardOf(name).getAllByRole('button', { name: new RegExp(`: ${name}$`) })
+    expect(buttons.map((button) => button.textContent)).toContain(t(action))
+    expect(buttons).toHaveLength(2) // the grip and the one action
+  }
+  expect(screen.queryByRole('button', { name: `${t('home.actions.review')}: Ewa` })).not.toBeInTheDocument()
+
+  // A badge explains itself, and closes again.
+  const badge = cardOf('Ewa').getByRole('button', { name: t('home.needsPlan') })
+  await userEvent.click(badge)
+  expect(badge).toHaveAttribute('aria-expanded', 'true')
+  expect(badge).toHaveAccessibleDescription(new RegExp(t('home.needsPlanTip')))
+  expect(window.location.pathname).not.toMatch(/^\/clients\//)
+  await userEvent.click(document.body)
+  expect(badge).toHaveAttribute('aria-expanded', 'false')
+
+  await userEvent.click(cardOf('Ola').getByRole('button', { name: `${t('home.actions.comments')}: Ola` }))
+  expect(window.location.pathname).toBe('/clients/u5')
+})
+
 it('prepares a plan for someone who hasn’t joined yet', async () => {
   signedInAs('coach')
   backend.mutate.mockResolvedValue('p9')
