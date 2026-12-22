@@ -339,6 +339,7 @@ export const pl = {
     next: 'Następna karta',
     previous: 'Poprzednia karta',
     finish: 'Do podsumowania',
+    actions: 'Trening',
     complete: 'Zakończ trening',
     completeHint: 'Zakończ trening, gdy to już wszystko na dziś, także gdy coś pominiesz. Trener to zobaczy.',
     completed: 'Trening ukończony',

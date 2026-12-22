@@ -341,6 +341,7 @@ export const en: Messages = {
     next: 'Next card',
     previous: 'Previous card',
     finish: 'To the summary',
+    actions: 'Training',
     complete: 'Complete training',
     completeHint: 'Complete the training when you are done, also when you skipped something. Your coach will see it.',
     completed: 'Training completed',

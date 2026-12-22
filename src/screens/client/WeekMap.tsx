@@ -22,8 +22,11 @@ function useWeek({ week }: Pick<ClientPage, 'week'>) {
 export const leftOf = ({ trainings, current, shown }: Pick<ClientPage, 'trainings' | 'current' | 'shown'>) =>
   current !== null && current === shown ? trainings.filter(({ decision }) => !decision).map(({ name }) => name) : []
 
-/** Which body parts the client has worked this week, and which training still brings the others. */
-export function WeekMap({ client }: { client: ClientPage }) {
+/**
+ * Which body parts the client has worked this week, and which training still brings the others.
+ * Brief, at the end of a training: only the map and its legend.
+ */
+export function WeekMap({ client, isBrief = false }: { client: ClientPage; isBrief?: boolean }) {
   const { t } = useTranslation()
   const { trainings, week, summary } = client
   const { setsOf, worked, mapLabel } = useWeek(client)
@@ -54,16 +57,18 @@ export function WeekMap({ client }: { client: ClientPage }) {
         </div>
         <div className="flex flex-auto flex-col gap-4">
           <BodyMapLegend title={t('client.legend')} />
-          <dl className="grid grid-cols-2 gap-3">
-            <Count label={t('client.setsDone')} value={String(week.sets)} />
-            <Count
-              label={t('client.partsWorked')}
-              value={t('client.ofAll', { done: worked.length, all: BODY_PARTS.length })}
-            />
-          </dl>
+          {!isBrief && (
+            <dl className="grid grid-cols-2 gap-3">
+              <Count label={t('client.setsDone')} value={String(week.sets)} />
+              <Count
+                label={t('client.partsWorked')}
+                value={t('client.ofAll', { done: worked.length, all: BODY_PARTS.length })}
+              />
+            </dl>
+          )}
         </div>
       </div>
-      {trainings.length > 0 && worked.length < BODY_PARTS.length && (
+      {!isBrief && trainings.length > 0 && worked.length < BODY_PARTS.length && (
         <div className="flex flex-col gap-3">
           <h3 className="text-xl font-bold">{t('client.stillToDo')}</h3>
           {groups.map(
