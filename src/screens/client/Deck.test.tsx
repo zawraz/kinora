@@ -95,9 +95,8 @@ describe('the trainings on a phone', () => {
     // A finished training says when, and the week offers the next one without a skip.
     await userEvent.click(plates().getByRole('button', { name: 'Trening A' }))
     expect(screen.queryByRole('button', { name: t('workout.start') })).not.toBeInTheDocument()
-    // Its sets can still be corrected.
-    await userEvent.click(footerButton(t('workout.correct')))
-    expect(window.location.pathname).toBe('/trainings/a')
+    // Its results are corrected from each exercise's sheet: the footer only says when.
+    expect(screen.queryByRole('button', { name: /correct/i })).not.toBeInTheDocument()
     await userEvent.click(plates().getByRole('button', { name: t('client.thisWeek') }))
     expect(footerButton(t('client.startNamed', { name: 'Trening B' }))).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: t('cycle.skip') })).not.toBeInTheDocument()
