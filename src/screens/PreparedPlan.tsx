@@ -1,6 +1,5 @@
 import { useMutation, useQuery } from 'convex/react'
 import type { FunctionArgs } from 'convex/server'
-import { ConvexError } from 'convex/values'
 import { Pencil } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -13,9 +12,10 @@ import { Remove } from '../components/Remove'
 import { Sheet } from '../components/Sheet'
 import { Title } from '../components/Title'
 import { today, weekStart } from '../lib/dates'
-import { clientPath, goBack, goTo, planPath, PLANS } from '../lib/path'
+import { clientPath, goBack, goTo, PLANS } from '../lib/path'
 import { hasTrainings, planPrepared, type PreparedPlan as Prepared } from '../lib/plan'
 import { useKept } from '../lib/useKept'
+import { usePrepare } from '../lib/usePrepare'
 import { useSaving } from '../lib/useSaving'
 import { TrainingList } from './client/TrainingList'
 import { NameSheet } from './NameSheet'
@@ -226,20 +226,4 @@ export function ClientPicker({ title, from, onClose }: { title: string; from: So
       </ul>
     </Sheet>
   )
-}
-
-/** Starts a client's next plan and opens it. A client has one draft at a time. */
-export function usePrepare() {
-  const start = useMutation(api.programs.prepare)
-  const [hasDraft, setHasDraft] = useState(false)
-  const { save, state } = useSaving(async (args: Parameters<typeof start>[0]) => {
-    setHasDraft(false)
-    try {
-      goTo(planPath(await start(args)))
-    } catch (error) {
-      setHasDraft(error instanceof ConvexError && error.data?.code === 'DRAFT_EXISTS')
-      throw error
-    }
-  })
-  return { prepare: save, state, hasDraft }
 }

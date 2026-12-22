@@ -7,7 +7,7 @@ import { BODY_PARTS } from '../../convex/model/bodyParts'
 import { today } from '../lib/dates'
 import { t } from '../test/t'
 import { ClientHome } from './ClientHome'
-import { lowestWeight, Workout } from './Workout'
+import { Workout } from './Workout'
 
 const backend = vi.hoisted(() => ({ queries: {} as Record<string, unknown>, mutate: vi.fn() }))
 vi.mock('convex/react', () => ({
@@ -169,15 +169,6 @@ describe('a training, card by card', () => {
     start([exercise('e1', 'RDL', { target: '6–8', weight: '60–70' })])
     expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(60)
     expect(screen.getByText(/2 × 6–8 · 60–70 kg/)).toBeInTheDocument()
-  })
-
-  it('reads the lowest of the coach’s weights, a dash after a number being a range', () => {
-    expect(lowestWeight('60–70')).toBe(60)
-    expect(lowestWeight('60-70 kg')).toBe(60)
-    expect(lowestWeight('−30 to −20')).toBe(-30)
-    expect(lowestWeight('-22,5')).toBe(-22.5)
-    expect(lowestWeight('')).toBeUndefined()
-    expect(lowestWeight(undefined)).toBeUndefined()
   })
 
   it('saves a set only with both numbers, 0 kg as no weight, and says when saving fails', async () => {
