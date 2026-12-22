@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { getFunctionName, type FunctionReference } from 'convex/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -109,7 +109,8 @@ it('lets them try again when saving the role fails', async () => {
 it.each(['coach', 'client'] as const)('greets a %s, shows their plan and signs them out from the menu', async (role) => {
   signedInAs(role)
   render(<App online />)
-  expect(screen.getByRole('heading')).toHaveTextContent('Cześć, Ola!')
+  if (role === 'client') expect(screen.getByRole('heading')).toHaveTextContent('Cześć, Ola!')
+  else expect(screen.getByRole('heading')).toHaveTextContent(t('home.clients'))
   expect(screen.getByText(t(role === 'coach' ? 'home.noClients' : 'home.noCoach'))).toBeInTheDocument()
   // The billing plan is only in the menu.
   expect(screen.queryByText(t('billing.plans.free'))).not.toBeInTheDocument()
@@ -150,6 +151,31 @@ it('lists a coach’s clients', () => {
   expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Marek', t('home.noName')])
 })
 
+it('has a pane for coaches with a list of clients, which folds away and can be only icons', async () => {
+  signedInAs('coach')
+  backend.queries['coachings:clients'] = [{ id: 'u2', name: 'Marek' }]
+  const { unmount } = render(<App online />)
+  const pane = () => within(screen.getAllByRole('navigation', { name: t('nav.title') })[0]!)
+  await userEvent.click(pane().getByRole('button', { name: t('nav.open') }))
+  await userEvent.click(pane().getByRole('button', { name: 'Marek' }))
+  expect(window.location.pathname).toBe('/clients/u2')
+  await userEvent.click(pane().getByRole('button', { name: t('nav.clientList') }))
+  expect(pane().queryByRole('button', { name: 'Marek' })).not.toBeInTheDocument()
+  await userEvent.click(pane().getByRole('button', { name: t('home.invite') }))
+  expect(window.location.pathname).toBe('/invite')
+  // Open or closed, it stays as it was left.
+  unmount()
+  render(<App online />)
+  await userEvent.click(pane().getByRole('button', { name: t('nav.close') }))
+  expect(pane().getByRole('button', { name: t('nav.open') })).toBeInTheDocument()
+})
+
+it('has no such navigation for clients', () => {
+  signedInAs('client')
+  render(<App online />)
+  expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+})
+
 it('names a client’s coach', () => {
   signedInAs('client')
   backend.queries['coachings:coach'] = { name: 'Jan Nowak' }
@@ -173,7 +199,7 @@ describe('inviting', () => {
     expect(await navigator.clipboard.readText()).toBe(LINK)
 
     await user.click(screen.getByRole('button', { name: t('invite.back') }))
-    expect(screen.getByRole('heading')).toHaveTextContent('Cześć, Ola!')
+    expect(screen.getByRole('heading')).toHaveTextContent(t('home.clients'))
   })
 
   it('says when the link could not be copied', async () => {
@@ -357,7 +383,7 @@ describe('settings', () => {
 
     window.history.replaceState(null, '', '/')
     render(<App online />)
-    expect(screen.getByRole('heading')).toHaveTextContent('Hi, Ola!')
+    expect(screen.getByRole('heading')).toHaveTextContent('My clients')
   })
 
   it('returns to the screen it was opened from, also for someone signed out', async () => {

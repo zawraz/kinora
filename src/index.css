@@ -45,6 +45,25 @@
   scroll-padding-top: 4rem;
 }
 
+/* The room a coach's navigation takes, where there is one: a pane, or a footer on a phone. */
+.app-frame {
+  --pane: 0rem;
+  --footer: 0rem;
+  &:has([data-pane]) {
+    @variant max-md {
+      --footer: calc(4rem + env(safe-area-inset-bottom));
+    }
+    @variant md {
+      --pane: 5rem;
+    }
+  }
+  &:has([data-pane='open']) {
+    @variant md {
+      --pane: 18rem;
+    }
+  }
+}
+
 /* Nothing scrolls behind an open sheet. */
 :root:has(dialog[open]) {
   overflow: hidden;

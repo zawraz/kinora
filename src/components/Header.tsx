@@ -15,7 +15,7 @@ export function Header({ online }: { online: boolean }) {
   const { t } = useTranslation()
 
   return (
-    <header className="fixed inset-x-0 top-0 z-30 flex h-header items-center justify-between gap-4 bg-white px-6 md:px-12">
+    <header className="fixed top-0 right-0 left-(--pane) z-30 flex h-header items-center justify-between gap-4 bg-white px-6 md:px-12">
       <button
         type="button"
         onClick={() => goTo(HOME)}
