@@ -219,6 +219,8 @@ function Exercises({
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
+        // Only up and down: the handle sits by the edge of the deck, which would otherwise slide sideways.
+        autoScroll={{ threshold: { x: 0, y: 0.2 } }}
         onDragEnd={drop}
         accessibility={{ announcements, screenReaderInstructions: { draggable: t('client.moveHint') } }}
       >
