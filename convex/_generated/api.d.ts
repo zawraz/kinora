@@ -38,6 +38,7 @@ import type * as model_steps from "../model/steps.js";
 import type * as model_trainings from "../model/trainings.js";
 import type * as model_users from "../model/users.js";
 import type * as model_videos from "../model/videos.js";
+import type * as model_volume from "../model/volume.js";
 import type * as ownExercises from "../ownExercises.js";
 import type * as programs from "../programs.js";
 import type * as results from "../results.js";
@@ -84,6 +85,7 @@ declare const fullApi: ApiFromModules<{
   "model/trainings": typeof model_trainings;
   "model/users": typeof model_users;
   "model/videos": typeof model_videos;
+  "model/volume": typeof model_volume;
   ownExercises: typeof ownExercises;
   programs: typeof programs;
   results: typeof results;

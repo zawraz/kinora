@@ -1,5 +1,5 @@
 import { useMutation } from 'convex/react'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
@@ -11,8 +11,15 @@ import { Sheet } from '../../components/Sheet'
 import { hasTrainings, isPrepared, type PlanView } from '../../lib/plan'
 import type { Training } from '../../lib/progress'
 import { useSaving } from '../../lib/useSaving'
+import { CalendarDays, CircleCheck, CircleSlash } from 'lucide-react'
+import { currentLanguage } from '../../i18n'
+import { formatDay, today } from '../../lib/dates'
+import { goTo, trainingPath } from '../../lib/path'
 import { Comments } from './Comments'
 import { CycleBar } from './CycleBar'
+import { Deck, type DeckCard } from './Deck'
+import { SeeSummary, type Summary } from './RoundVolume'
+import { SkipTraining } from './SkipTraining'
 import { ExerciseSheet, NewExerciseSheet } from './ExerciseSheet'
 import { StepPicker } from './StepPicker'
 import { TrainingCard } from './TrainingCard'
@@ -31,11 +38,14 @@ export function TrainingList({
   plan,
   week,
   onShow,
+  deck,
 }: {
   plan: PlanView
   week: string
   /** Shows another step of the plan. */
   onShow: (step: string) => void
+  /** On a phone: the trainings as a deck to swipe through, ending with the week's card. */
+  deck?: { week: ReactNode; summary: Summary | null }
 }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState<Open | null>(null)
@@ -43,11 +53,24 @@ export function TrainingList({
   const isPeriodized = cycle.kind === 'periodized'
   const place = steps.findIndex(({ key }) => key === shown)
   const isPast = isPeriodized && !!steps[place]?.finishedOn
+  const step = current === shown ? current : null
+  const card = (training: Training) => (
+    <TrainingCard
+      key={training.id}
+      training={training}
+      viewer={viewer}
+      week={week}
+      step={step}
+      isPrepared={isPrepared(plan)}
+      inDeck={!!deck}
+      onOpen={setOpen}
+    />
+  )
 
   return (
-    <section className="flex min-w-0 flex-1 flex-col gap-4">
-      <h2 className="text-2xl font-bold md:text-3xl">{t('client.trainings')}</h2>
-      {(hasTrainings(plan) || isPrepared(plan)) && <CycleBar plan={plan} />}
+    <section className={`flex min-w-0 flex-1 flex-col gap-4 ${deck ? 'min-h-0' : ''}`}>
+      <h2 className={deck ? 'sr-only' : 'text-2xl font-bold md:text-3xl'}>{t('client.trainings')}</h2>
+      {(hasTrainings(plan) || isPrepared(plan)) && <CycleBar plan={plan} isCompact={!!deck} />}
       <StepPicker plan={plan} onShow={onShow} />
       {trainings.length === 0 && (
         <p className="slab bg-card-a p-6 text-lg md:p-10 md:text-2xl">
@@ -57,19 +80,13 @@ export function TrainingList({
       {viewer === 'coach' && isPeriodized && trainings.length === 0 && !isPast && !!steps[place - 1]?.trainings && (
         <CopyPrevious plan={plan} />
       )}
-      <div className="grid items-start gap-4 md:grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))]">
-        {trainings.map((training) => (
-          <TrainingCard
-            key={training.id}
-            training={training}
-            viewer={viewer}
-            week={week}
-            step={current === shown ? current : null}
-            isPrepared={isPrepared(plan)}
-            onOpen={setOpen}
-          />
-        ))}
-      </div>
+      {deck ? (
+        <TrainingDeck plan={plan} step={step} deck={deck} card={card} />
+      ) : (
+        <div className="grid items-start gap-4 md:grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))]">
+          {trainings.map(card)}
+        </div>
+      )}
       {viewer === 'coach' && !isPast && trainings.length < MAX_TRAININGS && (
         <Button
           look={isPrepared(plan) || (isPeriodized && trainings.length === 0) ? 'quiet' : 'action'}
@@ -81,6 +98,84 @@ export function TrainingList({
       )}
       {open && <OpenSheet plan={plan} open={open} onClose={() => setOpen(null)} />}
     </section>
+  )
+}
+
+/**
+ * The trainings as a deck, opening on the next one to do, or on the summary of a round the client has
+ * just finished. The client's start and skip buttons are in its footer.
+ */
+function TrainingDeck({
+  plan,
+  step,
+  deck: { week, summary },
+  card,
+}: {
+  plan: PlanView
+  step: string | null
+  deck: { week: ReactNode; summary: Summary | null }
+  card: (training: Training) => ReactNode
+}) {
+  const { t } = useTranslation()
+  const { trainings, viewer } = plan
+  const next = step === null ? -1 : trainings.findIndex(({ decision }) => !decision)
+  const cards: DeckCard[] = [
+    ...trainings.map((training, index) => ({
+      key: training.id,
+      short: String.fromCharCode(65 + index),
+      name: training.name,
+      isDone: !!training.decision && !training.decision.isSkipped,
+      content: card(training),
+    })),
+    {
+      key: summary ? `summary-${summary.id}` : 'week',
+      short: <CalendarDays aria-hidden className="size-5 flex-none" />,
+      name: summary ? t(`summary.title.${summary.kind}`, { number: summary.number, all: summary.all }) : t('client.thisWeek'),
+      isDone: false,
+      content: week,
+    },
+  ]
+  const start = summary ? trainings.length : Math.max(next, 0)
+  const isClient = viewer === 'client' && !isPrepared(plan)
+  const footer = (place: number) => {
+    const training = trainings[place]
+    if (training) return hasActions(training, step) && <TrainingActions training={training} step={step} />
+    if (summary) return <SeeSummary summary={summary} className="flex-1" />
+    const coming = trainings[next]
+    return coming && hasActions(coming, step) && <TrainingActions training={coming} step={step} isNamed />
+  }
+  return <Deck label={t('client.trainings')} cards={cards} start={start} footer={isClient ? footer : undefined} />
+}
+
+/** Whether the footer has anything to say about a training. */
+const hasActions = ({ decision, exercises }: Training, step: string | null) =>
+  decision ? !decision.isSkipped || step === null || exercises.length > 0 : step !== null && exercises.length > 0
+
+/** What the client can do with a training from the deck's footer, or when they did it. */
+function TrainingActions({ training, step, isNamed = false }: { training: Training; step: string | null; isNamed?: boolean }) {
+  const { t } = useTranslation()
+  const { id, name, exercises, decision } = training
+  if (decision && (!decision.isSkipped || step === null)) {
+    const Icon = decision.isSkipped ? CircleSlash : CircleCheck
+    return (
+      <p className="flex min-h-14 items-center gap-2 text-lg font-bold">
+        <Icon aria-hidden className="size-6 flex-none" />
+        {t(decision.isSkipped ? 'client.skippedOn' : 'client.completedOn', {
+          day: formatDay(decision.date, currentLanguage()),
+        })}
+      </p>
+    )
+  }
+  if (step === null || exercises.length === 0) return null
+  const isStarted = exercises.some(({ results }) => results.at(-1)?.date === today())
+  return (
+    <>
+      <Button look="action" className="flex-[2_1_auto]" onClick={() => goTo(trainingPath(id))}>
+        {isNamed ? t('client.startNamed', { name }) : t(isStarted ? 'workout.resume' : 'workout.start')}
+      </Button>
+      {/* From the week's card it is not clear which training a skip would be for. */}
+      {!decision && !isNamed && <SkipTraining id={id} step={step} />}
+    </>
   )
 }
 

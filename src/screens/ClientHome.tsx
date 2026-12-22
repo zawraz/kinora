@@ -40,9 +40,11 @@ export function ClientHome({ id, name }: { id: Id<'users'>; name: string | null 
     )
   }
   return (
-    <main className="mx-auto flex w-full max-w-[100rem] flex-1 flex-col gap-6 p-6 md:gap-8 md:px-12 min-[150rem]:max-w-[132rem]">
+    // On a phone the page is as tall as the window, so that the deck of trainings reaches its footer.
+    <main className="mx-auto flex w-full max-w-[100rem] flex-1 flex-col gap-6 p-6 max-lg:h-[calc(100dvh-var(--spacing-header))] max-lg:flex-none max-lg:overflow-y-auto max-lg:pb-0 md:gap-8 md:px-12 min-[150rem]:max-w-[132rem]">
       <div>
-        {greeting}
+        {/* A phone has no room for the greeting; screen readers still get the page's heading. */}
+        <div className="max-lg:sr-only">{greeting}</div>
         {page && (
           <div className="flex flex-wrap gap-x-6 pt-1 text-lg md:text-2xl">
             <p>{t('client.week', { week: formatWeek(week, currentLanguage()) })}</p>

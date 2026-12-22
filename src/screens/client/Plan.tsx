@@ -1,7 +1,8 @@
 import { planOfClient } from '../../lib/plan'
+import { useIsPhone } from '../../lib/useIsPhone'
 import type { ClientPage } from '../../lib/progress'
 import { TrainingList } from './TrainingList'
-import { WeekMap } from './WeekMap'
+import { WeekCard, WeekMap } from './WeekMap'
 
 /**
  * The client's trainings and their week on the body map. The coach can change the plan here, the
@@ -16,6 +17,20 @@ export function Plan({
   week: string
   onShow: (step: string) => void
 }) {
+  const isPhone = useIsPhone()
+  if (isPhone) {
+    // The week is the deck's last card.
+    return (
+      <div className="flex min-h-0 flex-1 flex-col">
+        <TrainingList
+          plan={planOfClient(client)}
+          week={week}
+          onShow={onShow}
+          deck={{ week: <WeekCard client={client} />, summary: client.summary }}
+        />
+      </div>
+    )
+  }
   const trainings = <TrainingList key="trainings" plan={planOfClient(client)} week={week} onShow={onShow} />
   const map = <WeekMap key="map" client={client} />
   const isCoach = client.viewer === 'coach'
