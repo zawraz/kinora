@@ -195,6 +195,26 @@ describe('changing the plan', () => {
     expect(await page()).toEqual(before)
   })
 
+  it('lets the client and the coach put the exercises in another order, the same for both', async () => {
+    const t = setupTest()
+    const { coach, client, trainingId, exerciseId: rdl, page } = await setupExercise(t)
+    const dips = await coach.as.mutation(api.exercises.create, { trainingId, fields: { ...RDL, name: 'Dipy' } })
+    const names = async () => (await page())!.trainings[0]!.exercises.map(({ name }) => name)
+
+    await client.as.mutation(api.trainings.reorder, { id: trainingId, order: [dips, rdl] })
+    expect(await names()).toEqual(['Dipy', 'RDL'])
+    // One added later goes last.
+    await coach.as.mutation(api.exercises.create, { trainingId, fields: { ...RDL, name: 'Plank' } })
+    expect(await names()).toEqual(['Dipy', 'RDL', 'Plank'])
+
+    // The order has every exercise in the training, once.
+    for (const order of [[dips], [dips, rdl, rdl], [dips, dips, rdl]]) {
+      await expect(client.as.mutation(api.trainings.reorder, { id: trainingId, order })).rejects.toThrow('OTHER_EXERCISES')
+    }
+    const stranger = await signInAs(t, { name: 'Ewa', role: 'client' })
+    await expect(stranger.as.mutation(api.trainings.reorder, { id: trainingId, order: [dips, rdl] })).rejects.toThrow()
+  })
+
   it('refuses what makes no sense', async () => {
     const t = setupTest()
     const { coach, clientId, trainingId, exerciseId } = await setupExercise(t)

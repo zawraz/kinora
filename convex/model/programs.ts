@@ -232,7 +232,8 @@ async function copyTraining(
   },
 ): Promise<void> {
   // Whose it is comes from `into` alone.
-  const trainingId = await ctx.db.insert('trainings', { ...training, clientId: undefined, ...into })
+  // The copies are added in the training's order, which makes it theirs.
+  const trainingId = await ctx.db.insert('trainings', { ...training, clientId: undefined, exerciseOrder: undefined, ...into })
   for (const { _id: id, _creationTime, ...exercise } of await activeExercises(ctx, _id)) {
     if ('ownId' in exercise) {
       const own = await ctx.db.get('ownExercises', exercise.ownId)

@@ -158,6 +158,8 @@ export const en: Messages = {
     results: 'Results',
     addResult: 'Add a result',
     newResult: 'New result',
+    moveExercise: 'Move: {{name}}',
+    moveHint: 'Press space to pick up the exercise, the arrows to move it, space to put it down, or escape to cancel.',
     changeResult: 'Change result',
     removeResult: 'Delete result',
     removeResultWarning: 'A deleted result can’t be brought back.',
