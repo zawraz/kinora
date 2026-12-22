@@ -34,7 +34,8 @@ import {
   requireTraining,
   trainingClient,
 } from './model/trainings'
-import { requireCoach } from './model/users'
+import { requireCoach, requireUser } from './model/users'
+import { unseenSummary } from './model/volume'
 
 /** Far more results than one person has in a week. */
 const MAX_WEEK_RESULTS = 500
@@ -69,6 +70,21 @@ export const ofClient = query({
       next: v.union(v.id('programs'), v.null()),
       trainings: v.array(vShownTraining),
       week: v.object({ sets: v.number(), bodyParts: v.array(v.object({ part: vBodyPart, sets: v.number() })) }),
+      /**
+       * A step the client finished and hasn't looked back on yet: where it was in its cycle, and
+       * what they lifted in it and in the step before, kg × reps. Only the client is told.
+       */
+      summary: v.union(
+        v.null(),
+        v.object({
+          id: v.id('finishedSteps'),
+          kind: v.union(v.literal('simple'), v.literal('periodized')),
+          number: v.number(),
+          all: v.number(),
+          volume: v.union(v.number(), v.null()),
+          previous: v.union(v.number(), v.null()),
+        }),
+      ),
     }),
   ),
   handler: async (ctx, args) => {
@@ -106,6 +122,7 @@ export const ofClient = query({
       current,
       shown,
       week: await weekOf(ctx, client._id, args.weekStart),
+      summary: viewer === 'client' ? await unseenSummary(ctx, client._id) : null,
       draft: await prepared('draft'),
       next: await prepared('next'),
       trainings: await showTrainings(ctx, trainings, { clientId: client._id, coachId, completions }),
@@ -167,6 +184,19 @@ async function decide(
   }
   await finishStep(ctx, training.clientId, program)
 }
+
+/** The client has seen the summary of a step they finished, and goes on to the next one. */
+export const seeSummary = mutation({
+  args: { id: v.id('finishedSteps') },
+  returns: v.null(),
+  handler: async (ctx, { id }) => {
+    const user = await requireUser(ctx)
+    const finished = await ctx.db.get('finishedSteps', id)
+    if (!finished || finished.clientId !== user._id) throw new ConvexError({ code: 'NOT_FOUND' })
+    if (finished.isUnseen) await ctx.db.patch('finishedSteps', id, { isUnseen: undefined })
+    return null
+  },
+})
 
 const vDecision = { id: v.id('trainings'), step: v.string(), date: v.string() }
 

@@ -26,6 +26,7 @@ export function TrainingCard({
   week,
   step,
   isPrepared,
+  inDeck = false,
   onOpen,
 }: {
   training: Training
@@ -35,6 +36,8 @@ export function TrainingCard({
   step: string | null
   /** Whether nobody follows the plan yet, so that there may be no results to miss. */
   isPrepared: boolean
+  /** In the deck on a phone: as tall as the deck, and the start and skip buttons are in its footer. */
+  inDeck?: boolean
   onOpen: (open: Open) => void
 }) {
   const { t } = useTranslation()
@@ -43,7 +46,7 @@ export function TrainingCard({
   const isStarted = exercises.some(({ results }) => results.at(-1)?.date === today())
 
   return (
-    <article className={`flex min-w-0 flex-col gap-3 slab p-4 md:p-5 ${TRAINING_COLORS[color]}`}>
+    <article className={`flex min-w-0 flex-col gap-3 slab p-4 md:p-5 ${inDeck ? 'h-full min-h-0' : ''} ${TRAINING_COLORS[color]}`}>
       <header className="flex items-center justify-between gap-3 pl-2">
         <h3 className="min-w-0 text-2xl font-extrabold wrap-anywhere md:text-3xl">{name}</h3>
         <div className="flex flex-none gap-2">
@@ -83,7 +86,7 @@ export function TrainingCard({
         </p>
       )}
       {exercises.length > 0 && (
-        <ul className="flex flex-col gap-2">
+        <ul className={`flex flex-col gap-2 ${inDeck ? 'min-h-0 flex-1 overflow-y-auto' : ''}`}>
           {exercises.map((exercise) => (
             <ExerciseRow
               key={exercise.id}
@@ -95,7 +98,7 @@ export function TrainingCard({
           ))}
         </ul>
       )}
-      {!isCoach && step !== null && (!decision || decision.isSkipped) && (
+      {!inDeck && !isCoach && step !== null && (!decision || decision.isSkipped) && (
         <div className="flex flex-wrap gap-3">
           {exercises.length > 0 && (
             <Button look="action" className="flex-[2_1_auto]" onClick={() => goTo(trainingPath(id))}>

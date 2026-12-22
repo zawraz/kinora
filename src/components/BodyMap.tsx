@@ -86,3 +86,23 @@ export function BodyMap({
     </div>
   )
 }
+
+/** How many sets each colour stands for, as `levelOf` picks them. */
+const RANGES = ['0', '1–3', '4–6', '7+']
+
+/** What the colours of the body map mean. The map's own label says it in words. */
+export function BodyMapLegend({ title }: { title: string }) {
+  return (
+    <div aria-hidden className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 font-semibold">
+      <span>{title}</span>
+      {LEVELS.map((level, index) => (
+        <span key={level} className="flex items-center gap-1">
+          <svg viewBox="0 0 26 14" className={`h-3.5 ${level} stroke-map-line`}>
+            <rect x="0.5" y="0.5" width="25" height="13" />
+          </svg>
+          {RANGES[index]}
+        </span>
+      ))}
+    </div>
+  )
+}

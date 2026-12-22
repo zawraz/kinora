@@ -98,8 +98,11 @@ export default defineSchema({
     skipped: v.number(),
     /** Missing until the coach has reviewed it. */
     reviewId: v.optional(v.id('reviews')),
+    /** True until the client has seen the step's summary; missing on steps from before there were summaries. */
+    isUnseen: v.optional(v.boolean()),
   })
     .index('by_programId', ['programId'])
+    .index('by_clientId_and_isUnseen', ['clientId', 'isUnseen'])
     .index('by_clientId_and_reviewId', ['clientId', 'reviewId']),
 
   // What a coach told a client about their progress. The `text` may be empty: then all is well.

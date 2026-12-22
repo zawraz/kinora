@@ -147,6 +147,7 @@ export async function finishStep(ctx: MutationCtx, clientId: Id<'users'>, progra
     step,
     finishedOn: completions.map(({ date }) => date).reduce((last, date) => (date > last ? date : last)),
     ...countDecisions(completions),
+    isUnseen: true,
   })
   await startNextWhenOver(ctx, clientId, program)
 }

@@ -11,16 +11,16 @@ const partsOf = ({ cycle, steps }: PlanView) =>
     : cycle.mesocycles.map(({ name, microcycles }) => ({ name, keys: microcycles.map(({ key }) => key) }))
 
 /** A plan's cycle, one mark for each step, and how far the client is. The coach changes the cycle here. */
-export function CycleBar({ plan }: { plan: PlanView }) {
+export function CycleBar({ plan, isCompact = false }: { plan: PlanView; isCompact?: boolean }) {
   const { t } = useTranslation()
   const [isOpen, setIsOpen] = useState(false)
   const { cycle, steps, current, viewer } = plan
   const place = steps.findIndex(({ key }) => key === current)
 
   return (
-    <section aria-label={t('cycle.title')} className="flex items-center gap-4 slab bg-panel p-4 md:p-5">
-      <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <p className="text-lg font-bold md:text-xl">
+    <section aria-label={t('cycle.title')} className={`flex items-center gap-4 ${isCompact ? '' : 'slab bg-panel p-4 md:p-5'}`}>
+      <div className={`flex min-w-0 flex-1 flex-col ${isCompact ? 'gap-1.5' : 'gap-3'}`}>
+        <p className={isCompact ? 'font-bold' : 'text-lg font-bold md:text-xl'}>
           {isPrepared(plan)
             ? lengthOf(cycle, t)
             : current === null
