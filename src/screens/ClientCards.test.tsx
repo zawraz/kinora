@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { t } from '../test/t'
 import { drag, layOut } from '../test/drag'
 import { ClientCards } from './ClientCards'
-import { ARMED_FOR } from './ClientSettings'
+import { ARMED_FOR } from '../lib/armed'
 
 const mutate = vi.hoisted(() => vi.fn(async () => null))
 vi.mock('convex/react', () => ({ useMutation: () => mutate }))

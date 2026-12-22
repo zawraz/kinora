@@ -6,7 +6,6 @@ import type { Id } from '../../../convex/_generated/dataModel'
 import type { Role } from '../../../convex/model/roles'
 import { MAX_TRAININGS } from '../../../convex/model/trainings'
 import { Alert } from '../../components/Alert'
-import { BAR_BUTTON } from '../../components/ActionBar'
 import { Button } from '../../components/Button'
 import { Sheet } from '../../components/Sheet'
 import { hasTrainings, isPrepared, type PlanView } from '../../lib/plan'
@@ -25,6 +24,7 @@ import { ExerciseSheet, NewExerciseSheet } from './ExerciseSheet'
 import { StepPicker } from './StepPicker'
 import { TrainingCard } from './TrainingCard'
 import { TrainingSheet } from './TrainingSheet'
+import { BAR_BUTTON } from '../../components/classes'
 
 /** What is open over the page. Ids only: what they name comes from the page's live data. */
 export type Open =

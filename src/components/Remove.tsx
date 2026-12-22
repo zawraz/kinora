@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSaving } from '../lib/useSaving'
-import { BAR_BUTTON } from './ActionBar'
 import { Alert } from './Alert'
 import { Button } from './Button'
+import { BAR_BUTTON } from './classes'
 
 /** A button that says what will be lost, and removes only after a second press. */
 export function Remove({

@@ -6,7 +6,7 @@ import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
-import { Field, INPUT } from '../../components/Field'
+import { Field } from '../../components/Field'
 import {
   FILTER_NAMES,
   FILTERS,
@@ -18,6 +18,7 @@ import {
 } from '../../lib/library'
 import { useSaving } from '../../lib/useSaving'
 import { useTraitNames } from './useTraitNames'
+import { INPUT } from '../../components/classes'
 
 const PAGE = 30
 const ICON_BUTTON =

@@ -8,12 +8,12 @@ import { MAX_COMMENT, MAX_REPLIES } from '../../../convex/model/comments'
 import type { Role } from '../../../convex/model/roles'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
-import { INPUT } from '../../components/Field'
 import { Remove } from '../../components/Remove'
 import { SaveButtons } from '../../components/SaveButtons'
 import { currentLanguage } from '../../i18n'
 import { formatMoment } from '../../lib/dates'
 import { useSaving } from '../../lib/useSaving'
+import { INPUT } from '../../components/classes'
 
 type Thread = FunctionReturnType<typeof api.comments.list>[number]
 type Message = Thread['replies'][number]

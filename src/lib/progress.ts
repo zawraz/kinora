@@ -88,3 +88,7 @@ export function changeOf(points: Point[], quantity: Quantity, language: Language
     to: `${formatNumber(last.value, language)}${UNITS[quantity]}`,
   }
 }
+
+/** The trainings of the round the client is at that are neither completed nor skipped yet. */
+export const leftOf = ({ trainings, current, shown }: Pick<ClientPage, 'trainings' | 'current' | 'shown'>) =>
+  current !== null && current === shown ? trainings.filter(({ decision }) => !decision).map(({ name }) => name) : []

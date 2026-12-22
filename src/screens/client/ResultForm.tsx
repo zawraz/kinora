@@ -5,12 +5,13 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import { MAX_AMOUNT, MAX_KG, MAX_SETS } from '../../../convex/model/trainings'
 import { Button } from '../../components/Button'
-import { Field, INPUT } from '../../components/Field'
+import { Field } from '../../components/Field'
 import { Remove } from '../../components/Remove'
 import { SaveButtons } from '../../components/SaveButtons'
 import { today } from '../../lib/dates'
 import type { Exercise, Result } from '../../lib/progress'
 import { useSaving } from '../../lib/useSaving'
+import { INPUT } from '../../components/classes'
 
 /** A set as typed. */
 type Row = { key: number; amount: string; kg: string }
