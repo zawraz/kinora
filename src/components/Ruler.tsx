@@ -1,0 +1,156 @@
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+
+const FOCUS = 'focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action'
+
+/**
+ * How a ruler is marked: a mark every `step`, `gap` pixels apart, a number every `labelEvery`, the
+ * longest marks every `longEvery` and middling ones every `midEvery`.
+ */
+export type Scale = {
+  step: number
+  gap: number
+  labelEvery: number
+  longEvery: number
+  midEvery?: number
+  min: number
+  max: number
+}
+/** Marks drawn either side of the needle: more than fit, so none appear at the edges as it moves. */
+const AROUND = 40
+
+const round = (value: number, { step, min, max }: Scale) =>
+  Math.min(max, Math.max(min, Number((Math.round(value / step) * step).toFixed(2))))
+const isEvery = (value: number, every: number | undefined) =>
+  !!every && Math.abs(value / every - Math.round(value / every)) < 1e-9
+
+/**
+ * A number set by dragging a ruler under a fixed needle, like a scale; the number above it can be
+ * typed in too. The field is a form field by `name`; `onChange` follows every change, typed or dragged.
+ */
+export function Ruler({
+  name,
+  label,
+  rulerLabel,
+  scale,
+  start,
+  rest,
+  isWhole = false,
+  onChange,
+}: {
+  name: string
+  label: string
+  /** What the ruler is called for screen readers, beside the field's own label. */
+  rulerLabel: string
+  scale: Scale
+  /** The number it starts with; none leaves the field empty, to be filled in. */
+  start: number | undefined
+  /** Where the ruler rests while the field is empty. */
+  rest: number
+  /** Whole numbers only, such as reps; otherwise decimals and a minus. */
+  isWhole?: boolean
+  onChange?: () => void
+}) {
+  const id = useId()
+  const [text, setText] = useState(start === undefined ? '' : String(start))
+  const typed = text.trim() === '' ? NaN : Number(text.replace(',', '.'))
+  const value = Number.isFinite(typed) ? round(typed, { ...scale, step: 0.01 }) : rest
+  const drag = useRef<{ x: number; from: number } | null>(null)
+
+  useEffect(() => onChange?.(), [text]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const set = (next: number) => setText(String(round(next, scale)))
+  const down = (event: PointerEvent<HTMLDivElement>) => {
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+    drag.current = { x: event.clientX, from: value }
+  }
+  const move = (event: PointerEvent<HTMLDivElement>) => {
+    if (!drag.current) return
+    // The ruler follows the finger, so moving it left brings bigger numbers under the needle.
+    set(drag.current.from + ((drag.current.x - event.clientX) / scale.gap) * scale.step)
+  }
+  const up = () => {
+    drag.current = null
+  }
+  const key = (event: KeyboardEvent<HTMLDivElement>) => {
+    const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[event.key]
+    const far = { PageUp: 1, PageDown: -1 }[event.key]
+    if (by === undefined && far === undefined) return
+    event.preventDefault()
+    set(value + (by !== undefined ? by * scale.step : far! * scale.labelEvery))
+  }
+
+  const first = Math.ceil((value - AROUND * scale.step) / scale.step) * scale.step
+  const marks = Array.from({ length: 2 * AROUND + 1 }, (_, place) => Number((first + place * scale.step).toFixed(2))).filter(
+    (mark) => mark >= scale.min && mark <= scale.max,
+  )
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-end justify-between gap-3">
+        <label htmlFor={id} className="pb-1.5 font-semibold md:text-xl">
+          {label}
+        </label>
+        <input
+          id={id}
+          name={name}
+          type="number"
+          // No inputMode for the weight: phone keyboards for decimals have no minus.
+          inputMode={isWhole ? 'numeric' : undefined}
+          min={scale.min}
+          max={scale.max}
+          step={isWhole ? 1 : 'any'}
+          required
+          placeholder="–"
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          className={`h-13 w-28 border-0 border-b-3 border-dashed border-ink bg-transparent px-1 text-center text-3xl font-extrabold [appearance:textfield] placeholder:text-ink/50 [&::-webkit-inner-spin-button]:appearance-none ${FOCUS}`}
+        />
+      </div>
+      <div
+        role="slider"
+        tabIndex={0}
+        aria-label={rulerLabel}
+        aria-valuemin={scale.min}
+        aria-valuemax={scale.max}
+        aria-valuenow={value}
+        aria-valuetext={text === '' ? '–' : String(value)}
+        onPointerDown={down}
+        onPointerMove={move}
+        onPointerUp={up}
+        onPointerCancel={up}
+        onKeyDown={key}
+        className={`relative h-18 cursor-ew-resize touch-none overflow-hidden border-3 border-ink bg-white select-none ${FOCUS}`}
+      >
+        {marks.map((mark) => {
+          const isLabel = isEvery(mark, scale.labelEvery)
+          const height = isEvery(mark, scale.longEvery)
+            ? 'h-7.5'
+            : isEvery(mark, scale.midEvery)
+              ? 'h-5.5'
+              : isEvery(mark, 1)
+                ? 'h-3.5'
+                : 'h-2'
+          return (
+            <span
+              key={mark}
+              aria-hidden
+              className="absolute top-0 left-1/2"
+              style={{ transform: `translateX(${((mark - value) / scale.step) * scale.gap}px)` }}
+            >
+              <span className={`absolute top-0 -ml-px block w-0.5 bg-ink ${height}`} />
+              {isLabel && (
+                <span className="absolute top-8.5 -translate-x-1/2 text-sm font-bold">
+                  {mark < 0 ? `−${-mark}` : mark}
+                </span>
+              )}
+            </span>
+          )
+        })}
+        <span
+          aria-hidden
+          className={`absolute -inset-y-0.75 left-1/2 -ml-0.75 w-1.5 border-x-2 border-ink ${text === '' ? 'bg-white' : 'bg-signal'}`}
+        />
+      </div>
+    </div>
+  )
+}

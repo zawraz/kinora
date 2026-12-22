@@ -1,13 +1,13 @@
 import { useMutation, useQuery } from 'convex/react'
 import { ChevronLeft, CircleCheck } from 'lucide-react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Id } from '../../convex/_generated/dataModel'
 import { api } from '../../convex/_generated/api'
 import { MAX_AMOUNT, MAX_KG } from '../../convex/model/trainings'
 import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
-import { INPUT } from '../components/Field'
+import { Ruler, type Scale } from '../components/Ruler'
 import { Message } from '../components/Message'
 import { Title } from '../components/Title'
 import { currentLanguage } from '../i18n'
@@ -45,6 +45,14 @@ const doneToday = (exercise: Exercise) => resultsAround(exercise.results, today(
 /** Nothing is left to do of an exercise that is gone. */
 const isDone = (exercise: Exercise) => !!exercise.missing || doneToday(exercise).length >= exercise.sets
 
+/**
+ * How the rulers are marked. Reps are far apart with a number each, as few sets go past 14; weights
+ * go to half a kilo, and a minus is for assisted sets.
+ */
+const REPS: Scale = { step: 1, gap: 30, labelEvery: 1, longEvery: 5, min: 1, max: MAX_AMOUNT }
+const SECONDS: Scale = { step: 5, gap: 12, labelEvery: 30, longEvery: 30, midEvery: 15, min: 5, max: MAX_AMOUNT }
+const KG: Scale = { step: 0.5, gap: 12, labelEvery: 10, longEvery: 10, midEvery: 5, min: -MAX_KG, max: MAX_KG }
+
 /** The training as a deck: a card for each exercise, then the summary. */
 function Deck({ page, training }: { page: ClientPage; training: Training }) {
   const { t } = useTranslation()
@@ -71,7 +79,7 @@ function Deck({ page, training }: { page: ClientPage; training: Training }) {
           {t('client.back')}
         </Button>
       </div>
-      <div className="flex flex-col gap-8 lg:flex-row lg:gap-10">
+      <div className="flex flex-1 flex-col gap-8 lg:flex-row lg:gap-10">
         <nav aria-label={t('workout.cards')} className="hidden w-64 flex-none flex-col gap-2 lg:flex">
           {exercises.map((each, position) => (
             <button
@@ -86,7 +94,7 @@ function Deck({ page, training }: { page: ClientPage; training: Training }) {
             </button>
           ))}
         </nav>
-        <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-col">
           {exercise ? (
             <Card key={exercise.id} training={training} index={index} exercise={exercise} onGo={setChosen} />
           ) : (
@@ -123,7 +131,9 @@ function Card({
   const done = now?.sets ?? []
   const isFull = isDone(exercise)
   const isLast = index === exercises.length - 1
-  const [next, afterNext] = exercises.slice(index + 1)
+  // The exercises still to do lie under this one, in the order they come after it.
+  const pending = [...exercises.slice(index + 1), ...exercises.slice(0, index)].filter((each) => !isDone(each))
+  const under = pending.slice(0, 3).reverse()
   // Every set is saved at once, so nothing is lost when the phone goes back into the pocket.
   const { save, state } = useSaving(async (data: FormData) => {
     // 0 kg is how a set without a weight is entered.
@@ -137,16 +147,19 @@ function Card({
   // A set is saved only with both numbers; skipping needs neither.
   const form = useRef<HTMLFormElement>(null)
   const [isFilled, setIsFilled] = useState(false)
-  const check = () => setIsFilled(form.current?.checkValidity() ?? false)
-  useEffect(check, [done.length])
+  const check = useCallback(() => setIsFilled(form.current?.checkValidity() ?? false), [])
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col motion-safe:animate-card">
-        {afterNext && <Peek name={nameOf(afterNext, t)} className={`mx-6 ${TRAINING_TINTS[color].far}`} />}
-        {next && <Peek name={nameOf(next, t)} className={`mx-3 ${afterNext ? '-mt-6' : ''} ${TRAINING_TINTS[color].near}`} />}
+    <div className="flex flex-1 flex-col gap-4">
+      {/* As tall as the screen allows, down to the buttons. */}
+      <div className="flex flex-1 flex-col motion-safe:animate-card">
+        {under.map((each, place) => {
+          const inset = ['mx-3', 'mx-6', 'mx-9'][under.length - 1 - place]
+          const tint = TRAINING_TINTS[color][place === under.length - 1 ? 'near' : 'far']
+          return <Peek key={each.id} name={nameOf(each, t)} className={`${inset} ${place > 0 ? '-mt-6' : ''} ${tint}`} />
+        })}
         <article
-          className={`relative flex flex-col gap-4 slab p-5 md:gap-6 md:p-8 ${next ? '-mt-6' : ''} ${TRAINING_COLORS[color]}`}
+          className={`relative flex flex-1 flex-col gap-4 slab p-5 md:gap-6 md:p-8 ${under.length > 0 ? '-mt-6' : ''} ${TRAINING_COLORS[color]}`}
         >
           <h2 className="text-3xl leading-tight font-extrabold tracking-tight wrap-anywhere md:text-5xl">{nameOf(exercise, t)}</h2>
           {missing ? (
@@ -178,7 +191,7 @@ function Card({
                 <form
                   ref={form}
                   id={formId}
-                  onInput={check}
+                  className="mt-auto"
                   onSubmit={(event) => {
                     event.preventDefault()
                     void save(new FormData(event.currentTarget))
@@ -186,23 +199,25 @@ function Card({
                 >
                   {/* A saved set brings fresh fields for the next one. */}
                   <div key={done.length} className="grid gap-3 md:grid-cols-2 md:gap-6">
-                    <Stepper
+                    <Ruler
                       name="amount"
                       label={t(`client.quantities.${measure}`)}
+                      rulerLabel={t('workout.ruler', { what: t(`client.quantities.${measure}`) })}
+                      scale={measure === 'seconds' ? SECONDS : REPS}
                       start={start?.amount}
-                      step={measure === 'seconds' ? 5 : 1}
-                      min={1}
-                      max={MAX_AMOUNT}
+                      rest={measure === 'seconds' ? 30 : 10}
                       isWhole
+                      onChange={check}
                     />
-                    <Stepper
+                    <Ruler
                       name="kg"
                       label={t('client.weight')}
+                      rulerLabel={t('workout.ruler', { what: t('client.weight') })}
+                      scale={KG}
                       // Once there is a set to go by, no weight shows as 0.
                       start={startKg ?? (start ? 0 : undefined)}
-                      step={1}
-                      min={-MAX_KG}
-                      max={MAX_KG}
+                      rest={0}
+                      onChange={check}
                     />
                   </div>
                   <p aria-live="polite" className="pt-3 md:text-lg">
@@ -256,68 +271,6 @@ function Peek({ name, className }: { name: string; className: string }) {
   return (
     <div aria-hidden className={`relative truncate border-3 border-b-0 border-ink px-5 pt-2 pb-8 font-semibold ${className}`}>
       {name}
-    </div>
-  )
-}
-
-/** A number to type, or to change with a thumb. */
-function Stepper({
-  name,
-  label,
-  start,
-  step,
-  min,
-  max,
-  isWhole = false,
-}: {
-  name: string
-  label: string
-  start: number | undefined
-  step: number
-  min: number
-  max: number
-  /** Whole numbers only, such as reps; a weight can have decimals and a minus. */
-  isWhole?: boolean
-}) {
-  const { t } = useTranslation()
-  const id = useId()
-  const input = useRef<HTMLInputElement>(null)
-  const change = (by: number) => {
-    const value = Math.min(max, Math.max(min, Number(input.current!.value) + by))
-    input.current!.value = String(Number(value.toFixed(2)))
-    // Typing tells the form by itself; a press of a button has to.
-    input.current!.dispatchEvent(new Event('input', { bubbles: true }))
-  }
-  const button = `flex size-14 flex-none cursor-pointer items-center justify-center rounded-2xl border-2 border-ink bg-white text-3xl font-semibold ${FOCUS}`
-
-  return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <label htmlFor={id} className="flex-[1_0_6.5rem] font-semibold md:flex-[1_0_100%] md:text-xl">
-        {label}
-      </label>
-      <div className="flex flex-[2_1_11rem] items-center gap-2">
-        <button type="button" aria-label={t('workout.less', { what: label })} onClick={() => change(-step)} className={button}>
-          −
-        </button>
-        <input
-          ref={input}
-          id={id}
-          name={name}
-          type="number"
-          // No inputMode for the weight: phone keyboards for decimals have no minus.
-          inputMode={isWhole ? 'numeric' : undefined}
-          min={min}
-          max={max}
-          step={isWhole ? 1 : 'any'}
-          required
-          placeholder="–"
-          defaultValue={start}
-          className={`${INPUT} px-1! text-center text-2xl font-extrabold [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none`}
-        />
-        <button type="button" aria-label={t('workout.more', { what: label })} onClick={() => change(step)} className={button}>
-          +
-        </button>
-      </div>
     </div>
   )
 }
