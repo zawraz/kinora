@@ -164,12 +164,20 @@ function TrainingActions({ training, step, isNamed = false }: { training: Traini
   if (decision && (!decision.isSkipped || step === null)) {
     const Icon = decision.isSkipped ? CircleSlash : CircleCheck
     return (
-      <p className="flex min-h-14 items-center gap-2 text-lg font-bold">
-        <Icon aria-hidden className="size-6 flex-none" />
-        {t(decision.isSkipped ? 'client.skippedOn' : 'client.completedOn', {
-          day: formatDay(decision.date, currentLanguage()),
-        })}
-      </p>
+      <>
+        <p className="flex min-h-14 flex-[2_1_auto] items-center gap-2 text-lg font-bold">
+          <Icon aria-hidden className="size-6 flex-none" />
+          {t(decision.isSkipped ? 'client.skippedOn' : 'client.completedOn', {
+            day: formatDay(decision.date, currentLanguage()),
+          })}
+        </p>
+        {/* Sets can be corrected after the training too. */}
+        {!decision.isSkipped && exercises.length > 0 && (
+          <Button look="quiet" className="flex-auto" onClick={() => goTo(trainingPath(id))}>
+            {t('workout.correct')}
+          </Button>
+        )}
+      </>
     )
   }
   if (step === null || exercises.length === 0) return null

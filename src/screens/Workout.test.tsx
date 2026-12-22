@@ -186,6 +186,34 @@ describe('a training, card by card', () => {
     expect(card()).toHaveTextContent('Dipy')
   })
 
+  it('opens a saved set to correct it, also once every set is done', async () => {
+    const { unmount } = start([exercise('e1', 'RDL', { sets: 3, results: [todays(2)] })])
+    const saved = screen.getAllByRole('button', { name: /^Popraw serię 1:/ })[0]!
+    await userEvent.click(saved)
+    expect(saved).toHaveAttribute('aria-current', 'step')
+    expect(screen.getByLabelText('Powtórzenia')).toHaveValue(9)
+    expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(82.5)
+    await ruler('Powtórzenia', '{ArrowLeft}')
+    await userEvent.click(button('Popraw serię 1'))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('results:update', {
+      id: 'r2',
+      date: today(),
+      sets: [{ amount: 8, kg: 82.5 }, { amount: 9, kg: 82.5 }],
+    })
+    // Back to the next set, which can also be gone back to by hand.
+    expect(button('Zapisz serię 3')).toBeInTheDocument()
+    await userEvent.click(screen.getAllByRole('button', { name: /^Popraw serię 2:/ })[0]!)
+    await userEvent.click(button(t('client.cancel')))
+    expect(button('Zapisz serię 3')).toBeInTheDocument()
+    unmount()
+    start([exercise('e1', 'RDL', { results: [todays(2)] }), exercise('e2', 'Dipy')])
+    await userEvent.click(button(t('workout.previous')))
+    expect(screen.queryByLabelText('Powtórzenia')).not.toBeInTheDocument()
+    await userEvent.click(screen.getAllByRole('button', { name: /^Popraw serię 2:/ })[0]!)
+    expect(screen.getByLabelText('Powtórzenia')).toHaveValue(9)
+    expect(button('Popraw serię 2')).toBeInTheDocument()
+  })
+
   it('stacks the exercises still to do under the card, in the order they come', async () => {
     start([exercise('e1', 'RDL'), exercise('e2', 'Dipy', { results: [todays(3)] }), exercise('e3', 'Plank'), exercise('e4', 'Wiosłowanie')])
     const article = card().closest('article')!
@@ -214,6 +242,23 @@ describe('a training, card by card', () => {
     await userEvent.click(button(t('workout.complete')))
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('trainings:complete', { id: 't1', step: '1', date: today() })
     expect(window.location.pathname).toBe('/')
+  })
+
+  it('opens a completed training on the day it was done, to correct its sets', async () => {
+    const thatDay = { id: 'r1', date: '2026-01-05', sets: [{ amount: 8, kg: 80 }, { amount: 7, kg: 75 }] }
+    setPage([exercise('e1', 'RDL', { results: [thatDay] })], { decision: { isSkipped: false, date: '2026-01-05' } })
+    render(<Workout id="t1" clientId={ME} />)
+    expect(screen.getByText('2 z 2')).toBeInTheDocument()
+    await userEvent.click(button(t('workout.previous')))
+    await userEvent.click(screen.getAllByRole('button', { name: /^Popraw serię 2:/ })[0]!)
+    expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(75)
+    await ruler('Ciężar, kg', '{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}')
+    await userEvent.click(button('Popraw serię 2'))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('results:update', {
+      id: 'r1',
+      date: '2026-01-05',
+      sets: [{ amount: 8, kg: 80 }, { amount: 7, kg: 80 }],
+    })
   })
 
   it('says that a training is completed, and stays when completing it fails', async () => {

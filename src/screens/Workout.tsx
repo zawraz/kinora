@@ -38,12 +38,14 @@ export function Workout({ id, clientId }: { id: string; clientId: Id<'users'> })
       </main>
     )
   }
-  return <Deck page={page} training={training} />
+  // A completed training opens on the day it was done, for its sets to be corrected.
+  const day = training.decision && !training.decision.isSkipped ? training.decision.date : today()
+  return <Deck page={page} training={training} day={day} />
 }
 
-const doneToday = (exercise: Exercise) => resultsAround(exercise.results, today()).now?.sets ?? []
+const doneOn = (exercise: Exercise, day: string) => resultsAround(exercise.results, day).now?.sets ?? []
 /** Nothing is left to do of an exercise that is gone. */
-const isDone = (exercise: Exercise) => !!exercise.missing || doneToday(exercise).length >= exercise.sets
+const isDone = (exercise: Exercise, day: string) => !!exercise.missing || doneOn(exercise, day).length >= exercise.sets
 
 /**
  * How the rulers are marked. Reps are far apart with a number each, as few sets go past 14; weights
@@ -60,12 +62,12 @@ export const lowestAim = (target: string) => {
 }
 
 /** The training as a deck: a card for each exercise, then the summary. */
-function Deck({ page, training }: { page: ClientPage; training: Training }) {
+function Deck({ page, training, day }: { page: ClientPage; training: Training; day: string }) {
   const { t } = useTranslation()
   const { exercises, name, color } = training
   // Coming back during a training opens the first card not done yet.
   const [chosen, setChosen] = useState(() => {
-    const next = exercises.findIndex((exercise) => !isDone(exercise))
+    const next = exercises.findIndex((exercise) => !isDone(exercise, day))
     return next === -1 ? exercises.length : next
   })
   // The coach can take exercises out meanwhile.
@@ -93,18 +95,18 @@ function Deck({ page, training }: { page: ClientPage; training: Training }) {
               type="button"
               aria-current={position === index ? 'step' : undefined}
               onClick={() => setChosen(position)}
-              className={`min-h-16 cursor-pointer rounded-2xl px-4 py-3 text-left ${FOCUS} ${position === index ? TRAINING_COLORS[color] : isDone(each) ? 'bg-panel' : 'bg-quiet'}`}
+              className={`min-h-16 cursor-pointer rounded-2xl px-4 py-3 text-left ${FOCUS} ${position === index ? TRAINING_COLORS[color] : isDone(each, day) ? 'bg-panel' : 'bg-quiet'}`}
             >
               <span className="block text-lg font-semibold wrap-anywhere">{nameOf(each, t)}</span>
-              {!each.missing && t('workout.setsOf', { done: doneToday(each).length, all: each.sets })}
+              {!each.missing && t('workout.setsOf', { done: doneOn(each, day).length, all: each.sets })}
             </button>
           ))}
         </nav>
         <div className="flex min-w-0 flex-1 flex-col">
           {exercise ? (
-            <Card key={exercise.id} training={training} index={index} exercise={exercise} onGo={setChosen} />
+            <Card key={exercise.id} training={training} day={day} index={index} exercise={exercise} onGo={setChosen} />
           ) : (
-            <Summary training={training} step={page.current} onGo={setChosen} />
+            <Summary training={training} day={day} step={page.current} onGo={setChosen} />
           )}
         </div>
         <div className={exercise ? 'hidden xl:block' : ''}>
@@ -117,11 +119,14 @@ function Deck({ page, training }: { page: ClientPage; training: Training }) {
 
 function Card({
   training: { id: trainingId, color, exercises },
+  day,
   index,
   exercise,
   onGo,
 }: {
   training: Training
+  /** The day the sets are for: today, or the day a completed training was done. */
+  day: string
   index: number
   exercise: Exercise
   onGo: (index: number) => void
@@ -133,27 +138,34 @@ function Card({
   const update = useMutation(api.results.update)
   const language = currentLanguage()
   const { id, sets, measure, note, results, missing } = exercise
-  const { now, before } = resultsAround(results, today())
+  const { now, before } = resultsAround(results, day)
   const done = now?.sets ?? []
-  const isFull = isDone(exercise)
+  const isFull = isDone(exercise, day)
   const isLast = index === exercises.length - 1
   // The exercises still to do lie under this one, in the order they come after it.
-  const pending = [...exercises.slice(index + 1), ...exercises.slice(0, index)].filter((each) => !isDone(each))
+  const pending = [...exercises.slice(index + 1), ...exercises.slice(0, index)].filter((each) => !isDone(each, day))
   const under = pending.slice(0, 3).reverse()
   // Every set is saved at once, so nothing is lost when the phone goes back into the pocket.
+  // A set already saved can be opened again, to correct a mistake; otherwise the fields are for the next one.
+  const [editing, setEditing] = useState<number | null>(null)
+  const place = editing ?? done.length
+  const fixing = editing === null ? undefined : done[editing]
   const { save, state } = useSaving(async (data: FormData) => {
     // 0 kg is how a set without a weight is entered.
     const kg = Number(data.get('kg'))
-    const all = [...done, { amount: Number(data.get('amount')), kg: kg === 0 ? null : kg }]
-    await (now ? update({ id: now.id, date: now.date, sets: all }) : create({ exerciseId: id, date: today(), sets: all }))
+    const set = { amount: Number(data.get('amount')), kg: kg === 0 ? null : kg }
+    const all = editing === null ? [...done, set] : done.map((each, position) => (position === editing ? set : each))
+    await (now ? update({ id: now.id, date: now.date, sets: all }) : create({ exerciseId: id, date: day, sets: all }))
+    setEditing(null)
   })
   // The same set in the round before, also marked on the rulers to go by. Without one, the reps
   // start at the coach's lowest aim, and the weight at the one just used.
-  const last = before?.sets[done.length] ?? before?.sets.at(-1)
-  const startAmount = last?.amount ?? lowestAim(exercise.target) ?? done.at(-1)?.amount
+  const last = before?.sets[place] ?? before?.sets.at(-1)
+  const startAmount = fixing?.amount ?? last?.amount ?? lowestAim(exercise.target) ?? done.at(-1)?.amount
   const lastKg = last ? (last.kg ?? 0) : undefined
   // A set without a weight shows as 0, once there is a set to go by.
-  const startKg = lastKg ?? (done.length > 0 ? (done.at(-1)!.kg ?? 0) : undefined)
+  const startKg = fixing ? (fixing.kg ?? 0) : (lastKg ?? (done.length > 0 ? (done.at(-1)!.kg ?? 0) : undefined))
+  const isWriting = editing !== null || !isFull
   // A set is saved only with both numbers; skipping needs neither.
   const form = useRef<HTMLFormElement>(null)
   const [isFilled, setIsFilled] = useState(false)
@@ -184,20 +196,36 @@ function Card({
               <ol aria-label={t('client.sets')} className="grid grid-cols-3 gap-2">
                 {Array.from({ length: Math.max(sets, done.length) }, (_, position) => {
                   const set = done[position]
-                  const look = set
-                    ? 'border-2 border-ink bg-ink text-white'
-                    : `border-2 border-ink ${position === done.length ? 'bg-signal' : 'bg-white'}`
+                  const text = set ? formatSets([set], measure, language) : t('client.set', { number: position + 1 })
+                  const isHere = isWriting && position === place
+                  const look = isHere
+                    ? 'border-2 border-ink bg-signal text-ink'
+                    : set
+                      ? 'border-2 border-ink bg-ink text-white'
+                      : 'border-2 border-ink bg-white'
+                  const box = `flex min-h-14 w-full items-center justify-center rounded-2xl px-1 text-center font-bold md:text-xl ${look}`
+                  // A saved set opens to be corrected; the next one goes back to it.
+                  const opens = set ? position : position === done.length && editing !== null ? null : undefined
                   return (
-                    <li
-                      key={position}
-                      className={`flex min-h-14 items-center justify-center rounded-2xl px-1 text-center font-bold md:text-xl ${look}`}
-                    >
-                      {set ? formatSets([set], measure, language) : t('client.set', { number: position + 1 })}
+                    <li key={position} className="flex">
+                      {opens === undefined ? (
+                        <span className={box}>{text}</span>
+                      ) : (
+                        <button
+                          type="button"
+                          aria-current={isHere ? 'step' : undefined}
+                          aria-label={set ? t('workout.changeSet', { number: position + 1, set: text }) : undefined}
+                          onClick={() => setEditing(opens === editing ? null : opens)}
+                          className={`${box} cursor-pointer ${FOCUS}`}
+                        >
+                          {text}
+                        </button>
+                      )}
                     </li>
                   )
                 })}
               </ol>
-              {!isFull && (
+              {isWriting && (
                 <form
                   ref={form}
                   id={formId}
@@ -207,8 +235,8 @@ function Card({
                     void save(new FormData(event.currentTarget))
                   }}
                 >
-                  {/* A saved set brings fresh fields for the next one. */}
-                  <div key={done.length} className="grid gap-3 md:grid-cols-2 md:gap-6">
+                  {/* A saved set, or another one opened, brings fresh fields. */}
+                  <div key={`${place}:${done.length}`} className="grid gap-3 md:grid-cols-2 md:gap-6">
                     <Ruler
                       name="amount"
                       label={t(`client.quantities.${measure}`)}
@@ -257,7 +285,16 @@ function Card({
             <ChevronLeft aria-hidden className="size-6" />
           </Button>
         )}
-        {isFull ? (
+        {editing !== null ? (
+          <>
+            <Button look="quiet" className="flex-1 px-3!" onClick={() => setEditing(null)}>
+              {t('client.cancel')}
+            </Button>
+            <Button type="submit" form={formId} look="action" className="flex-2 px-3!" disabled={state === 'saving' || !isFilled}>
+              {t('workout.saveChange', { number: editing + 1 })}
+            </Button>
+          </>
+        ) : isFull ? (
           <Button look="action" className="flex-1" onClick={() => onGo(index + 1)}>
             {t(isLast ? 'workout.finish' : 'workout.next')}
           </Button>
@@ -295,9 +332,11 @@ function Peek({ name, className }: { name: string; className: string }) {
 function Summary({
   training,
   step,
+  day,
   onGo,
 }: {
   training: Training
+  day: string
   step: string | null
   onGo: (index: number) => void
 }) {
@@ -315,10 +354,10 @@ function Summary({
   const counts = [
     {
       label: t('client.setsDone'),
-      done: sum((each) => Math.min(doneToday(each).length, each.sets)),
+      done: sum((each) => Math.min(doneOn(each, day).length, each.sets)),
       all: sum(({ sets }) => sets),
     },
-    { label: t('workout.cardsDone'), done: exercises.filter(isDone).length, all: exercises.length },
+    { label: t('workout.cardsDone'), done: exercises.filter((each) => isDone(each, day)).length, all: exercises.length },
   ]
   return (
     <div className="flex flex-col gap-8">
