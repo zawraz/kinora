@@ -109,7 +109,7 @@ export function Ruler({
           placeholder="–"
           value={text}
           onChange={(event) => setText(event.target.value)}
-          className={`h-13 w-28 border-0 border-b-3 border-dashed border-ink bg-transparent px-1 text-center text-3xl font-extrabold [appearance:textfield] placeholder:text-ink/50 [&::-webkit-inner-spin-button]:appearance-none ${FOCUS}`}
+          className={`h-11 w-24 border-0 border-b-3 border-dashed border-ink bg-transparent px-1 text-center text-2xl font-extrabold md:h-13 md:w-28 md:text-3xl short:h-10 short:text-2xl tiny:h-8 tiny:text-xl [appearance:textfield] placeholder:text-ink/50 [&::-webkit-inner-spin-button]:appearance-none ${FOCUS}`}
         />
       </div>
       <div
@@ -125,14 +125,14 @@ export function Ruler({
         onPointerUp={up}
         onPointerCancel={up}
         onKeyDown={key}
-        className={`relative h-22 cursor-ew-resize touch-none overflow-hidden border-3 border-ink bg-white select-none ${FOCUS}`}
+        className={`relative h-20 cursor-ew-resize md:h-22 short:h-16 tiny:h-15 touch-none overflow-hidden border-3 border-ink bg-white select-none ${FOCUS}`}
       >
         {marks.map((mark) => {
           const isLabel = isEvery(mark, scale.labelEvery)
           const height = isEvery(mark, scale.longEvery)
-            ? 'h-7.5'
+            ? 'h-7.5 short:h-5'
             : isEvery(mark, scale.midEvery)
-              ? 'h-5.5'
+              ? 'h-5.5 short:h-4'
               : isEvery(mark, 1)
                 ? 'h-3.5'
                 : 'h-2'
@@ -145,7 +145,7 @@ export function Ruler({
             >
               <span className={`absolute top-0 -ml-px block w-0.5 bg-ink ${height}`} />
               {isLabel && (
-                <span className="absolute top-8.5 -translate-x-1/2 text-sm font-bold">
+                <span className="absolute top-8.5 -translate-x-1/2 text-sm font-bold short:top-5">
                   {mark < 0 ? `−${-mark}` : mark}
                 </span>
               )}
@@ -155,7 +155,7 @@ export function Ruler({
         {last !== undefined && Math.abs(last - value) <= AROUND * scale.step && (
           <span
             aria-hidden
-            className="absolute bottom-1 left-1/2 z-10 flex flex-col items-center"
+            className="absolute bottom-1 left-1/2 z-10 flex flex-col items-center short:bottom-0.5"
             style={{ transform: `translateX(calc(-50% + ${((last - value) / scale.step) * scale.gap}px))` }}
           >
             <span className="size-0 border-x-5 border-b-5 border-x-transparent border-b-ink" />
