@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
 import { Button } from '../components/Button'
 import { Title } from '../components/Title'
-import { YourPlan } from '../components/YourPlan'
 import { clientPath, goTo, INVITE } from '../lib/path'
 
 /** Where a coach lands. Their board will take its place. */
@@ -14,7 +13,6 @@ export function Home({ name }: { name: string | null }) {
     <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 md:max-w-5xl md:gap-8 p-6 md:justify-center">
       <Title>{name ? t('home.greeting', { name }) : t('home.greetingNoName')}</Title>
       <Clients />
-      <YourPlan />
     </main>
   )
 }

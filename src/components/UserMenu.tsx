@@ -3,17 +3,19 @@ import { ChevronDown, LogOut, Settings, UserRound } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { goTo, HOME, SETTINGS, usePath } from '../lib/path'
+import { YourPlan } from './YourPlan'
 
 const ITEM =
   'flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-xl px-4 text-left text-lg font-semibold hover:bg-quiet focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-action md:min-h-14 md:text-xl'
 const ICON = 'size-5 flex-none md:size-6'
 
-/** The signed-in user in the header. It opens a menu with the settings and signing out. */
+/** The signed-in user in the header. It opens a menu with their billing plan, the settings and signing out. */
 export function UserMenu({ name, picture }: { name: string | null; picture: string | null }) {
   const { t } = useTranslation()
   const { signOut } = useAuthActions()
   const path = usePath()
   const menuId = useId()
+  const planId = useId()
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
@@ -61,11 +63,11 @@ export function UserMenu({ name, picture }: { name: string | null; picture: stri
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         onClick={() => setOpen(!open)}
-        className="flex h-12 max-w-full cursor-pointer items-center gap-2 rounded-2xl bg-quiet px-1.5 text-lg font-semibold focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-action md:h-14 md:gap-3 md:text-xl"
+        className="flex h-11 max-w-full cursor-pointer items-center gap-2 rounded-2xl bg-quiet px-1 text-lg font-semibold focus-visible:outline-3 focus-visible:outline-offset-1 focus-visible:outline-action"
       >
         <Avatar name={name} picture={picture} />
         {name && <span className="max-w-64 truncate">{name}</span>}
-        <ChevronDown aria-hidden className={`${ICON} mr-1`} />
+        <ChevronDown aria-hidden className="mr-1 size-5 flex-none" />
       </button>
       {open && (
         <div
@@ -73,9 +75,11 @@ export function UserMenu({ name, picture }: { name: string | null; picture: stri
           id={menuId}
           role="menu"
           aria-label={t('userMenu.label')}
+          aria-describedby={planId}
           onKeyDown={onKeyDown}
-          className="absolute top-full right-0 z-40 mt-2 w-max min-w-full rounded-2xl bg-white p-2 shadow-xl ring-1 ring-grid"
+          className="absolute top-full right-0 z-40 mt-2 w-max max-w-[calc(100vw-3rem)] min-w-full rounded-2xl bg-white p-2 shadow-xl ring-1 ring-grid"
         >
+          <YourPlan id={planId} />
           <button
             type="button"
             role="menuitem"
@@ -115,7 +119,7 @@ export function UserMenu({ name, picture }: { name: string | null; picture: stri
 /** The Google account's picture; without one, or when it doesn't load, the name's first letter. */
 function Avatar({ name, picture }: { name: string | null; picture: string | null }) {
   const [broken, setBroken] = useState<string | null>(null)
-  const shape = 'size-9 flex-none rounded-xl md:size-11'
+  const shape = 'size-9 flex-none rounded-xl'
 
   if (picture && picture !== broken)
     return (

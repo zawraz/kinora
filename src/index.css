@@ -3,6 +3,7 @@
 /* The deck of cards: each training has its colour, violet is for actions. */
 @theme {
   --font-sans: 'Rubik Variable', Arial, sans-serif;
+  --spacing-header: 3.25rem;
   --color-ink: #232323;
   --color-action: #5b2bd9;
   --color-panel: #e9e1ff;
@@ -40,6 +41,8 @@
   /* Every size is in rem, so this scales the whole app: the browser's own size up to a full HD
      window, then growing with it. The fixed part keeps browser zoom working on big screens. */
   font-size: max(100%, 25% + min(0.6vw, 1.2vh));
+  /* What the browser scrolls to, such as a focused field, ends up below the header. */
+  scroll-padding-top: 4rem;
 }
 
 /* Nothing scrolls behind an open sheet. */

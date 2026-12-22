@@ -111,9 +111,11 @@ it.each(['coach', 'client'] as const)('greets a %s, shows their plan and signs t
   render(<App online />)
   expect(screen.getByRole('heading')).toHaveTextContent('Cześć, Ola!')
   expect(screen.getByText(t(role === 'coach' ? 'home.noClients' : 'home.noCoach'))).toBeInTheDocument()
-  expect(screen.getByText(t('billing.plans.free'))).toBeInTheDocument()
+  // The billing plan is only in the menu.
+  expect(screen.queryByText(t('billing.plans.free'))).not.toBeInTheDocument()
   expect(screen.queryByText(t('userMenu.signOut'))).not.toBeInTheDocument()
   await openMenu()
+  expect(screen.getByRole('menu')).toHaveAccessibleDescription(/darmowy, bez limitów/)
   await userEvent.click(screen.getByRole('menuitem', { name: t('userMenu.signOut') }))
   expect(backend.signOut).toHaveBeenCalledOnce()
   expect(screen.queryByRole('group', { name: t('roleSwitch.label') })).not.toBeInTheDocument()
