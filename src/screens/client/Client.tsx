@@ -9,6 +9,7 @@ import { formatWeek, today, weekStart } from '../../lib/dates'
 import { goBack } from '../../lib/path'
 import { NewComments } from './Comments'
 import { Plan } from './Plan'
+import { PreparedNotice } from './PreparedNotice'
 
 /** A client as their coach sees them: the week on the body map, and every training with its progress. */
 export function Client({ id }: { id: string }) {
@@ -39,6 +40,7 @@ export function Client({ id }: { id: string }) {
           {t('client.back')}
         </Button>
       </div>
+      <PreparedNotice client={client} />
       <NewComments clientId={client.id} />
       <Plan client={client} week={week} />
     </main>

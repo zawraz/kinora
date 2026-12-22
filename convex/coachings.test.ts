@@ -34,9 +34,9 @@ it('tells the coach how each client is doing', async () => {
   const card = async () => (await coach.as.query(api.coachings.board, { weekStart: '2026-12-14' }))[0]!
   expect(await card()).toMatchObject({ name: 'Marek', hasPlan: false, toReview: 0, newComments: 0 })
 
-  const a = await coach.as.mutation(api.trainings.create, { clientId, name: 'A' })
-  const b = await coach.as.mutation(api.trainings.create, { clientId, name: 'B' })
-  await coach.as.mutation(api.programs.setCycle, { clientId, cycle: { kind: 'simple', repeats: 2 } })
+  const a = await coach.as.mutation(api.trainings.create, { plan: { clientId }, name: 'A' })
+  const b = await coach.as.mutation(api.trainings.create, { plan: { clientId }, name: 'B' })
+  await coach.as.mutation(api.programs.setCycle, { plan: { clientId }, cycle: { kind: 'simple', repeats: 2 } })
   await client.as.mutation(api.trainings.complete, { id: a, step: '1', date: '2026-12-13' })
   await client.as.mutation(api.trainings.skip, { id: b, step: '1', date: '2026-12-14' })
   await client.as.mutation(api.trainings.complete, { id: b, step: '2', date: '2026-12-15' })

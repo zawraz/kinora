@@ -143,7 +143,7 @@ describe('changing it', () => {
     await userEvent.type(sheet().getByLabelText(t('cycle.repeats')), '4')
     await userEvent.click(button(t('client.save')))
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('programs:setCycle', {
-      clientId: 'u2',
+      plan: { clientId: 'u2' },
       cycle: { kind: 'simple', repeats: 4 },
     })
   })
@@ -255,7 +255,7 @@ describe('changing it', () => {
     expect(screen.getByText(t('client.noTrainings'))).toBeInTheDocument()
     await userEvent.click(button(t('client.addTraining')))
     await userEvent.type(screen.getByLabelText(t('client.trainingName')), 'Trening A{Enter}')
-    expect(backend.mutate).toHaveBeenLastCalledWith('trainings:create', { clientId: 'u2', name: 'Trening A' })
+    expect(backend.mutate).toHaveBeenLastCalledWith('trainings:create', { plan: { clientId: 'u2' }, name: 'Trening A' })
   })
 
   it('renames a training', async () => {

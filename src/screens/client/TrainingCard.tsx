@@ -10,7 +10,7 @@ import { formatDay, today } from '../../lib/dates'
 import { goTo, trainingPath } from '../../lib/path'
 import { aimOf, changeOf, formatSets, nameOf, pointsOf, quantitiesOf, type Exercise, type Training } from '../../lib/progress'
 import { TRAINING_COLORS } from '../../lib/trainingColors'
-import type { Open } from './Plan'
+import type { Open } from './TrainingList'
 import { SkipTraining } from './SkipTraining'
 
 const FOCUS = 'focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action'
@@ -25,6 +25,7 @@ export function TrainingCard({
   viewer,
   week,
   step,
+  isPrepared,
   onOpen,
 }: {
   training: Training
@@ -32,6 +33,8 @@ export function TrainingCard({
   week: string
   /** The step the client is at; null when their cycle is over. */
   step: string | null
+  /** Whether nobody follows the plan yet, so that there may be no results to miss. */
+  isPrepared: boolean
   onOpen: (open: Open) => void
 }) {
   const { t } = useTranslation()
@@ -86,6 +89,7 @@ export function TrainingCard({
               key={exercise.id}
               exercise={exercise}
               week={week}
+              isPrepared={isPrepared}
               onOpen={() => onOpen({ kind: 'exercise', id: exercise.id })}
             />
           ))}
@@ -115,7 +119,17 @@ export function TrainingCard({
 }
 
 /** Opens the exercise. Until then, the mouse or the keyboard on it shows a preview of its graph. */
-function ExerciseRow({ exercise, week, onOpen }: { exercise: Exercise; week: string; onOpen: () => void }) {
+function ExerciseRow({
+  exercise,
+  week,
+  isPrepared,
+  onOpen,
+}: {
+  exercise: Exercise
+  week: string
+  isPrepared: boolean
+  onOpen: () => void
+}) {
   const { t } = useTranslation()
   const [preview, setPreview] = useState<'above' | 'below' | null>(null)
   const language = currentLanguage()
@@ -151,7 +165,7 @@ function ExerciseRow({ exercise, week, onOpen }: { exercise: Exercise; week: str
         <span className="min-w-0 flex-[1_1_12rem]">
           <span className="block text-lg leading-snug font-bold wrap-anywhere md:text-xl">
             {nameOf(exercise, t)}
-            {latest && latest.date >= week && (
+            {!isPrepared && latest && latest.date >= week && (
               <Check
                 role="img"
                 aria-label={t('client.doneThisWeek')}
@@ -174,7 +188,7 @@ function ExerciseRow({ exercise, week, onOpen }: { exercise: Exercise; week: str
             </span>
           )}
         </span>
-        <span className="font-semibold">{progress ?? t('client.noResults')}</span>
+        <span className="font-semibold">{progress ?? (isPrepared ? '' : t('client.noResults'))}</span>
       </button>
       {preview && progress && (
         <div

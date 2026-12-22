@@ -8,7 +8,12 @@ import { vOwnFields } from './model/ownExercises'
 import { vRole } from './model/roles'
 import { vExerciseFields, vOwnInPlan, vSet, vTrainingColor } from './model/trainings'
 
-const inTraining = { trainingId: v.id('trainings'), endedAt: v.optional(v.number()) }
+const inTraining = {
+  trainingId: v.id('trainings'),
+  endedAt: v.optional(v.number()),
+  /** The exercise this one goes on from, in an earlier plan of the same client: they share their results. */
+  lineId: v.optional(v.id('exercises')),
+}
 
 export default defineSchema({
   // Google account ids and sessions live in the Convex Auth components.
@@ -50,15 +55,32 @@ export default defineSchema({
   })
     .index('by_coachId_and_endedAt', ['coachId', 'endedAt'])
     .index('by_clientId_and_endedAt', ['clientId', 'endedAt']),
-  // A client's training plan over time: how often its trainings are repeated. A client has at most
-  // one that is active; the others are their history.
+  // A training plan over time: how often its trainings are repeated. `state` says what it is:
+  // - `template`: a coach's own, for no client in particular;
+  // - `draft`: being prepared for a client, who doesn't see it yet;
+  // - `next`: confirmed, waiting for the client to finish the active one;
+  // - `active`: what the client follows now;
+  // - `ended`: the client's history.
+  // A client has at most one that is active, one that is next and one draft.
   programs: defineTable({
-    clientId: v.id('users'),
+    /** Missing on templates. */
+    clientId: v.optional(v.id('users')),
     /** Who wrote it; missing when the client had no coach by the time the row was made. */
     coachId: v.optional(v.id('users')),
-    state: v.union(v.literal('active'), v.literal('ended')),
+    state: v.union(
+      v.literal('template'),
+      v.literal('draft'),
+      v.literal('next'),
+      v.literal('active'),
+      v.literal('ended'),
+    ),
+    name: v.optional(v.string()),
     cycle: vCycle,
-  }).index('by_clientId_and_state', ['clientId', 'state']),
+    /** The day it became active; missing for a client's first plan, which has everything from the start. */
+    startedOn: v.optional(v.string()),
+  })
+    .index('by_clientId_and_state', ['clientId', 'state'])
+    .index('by_coachId_and_state', ['coachId', 'state']),
 
   // The steps of a plan a client has been through: how many trainings they completed and skipped.
   // `finishedOn` is the day of the last one.
@@ -75,7 +97,8 @@ export default defineSchema({
   // plan; they stay, because results point at them. Without `programId` they are from before there
   // were programs; see convex/model/programs.ts.
   trainings: defineTable({
-    clientId: v.id('users'),
+    /** Missing until the plan is active, so that nothing of it shows or counts before that. */
+    clientId: v.optional(v.id('users')),
     programId: v.optional(v.id('programs')),
     name: v.string(),
     color: vTrainingColor,
@@ -112,10 +135,13 @@ export default defineSchema({
   results: defineTable({
     clientId: v.id('users'),
     exerciseId: v.id('exercises'),
+    /** The exercise's own `lineId`. */
+    lineId: v.optional(v.id('exercises')),
     date: v.string(),
     sets: v.array(vSet),
   })
     .index('by_exerciseId_and_date', ['exerciseId', 'date'])
+    .index('by_clientId_and_lineId_and_date', ['clientId', 'lineId', 'date'])
     .index('by_clientId_and_date', ['clientId', 'date']),
 
   // Which trainings a client completed or skipped in a step of their plan, and on what day,

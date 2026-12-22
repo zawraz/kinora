@@ -14,10 +14,10 @@ async function setupPlan(repeats = 1) {
   const client = await signInAs(t, { name: 'Marek', role: 'client' })
   const clientId = client.userId
   await t.run((ctx) => ctx.db.insert('coachings', { coachId: coach.userId, clientId }))
-  const a = await coach.as.mutation(api.trainings.create, { clientId, name: 'A' })
-  const b = await coach.as.mutation(api.trainings.create, { clientId, name: 'B' })
+  const a = await coach.as.mutation(api.trainings.create, { plan: { clientId }, name: 'A' })
+  const b = await coach.as.mutation(api.trainings.create, { plan: { clientId }, name: 'B' })
   const setCycle = (repeats: number) =>
-    coach.as.mutation(api.programs.setCycle, { clientId, cycle: { kind: 'simple', repeats } })
+    coach.as.mutation(api.programs.setCycle, { plan: { clientId }, cycle: { kind: 'simple', repeats } })
   if (repeats > 1) await setCycle(repeats)
   const page = async () => (await coach.as.query(api.trainings.ofClient, { clientId, weekStart: DAY }))!
   const decisions = async () => (await page()).trainings.map(({ decision }) => decision && (decision.isSkipped ? 'skipped' : 'completed'))
@@ -75,8 +75,8 @@ describe('a simple cycle', () => {
       await expect(stranger.as.mutation(decide, args)).rejects.toThrow('NOT_YOUR_CLIENT')
     }
     const cycle = { kind: 'simple' as const, repeats: 3 }
-    await expect(client.as.mutation(api.programs.setCycle, { clientId, cycle })).rejects.toThrow('NOT_ALLOWED')
-    await expect(stranger.as.mutation(api.programs.setCycle, { clientId, cycle })).rejects.toThrow('NOT_YOUR_CLIENT')
+    await expect(client.as.mutation(api.programs.setCycle, { plan: { clientId }, cycle })).rejects.toThrow('NOT_ALLOWED')
+    await expect(stranger.as.mutation(api.programs.setCycle, { plan: { clientId }, cycle })).rejects.toThrow('NOT_YOUR_CLIENT')
   })
 
   it('can be made longer or shorter, but keeps the rounds begun', async () => {
@@ -111,5 +111,119 @@ describe('a simple cycle', () => {
     await setCycle(2)
     expect(await page()).toMatchObject({ current: '1', trainings: [{ decision: { date: DAY } }, { decision: null }] })
     expect(await t.run((ctx) => ctx.db.query('programs').withIndex('by_clientId_and_state', (q) => q.eq('clientId', clientId)).take(9))).toHaveLength(1)
+  })
+})
+
+/** A template of the coach's with one training of one exercise. */
+async function setupTemplate(repeats = 2) {
+  const setup = await setupPlan(repeats)
+  const { coach } = setup
+  const template = await coach.as.mutation(api.programs.createTemplate, { name: 'Siła' })
+  const trainingId = await coach.as.mutation(api.trainings.create, { plan: { programId: template }, name: 'T' })
+  const exerciseId = await coach.as.mutation(api.exercises.create, { trainingId, fields: RDL })
+  await coach.as.mutation(api.programs.setCycle, { plan: { programId: template }, cycle: { kind: 'simple', repeats: 3 } })
+  const prepared = (id: string) => coach.as.query(api.programs.prepared, { id })
+  const confirm = (id: Id<'programs'>, start: 'now' | 'after') =>
+    coach.as.mutation(api.programs.confirm, { id, start, today: '2026-12-20' })
+  return { ...setup, template, trainingId, exerciseId, prepared, confirm }
+}
+
+describe('a template', () => {
+  it('is listed, renamed and deleted by its coach', async () => {
+    const { t, coach, template, prepared } = await setupTemplate()
+    await coach.as.mutation(api.programs.rename, { id: template, name: ' Masa ' })
+    expect(await coach.as.query(api.programs.templates, {})).toMatchObject([
+      { id: template, name: 'Masa', cycle: { repeats: 3 }, trainings: ['T'] },
+    ])
+    await coach.as.mutation(api.programs.remove, { id: template })
+    expect(await coach.as.query(api.programs.templates, {})).toEqual([])
+    expect(await prepared(template)).toBeNull()
+    expect(await t.run((ctx) => ctx.db.query('exercises').take(9))).toEqual([])
+  })
+
+  it('gives a client a copy that has nothing more to do with it', async () => {
+    const { coach, client, clientId, template, exerciseId, prepared, confirm, page } = await setupTemplate()
+    const draft = await coach.as.mutation(api.programs.prepare, { clientId, from: template })
+    expect(await prepared(draft)).toMatchObject({ state: 'draft', client: { name: 'Marek' }, isClientBusy: true })
+    // Adjusted for this client, who still sees the old plan.
+    const copy = (await prepared(draft))!.trainings[0]!
+    await coach.as.mutation(api.exercises.update, { id: copy.exercises[0]!.id, fields: { ...RDL, sets: 5 } })
+    expect(await page()).toMatchObject({ draft, trainings: [{ name: 'A' }, { name: 'B' }] })
+    const clientPage = await client.as.query(api.trainings.ofClient, { clientId, weekStart: DAY })
+    expect(clientPage).toMatchObject({ draft: null, trainings: [{ name: 'A' }, { name: 'B' }] })
+
+    await confirm(draft, 'now')
+    await coach.as.mutation(api.exercises.update, { id: exerciseId, fields: { ...RDL, sets: 1 } })
+    expect(await page()).toMatchObject({
+      draft: null, current: '1', cycle: { repeats: 3 }, trainings: [{ name: 'T', exercises: [{ sets: 5 }] }],
+    })
+    expect((await prepared(template))!.trainings[0]!.exercises[0]!.sets).toBe(1)
+    expect(await prepared(draft)).toBeNull()
+  })
+
+  it('is closed to everyone but its coach', async () => {
+    const { t, coach, client, clientId, template, trainingId, exerciseId } = await setupTemplate()
+    const other = await signInAs(t, { role: 'coach' })
+    const draft = await coach.as.mutation(api.programs.prepare, { clientId, from: template })
+    for (const who of [other.as, client.as, t]) {
+      for (const id of [template, draft]) {
+        expect(await who.query(api.programs.prepared, { id })).toBeNull()
+        await expect(who.mutation(api.programs.rename, { id, name: 'X' })).rejects.toThrow('PLAN_NOT_FOUND')
+        await expect(who.mutation(api.programs.remove, { id })).rejects.toThrow('PLAN_NOT_FOUND')
+        await expect(who.mutation(api.programs.confirm, { id, start: 'now', today: DAY })).rejects.toThrow('PLAN_NOT_FOUND')
+        await expect(who.mutation(api.trainings.create, { plan: { programId: id }, name: 'X' })).rejects.toThrow('PLAN_NOT_FOUND')
+      }
+      await expect(who.mutation(api.trainings.remove, { id: trainingId })).rejects.toThrow('PLAN_NOT_FOUND')
+      await expect(who.mutation(api.exercises.update, { id: exerciseId, fields: RDL })).rejects.toThrow('PLAN_NOT_FOUND')
+      await expect(who.mutation(api.programs.prepare, { clientId, from: template })).rejects.toThrow(/NOT_YOUR_CLIENT|NOT_ALLOWED/)
+    }
+    expect(await other.as.query(api.programs.templates, {})).toEqual([])
+    // Nor may the coach use someone else's template, or do in one what only a client's plan has.
+    const theirs = await other.as.mutation(api.programs.createTemplate, { name: 'Y' })
+    await expect(coach.as.mutation(api.programs.prepare, { clientId, from: theirs })).rejects.toThrow('PLAN_NOT_FOUND')
+    await expect(
+      coach.as.mutation(api.results.create, { exerciseId, date: DAY, sets: [{ amount: 1, kg: null }] }),
+    ).rejects.toThrow('NOT_ALLOWED')
+  })
+})
+
+describe('a plan for a client', () => {
+  it('can wait until the one they have is over', async () => {
+    const { coach, clientId, a, b, template, confirm, page, complete, prepared } = await setupTemplate(1)
+    const first = await coach.as.mutation(api.programs.prepare, { clientId, from: template })
+    await expect(coach.as.mutation(api.programs.prepare, { clientId, from: template })).rejects.toThrow('DRAFT_EXISTS')
+    await confirm(first, 'after')
+    // Another one for later takes its place.
+    const next = await coach.as.mutation(api.programs.prepare, { clientId, from: template })
+    await confirm(next, 'after')
+    expect(await prepared(first)).toBeNull()
+    expect(await page()).toMatchObject({ next, draft: null, trainings: [{ name: 'A' }, { name: 'B' }] })
+    await complete(a)
+    await complete(b)
+    expect(await page()).toMatchObject({ next: null, current: '1', steps: [{}, {}, {}], trainings: [{ name: 'T' }] })
+  })
+
+  it('starts at once when there is nothing left to do', async () => {
+    const { t, coach, a, b, clientId, template, confirm, page, complete } = await setupTemplate(1)
+    await complete(a)
+    await complete(b)
+    const draft = await coach.as.mutation(api.programs.prepare, { clientId, from: template })
+    await confirm(draft, 'after')
+    expect(await page()).toMatchObject({ next: null, current: '1', trainings: [{ name: 'T' }] })
+    // The old plan stays, but closed.
+    await expect(complete(a, '1')).rejects.toThrow('TRAINING_NOT_FOUND')
+    expect(await t.run((ctx) => ctx.db.query('completions').take(9))).toHaveLength(2)
+  })
+
+  it('needs a training, and a client who is still the coach’s', async () => {
+    const { t, coach, clientId, confirm } = await setupTemplate()
+    const empty = await coach.as.mutation(api.programs.createTemplate, { name: 'E' })
+    const draft = await coach.as.mutation(api.programs.prepare, { clientId, from: empty })
+    await expect(confirm(draft, 'now')).rejects.toThrow('PLAN_EMPTY')
+    await t.run(async (ctx) => {
+      const coaching = await ctx.db.query('coachings').unique()
+      await ctx.db.patch('coachings', coaching!._id, { endedAt: 1 })
+    })
+    await expect(confirm(draft, 'now')).rejects.toThrow('PLAN_NOT_FOUND')
   })
 })

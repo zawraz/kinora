@@ -92,6 +92,26 @@ export async function activeExercises(ctx: QueryCtx, trainingId: Id<'trainings'>
     .take(MAX_EXERCISES)
 }
 
+/**
+ * The plan, when it belongs to no client yet (a template, a draft or the next one) and the signed-in
+ * coach is preparing it.
+ */
+export async function requirePrepared(ctx: QueryCtx, id: Id<'programs'>): Promise<Doc<'programs'>> {
+  const program = await preparedProgram(ctx, id)
+  if (!program) throw new ConvexError({ code: 'PLAN_NOT_FOUND' })
+  return program
+}
+
+/** Like `requirePrepared`, but null instead of throwing. */
+export async function preparedProgram(ctx: QueryCtx, id: Id<'programs'>): Promise<Doc<'programs'> | null> {
+  const user = await currentUser(ctx)
+  const program = await ctx.db.get('programs', id)
+  if (user?.role !== 'coach' || program?.coachId !== user._id) return null
+  if (program.state === 'active' || program.state === 'ended') return null
+  // A client who has left this coach takes the plans prepared for them out of reach.
+  return program.clientId && !(await trainingClient(ctx, program.clientId)) ? null : program
+}
+
 /** The training, when it is still in use and the signed-in user may do this to it. */
 export async function requireTraining(
   ctx: QueryCtx,
@@ -100,8 +120,26 @@ export async function requireTraining(
 ): Promise<Doc<'trainings'>> {
   const training = await ctx.db.get('trainings', id)
   if (!training || training.endedAt !== undefined) throw new ConvexError({ code: 'TRAINING_NOT_FOUND' })
+  if (training.clientId === undefined) {
+    // Of a plan being prepared, where there is nothing to do but write it.
+    if (action !== 'changePlan') throw new ConvexError({ code: 'NOT_ALLOWED' })
+    await requirePrepared(ctx, training.programId!)
+    return training
+  }
   await requireTrainingClient(ctx, training.clientId, action)
+  const program = training.programId && (await ctx.db.get('programs', training.programId))
+  if (program && program.state !== 'active') throw new ConvexError({ code: 'TRAINING_NOT_FOUND' })
   return training
+}
+
+/** The same, for what only makes sense in a client's own plan. */
+export async function requireClientTraining(
+  ctx: QueryCtx,
+  id: Id<'trainings'>,
+  action: Exclude<TrainingAction, 'changePlan'>,
+): Promise<Doc<'trainings'> & { clientId: Id<'users'> }> {
+  const { clientId, ...training } = await requireTraining(ctx, id, action)
+  return { ...training, clientId: clientId! }
 }
 
 /** The exercise, when it is still in use and the signed-in user may do this to it. */

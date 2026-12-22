@@ -1,18 +1,188 @@
-import { v } from 'convex/values'
-import { mutation } from './_generated/server'
-import { checkCycle, vCycle } from './model/cycles'
-import { checkNewCycle, ensureProgram } from './model/programs'
-import { requireTrainingClient } from './model/trainings'
+import { ConvexError, v } from 'convex/values'
+import { mutation, query } from './_generated/server'
+import { checkCycle, DEFAULT_CYCLE, stepsOf, vCycle } from './model/cycles'
+import { checkDate } from './model/dates'
+import {
+  activate,
+  activeProgram,
+  checkNewCycle,
+  copyTrainings,
+  currentStep,
+  deletePrepared,
+  finishedSteps,
+  programFor,
+  requirePlan,
+  startNextWhenOver,
+  trainingsOf,
+  vPlanOf,
+} from './model/programs'
+import { showTrainings, vShownTraining, vStep } from './model/shownTrainings'
+import { checkName, preparedProgram, requirePrepared, requireTrainingClient } from './model/trainings'
+import { currentUser, requireCoach } from './model/users'
 
-/** Sets how a client's plan is spread over time. Steps the client has begun must stay. */
+/** They bound what the list of templates loads. */
+export const MAX_TEMPLATES = 100
+
+const vText = v.union(v.string(), v.null())
+
+/** The signed-in coach's templates, oldest first; empty for anyone else. */
+export const templates = query({
+  args: {},
+  returns: v.array(v.object({ id: v.id('programs'), name: vText, cycle: vCycle, trainings: v.array(v.string()) })),
+  handler: async (ctx) => {
+    const user = await currentUser(ctx)
+    if (user?.role !== 'coach') return []
+    const programs = await ctx.db
+      .query('programs')
+      .withIndex('by_coachId_and_state', (q) => q.eq('coachId', user._id).eq('state', 'template'))
+      .take(MAX_TEMPLATES)
+    return await Promise.all(
+      programs.map(async ({ _id, name, cycle }) => ({
+        id: _id,
+        name: name ?? null,
+        cycle,
+        trainings: (await trainingsOf(ctx, _id)).map((training) => training.name),
+      })),
+    )
+  },
+})
+
+/**
+ * A plan being prepared, for its coach only; null for anyone else, and once a client follows it. The
+ * id comes from the page's address, so it may be anything.
+ */
+export const prepared = query({
+  args: { id: v.string() },
+  returns: v.union(
+    v.null(),
+    v.object({
+      id: v.id('programs'),
+      state: v.union(v.literal('template'), v.literal('draft'), v.literal('next')),
+      name: vText,
+      /** Who it is for; null on a template. */
+      client: v.union(v.null(), v.object({ id: v.id('users'), name: vText })),
+      /** Whether that client still has something to do in the plan they have now. */
+      isClientBusy: v.boolean(),
+      cycle: vCycle,
+      steps: v.array(vStep),
+      trainings: v.array(vShownTraining),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    const id = ctx.db.normalizeId('programs', args.id)
+    const program = id && (await preparedProgram(ctx, id))
+    if (!program || program.state === 'active' || program.state === 'ended') return null
+    const { _id, state, name, cycle, clientId, coachId } = program
+    const client = clientId && (await ctx.db.get('users', clientId))
+    const now = clientId ? await activeProgram(ctx, clientId) : null
+    return {
+      id: _id,
+      state,
+      name: name ?? null,
+      client: client ? { id: client._id, name: client.name ?? null } : null,
+      isClientBusy:
+        now !== null &&
+        currentStep(now.cycle, await finishedSteps(ctx, now._id)) !== null &&
+        (await trainingsOf(ctx, now._id)).length > 0,
+      cycle,
+      steps: stepsOf(cycle).map((key) => ({ key, finishedOn: null })),
+      trainings: await showTrainings(ctx, await trainingsOf(ctx, _id), { clientId, coachId }),
+    }
+  },
+})
+
+/** Sets how a plan is spread over time. Steps the client has begun must stay. */
 export const setCycle = mutation({
-  args: { clientId: v.id('users'), cycle: vCycle },
+  args: { plan: vPlanOf, cycle: vCycle },
   returns: v.null(),
-  handler: async (ctx, { clientId, cycle }) => {
-    await requireTrainingClient(ctx, clientId, 'changePlan')
-    const program = await ensureProgram(ctx, clientId)
+  handler: async (ctx, { plan, cycle }) => {
+    const program = await requirePlan(ctx, plan)
     await checkNewCycle(ctx, program, checkCycle(cycle))
     await ctx.db.patch('programs', program._id, { cycle })
+    const { clientId } = program
+    // A shorter cycle may be over now.
+    if (program.state === 'active' && clientId) await startNextWhenOver(ctx, clientId, { ...program, cycle })
+    return null
+  },
+})
+
+export const createTemplate = mutation({
+  args: { name: v.string() },
+  returns: v.id('programs'),
+  handler: async (ctx, { name }) => {
+    const { _id: coachId } = await requireCoach(ctx)
+    const others = await ctx.db
+      .query('programs')
+      .withIndex('by_coachId_and_state', (q) => q.eq('coachId', coachId).eq('state', 'template'))
+      .take(MAX_TEMPLATES)
+    if (others.length >= MAX_TEMPLATES) throw new ConvexError({ code: 'TOO_MANY_TEMPLATES' })
+    return await ctx.db.insert('programs', { coachId, state: 'template', name: checkName(name), cycle: DEFAULT_CYCLE })
+  },
+})
+
+/** Renames a plan being prepared. */
+export const rename = mutation({
+  args: { id: v.id('programs'), name: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { id, name }) => {
+    await requirePrepared(ctx, id)
+    await ctx.db.patch('programs', id, { name: checkName(name) })
+    return null
+  },
+})
+
+/** Deletes a template, a draft or the next plan for good. Plans made from a template stay. */
+export const remove = mutation({
+  args: { id: v.id('programs') },
+  returns: v.null(),
+  handler: async (ctx, { id }) => {
+    await requirePrepared(ctx, id)
+    await deletePrepared(ctx, id)
+    return null
+  },
+})
+
+/**
+ * Starts a draft for a client as a copy of one of the coach's templates. The client doesn't see it
+ * until it is confirmed.
+ */
+export const prepare = mutation({
+  args: { clientId: v.id('users'), from: v.id('programs') },
+  returns: v.id('programs'),
+  handler: async (ctx, { clientId, from }) => {
+    await requireTrainingClient(ctx, clientId, 'changePlan')
+    const { _id: coachId } = await requireCoach(ctx)
+    const source = await requirePrepared(ctx, from)
+    if (source.state !== 'template') throw new ConvexError({ code: 'PLAN_NOT_FOUND' })
+    if (await programFor(ctx, clientId, 'draft')) throw new ConvexError({ code: 'DRAFT_EXISTS' })
+    const { name, cycle } = source
+    const id = await ctx.db.insert('programs', { clientId, coachId, state: 'draft', name, cycle })
+    await copyTrainings(ctx, { from, to: id, coachId, isSameClient: false })
+    return id
+  },
+})
+
+/**
+ * Gives a prepared plan to its client: now, in place of the one they have, or `after` it. Without
+ * anything left to do in the old one it starts now either way.
+ */
+export const confirm = mutation({
+  args: { id: v.id('programs'), start: v.union(v.literal('now'), v.literal('after')), today: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { id, start, today }) => {
+    const program = await requirePrepared(ctx, id)
+    const { clientId } = program
+    if (!clientId) throw new ConvexError({ code: 'PLAN_NOT_FOUND' })
+    if ((await trainingsOf(ctx, id)).length === 0) throw new ConvexError({ code: 'PLAN_EMPTY' })
+    const old = await activeProgram(ctx, clientId)
+    const isOver = !old || currentStep(old.cycle, await finishedSteps(ctx, old._id)) === null
+    if (start === 'now' || isOver) {
+      await activate(ctx, clientId, program, checkDate(today))
+      return null
+    }
+    const waiting = await programFor(ctx, clientId, 'next')
+    if (waiting && waiting._id !== id) await deletePrepared(ctx, waiting._id)
+    await ctx.db.patch('programs', id, { state: 'next' })
     return null
   },
 })

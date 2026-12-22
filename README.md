@@ -78,6 +78,9 @@ Everyone changes and deletes only their own `comments`. Deleting a comment delet
 - `trainings` (A, B, C…) have `exercises`, which have `results`: the sets done on one day. Removed trainings and exercises stay in the database, because results point at them; a deleted result is gone.
 - `programs` says how a client's trainings are spread over time (`convex/model/cycles.ts`). In a simple cycle every training once is a round, repeated a number of times.
 - `completions` has which trainings the client completed or skipped in each round. Only they decide that, whatever they left out; results alone don't complete anything. Once every training is decided, the round goes to `finishedSteps` and the next one starts. After the last one nothing repeats by itself.
+- A plan has a `state`: `template` (a coach's own, at `/plans`), `draft` (being prepared for a client, who doesn't see it), `next` (starts after the current one), `active` or `ended`. `prepare` makes a draft as a copy and `confirm` gives it to the client, so every new plan can be adjusted first at `/plans/<id>`.
+- Trainings get their `clientId` only when the plan becomes active. Until then only the coach who prepares it can reach them (`requirePrepared`).
+- In a copy for the same client, exercises keep a link to the ones they come from (`lineId`), so the graphs go on from one plan to the next.
 - A client's comment is new to the coach (`newFrom`) until they reply or mark it as read. `coachings.board` has what the client cards show.
 - Plans from before `programs` have no row there. They are read as one round, and get their row with the first change (`ensureProgram`).
 - The body map counts the sets done from Monday to Sunday. Exercises without body parts don't count towards it.

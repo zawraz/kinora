@@ -1,9 +1,9 @@
 import { useQuery } from 'convex/react'
-import { ChevronDown, PanelLeftClose, PanelLeftOpen, UserPlus, Users, type LucideIcon } from 'lucide-react'
+import { ChevronDown, Layers, PanelLeftClose, PanelLeftOpen, UserPlus, Users, type LucideIcon } from 'lucide-react'
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
-import { clientId, clientPath, goTo, HOME, INVITE, usePath } from '../lib/path'
+import { clientId, clientPath, goTo, HOME, INVITE, PLANS, usePath } from '../lib/path'
 
 const PANE_KEY = 'kinora:pane'
 const FOCUS = 'focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-action'
@@ -66,6 +66,7 @@ function Pane() {
         </button>
       </div>
       <MyClients isClosed={isClosed} />
+      <PaneItem path={PLANS} label={t('plans.title')} icon={Layers} isClosed={isClosed} />
       <div className="mt-auto pt-2">
         <PaneItem path={INVITE} label={t('home.invite')} icon={UserPlus} isClosed={isClosed} />
       </div>
@@ -153,6 +154,7 @@ function Footer() {
   const here = usePath()
   const items = [
     { path: HOME, label: t('nav.clients'), icon: Users },
+    { path: PLANS, label: t('nav.plans'), icon: Layers },
     { path: INVITE, label: t('nav.invite'), icon: UserPlus },
   ]
   return (

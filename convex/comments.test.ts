@@ -9,7 +9,7 @@ async function setup() {
   const coach = await signInAs(t, { name: 'Ola', role: 'coach' })
   const client = await signInAs(t, { name: 'Marek', role: 'client' })
   await t.run((ctx) => ctx.db.insert('coachings', { coachId: coach.userId, clientId: client.userId }))
-  const trainingId = await coach.as.mutation(api.trainings.create, { clientId: client.userId, name: 'A' })
+  const trainingId = await coach.as.mutation(api.trainings.create, { plan: { clientId: client.userId }, name: 'A' })
   const exerciseId = await coach.as.mutation(api.exercises.create, { trainingId, fields: { ...FIELDS, bodyParts: [] } })
   return { t, coach, client, trainingId, exerciseId }
 }
@@ -107,7 +107,7 @@ describe('comments', () => {
     const comment = (text: string) => client.as.mutation(api.comments.create, { trainingId, text })
     await expect(comment('  ')).rejects.toThrow('COMMENT_EMPTY')
     await expect(comment('x'.repeat(1001))).rejects.toThrow('TOO_LONG')
-    const other = await coach.as.mutation(api.trainings.create, { clientId: client.userId, name: 'B' })
+    const other = await coach.as.mutation(api.trainings.create, { plan: { clientId: client.userId }, name: 'B' })
     await expect(
       client.as.mutation(api.comments.create, { trainingId: other, exerciseId, text: 'X' }),
     ).rejects.toThrow('EXERCISE_NOT_FOUND')
