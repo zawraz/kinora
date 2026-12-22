@@ -11,7 +11,7 @@ import { Message } from '../components/Message'
 import { Remove } from '../components/Remove'
 import { Sheet } from '../components/Sheet'
 import { Title } from '../components/Title'
-import { today, weekStart } from '../lib/dates'
+import { today } from '../lib/dates'
 import { clientPath, goBack, goTo, PLANS } from '../lib/path'
 import { hasTrainings, planPrepared, type PreparedPlan as Prepared } from '../lib/plan'
 import { useKept } from '../lib/useKept'
@@ -88,7 +88,6 @@ function Preparing({
       </div>
       <TrainingList
         plan={planPrepared(plan)}
-        week={weekStart(today())}
         onShow={onShow}
         bar={(addTraining) => (
           <ActionBar label={t('plans.actions')}>

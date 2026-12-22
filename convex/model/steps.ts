@@ -14,3 +14,42 @@ export function currentStep(cycle: Cycle, finished: Pick<Doc<'finishedSteps'>, '
   const done = new Set(finished.map(({ step }) => step))
   return stepsOf(cycle).find((step) => !done.has(step)) ?? null
 }
+
+/**
+ * When a step's results were done: after the step before it finished, until it finished itself.
+ * Days decide, and on the day a step finished, so does when a result was saved, as the next step may
+ * begin that same day. Results of days before the plan started belong to the plans before it.
+ */
+export type StepSpan = { from: string; after: Doc<'finishedSteps'> | null; until: Doc<'finishedSteps'> | null }
+
+/** The span of a step of the client's plan; null for one the client hasn't reached. */
+export async function stepSpan(
+  ctx: QueryCtx,
+  clientId: Id<'users'>,
+  program: Doc<'programs'> | null,
+  step: string,
+  current: string | null,
+): Promise<StepSpan | null> {
+  const until = program ? await findFinished(ctx, program._id, step) : null
+  if (!until && step !== current) return null
+  const after = await ctx.db
+    .query('finishedSteps')
+    .withIndex('by_clientId', (q) =>
+      until ? q.eq('clientId', clientId).lt('_creationTime', until._creationTime) : q.eq('clientId', clientId),
+    )
+    .order('desc')
+    .first()
+  return { from: program?.startedOn ?? '', after, until }
+}
+
+async function findFinished(ctx: QueryCtx, programId: Id<'programs'>, step: string) {
+  return (await finishedSteps(ctx, programId)).find((finished) => finished.step === step) ?? null
+}
+
+/** Whether a result was done in the span of a step. */
+export function isInSpan({ date, _creationTime }: Doc<'results'>, { from, after, until }: StepSpan): boolean {
+  if (date < from) return false
+  if (after && (date < after.finishedOn || (date === after.finishedOn && _creationTime < after._creationTime))) return false
+  if (until && (date > until.finishedOn || (date === until.finishedOn && _creationTime > until._creationTime))) return false
+  return true
+}

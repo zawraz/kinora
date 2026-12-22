@@ -3,6 +3,7 @@ import type { Doc, Id } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
 import { hasComments } from './comments'
 import { whatIs } from './ownExercises'
+import { isInSpan, type StepSpan } from './steps'
 import { activeExercises, vExerciseFields, vSet, vTrainingColor } from './trainings'
 
 /** A step of a cycle, the day the client finished it, and how many trainings it has. */
@@ -27,6 +28,8 @@ const vExercise = vExerciseFields.extend({
   missing: v.optional(v.union(v.literal('deleted'), v.literal('private'))),
   /** Oldest first. */
   results: v.array(vResult),
+  /** The newest result in the step shown, which makes the exercise done in it; null when there is none. */
+  done: v.union(vResult, v.null()),
   hasComments: v.boolean(),
 })
 /** A training with everything a screen shows of it. */
@@ -48,9 +51,15 @@ export const vShownTraining = v.object({
 export async function showTrainings(
   ctx: QueryCtx,
   trainings: Doc<'trainings'>[],
-  about: { clientId?: Id<'users'>; coachId: Id<'users'> | undefined; completions?: Doc<'completions'>[] },
+  about: {
+    clientId?: Id<'users'>
+    coachId: Id<'users'> | undefined
+    completions?: Doc<'completions'>[]
+    /** The span of the step shown; without one, nothing is done. */
+    span?: StepSpan | null
+  },
 ) {
-  const { clientId, coachId, completions = [] } = about
+  const { clientId, coachId, completions = [], span = null } = about
   return await Promise.all(
     trainings.map(async ({ _id, name, color }) => {
       const decided = completions.find(({ trainingId }) => trainingId === _id)
@@ -63,6 +72,8 @@ export async function showTrainings(
         exercises: await Promise.all(
           (await activeExercises(ctx, _id)).map(async (exercise) => {
             const { sets, measure, target, weight, note } = exercise
+            const results = clientId ? await resultsOf(ctx, exercise, clientId) : []
+            const done = span ? results.findLast((result) => isInSpan(result, span)) : undefined
             return {
               id: exercise._id,
               ...(await whatIs(ctx, exercise, coachId)),
@@ -71,7 +82,8 @@ export async function showTrainings(
               target,
               weight,
               note,
-              results: clientId ? await resultsOf(ctx, exercise, clientId) : [],
+              results: results.map(shown),
+              done: done ? shown(done) : null,
               hasComments: await hasComments(ctx, _id, exercise._id),
             }
           }),
@@ -97,5 +109,6 @@ async function resultsOf(ctx: QueryCtx, exercise: Doc<'exercises'>, clientId: Id
   return [...ofFirst, ...ofCopies]
     .sort((a, b) => a.date.localeCompare(b.date) || a._creationTime - b._creationTime)
     .slice(-MAX_RESULTS_SHOWN)
-    .map(({ _id, date, sets }) => ({ id: _id, date, sets }))
 }
+
+const shown = ({ _id, date, sets }: Doc<'results'>) => ({ id: _id, date, sets })

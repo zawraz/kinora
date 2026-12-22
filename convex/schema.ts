@@ -104,6 +104,7 @@ export default defineSchema({
     isUnseen: v.optional(v.boolean()),
   })
     .index('by_programId', ['programId'])
+    .index('by_clientId', ['clientId'])
     .index('by_clientId_and_isUnseen', ['clientId', 'isUnseen'])
     .index('by_clientId_and_reviewId', ['clientId', 'reviewId']),
 

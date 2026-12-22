@@ -18,7 +18,9 @@ vi.mock('convex/react', () => ({
 
 const CYCLE = { cycle: { kind: 'simple', repeats: 2 }, steps: [{ key: '1', finishedOn: null, trainings: 1 }, { key: '2', finishedOn: null, trainings: 1 }], current: '1', shown: '1' }
 const ME = 'u2' as Id<'users'>
-const exercise = (id: string, name: string, fields: object = {}) => ({
+type Result = { id: string; date: string }
+/** An exercise of the round the client is at; its result of today, if any, is this round's. */
+const exercise = (id: string, name: string, fields: { results?: Result[]; done?: Result | null; [field: string]: unknown } = {}) => ({
   id,
   name,
   sets: 2,
@@ -28,6 +30,7 @@ const exercise = (id: string, name: string, fields: object = {}) => ({
   bodyParts: [],
   hasComments: false,
   results: [],
+  done: fields.results?.findLast(({ date }) => date === today()) ?? null,
   ...fields,
 })
 const LAST_TIME = { id: 'r1', date: '2026-01-05', sets: [{ amount: 8, kg: 80 }, { amount: 7, kg: 75 }] }
@@ -141,6 +144,19 @@ describe('a training, card by card', () => {
       exerciseId: 'e1',
       date: today(),
       sets: [{ amount: 9, kg: 81.5 }],
+    })
+  })
+
+  it('starts a new round with nothing done, also when the round before was today', async () => {
+    // Today's result is the round before's: the server says nothing is done in this round yet.
+    start([exercise('e1', 'RDL', { results: [todays(2)], done: null })])
+    expect(screen.getByLabelText('Powtórzenia')).toHaveValue(9)
+    expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(82.5)
+    await userEvent.click(button('Zapisz serię 1'))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('results:create', {
+      exerciseId: 'e1',
+      date: today(),
+      sets: [{ amount: 9, kg: 82.5 }],
     })
   })
 
@@ -259,7 +275,7 @@ describe('a training, card by card', () => {
 
   it('opens a completed training on the day it was done, to correct its sets', async () => {
     const thatDay = { id: 'r1', date: '2026-01-05', sets: [{ amount: 8, kg: 80 }, { amount: 7, kg: 75 }] }
-    setPage([exercise('e1', 'RDL', { results: [thatDay] })], { decision: { isSkipped: false, date: '2026-01-05' } })
+    setPage([exercise('e1', 'RDL', { results: [thatDay], done: thatDay })], { decision: { isSkipped: false, date: '2026-01-05' } })
     render(<Workout id="t1" clientId={ME} />)
     expect(screen.getByText('2 z 2')).toBeInTheDocument()
     await userEvent.click(button(t('workout.previous')))

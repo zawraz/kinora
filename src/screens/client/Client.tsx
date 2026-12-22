@@ -62,7 +62,7 @@ export function Client({ id }: { id: string }) {
         <NewPlan clientId={client.id} hasPlan={hasTrainings(client)} />
       )}
       <NewComments clientId={client.id} />
-      <Plan client={client} week={week} onShow={setStep} />
+      <Plan client={client} onShow={setStep} />
       {isCopying && (
         <ClientPicker
           title={t('plans.copy')}

@@ -37,13 +37,11 @@ export type Open =
 /** A plan's cycle and trainings. The coach changes them here, the client starts one. */
 export function TrainingList({
   plan,
-  week,
   onShow,
   deck,
   bar,
 }: {
   plan: PlanView
-  week: string
   /** Shows another step of the plan. */
   onShow: (step: string) => void
   /** On a phone: the trainings as a deck to swipe through, ending with the week's card. */
@@ -63,7 +61,6 @@ export function TrainingList({
       key={training.id}
       training={training}
       viewer={viewer}
-      week={week}
       step={step}
       isPrepared={isPrepared(plan)}
       inDeck={!!deck}
@@ -174,7 +171,7 @@ function TrainingActions({ training, step, isNamed = false }: { training: Traini
     )
   }
   if (step === null || exercises.length === 0) return null
-  const isStarted = exercises.some(({ results }) => results.at(-1)?.date === today())
+  const isStarted = exercises.some(({ done }) => done?.date === today())
   return (
     <>
       <Button look="action" className="flex-[2_1_auto]" onClick={() => goTo(trainingPath(id))}>

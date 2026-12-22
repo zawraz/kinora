@@ -25,7 +25,7 @@ import {
 import { noteChange, type PlanChange } from './model/planChanges'
 import { vRole } from './model/roles'
 import { showTrainings, vShownTraining, vStep } from './model/shownTrainings'
-import { currentStep, finishedSteps } from './model/steps'
+import { currentStep, finishedSteps, stepSpan } from './model/steps'
 import {
   activeExercises,
   checkName,
@@ -126,7 +126,12 @@ export const ofClient = query({
       summary: viewer === 'client' ? await unseenSummary(ctx, client._id) : null,
       draft: await prepared('draft'),
       next: await prepared('next'),
-      trainings: await showTrainings(ctx, trainings, { clientId: client._id, coachId, completions }),
+      trainings: await showTrainings(ctx, trainings, {
+        clientId: client._id,
+        coachId,
+        completions,
+        span: await stepSpan(ctx, client._id, program, shown, current),
+      }),
     }
   },
 })
