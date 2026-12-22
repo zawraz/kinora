@@ -134,6 +134,7 @@ export const en: Messages = {
     exerciseName: 'Exercise name',
     sets: 'Sets',
     target: 'Range',
+    weightTarget: 'Weight, kg',
     measure: 'Count',
     note: 'Technique notes',
     bodyParts: 'Body parts (optional)',

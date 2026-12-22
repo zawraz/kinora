@@ -195,6 +195,16 @@ describe('changing the plan', () => {
     expect(await page()).toEqual(before)
   })
 
+  it('keeps the coach’s weight for an exercise, which may be left out', async () => {
+    const t = setupTest()
+    const { coach, exerciseId, page } = await setupExercise(t)
+    expect((await page())!.trainings[0]!.exercises[0]!.weight).toBeUndefined()
+    await coach.as.mutation(api.exercises.update, { id: exerciseId, fields: { ...RDL, weight: ' 60–70 ' } })
+    expect((await page())!.trainings[0]!.exercises[0]!.weight).toBe('60–70')
+    const tooLong = { ...RDL, weight: '6'.repeat(41) }
+    await expect(coach.as.mutation(api.exercises.update, { id: exerciseId, fields: tooLong })).rejects.toThrow('TOO_LONG')
+  })
+
   it('lets the client and the coach put the exercises in another order, the same for both', async () => {
     const t = setupTest()
     const { coach, client, trainingId, exerciseId: rdl, page } = await setupExercise(t)

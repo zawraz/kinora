@@ -62,13 +62,14 @@ export async function showTrainings(
         hasComments: await hasComments(ctx, _id),
         exercises: await Promise.all(
           (await activeExercises(ctx, _id)).map(async (exercise) => {
-            const { sets, measure, target, note } = exercise
+            const { sets, measure, target, weight, note } = exercise
             return {
               id: exercise._id,
               ...(await whatIs(ctx, exercise, coachId)),
               sets,
               measure,
               target,
+              weight,
               note,
               results: clientId ? await resultsOf(ctx, exercise, clientId) : [],
               hasComments: await hasComments(ctx, _id, exercise._id),
