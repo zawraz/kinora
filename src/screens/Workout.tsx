@@ -28,6 +28,7 @@ import { useSaving } from '../lib/useSaving'
 import { Comments } from './client/Comments'
 import { ExerciseSheet } from './client/ExerciseSheet'
 import { WeekMap } from './client/WeekMap'
+import { ActionBar, BAR_BUTTON } from '../components/ActionBar'
 
 const FOCUS = 'focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action'
 
@@ -143,13 +144,14 @@ function Deck({ page, training, day }: { page: ClientPage; training: Training; d
           {exercise ? (
             <Card key={exercise.id} training={training} day={day} index={index} exercise={exercise} onGo={setChosen} />
           ) : (
-            <Summary training={training} day={day} step={page.current} onGo={setChosen} />
+            <Summary training={training} day={day} step={page.current} />
           )}
         </div>
         <div className={exercise ? 'hidden overflow-y-auto xl:block' : ''}>
-          <WeekMap client={page} />
+          <WeekMap client={page} isBrief />
         </div>
       </div>
+      {!exercise && <EndBar training={training} step={page.current} onGo={setChosen} />}
     </main>
   )
 }
@@ -382,26 +384,10 @@ function Peek({ name, className }: { name: string; className: string }) {
 }
 
 /** After the last card: what was done, a word to the coach, and the client's say that this is it. */
-function Summary({
-  training,
-  step,
-  day,
-  onGo,
-}: {
-  training: Training
-  day: string
-  step: string | null
-  onGo: (index: number) => void
-}) {
+function Summary({ training, step, day }: { training: Training; day: string; step: string | null }) {
   const { t } = useTranslation()
-  const { id, decision } = training
-  // Nothing is left to complete once the cycle is over.
-  const isCompleted = step === null || decision?.isSkipped === false
-  const complete = useMutation(api.trainings.complete)
-  const { save: finish, state } = useSaving(async () => {
-    if (step !== null) await complete({ id, step, date: today() })
-    goTo(HOME)
-  })
+  const { id } = training
+  const isCompleted = isOver(training, step)
   const exercises = training.exercises.filter(({ missing }) => !missing)
   const sum = (count: (exercise: Exercise) => number) => exercises.reduce((total, each) => total + count(each), 0)
   const counts = [
@@ -431,26 +417,39 @@ function Summary({
       ) : (
         <p className="max-w-3xl text-lg md:text-xl">{t('workout.completeHint')}</p>
       )}
+    </div>
+  )
+}
+
+/** Nothing is left to complete once the training is completed, or the cycle is over. */
+const isOver = ({ decision }: Training, step: string | null) => step === null || decision?.isSkipped === false
+
+/** The end card's buttons, in the bar at the bottom: complete the training, or go back a card. */
+function EndBar({ training, step, onGo }: { training: Training; step: string | null; onGo: (index: number) => void }) {
+  const { t } = useTranslation()
+  const isCompleted = isOver(training, step)
+  const complete = useMutation(api.trainings.complete)
+  const { save: finish, state } = useSaving(async () => {
+    if (step !== null) await complete({ id: training.id, step, date: today() })
+    goTo(HOME)
+  })
+  return (
+    <>
       {state === 'failed' && <Alert>{t('client.failed')}</Alert>}
-      <div className="flex flex-wrap gap-3">
+      <ActionBar label={t('workout.actions')}>
+        <Button look="quiet" className={`flex-1 md:flex-none ${BAR_BUTTON}`} onClick={() => onGo(training.exercises.length - 1)}>
+          {t('workout.previous')}
+        </Button>
         {isCompleted ? (
-          <Button look="action" className="flex-auto md:flex-none" onClick={() => goTo(HOME)}>
+          <Button look="action" className={`flex-1 md:flex-none ${BAR_BUTTON}`} onClick={() => goTo(HOME)}>
             {t('workout.home')}
           </Button>
         ) : (
-          <Button
-            look="action"
-            className="flex-auto md:flex-none"
-            disabled={state === 'saving'}
-            onClick={() => void finish()}
-          >
+          <Button look="action" className={`flex-1 md:flex-none ${BAR_BUTTON}`} disabled={state === 'saving'} onClick={() => void finish()}>
             {t('workout.complete')}
           </Button>
         )}
-        <Button look="quiet" className="flex-auto md:flex-none" onClick={() => onGo(training.exercises.length - 1)}>
-          {t('workout.previous')}
-        </Button>
-      </div>
-    </div>
+      </ActionBar>
+    </>
   )
 }
