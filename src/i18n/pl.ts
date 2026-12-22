@@ -257,7 +257,6 @@ export const pl = {
     fromCoach: 'Od trenera',
     about: 'runda {{number}} z {{all}}',
     aboutWeek: 'tydzień {{number}} z {{all}} ({{mesocycle}})',
-    earlier: 'Wcześniejsze uwagi: {{number}}',
     training: { added: 'Dodany trening: {{name}}', changed: 'Zmieniony trening: {{name}}', removed: 'Usunięty trening: {{name}}' },
     exercise: { added: 'Dodane ćwiczenie: {{name}}', changed: 'Zmienione ćwiczenie: {{name}}', removed: 'Usunięte ćwiczenie: {{name}}' },
     cycle: 'Zmieniony cykl',
