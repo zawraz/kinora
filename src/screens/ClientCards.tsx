@@ -41,6 +41,19 @@ export function ClientCards({ clients, span, last }: { clients: ClientSummary[];
   const serverOrder = clients.map(({ id }) => id).join()
   useEffect(() => setMoved(null), [serverOrder])
   const ids = moved ?? clients.map(({ id }) => id)
+  // One badge's tooltip at a time, closed by a click anywhere else or by escape.
+  const [tip, setTip] = useState<string | null>(null)
+  useEffect(() => {
+    if (tip === null) return
+    const close = () => setTip(null)
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && close()
+    document.addEventListener('click', close)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('click', close)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [tip])
   const shown = ids.flatMap((id) => clients.find((client) => client.id === id) ?? [])
 
   const sensors = useSensors(
@@ -77,7 +90,7 @@ export function ClientCards({ clients, span, last }: { clients: ClientSummary[];
         <SortableContext items={ids} strategy={rectSortingStrategy}>
           <ul className="grid gap-3 md:grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] md:gap-4">
             {shown.map((client) => (
-              <ClientCard key={client.id} client={client} span={span} canMove={clients.length > 1} />
+              <ClientCard key={client.id} client={client} span={span} canMove={clients.length > 1} tip={tip} onTip={setTip} />
             ))}
             <li>{last}</li>
           </ul>
@@ -92,11 +105,30 @@ const FOCUS = 'focus-visible:outline-3 focus-visible:outline-offset-3 focus-visi
 /** The span the cards count completed trainings in. */
 export type Span = 'cycle' | 'week'
 
+/** What a client's card can point out, most important first. Only the first one gets a button. */
+const KINDS = ['plan', 'noPlan', 'week', 'review', 'comments'] as const
+type Kind = (typeof KINDS)[number]
+
+type Badge = { kind: Kind; icon: LucideIcon; label: string; tip: string; count?: number; isUrgent: boolean }
+
 /**
- * How a client is doing. The card turns yellow when there is no next training until the coach gives
- * them a new plan or fills the week, which is more urgent than a review.
+ * How a client is doing. The card turns yellow when there is nothing to train until the coach gives
+ * them a plan or fills the week, which is more urgent than a review. A click anywhere on it opens the
+ * client, apart from its badges, its grip and its button.
  */
-function ClientCard({ client, span, canMove }: { client: ClientSummary; span: Span; canMove: boolean }) {
+function ClientCard({
+  client,
+  span,
+  canMove,
+  tip,
+  onTip,
+}: {
+  client: ClientSummary
+  span: Span
+  canMove: boolean
+  tip: string | null
+  onTip: (tip: string | null) => void
+}) {
   const { t } = useTranslation()
   const { id, step, steps, completed, completedThisWeek, skipped, all, toReview, newComments, hasPlan } = client
   const { isStepEmpty, isPeriodized, mesocycle } = client
@@ -105,20 +137,54 @@ function ClientCard({ client, span, canMove }: { client: ClientSummary; span: Sp
   const isOver = hasPlan && step === null
   const open = () => goTo(clientPath(id))
 
+  const shown: Record<Kind, boolean> = {
+    plan: isOver,
+    noPlan: !hasPlan,
+    week: isStepEmpty,
+    review: toReview > 0,
+    comments: newComments > 0,
+  }
+  const badges = KINDS.filter((kind) => shown[kind]).map((kind): Badge => {
+    switch (kind) {
+      case 'plan':
+        return { kind, icon: CircleAlert, label: t('home.needsPlan'), tip: t('home.needsPlanTip'), isUrgent: true }
+      case 'noPlan':
+        return { kind, icon: CircleAlert, label: t('home.noPlan'), tip: t('home.noPlanTip'), isUrgent: true }
+      case 'week':
+        return { kind, icon: CircleAlert, label: t('home.emptyWeek'), tip: t('home.emptyWeekTip'), isUrgent: true }
+      case 'review':
+        return { kind, icon: ClipboardCheck, label: t('home.toReview', { number: toReview }), tip: t('home.toReviewTip'), count: toReview, isUrgent: false }
+      case 'comments':
+        return { kind, icon: MessageCircle, label: t('home.newComments', { number: newComments }), tip: t('home.newCommentsTip'), count: newComments, isUrgent: false }
+    }
+  })
+  const top = badges[0]?.kind
+  const isUrgent = badges[0]?.isUrgent ?? false
+  const action = top && ACTIONS[top]
+  const hasTip = badges.some(({ kind }) => tip === `${id}:${kind}`)
+
   return (
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={`relative flex min-w-0 flex-col gap-3 slab p-4 md:p-5 ${isOver || isStepEmpty ? 'bg-card-warmup' : 'bg-card-a'} ${isDragging ? 'z-10 shadow-xl' : ''}`}
+      className={`relative flex min-w-0 flex-col gap-3 slab p-4 hover:z-10 focus-within:z-10 md:p-5 md:hover:-translate-[3px] md:hover:shadow-[9px_9px_0_var(--color-ink)] ${isUrgent ? 'bg-card-warmup' : 'bg-card-a'} ${isDragging ? 'z-10 shadow-xl' : ''} ${hasTip ? 'z-10' : ''}`}
     >
-      <div className="flex items-start gap-2">
+      <div className="flex items-center gap-2">
         <button
           type="button"
           onClick={open}
-          className={`min-h-11 min-w-0 flex-1 cursor-pointer rounded-xl px-1 text-left text-xl font-extrabold wrap-anywhere md:text-2xl ${FOCUS}`}
+          className={`min-h-11 min-w-0 flex-1 cursor-pointer px-1 text-left text-xl font-extrabold wrap-anywhere after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:outline-3 focus-visible:after:outline-offset-3 focus-visible:after:outline-action md:text-2xl`}
         >
           {name}
         </button>
+        {badges.length > 0 && (
+          <ul className="relative z-10 flex flex-none gap-1.5">
+            {badges.map((badge) => {
+              const key = `${id}:${badge.kind}`
+              return <BadgeItem key={key} id={key} badge={badge} isOpen={tip === key} onToggle={() => onTip(tip === key ? null : key)} />
+            })}
+          </ul>
+        )}
         {canMove && (
           <button
             ref={setActivatorNodeRef}
@@ -126,36 +192,12 @@ function ClientCard({ client, span, canMove }: { client: ClientSummary; span: Sp
             {...attributes}
             {...listeners}
             aria-label={t('home.move', { name })}
-            className={`flex size-11 flex-none cursor-grab touch-none items-center justify-center rounded-xl hover:bg-ink/10 active:cursor-grabbing ${FOCUS}`}
+            className={`relative z-10 -my-2 -mr-2 flex size-11 flex-none cursor-grab touch-none items-center justify-center hover:bg-ink/10 active:cursor-grabbing ${FOCUS}`}
           >
             <GripVertical aria-hidden className="size-6" />
           </button>
         )}
       </div>
-      {(isOver || isStepEmpty || toReview > 0 || newComments > 0) && (
-        <ul className="flex flex-wrap gap-2 px-1 font-semibold">
-          {isOver && (
-            <Sign icon={CircleAlert} look="bg-ink text-white">
-              {t('home.needsPlan')}
-            </Sign>
-          )}
-          {isStepEmpty && (
-            <Sign icon={CircleAlert} look="bg-ink text-white">
-              {t('home.emptyWeek')}
-            </Sign>
-          )}
-          {toReview > 0 && (
-            <Sign icon={ClipboardCheck} look="border-2 border-ink bg-white">
-              {t('home.toReview', { number: toReview })}
-            </Sign>
-          )}
-          {newComments > 0 && (
-            <Sign icon={MessageCircle} look="border-2 border-ink bg-white">
-              {t('home.newComments', { number: newComments })}
-            </Sign>
-          )}
-        </ul>
-      )}
       {hasPlan ? (
         <div className="flex flex-col gap-2 px-1">
           <p className="flex flex-wrap justify-between gap-x-4 text-lg">
@@ -180,20 +222,61 @@ function ClientCard({ client, span, canMove }: { client: ClientSummary; span: Sp
       ) : (
         <p className="px-1 text-lg">{t('home.noPlan')}</p>
       )}
-      {completed > 0 && (
-        <Button look={toReview > 0 ? 'action' : 'dark'} className="mt-auto min-h-12! py-2" aria-label={t('home.reviewOf', { name })} onClick={() => goTo(reviewPath(id))}>
-          {t('home.review')}
+      {action && (
+        <Button
+          look={isUrgent ? 'dark' : 'quiet'}
+          className={`relative z-10 mt-auto min-h-12! py-2 ${isUrgent ? '' : 'bg-signal!'}`}
+          aria-label={t('home.actionOf', { action: t(action.label), name })}
+          onClick={() => goTo(action.path(id))}
+        >
+          {t(action.label)}
         </Button>
       )}
     </li>
   )
 }
 
-function Sign({ icon: Icon, look, children }: { icon: LucideIcon; look: string; children: ReactNode }) {
+/** The button for a card's most important badge, and where it leads. */
+const ACTIONS = {
+  plan: { label: 'home.actions.plan', path: clientPath },
+  noPlan: { label: 'home.actions.plan', path: clientPath },
+  week: { label: 'home.actions.week', path: clientPath },
+  review: { label: 'home.actions.review', path: reviewPath },
+  comments: { label: 'home.actions.comments', path: clientPath },
+} as const satisfies Record<Kind, { label: string; path: (id: string) => string }>
+
+/**
+ * A small badge: an icon, with a count where there is one. A tap or a click shows what it means, and
+ * so do hovering and keyboard focus where there is a pointer that hovers.
+ */
+function BadgeItem({ id, badge, isOpen, onToggle }: { id: string; badge: Badge; isOpen: boolean; onToggle: () => void }) {
+  const { icon: Icon, label, tip, count, isUrgent } = badge
+  const tipId = `tip-${id}`
   return (
-    <li className={`flex items-center gap-2 rounded-xl px-3 py-1.5 ${look}`}>
-      <Icon aria-hidden className="size-5 flex-none" />
-      {children}
+    <li className="group/badge relative flex">
+      <button
+        type="button"
+        aria-label={label}
+        aria-describedby={tipId}
+        aria-expanded={isOpen}
+        onClick={(event) => {
+          event.stopPropagation()
+          onToggle()
+        }}
+        className={`relative flex h-6 min-w-6 cursor-pointer items-center justify-center gap-1 border-2 border-ink text-xs leading-none font-extrabold shadow-[2px_2px_0_var(--color-ink)] before:absolute before:-inset-2.5 before:content-[''] md:h-6.5 md:min-w-6.5 ${count === undefined ? '' : 'px-1.5'} ${isUrgent ? 'bg-ink text-white' : 'bg-white text-ink'} ${FOCUS}`}
+      >
+        <Icon aria-hidden strokeWidth={2.5} className="size-3.5 flex-none md:size-4" />
+        {count !== undefined && <span aria-hidden>{count}</span>}
+      </button>
+      <span
+        id={tipId}
+        role="tooltip"
+        className={`absolute top-full right-0 z-20 mt-2.5 w-58 bg-ink px-3 py-2.5 text-sm leading-snug text-white shadow-[4px_4px_0_var(--color-signal)] group-hover/badge:block group-has-[:focus-visible]/badge:block ${isOpen ? 'block' : 'hidden'}`}
+      >
+        <span aria-hidden className="absolute -top-1.5 right-2 size-3 rotate-45 bg-ink" />
+        <strong className="relative block font-extrabold">{label}</strong>
+        <span className="relative">{tip}</span>
+      </span>
     </li>
   )
 }
