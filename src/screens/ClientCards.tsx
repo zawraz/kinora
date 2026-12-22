@@ -19,6 +19,7 @@ import { api } from '../../convex/_generated/api'
 import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
 import { Choice } from '../components/Choice'
+import { upAndDownInOneColumn } from '../lib/dragging'
 import { clientPath, goTo, reviewPath } from '../lib/path'
 import { useSaving } from '../lib/useSaving'
 
@@ -84,6 +85,7 @@ export function ClientCards({ clients, span, last }: { clients: ClientSummary[];
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
+        modifiers={[upAndDownInOneColumn]}
         onDragEnd={drop}
         accessibility={{ announcements, screenReaderInstructions: { draggable: t('home.moveHint') } }}
       >
