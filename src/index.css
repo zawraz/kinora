@@ -56,6 +56,11 @@
   scroll-padding-top: 4rem;
 }
 
+/* A screen too short for a whole workout card at the usual sizes, such as a small phone or a laptop. */
+@custom-variant short (@media (max-height: 820px));
+/* Shorter still, such as a small phone: only the next exercise peeks out behind the card. */
+@custom-variant tiny (@media (max-height: 700px));
+
 /* The room a coach's navigation takes, where there is one: a pane, or a footer on a phone. */
 .app-frame {
   --pane: 0rem;

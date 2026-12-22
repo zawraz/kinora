@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from 'convex/react'
-import { ChevronLeft, CircleCheck } from 'lucide-react'
+import { ChevronLeft, CircleCheck, MessageSquareText } from 'lucide-react'
 import { useCallback, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Id } from '../../convex/_generated/dataModel'
@@ -74,21 +74,39 @@ function Deck({ page, training, day }: { page: ClientPage; training: Training; d
   const index = Math.min(chosen, exercises.length)
   const exercise = exercises[index]
 
+  const finished = exercises.filter((each) => isDone(each, day)).length
+
   return (
-    <main className="mx-auto flex w-full max-w-[100rem] flex-1 flex-col gap-5 p-6 md:gap-8 md:px-12">
+    // On an exercise the page is as tall as the window and never scrolls; the end can be longer.
+    <main
+      className={`mx-auto flex w-full max-w-[100rem] flex-col gap-3 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:gap-8 md:px-12 md:py-6 ${exercise ? 'h-[calc(100dvh-theme(--spacing-header)-var(--footer,0px))] flex-none overflow-hidden' : 'flex-1'}`}
+    >
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <Title>{name}</Title>
-          <p aria-live="polite" className="pt-1 text-lg md:text-2xl">
+          <p aria-live="polite" className={exercise ? 'sr-only' : 'pt-1 text-lg md:text-2xl'}>
             {exercise ? t('workout.card', { number: index + 1, all: exercises.length }) : t('workout.end')}
           </p>
+          {exercise && (
+            <div
+              role="progressbar"
+              aria-label={t('workout.progress')}
+              aria-valuemin={0}
+              aria-valuemax={exercises.length}
+              aria-valuenow={finished}
+              aria-valuetext={t('client.ofAll', { done: finished, all: exercises.length })}
+              className="mt-2 flex h-3 w-40 overflow-hidden border-2 border-ink bg-white md:mt-3 md:h-4 md:w-64"
+            >
+              <span className="bg-ink transition-[width]" style={{ width: `${(100 * finished) / exercises.length}%` }} />
+            </div>
+          )}
         </div>
         <Button look="quiet" className="flex-none" onClick={goBack}>
           {t('client.back')}
         </Button>
       </div>
-      <div className="flex flex-1 flex-col gap-8 lg:flex-row lg:gap-10">
-        <nav aria-label={t('workout.cards')} className="hidden w-64 flex-none flex-col gap-2 lg:flex">
+      <div className="flex min-h-0 flex-1 flex-col gap-8 lg:flex-row lg:gap-10">
+        <nav aria-label={t('workout.cards')} className="hidden w-64 flex-none flex-col gap-2 overflow-y-auto lg:flex">
           {exercises.map((each, position) => (
             <button
               key={each.id}
@@ -102,14 +120,14 @@ function Deck({ page, training, day }: { page: ClientPage; training: Training; d
             </button>
           ))}
         </nav>
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {exercise ? (
             <Card key={exercise.id} training={training} day={day} index={index} exercise={exercise} onGo={setChosen} />
           ) : (
             <Summary training={training} day={day} step={page.current} onGo={setChosen} />
           )}
         </div>
-        <div className={exercise ? 'hidden xl:block' : ''}>
+        <div className={exercise ? 'hidden overflow-y-auto xl:block' : ''}>
           <WeekMap client={page} />
         </div>
       </div>
@@ -172,27 +190,47 @@ function Card({
   const check = useCallback(() => setIsFilled(form.current?.checkValidity() ?? false), [])
 
   return (
-    <div className="flex flex-1 flex-col gap-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 md:gap-4">
       {/* As tall as the screen allows, down to the buttons. */}
-      <div className="flex flex-1 flex-col motion-safe:animate-card">
+      <div className="flex min-h-0 flex-1 flex-col motion-safe:animate-card">
         {under.map((each, place) => {
           const inset = ['mx-2', 'mx-4', 'mx-6'][under.length - 1 - place]
-          const tint = TRAINING_TINTS[color][place === under.length - 1 ? 'near' : 'far']
-          return <Peek key={each.id} name={nameOf(each, t)} className={`${inset} ${place > 0 ? '-mt-3' : ''} ${tint}`} />
+          const isNear = place === under.length - 1
+          const tint = TRAINING_TINTS[color][isNear ? 'near' : 'far']
+          return (
+            <Peek
+              key={each.id}
+              name={nameOf(each, t)}
+              className={`${inset} ${place > 0 ? '-mt-3' : ''} ${isNear ? 'tiny:mt-0' : 'tiny:hidden'} ${tint}`}
+            />
+          )
         })}
         <article
-          className={`relative flex flex-1 flex-col gap-4 slab p-5 md:gap-6 md:p-8 ${under.length > 0 ? '-mt-3' : ''} ${TRAINING_COLORS[color]}`}
+          // Only on a very short screen does the card scroll inside, never the page.
+          className={`relative flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto slab p-4 tiny:gap-2 tiny:p-3 md:gap-6 md:p-8 short:md:gap-4 short:md:p-6 ${under.length > 0 ? '-mt-3' : ''} ${TRAINING_COLORS[color]}`}
         >
-          <h2 className="text-3xl leading-tight font-extrabold tracking-tight wrap-anywhere md:text-5xl">{nameOf(exercise, t)}</h2>
+          <div className="flex items-start justify-between gap-3">
+            <h2 className="text-2xl leading-tight font-extrabold tracking-tight wrap-anywhere md:text-4xl short:md:text-3xl">{nameOf(exercise, t)}</h2>
+            <button
+              type="button"
+              aria-label={t('workout.details')}
+              title={t('workout.details')}
+              onClick={() => setIsOpen(true)}
+              className={`flex size-11 flex-none cursor-pointer items-center justify-center border-2 border-ink bg-white/70 md:size-12 ${FOCUS}`}
+            >
+              <MessageSquareText aria-hidden className="size-5 md:size-6" />
+            </button>
+          </div>
           {missing ? (
             <p className="text-lg md:text-xl">{t(`client.missingText.${missing}`)}</p>
           ) : (
             <>
-              <p className="text-lg md:text-xl">
+              <p className="md:text-xl">
                 {sets} × {aimOf(exercise, t(`client.measures.${measure}`))}
                 {before && `, ${t('client.latest', { sets: formatSets(before.sets, measure, language) })}`}
               </p>
-              {note && <p className="rounded-2xl border-2 border-ink bg-white/60 px-4 py-3 text-lg whitespace-pre-wrap wrap-anywhere">{note}</p>}
+              {/* The whole note is in the details; here only its start, so the card fits. */}
+              {note && <p className="line-clamp-2 border-2 border-ink bg-white/60 px-3 py-2 whitespace-pre-wrap wrap-anywhere md:text-lg">{note}</p>}
               <ol aria-label={t('client.sets')} className="grid grid-cols-3 gap-2">
                 {Array.from({ length: Math.max(sets, done.length) }, (_, position) => {
                   const set = done[position]
@@ -203,7 +241,7 @@ function Card({
                     : set
                       ? 'border-2 border-ink bg-ink text-white'
                       : 'border-2 border-ink bg-white'
-                  const box = `flex min-h-14 w-full items-center justify-center rounded-2xl px-1 text-center font-bold md:text-xl ${look}`
+                  const box = `flex min-h-12 w-full items-center justify-center rounded-2xl px-1 text-center font-bold md:min-h-14 md:text-xl short:min-h-10 tiny:min-h-9 short:md:text-lg ${look}`
                   // A saved set opens to be corrected; the next one goes back to it.
                   const opens = set ? position : position === done.length && editing !== null ? null : undefined
                   return (
@@ -236,7 +274,7 @@ function Card({
                   }}
                 >
                   {/* A saved set, or another one opened, brings fresh fields. */}
-                  <div key={`${place}:${done.length}`} className="grid gap-3 md:grid-cols-2 md:gap-6">
+                  <div key={`${place}:${done.length}`} className="grid gap-2 md:grid-cols-2 md:gap-6">
                     <Ruler
                       name="amount"
                       label={t(`client.quantities.${measure}`)}
@@ -261,25 +299,18 @@ function Card({
                       onChange={check}
                     />
                   </div>
-                  <p aria-live="polite" className="pt-3 md:text-lg">
+                  <p aria-live="polite" className={`pt-2 text-sm md:pt-3 md:text-lg ${isFilled ? 'max-md:hidden' : ''} short:sr-only`}>
                     {isFilled ? t('workout.noWeight') : t('workout.fillSet')}
                   </p>
                 </form>
               )}
             </>
           )}
-          <button
-            type="button"
-            onClick={() => setIsOpen(true)}
-            className={`min-h-12 cursor-pointer self-start rounded-2xl border-2 border-ink bg-white/70 px-5 font-semibold md:text-lg ${FOCUS}`}
-          >
-            {t('workout.details')}
-          </button>
         </article>
       </div>
       {state === 'failed' && <Alert>{t('client.failed')}</Alert>}
       {/* Within reach of the thumb however long the card is. */}
-      <div className="sticky bottom-0 -mb-6 flex gap-3 bg-concrete pt-2 pb-6">
+      <div className="flex flex-none gap-3">
         {index > 0 && (
           <Button look="quiet" aria-label={t('workout.previous')} className="flex-none px-4!" onClick={() => onGo(index - 1)}>
             <ChevronLeft aria-hidden className="size-6" />

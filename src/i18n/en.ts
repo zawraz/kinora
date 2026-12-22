@@ -323,6 +323,7 @@ export const en: Messages = {
     setsOf: 'Sets: {{done}} of {{all}}',
     saveSet: 'Save set {{number}}',
     correct: 'Correct the results',
+    progress: 'Exercises done',
     saveChange: 'Save changes to set {{number}}',
     changeSet: 'Correct set {{number}}: {{set}}',
     fillSet: 'Fill in both numbers to save the set. For no weight, enter 0.',

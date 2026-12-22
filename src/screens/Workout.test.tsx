@@ -214,6 +214,13 @@ describe('a training, card by card', () => {
     expect(button('Popraw serię 2')).toBeInTheDocument()
   })
 
+  it('shows how many exercises are done as a bar, not a card count', () => {
+    start([exercise('e1', 'RDL', { results: [todays(2)] }), exercise('e2', 'Dipy'), exercise('e3', 'Plank')])
+    const bar = screen.getByRole('progressbar', { name: t('workout.progress') })
+    expect(bar).toHaveAttribute('aria-valuenow', '1')
+    expect(bar).toHaveAttribute('aria-valuetext', '1 z 3')
+  })
+
   it('stacks the exercises still to do under the card, in the order they come', async () => {
     start([exercise('e1', 'RDL'), exercise('e2', 'Dipy', { results: [todays(3)] }), exercise('e3', 'Plank'), exercise('e4', 'Wiosłowanie')])
     const article = card().closest('article')!
