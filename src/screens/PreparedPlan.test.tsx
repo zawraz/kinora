@@ -57,6 +57,19 @@ it('gives a draft to its client, now or after the plan they have', async () => {
   expect(button(t('plans.startNow'))).toBeInTheDocument()
 })
 
+it('keeps the plan’s buttons together in the bar at the bottom of the screen', async () => {
+  const { unmount } = open()
+  const bar = () => within(screen.getByRole('region', { name: t('plans.actions') }))
+  for (const name of [t('plans.confirm'), t('client.addTraining'), t('plans.remove.draft')]) {
+    expect(bar().getByRole('button', { name })).toBeInTheDocument()
+  }
+  await userEvent.click(bar().getByRole('button', { name: t('plans.remove.draft') }))
+  expect(bar().getByText(t('plans.removeWarning.draft'))).toBeInTheDocument()
+  unmount()
+  open({ state: 'template', client: null })
+  expect(bar().getByRole('button', { name: t('plans.assign') })).toBeInTheDocument()
+})
+
 it('can’t confirm a plan without exercises, and changes them without results', async () => {
   const { unmount } = open({ trainings: [{ ...TRAINING, exercises: [] }] })
   expect(button(t('plans.confirm'))).toBeDisabled()

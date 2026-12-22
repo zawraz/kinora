@@ -204,6 +204,7 @@ export const en: Messages = {
     draftExists: 'You are already preparing a plan for this client. Finish or delete it on their page.',
     emptyPlan: 'Add a training with exercises before you confirm the plan.',
     confirm: 'Confirm the plan',
+    actions: 'Plan actions',
     startAfter: 'Start after the current plan',
     startNow: 'Replace the current plan now',
     remove: { template: 'Delete the plan', draft: 'Discard the draft', next: 'Delete the next plan' },

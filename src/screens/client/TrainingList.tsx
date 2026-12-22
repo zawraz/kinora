@@ -6,6 +6,7 @@ import type { Id } from '../../../convex/_generated/dataModel'
 import type { Role } from '../../../convex/model/roles'
 import { MAX_TRAININGS } from '../../../convex/model/trainings'
 import { Alert } from '../../components/Alert'
+import { BAR_BUTTON } from '../../components/ActionBar'
 import { Button } from '../../components/Button'
 import { Sheet } from '../../components/Sheet'
 import { hasTrainings, isPrepared, type PlanView } from '../../lib/plan'
@@ -39,6 +40,7 @@ export function TrainingList({
   week,
   onShow,
   deck,
+  bar,
 }: {
   plan: PlanView
   week: string
@@ -46,6 +48,8 @@ export function TrainingList({
   onShow: (step: string) => void
   /** On a phone: the trainings as a deck to swipe through, ending with the week's card. */
   deck?: { week: ReactNode; summary: Summary | null }
+  /** The screen's bar of buttons, given the button that adds a training (if one can be added), to put among them. */
+  bar?: (addTraining: ReactNode) => ReactNode
 }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState<Open | null>(null)
@@ -65,6 +69,16 @@ export function TrainingList({
       inDeck={!!deck}
       onOpen={setOpen}
     />
+  )
+
+  const addTraining = viewer === 'coach' && !isPast && trainings.length < MAX_TRAININGS && (
+    <Button
+      look={isPrepared(plan) || (isPeriodized && trainings.length === 0) ? 'quiet' : 'action'}
+      className={bar ? `flex-1 md:flex-none ${BAR_BUTTON}` : 'md:self-start'}
+      onClick={() => setOpen({ kind: 'newTraining' })}
+    >
+      {t('client.addTraining')}
+    </Button>
   )
 
   return (
@@ -87,15 +101,7 @@ export function TrainingList({
           {trainings.map(card)}
         </div>
       )}
-      {viewer === 'coach' && !isPast && trainings.length < MAX_TRAININGS && (
-        <Button
-          look={isPrepared(plan) || (isPeriodized && trainings.length === 0) ? 'quiet' : 'action'}
-          className="md:self-start"
-          onClick={() => setOpen({ kind: 'newTraining' })}
-        >
-          {t('client.addTraining')}
-        </Button>
-      )}
+      {bar ? bar(addTraining) : addTraining}
       {open && <OpenSheet plan={plan} open={open} onClose={() => setOpen(null)} />}
     </section>
   )

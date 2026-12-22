@@ -5,6 +5,7 @@ import { Pencil } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
+import { ActionBar, BAR_BUTTON } from '../components/ActionBar'
 import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
 import { Message } from '../components/Message'
@@ -84,21 +85,31 @@ function Preparing({
           {t('client.back')}
         </Button>
       </div>
-      <TrainingList plan={planPrepared(plan)} week={weekStart(today())} onShow={onShow} />
-      {client ? <Confirm plan={plan} clientId={client.id} onLeave={onLeave} /> : <Assign plan={plan} />}
-      <Remove
-        label={t(`plans.remove.${state}`)}
-        warning={t(`plans.removeWarning.${state}`)}
-        onRemove={async () => {
-          onLeave(true)
-          try {
-            await remove({ id })
-          } catch (error) {
-            onLeave(false)
-            throw error
-          }
-          goTo(client ? clientPath(client.id) : PLANS, { replace: true })
-        }}
+      <TrainingList
+        plan={planPrepared(plan)}
+        week={weekStart(today())}
+        onShow={onShow}
+        bar={(addTraining) => (
+          <ActionBar label={t('plans.actions')}>
+            {client ? <Confirm plan={plan} clientId={client.id} onLeave={onLeave} /> : <Assign plan={plan} />}
+            {addTraining}
+            <Remove
+              inBar
+              label={t(`plans.remove.${state}`)}
+              warning={t(`plans.removeWarning.${state}`)}
+              onRemove={async () => {
+                onLeave(true)
+                try {
+                  await remove({ id })
+                } catch (error) {
+                  onLeave(false)
+                  throw error
+                }
+                goTo(client ? clientPath(client.id) : PLANS, { replace: true })
+              }}
+            />
+          </ActionBar>
+        )}
       />
       {isNaming && (
         <NameSheet
@@ -141,29 +152,33 @@ function Confirm({
     cycle.kind === 'periodized' ? !hasTrainings(plan) : trainings.every(({ exercises }) => exercises.length === 0)
   const isDisabled = isEmpty || saving === 'saving'
 
+  // In the bar: the hint and a failure take its whole width, the buttons share a row on a phone.
+  const button = `${isClientBusy && state === 'draft' ? 'flex-[1_1_40%]' : 'flex-[1_1_100%]'} md:flex-none ${BAR_BUTTON}`
   return (
-    <div className="flex flex-col gap-4">
-      {saving === 'failed' && <Alert>{t('client.failed')}</Alert>}
-      {isEmpty && <p className="text-lg md:text-xl">{t('plans.emptyPlan')}</p>}
-      <div className="flex flex-wrap gap-3 *:flex-auto md:*:flex-none">
-        {isClientBusy ? (
-          <>
-            {state === 'draft' && (
-              <Button look="action" disabled={isDisabled} onClick={() => void save('after')}>
-                {t('plans.startAfter')}
-              </Button>
-            )}
-            <Button disabled={isDisabled} onClick={() => void save('now')}>
-              {t('plans.startNow')}
+    <>
+      {saving === 'failed' && (
+        <div className="basis-full">
+          <Alert>{t('client.failed')}</Alert>
+        </div>
+      )}
+      {isEmpty && <p className="basis-full md:text-lg">{t('plans.emptyPlan')}</p>}
+      {isClientBusy ? (
+        <>
+          {state === 'draft' && (
+            <Button look="action" className={button} disabled={isDisabled} onClick={() => void save('after')}>
+              {t('plans.startAfter')}
             </Button>
-          </>
-        ) : (
-          <Button look="action" disabled={isDisabled} onClick={() => void save('now')}>
-            {t('plans.confirm')}
+          )}
+          <Button look={state === 'draft' ? 'dark' : 'action'} className={button} disabled={isDisabled} onClick={() => void save('now')}>
+            {t('plans.startNow')}
           </Button>
-        )}
-      </div>
-    </div>
+        </>
+      ) : (
+        <Button look="action" className={button} disabled={isDisabled} onClick={() => void save('now')}>
+          {t('plans.confirm')}
+        </Button>
+      )}
+    </>
   )
 }
 
@@ -173,7 +188,7 @@ function Assign({ plan }: { plan: Prepared }) {
   const [isChoosing, setIsChoosing] = useState(false)
   return (
     <>
-      <Button look="action" className="md:self-start" onClick={() => setIsChoosing(true)}>
+      <Button look="action" className={`flex-[1_1_100%] md:flex-none ${BAR_BUTTON}`} onClick={() => setIsChoosing(true)}>
         {t('plans.assign')}
       </Button>
       {isChoosing && <ClientPicker title={t('plans.assign')} from={{ kind: 'plan', id: plan.id }} onClose={() => setIsChoosing(false)} />}

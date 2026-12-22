@@ -201,6 +201,7 @@ export const pl = {
     noTemplates: 'Nie masz jeszcze przygotowanych planów.',
     draftExists: 'Już przygotowujesz plan dla tej osoby. Dokończ go albo usuń na jej stronie.',
     emptyPlan: 'Zanim zatwierdzisz plan, dodaj trening z ćwiczeniami.',
+    actions: 'Działania na planie',
     confirm: 'Zatwierdź plan',
     startAfter: 'Zacznij po obecnym planie',
     startNow: 'Zastąp obecny plan teraz',
