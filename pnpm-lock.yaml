@@ -26,6 +26,9 @@ importers:
       '@fontsource/archivo-black':
         specifier: ^5.3.1
         version: 5.3.1
+      '@fontsource/lexend':
+        specifier: ^5.3.1
+        version: 5.3.1
       convex:
         specifier: ^1.52.0
         version: 1.52.0(react@19.3.1)
@@ -889,6 +892,9 @@ packages:
 
   '@fontsource/archivo-black@5.3.1':
     resolution: {integrity: sha512-SdfQ0o8JjtIANNWe9IO360wqAGlCBvNuEiQaUhL+N/34YqmEeh1jOdCkdS/Q5JGOVo7uyeRzj2Qc3j2jh6X5aA==}
+
+  '@fontsource/lexend@5.3.1':
+    resolution: {integrity: sha512-gaHeY5TWiquQA/t7G7fixNChNdzQkUv3/EV9NeqyvvYRMb0b3Bh7SrKFzwDiDV5Ln06a7LlbhMrpNTXo4C/+EA==}
 
   '@hexagon/base64@1.1.28':
     resolution: {integrity: sha512-lhqDEAvWixy3bZ+UOYbPwUbBkwBq5C1LAJ/xPC8Oi+lL54oyakv/npbA0aU2hgCsx/1NUd4IBvV03+aUBWxerw==}
@@ -3951,6 +3957,8 @@ snapshots:
   '@fontsource-variable/archivo@5.3.1': {}
 
   '@fontsource/archivo-black@5.3.1': {}
+
+  '@fontsource/lexend@5.3.1': {}
 
   '@hexagon/base64@1.1.28': {}
 
