@@ -105,8 +105,9 @@ export function WeekCard({ client }: { client: ClientPage }) {
       <h3 className="font-display text-2xl wrap-anywhere">
         {summary ? t(`summary.title.${summary.kind}`, { number: summary.number, all: summary.all }) : t('client.thisWeek')}
       </h3>
-      <div className="flex justify-center border-2 border-ink bg-white p-2">
-        <BodyMap label={mapLabel} fillOf={(part) => levelOf(setsOf(part))} className="h-[clamp(7rem,20dvh,16rem)]" />
+      {/* As at the end of a training: the map straight on the card, at most as tall as there. */}
+      <div className="flex justify-center py-2">
+        <BodyMap label={mapLabel} fillOf={(part) => levelOf(setsOf(part))} className="h-[clamp(8rem,28dvh,14rem)]" />
       </div>
       <BodyMapLegend title={t('client.legend')} />
       <RoundVolume summary={summary} kind={cycle.kind} left={leftOf(client)} />
