@@ -45,6 +45,13 @@
       transform: translateY(100%);
     }
   }
+  /* The time left to press an armed button again. */
+  --animate-disarm: disarm 3s linear forwards;
+  @keyframes disarm {
+    to {
+      transform: scaleX(0);
+    }
+  }
 }
 
 :root {

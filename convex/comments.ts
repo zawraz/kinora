@@ -48,7 +48,9 @@ export const list = query({
     const show = async (comment: Doc<'comments'>) => ({
       id: comment._id,
       text: comment.text,
-      authorName: (await ctx.db.get('users', comment.authorId))?.name ?? null,
+      // The coach sees the name they gave the client.
+      authorName:
+        comment.authorId === access.client._id ? (access.client.name ?? null) : ((await ctx.db.get('users', comment.authorId))?.name ?? null),
       isMine: comment.authorId === user._id && may(access.viewer, actionFor(comment)),
       at: comment._creationTime,
     })

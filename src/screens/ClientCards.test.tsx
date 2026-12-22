@@ -1,11 +1,13 @@
-import { render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { t } from '../test/t'
 import { drag, layOut } from '../test/drag'
 import { ClientCards } from './ClientCards'
+import { ARMED_FOR } from './ClientSettings'
 
-vi.mock('convex/react', () => ({ useMutation: () => vi.fn() }))
+const mutate = vi.hoisted(() => vi.fn(async () => null))
+vi.mock('convex/react', () => ({ useMutation: () => mutate }))
 
 const client = (id: string, name: string) => ({
   id,
@@ -45,5 +47,40 @@ describe('a client’s card held by its grip', () => {
     const letGo = await drag(grip, 60, 30)
     expect(card.style.transform).toBe('translate3d(60px, 30px, 0)')
     await letGo()
+  })
+})
+
+describe('a client’s settings', () => {
+  const open = () => {
+    mutate.mockClear()
+    show(1)
+    fireEvent.click(screen.getByRole('button', { name: t('home.settings', { name: 'Marek' }) }))
+  }
+
+  it('renames the client', async () => {
+    open()
+    const field = screen.getByLabelText(t('home.clientName'))
+    expect(field).toHaveValue('Marek')
+    fireEvent.change(field, { target: { value: 'Marek (mornings)' } })
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: t('client.save') })))
+    expect(mutate).toHaveBeenCalledWith({ clientId: 'u1', name: 'Marek (mornings)' })
+  })
+
+  it('deletes only on a second press within the time, and disarms after it', async () => {
+    vi.useFakeTimers()
+    try {
+      open()
+      fireEvent.click(screen.getByRole('button', { name: t('home.deleteClient') }))
+      expect(mutate).not.toHaveBeenCalled()
+      act(() => vi.advanceTimersByTime(ARMED_FOR))
+      // Too late: the button is back as it was, and this press only arms it again.
+      fireEvent.click(screen.getByRole('button', { name: t('home.deleteClient') }))
+      expect(mutate).not.toHaveBeenCalled()
+      act(() => vi.advanceTimersByTime(ARMED_FOR - 500))
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: t('home.deleteArmed') })))
+      expect(mutate).toHaveBeenCalledWith({ clientId: 'u1' })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

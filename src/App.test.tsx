@@ -219,7 +219,7 @@ it('ranks the badges on a card and gives a button only to the most important one
   ] as const) {
     const buttons = cardOf(name).getAllByRole('button', { name: new RegExp(`: ${name}$`) })
     expect(buttons.map((button) => button.textContent)).toContain(t(action))
-    expect(buttons).toHaveLength(2) // the grip and the one action
+    expect(buttons).toHaveLength(3) // the settings, the grip and the one action
   }
   expect(screen.queryByRole('button', { name: `${t('home.actions.review')}: Ewa` })).not.toBeInTheDocument()
 

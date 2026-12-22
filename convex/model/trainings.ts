@@ -82,7 +82,8 @@ export async function trainingClient(
   if (user?.role !== 'coach') return null
   const coaching = await activeCoaching(ctx, clientId)
   const client = coaching?.coachId === user._id ? await ctx.db.get('users', clientId) : null
-  return client && { client, viewer: 'coach' }
+  // The coach sees the name they gave the client, if any.
+  return client && { client: { ...client, name: coaching?.name ?? client.name }, viewer: 'coach' }
 }
 
 /** Throws unless the signed-in user may do this to the client's training. */

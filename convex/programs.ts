@@ -1,6 +1,7 @@
 import { ConvexError, v, type Infer } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
 import { mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
+import { activeCoaching } from './model/coachings'
 import { checkCycle, DEFAULT_CYCLE, stepsOf, vCycle } from './model/cycles'
 import { checkDate } from './model/dates'
 import {
@@ -113,6 +114,7 @@ export const prepared = query({
     if (!program || program.state === 'active' || program.state === 'ended') return null
     const { _id, state, name, cycle, clientId, coachId } = program
     const client = clientId && (await ctx.db.get('users', clientId))
+    const coaching = clientId && (await activeCoaching(ctx, clientId))
     const steps = stepsOf(cycle)
     const shown = steps.find((step) => step === args.step) ?? steps[0]!
     const counts = countTrainings(cycle, await trainingsOf(ctx, _id))
@@ -121,7 +123,7 @@ export const prepared = query({
       id: _id,
       state,
       name: name ?? null,
-      client: client ? { id: client._id, name: client.name ?? null } : null,
+      client: client ? { id: client._id, name: (coaching && coaching.name) ?? client.name ?? null } : null,
       isClientBusy:
         clientId !== undefined &&
         (now === null || currentStep(now.cycle, await finishedSteps(ctx, now._id)) !== null) &&
