@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from 'convex/react'
 import { ChevronLeft, CircleCheck } from 'lucide-react'
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Id } from '../../convex/_generated/dataModel'
 import { api } from '../../convex/_generated/api'
@@ -126,13 +126,19 @@ function Card({
   const [next, afterNext] = exercises.slice(index + 1)
   // Every set is saved at once, so nothing is lost when the phone goes back into the pocket.
   const { save, state } = useSaving(async (data: FormData) => {
-    const kg = data.get('kg')
-    const all = [...done, { amount: Number(data.get('amount')), kg: kg === '' ? null : Number(kg) }]
+    // 0 kg is how a set without a weight is entered.
+    const kg = Number(data.get('kg'))
+    const all = [...done, { amount: Number(data.get('amount')), kg: kg === 0 ? null : kg }]
     await (now ? update({ id: now.id, date: now.date, sets: all }) : create({ exerciseId: id, date: today(), sets: all }))
   })
   // As in the same set last time, but with the weight just used.
   const start = before?.sets[done.length] ?? before?.sets.at(-1) ?? done.at(-1)
   const { kg: startKg } = done.at(-1) ?? start ?? { kg: null }
+  // A set is saved only with both numbers; skipping needs neither.
+  const form = useRef<HTMLFormElement>(null)
+  const [isFilled, setIsFilled] = useState(false)
+  const check = () => setIsFilled(form.current?.checkValidity() ?? false)
+  useEffect(check, [done.length])
 
   return (
     <div className="flex flex-col gap-4">
@@ -170,7 +176,9 @@ function Card({
               </ol>
               {!isFull && (
                 <form
+                  ref={form}
                   id={formId}
+                  onInput={check}
                   onSubmit={(event) => {
                     event.preventDefault()
                     void save(new FormData(event.currentTarget))
@@ -185,17 +193,21 @@ function Card({
                       step={measure === 'seconds' ? 5 : 1}
                       min={1}
                       max={MAX_AMOUNT}
-                      required
+                      isWhole
                     />
                     <Stepper
                       name="kg"
                       label={t('client.weight')}
-                      start={startKg ?? undefined}
+                      // Once there is a set to go by, no weight shows as 0.
+                      start={startKg ?? (start ? 0 : undefined)}
                       step={1}
                       min={-MAX_KG}
                       max={MAX_KG}
                     />
                   </div>
+                  <p aria-live="polite" className="pt-3 md:text-lg">
+                    {isFilled ? t('workout.noWeight') : t('workout.fillSet')}
+                  </p>
                 </form>
               )}
             </>
@@ -226,7 +238,7 @@ function Card({
             <Button look="quiet" className="flex-1 px-3!" onClick={() => onGo(index + 1)}>
               {t('workout.skip')}
             </Button>
-            <Button type="submit" form={formId} look="action" className="flex-2 px-3!" disabled={state === 'saving'}>
+            <Button type="submit" form={formId} look="action" className="flex-2 px-3!" disabled={state === 'saving' || !isFilled}>
               {t('workout.saveSet', { number: done.length + 1 })}
             </Button>
           </>
@@ -256,7 +268,7 @@ function Stepper({
   step,
   min,
   max,
-  required = false,
+  isWhole = false,
 }: {
   name: string
   label: string
@@ -264,7 +276,8 @@ function Stepper({
   step: number
   min: number
   max: number
-  required?: boolean
+  /** Whole numbers only, such as reps; a weight can have decimals and a minus. */
+  isWhole?: boolean
 }) {
   const { t } = useTranslation()
   const id = useId()
@@ -272,6 +285,8 @@ function Stepper({
   const change = (by: number) => {
     const value = Math.min(max, Math.max(min, Number(input.current!.value) + by))
     input.current!.value = String(Number(value.toFixed(2)))
+    // Typing tells the form by itself; a press of a button has to.
+    input.current!.dispatchEvent(new Event('input', { bubbles: true }))
   }
   const button = `flex size-14 flex-none cursor-pointer items-center justify-center rounded-2xl border-2 border-ink bg-white text-3xl font-semibold ${FOCUS}`
 
@@ -290,11 +305,11 @@ function Stepper({
           name={name}
           type="number"
           // No inputMode for the weight: phone keyboards for decimals have no minus.
-          inputMode={required ? 'numeric' : undefined}
+          inputMode={isWhole ? 'numeric' : undefined}
           min={min}
           max={max}
-          step={required ? 1 : 'any'}
-          required={required}
+          step={isWhole ? 1 : 'any'}
+          required
           placeholder="–"
           defaultValue={start}
           className={`${INPUT} px-1! text-center text-2xl font-extrabold [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none`}
