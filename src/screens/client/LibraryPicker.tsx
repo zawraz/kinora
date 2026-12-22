@@ -1,33 +1,61 @@
-import { useQuery } from 'convex/react'
-import { ChevronDown } from 'lucide-react'
-import { useId, useState } from 'react'
+import { useMutation, useQuery } from 'convex/react'
+import { ChevronDown, Pencil, Star } from 'lucide-react'
+import { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
+import type { Id } from '../../../convex/_generated/dataModel'
+import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
-import { Field, INPUT } from '../../components/Field'
-import { FILTER_NAMES, FILTERS, searchLibrary, type Filter, type LibraryExercise, type Search } from '../../lib/library'
+import { Field } from '../../components/Field'
+import {
+  FILTER_NAMES,
+  FILTERS,
+  searchLibrary,
+  withOwn,
+  type Filter,
+  type LibraryExercise,
+  type Search,
+} from '../../lib/library'
+import { useSaving } from '../../lib/useSaving'
+import { useTraitNames } from './useTraitNames'
+import { INPUT } from '../../components/classes'
 
 const PAGE = 30
+const ICON_BUTTON =
+  'flex w-12 flex-none cursor-pointer items-center justify-center rounded-2xl focus-visible:outline-3 focus-visible:outline-action'
 
-/** Finds an exercise in the library by name and filters; or lets the coach type their own. */
+/**
+ * Finds an exercise by name and filters, in the library and among the coach's own; marks favorites;
+ * or lets the coach add their own.
+ */
 export function LibraryPicker({
   search,
   onSearch,
   onPick,
   onType,
+  onOwn,
 }: {
   search: Search
   onSearch: (search: Search) => void
   onPick: (exercise: LibraryExercise) => void
+  /** To type an exercise for this training only. */
   onType: () => void
+  /** To change one of the coach's own exercises, or to add one. */
+  onOwn: (id?: Id<'ownExercises'>) => void
 }) {
   const { t } = useTranslation()
   const library = useQuery(api.library.list)
+  const own = useQuery(api.ownExercises.list)
+  const favoriteIds = useQuery(api.favorites.list)
+  const setFavorite = useMutation(api.favorites.set)
+  const { save: mark, state: marking } = useSaving(setFavorite)
   const [areFiltersOpen, setFiltersOpen] = useState(false)
   const [shown, setShown] = useState(PAGE)
   const filtersId = useId()
-  const chosen = FILTER_NAMES.filter((filter) => search[filter]).length
-  const found = library && searchLibrary(library, search)
+  const chosen = FILTER_NAMES.filter((filter) => search[filter]).length + (search.onlyFavorites ? 1 : 0)
+  const all = useMemo(() => library && own && withOwn(library, own), [library, own])
+  const favorites = useMemo(() => favoriteIds && new Set<string>(favoriteIds), [favoriteIds])
+  const found = all && favorites && searchLibrary(all, search, favorites)
 
   const change = (next: Search) => {
     onSearch(next)
@@ -36,7 +64,7 @@ export function LibraryPicker({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-4 md:flex-row md:items-end">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-end">
         <Field
           label={t('library.search')}
           type="search"
@@ -46,9 +74,14 @@ export function LibraryPicker({
           onChange={(event) => change({ ...search, text: event.target.value })}
           className="flex-1"
         />
-        <Button look="quiet" onClick={onType}>
-          {t('library.typeOwn')}
-        </Button>
+        <div className="flex flex-wrap gap-3">
+          <Button className="flex-auto" onClick={() => onOwn()}>
+            {t('own.add')}
+          </Button>
+          <Button look="quiet" className="flex-auto" onClick={onType}>
+            {t('library.typeOwn')}
+          </Button>
+        </div>
       </div>
       <div className="flex flex-col gap-4">
         <button
@@ -73,8 +106,18 @@ export function LibraryPicker({
               onChange={(value) => change({ ...search, [filter]: value || undefined })}
             />
           ))}
+          <label className="col-span-full flex min-h-11 cursor-pointer items-center gap-3 justify-self-start text-lg font-semibold">
+            <input
+              type="checkbox"
+              checked={search.onlyFavorites ?? false}
+              onChange={(event) => change({ ...search, onlyFavorites: event.target.checked || undefined })}
+              className="size-6 cursor-pointer accent-action focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action"
+            />
+            {t('library.favorites')}
+          </label>
         </div>
       </div>
+      {marking === 'failed' && <Alert>{t('client.failed')}</Alert>}
       {!found ? (
         <p role="status" className="text-lg md:text-xl">
           {t('library.loading')}
@@ -97,27 +140,14 @@ export function LibraryPicker({
           </div>
           <ul className="grid gap-2 md:grid-cols-2 md:gap-3">
             {found.slice(0, shown).map((exercise) => (
-              <li key={exercise.id}>
-                <button
-                  type="button"
-                  onClick={(event) => {
-                    // The form takes the place of a list that may be scrolled far down.
-                    event.currentTarget.closest('dialog')!.scrollTop = 0
-                    onPick(exercise)
-                  }}
-                  className="flex h-full min-h-16 w-full cursor-pointer flex-col justify-center rounded-2xl bg-quiet px-4 py-3 text-left focus-visible:outline-3 focus-visible:outline-action"
-                >
-                  <strong lang="en" className="text-lg leading-snug wrap-anywhere md:text-xl">
-                    {exercise.name}
-                  </strong>
-                  <span>
-                    {[
-                      ...exercise.primary.map((part) => t(`bodyParts.${part}`)),
-                      t(`library.values.equipment.${exercise.equipment}`),
-                    ].join(', ')}
-                  </span>
-                </button>
-              </li>
+              <Row
+                key={exercise.id}
+                exercise={exercise}
+                isFavorite={favorites.has(exercise.id)}
+                onPick={() => onPick(exercise)}
+                onMark={(isFavorite) => void mark({ exerciseId: exercise.id, isFavorite })}
+                onOwn={onOwn}
+              />
             ))}
           </ul>
           {found.length > shown && (
@@ -131,12 +161,67 @@ export function LibraryPicker({
   )
 }
 
+function Row({
+  exercise,
+  isFavorite,
+  onPick,
+  onMark,
+  onOwn,
+}: {
+  exercise: LibraryExercise
+  isFavorite: boolean
+  onPick: () => void
+  onMark: (isFavorite: boolean) => void
+  onOwn: (id: Id<'ownExercises'>) => void
+}) {
+  const { t } = useTranslation()
+  const { name, primary, equipment } = exercise
+  const isOwn = 'isOwn' in exercise
+  return (
+    <li className="flex min-h-16 rounded-2xl bg-quiet">
+      <button
+        type="button"
+        onClick={onPick}
+        className="flex min-w-0 flex-1 cursor-pointer flex-col justify-center rounded-2xl py-3 pl-4 text-left focus-visible:outline-3 focus-visible:outline-action"
+      >
+        <strong lang={isOwn ? undefined : 'en'} className="text-lg leading-snug wrap-anywhere md:text-xl">
+          {name}
+        </strong>
+        <span>
+          {[
+            ...(isOwn ? [t('own.mark')] : []),
+            ...primary.map((part) => t(`bodyParts.${part}`)),
+            t(`library.values.equipment.${equipment}`),
+          ].join(', ')}
+        </span>
+      </button>
+      {isOwn && (
+        <button
+          type="button"
+          aria-label={t('library.changeOwn', { name })}
+          onClick={() => onOwn(exercise.id)}
+          className={ICON_BUTTON}
+        >
+          <Pencil aria-hidden className="size-5" />
+        </button>
+      )}
+      <button
+        type="button"
+        aria-label={t('library.favorite', { name })}
+        aria-pressed={isFavorite}
+        onClick={() => onMark(!isFavorite)}
+        className={ICON_BUTTON}
+      >
+        <Star aria-hidden className={`size-6 ${isFavorite ? 'fill-action text-action' : ''}`} />
+      </button>
+    </li>
+  )
+}
+
 function FilterSelect({ filter, value, onChange }: { filter: Filter; value: string; onChange: (value: string) => void }) {
   const { t } = useTranslation()
+  const nameOf = useTraitNames()
   const id = useId()
-  // Each filter has its own set of values, which the types can't follow through a loop.
-  const nameOf = (each: string) =>
-    t((filter === 'muscle' ? `bodyParts.${each}` : `library.values.${filter}.${each}`) as 'bodyParts.abs')
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <label htmlFor={id} className="font-semibold">
@@ -151,7 +236,7 @@ function FilterSelect({ filter, value, onChange }: { filter: Filter; value: stri
         <option value="">{t('library.any')}</option>
         {FILTERS[filter].map((each) => (
           <option key={each} value={each}>
-            {nameOf(each)}
+            {nameOf(filter, each)}
           </option>
         ))}
       </select>

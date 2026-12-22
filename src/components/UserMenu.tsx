@@ -1,0 +1,136 @@
+import { useAuthActions } from '@convex-dev/auth/react'
+import { ChevronDown, LogOut, Settings, UserRound } from 'lucide-react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useTranslation } from 'react-i18next'
+import { goTo, HOME, SETTINGS, usePath } from '../lib/path'
+import { YourPlan } from './YourPlan'
+
+const ITEM =
+  'flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-xl px-4 text-left text-lg font-semibold hover:bg-quiet focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-action md:min-h-14 md:text-xl'
+const ICON = 'size-5 flex-none md:size-6'
+
+/** The signed-in user in the header. It opens a menu with their billing plan, the settings and signing out. */
+export function UserMenu({ name, picture }: { name: string | null; picture: string | null }) {
+  const { t } = useTranslation()
+  const { signOut } = useAuthActions()
+  const path = usePath()
+  const menuId = useId()
+  const planId = useId()
+  const [open, setOpen] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  const button = useRef<HTMLButtonElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    menu.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus()
+    const closeOutside = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', closeOutside)
+    return () => document.removeEventListener('pointerdown', closeOutside)
+  }, [open])
+
+  const close = () => {
+    button.current?.focus()
+    setOpen(false)
+  }
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    // Tab goes on from the button, as if the menu had not been there.
+    if (event.key === 'Tab') return close()
+    const items = [...menu.current!.querySelectorAll<HTMLElement>('[role=menuitem]')]
+    const current = items.indexOf(document.activeElement as HTMLElement)
+    const next = {
+      ArrowDown: (current + 1) % items.length,
+      ArrowUp: (current - 1 + items.length) % items.length,
+      Home: 0,
+      End: items.length - 1,
+    }[event.key]
+    if (next !== undefined) items[next].focus()
+    else if (event.key === 'Escape') close()
+    else return
+    event.preventDefault()
+  }
+
+  return (
+    <div ref={root} className="relative min-w-0">
+      <button
+        ref={button}
+        type="button"
+        aria-label={name ? `${t('userMenu.label')}: ${name}` : t('userMenu.label')}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        onClick={() => setOpen(!open)}
+        className="flex h-11 max-w-full cursor-pointer items-center gap-2 rounded-2xl bg-quiet px-1 text-lg font-semibold focus-visible:outline-3 focus-visible:outline-offset-1 focus-visible:outline-action"
+      >
+        <Avatar name={name} picture={picture} />
+        {name && <span className="max-w-64 truncate">{name}</span>}
+        <ChevronDown aria-hidden className="mr-1 size-5 flex-none" />
+      </button>
+      {open && (
+        <div
+          ref={menu}
+          id={menuId}
+          role="menu"
+          aria-label={t('userMenu.label')}
+          aria-describedby={planId}
+          onKeyDown={onKeyDown}
+          className="absolute top-full right-0 z-40 mt-2 w-max max-w-[calc(100vw-3rem)] min-w-full slab rounded-2xl bg-white p-2"
+        >
+          <YourPlan id={planId} />
+          <button
+            type="button"
+            role="menuitem"
+            tabIndex={-1}
+            aria-current={path === SETTINGS ? 'page' : undefined}
+            onClick={() => {
+              close()
+              goTo(SETTINGS)
+            }}
+            className={ITEM}
+          >
+            <Settings aria-hidden className={ICON} />
+            {t('settings.title')}
+          </button>
+          <div role="separator" className="mx-2 my-2 border-t border-grid" />
+          <button
+            type="button"
+            role="menuitem"
+            tabIndex={-1}
+            onClick={() => {
+              close()
+              void signOut()
+              // The settings are open to everyone; without this, nothing there would seem to change.
+              if (path === SETTINGS) goTo(HOME)
+            }}
+            className={ITEM}
+          >
+            <LogOut aria-hidden className={ICON} />
+            {t('userMenu.signOut')}
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** The Google account's picture; without one, or when it doesn't load, the name's first letter. */
+function Avatar({ name, picture }: { name: string | null; picture: string | null }) {
+  const [broken, setBroken] = useState<string | null>(null)
+  const shape = 'size-9 flex-none rounded-xl'
+
+  if (picture && picture !== broken)
+    return (
+      // Google refuses some of its pictures to pages that say where they are.
+      <img src={picture} alt="" referrerPolicy="no-referrer" onError={() => setBroken(picture)} className={`${shape} object-cover`} />
+    )
+
+  const [initial] = name?.trim() ?? ''
+  return (
+    <span aria-hidden className={`${shape} flex items-center justify-center bg-action font-bold text-white`}>
+      {initial?.toLocaleUpperCase() ?? <UserRound className={ICON} />}
+    </span>
+  )
+}

@@ -39,7 +39,7 @@ export function Sheet({
       onClick={(event) => {
         if (event.target === event.currentTarget && !keepOpen) onClose()
       }}
-      className="mx-auto mt-auto mb-0 max-h-[92dvh] w-full max-w-6xl overflow-y-auto overscroll-contain rounded-t-3xl bg-white text-ink backdrop:bg-ink/50 motion-safe:animate-sheet"
+      className="mx-auto mt-auto mb-0 max-h-[92dvh] w-full max-w-6xl overflow-y-auto overscroll-contain rounded-t-3xl border-t-3 border-ink bg-white text-ink backdrop:bg-ink/50 motion-safe:animate-sheet"
     >
       <div className="flex flex-col gap-6 p-6 md:gap-8 md:p-10">
         <header className="flex items-start justify-between gap-4">
@@ -50,7 +50,7 @@ export function Sheet({
             type="button"
             aria-label={t('sheet.close')}
             onClick={onClose}
-            className="flex size-12 flex-none cursor-pointer items-center justify-center rounded-2xl bg-quiet focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-action md:size-14"
+            className="flex size-12 flex-none cursor-pointer items-center justify-center rounded-2xl border-3 border-ink bg-white focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-action md:size-14"
           >
             <X aria-hidden className="size-6 md:size-7" />
           </button>

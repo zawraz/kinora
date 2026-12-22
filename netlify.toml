@@ -37,6 +37,26 @@
   status = 200
 
 [[redirects]]
+  from = "/reviews"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/plans"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/plans/*"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/trainings/*"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
   from = "/join/*"
   to = "/index.html"
   status = 200

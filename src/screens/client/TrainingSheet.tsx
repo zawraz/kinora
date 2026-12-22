@@ -1,23 +1,24 @@
 import { useMutation } from 'convex/react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { Id } from '../../../convex/_generated/dataModel'
+
 import { api } from '../../../convex/_generated/api'
 import { MAX_NAME } from '../../../convex/model/trainings'
 import { Field } from '../../components/Field'
 import { Remove } from '../../components/Remove'
 import { SaveButtons } from '../../components/SaveButtons'
 import { Sheet } from '../../components/Sheet'
+import type { PlanView } from '../../lib/plan'
 import type { Training } from '../../lib/progress'
 import { useSaving } from '../../lib/useSaving'
 
 /** Adds a training, or changes the given one. */
 export function TrainingSheet({
-  clientId,
+  plan,
   training,
   onClose,
 }: {
-  clientId: Id<'users'>
+  plan: PlanView
   training?: Training
   onClose: () => void
 }) {
@@ -27,7 +28,7 @@ export function TrainingSheet({
   const rename = useMutation(api.trainings.rename)
   const remove = useMutation(api.trainings.remove)
   const { save, state } = useSaving(async () => {
-    await (training ? rename({ id: training.id, name }) : create({ clientId, name }))
+    await (training ? rename({ id: training.id, name }) : create({ plan: plan.of, name, step: plan.shown }))
     onClose()
   })
 

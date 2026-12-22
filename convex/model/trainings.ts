@@ -3,6 +3,7 @@ import type { Doc, Id } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
 import { vBodyPart } from './bodyParts'
 import { activeCoaching } from './coachings'
+import type { Role } from './roles'
 import { currentUser } from './users'
 
 /** The card colours a training can have; see src/lib/trainingColors.ts. */
@@ -18,14 +19,24 @@ export type Measure = Infer<typeof vMeasure>
 export const vSet = v.object({ amount: v.number(), kg: v.union(v.number(), v.null()) })
 export type TrainingSet = Infer<typeof vSet>
 
-/** What a coach writes about an exercise. */
-export const vExerciseFields = v.object({
-  name: v.string(),
+/** What a coach writes about an exercise for one training. */
+export const vPlanFields = v.object({
   sets: v.number(),
   measure: vMeasure,
   /** Reps or seconds to aim for, in the coach's own words, such as "6–10"; may be empty. */
   target: v.string(),
+  /**
+   * The weight to aim for, in kilograms and the coach's own words, such as "60–70" or "−20" for
+   * assistance; missing or empty when they gave none.
+   */
+  weight: v.optional(v.string()),
   note: v.string(),
+})
+export type PlanFields = Infer<typeof vPlanFields>
+
+/** An exercise that belongs to one training: typed by the coach, or copied from the library. */
+export const vExerciseFields = vPlanFields.extend({
+  name: v.string(),
   /** Which parts it works, for the body map; may be empty. */
   bodyParts: v.array(vBodyPart),
   /** Where it was picked from, for how to do it; missing when the coach typed it. */
@@ -33,56 +44,130 @@ export const vExerciseFields = v.object({
 })
 export type ExerciseFields = Infer<typeof vExerciseFields>
 
+/** One of the coach's own exercises in a training. Its name and body parts are only there, so they never differ. */
+export const vOwnInPlan = vPlanFields.extend({ ownId: v.id('ownExercises') })
+export const vAnyExercise = v.union(vExerciseFields, vOwnInPlan)
+export type AnyExercise = Infer<typeof vAnyExercise>
+
 // They bound what one screen loads, too.
 export const MAX_TRAININGS = 10
+/** In a whole periodized plan: five a week for a year. */
+export const MAX_PLAN_TRAININGS = 260
 export const MAX_EXERCISES = 20
 export const MAX_SETS = 10
 
+/** What can be done to a client's training, and who may: the client, or their current coach. */
+const MAY = {
+  changePlan: ['coach'],
+  reorder: ['coach', 'client'],
+  enterResults: ['coach', 'client'],
+  complete: ['client'],
+  comment: ['client'],
+  reply: ['coach'],
+} satisfies Record<string, readonly Role[]>
+export type TrainingAction = keyof typeof MAY
+
+export const may = (viewer: Role, action: TrainingAction) => (MAY[action] as readonly Role[]).includes(viewer)
+
 /**
- * The client whose training the signed-in user may see and change, or null when they may not. Only
- * the client's current coach may for now; this is the place to let clients in.
+ * The client whose training the signed-in user may see, and as whom they see it; null when they may
+ * not. Only the client and their current coach may.
  */
-export async function trainingClient(ctx: QueryCtx, clientId: Id<'users'>): Promise<Doc<'users'> | null> {
+export async function trainingClient(
+  ctx: QueryCtx,
+  clientId: Id<'users'>,
+): Promise<{ client: Doc<'users'>; viewer: Role } | null> {
   const user = await currentUser(ctx)
+  if (user?.role === 'client') return user._id === clientId ? { client: user, viewer: 'client' } : null
   if (user?.role !== 'coach') return null
   const coaching = await activeCoaching(ctx, clientId)
-  return coaching?.coachId === user._id ? await ctx.db.get('users', clientId) : null
+  const client = coaching?.coachId === user._id ? await ctx.db.get('users', clientId) : null
+  // The coach sees the name they gave the client, if any.
+  return client && { client: { ...client, name: coaching?.name ?? client.name }, viewer: 'coach' }
 }
 
-/** Throws unless the signed-in user may change the client's training. */
-export async function requireTrainingClient(ctx: QueryCtx, clientId: Id<'users'>): Promise<void> {
-  if ((await trainingClient(ctx, clientId)) === null) throw new ConvexError({ code: 'NOT_YOUR_CLIENT' })
-}
-
-/** A client's trainings, oldest first. */
-export async function activeTrainings(ctx: QueryCtx, clientId: Id<'users'>): Promise<Doc<'trainings'>[]> {
-  return await ctx.db
-    .query('trainings')
-    .withIndex('by_clientId_and_endedAt', (q) => q.eq('clientId', clientId).eq('endedAt', undefined))
-    .take(MAX_TRAININGS)
+/** Throws unless the signed-in user may do this to the client's training. */
+export async function requireTrainingClient(ctx: QueryCtx, clientId: Id<'users'>, action: TrainingAction): Promise<void> {
+  const access = await trainingClient(ctx, clientId)
+  if (access === null) throw new ConvexError({ code: 'NOT_YOUR_CLIENT' })
+  if (!may(access.viewer, action)) throw new ConvexError({ code: 'NOT_ALLOWED' })
 }
 
 /** A training's exercises, oldest first. */
+/** The exercises still in a training, in its order. */
 export async function activeExercises(ctx: QueryCtx, trainingId: Id<'trainings'>): Promise<Doc<'exercises'>[]> {
-  return await ctx.db
+  const exercises = await ctx.db
     .query('exercises')
     .withIndex('by_trainingId_and_endedAt', (q) => q.eq('trainingId', trainingId).eq('endedAt', undefined))
     .take(MAX_EXERCISES)
+  const order = (await ctx.db.get('trainings', trainingId))?.exerciseOrder ?? []
+  const place = (id: Id<'exercises'>) => {
+    const at = order.indexOf(id)
+    return at === -1 ? order.length : at
+  }
+  // A stable sort: those not in the order keep theirs, by when they were added.
+  return exercises.toSorted((a, b) => place(a._id) - place(b._id))
 }
 
-/** The training, when it is still in use and the signed-in user may change it. */
-export async function requireTraining(ctx: QueryCtx, id: Id<'trainings'>): Promise<Doc<'trainings'>> {
+/**
+ * The plan, when it belongs to no client yet (a template, a draft or the next one) and the signed-in
+ * coach is preparing it.
+ */
+export async function requirePrepared(ctx: QueryCtx, id: Id<'programs'>): Promise<Doc<'programs'>> {
+  const program = await preparedProgram(ctx, id)
+  if (!program) throw new ConvexError({ code: 'PLAN_NOT_FOUND' })
+  return program
+}
+
+/** Like `requirePrepared`, but null instead of throwing. */
+export async function preparedProgram(ctx: QueryCtx, id: Id<'programs'>): Promise<Doc<'programs'> | null> {
+  const user = await currentUser(ctx)
+  const program = await ctx.db.get('programs', id)
+  if (user?.role !== 'coach' || program?.coachId !== user._id) return null
+  if (program.state === 'active' || program.state === 'ended') return null
+  // A client who has left this coach takes the plans prepared for them out of reach.
+  return program.clientId && !(await trainingClient(ctx, program.clientId)) ? null : program
+}
+
+/** The training, when it is still in use and the signed-in user may do this to it. */
+export async function requireTraining(
+  ctx: QueryCtx,
+  id: Id<'trainings'>,
+  action: TrainingAction,
+): Promise<Doc<'trainings'>> {
   const training = await ctx.db.get('trainings', id)
   if (!training || training.endedAt !== undefined) throw new ConvexError({ code: 'TRAINING_NOT_FOUND' })
-  await requireTrainingClient(ctx, training.clientId)
+  if (training.clientId === undefined) {
+    // Of a plan being prepared, where there is nothing to do but write it.
+    if (action !== 'changePlan' && action !== 'reorder') throw new ConvexError({ code: 'NOT_ALLOWED' })
+    await requirePrepared(ctx, training.programId!)
+    return training
+  }
+  await requireTrainingClient(ctx, training.clientId, action)
+  const program = training.programId && (await ctx.db.get('programs', training.programId))
+  if (program && program.state !== 'active') throw new ConvexError({ code: 'TRAINING_NOT_FOUND' })
   return training
 }
 
-/** The exercise, when it is still in use and the signed-in user may change it. */
-export async function requireExercise(ctx: QueryCtx, id: Id<'exercises'>): Promise<Doc<'exercises'>> {
+/** The same, for what only makes sense in a client's own plan. */
+export async function requireClientTraining(
+  ctx: QueryCtx,
+  id: Id<'trainings'>,
+  action: Exclude<TrainingAction, 'changePlan'>,
+): Promise<Doc<'trainings'> & { clientId: Id<'users'> }> {
+  const { clientId, ...training } = await requireTraining(ctx, id, action)
+  return { ...training, clientId: clientId! }
+}
+
+/** The exercise, when it is still in use and the signed-in user may do this to it. */
+export async function requireExercise(
+  ctx: QueryCtx,
+  id: Id<'exercises'>,
+  action: TrainingAction,
+): Promise<Doc<'exercises'>> {
   const exercise = await ctx.db.get('exercises', id)
   if (!exercise || exercise.endedAt !== undefined) throw new ConvexError({ code: 'EXERCISE_NOT_FOUND' })
-  await requireTraining(ctx, exercise.trainingId)
+  await requireTraining(ctx, exercise.trainingId, action)
   return exercise
 }
 
@@ -92,7 +177,7 @@ export function nextColor(trainings: Pick<Doc<'trainings'>, 'color'>[]): Trainin
   return COLORS.reduce((best, color) => (uses(color) < uses(best) ? color : best))
 }
 
-function checkText(text: string, max: number): string {
+export function checkText(text: string, max: number): string {
   const trimmed = text.trim()
   if (trimmed.length > max) throw new ConvexError({ code: 'TOO_LONG' })
   return trimmed
@@ -110,15 +195,15 @@ export function checkName(name: string): string {
 
 const isCount = (value: number, max: number) => Number.isInteger(value) && value >= 1 && value <= max
 
-export function checkExercise(fields: ExerciseFields): ExerciseFields {
+export function checkExercise(fields: AnyExercise): AnyExercise {
   if (!isCount(fields.sets, MAX_SETS)) throw new ConvexError({ code: 'INVALID_SETS' })
-  return {
-    ...fields,
-    name: checkName(fields.name),
+  const checked = {
     target: checkText(fields.target, MAX_TARGET),
+    ...(fields.weight !== undefined && { weight: checkText(fields.weight, MAX_TARGET) }),
     note: checkText(fields.note, MAX_NOTE),
-    bodyParts: [...new Set(fields.bodyParts)],
   }
+  if ('ownId' in fields) return { ...fields, ...checked }
+  return { ...fields, ...checked, name: checkName(fields.name), bodyParts: [...new Set(fields.bodyParts)] }
 }
 
 export const MAX_AMOUNT = 3600

@@ -24,7 +24,7 @@ export function ChooseRole({ isAdmin }: { isAdmin: boolean }) {
             type="button"
             disabled={state === 'saving'}
             onClick={() => void choose(role)}
-            className={`flex min-h-44 cursor-pointer flex-col justify-end gap-2 rounded-3xl p-6 text-left focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-action disabled:opacity-60 md:min-h-96 md:p-8 ${color}`}
+            className={`flex min-h-44 cursor-pointer flex-col justify-end gap-2 slab p-6 text-left focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-action disabled:opacity-60 md:min-h-96 md:p-8 ${color}`}
           >
             <span className="text-3xl font-extrabold md:text-4xl tracking-tight">{t(`chooseRole.${role}.title`)}</span>
             <span className="text-lg md:text-2xl">{t(`chooseRole.${role}.text`)}</span>

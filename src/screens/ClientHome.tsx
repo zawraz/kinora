@@ -1,0 +1,62 @@
+import { useQuery } from 'convex/react'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { Id } from '../../convex/_generated/dataModel'
+import { api } from '../../convex/_generated/api'
+import { Title } from '../components/Title'
+import { currentLanguage } from '../i18n'
+import { formatWeek, today, weekStart } from '../lib/dates'
+import { hasTrainings } from '../lib/plan'
+import { useKept } from '../lib/useKept'
+import { Plan } from './client/Plan'
+import { ReviewToast } from './ReviewToast'
+
+/** Where a client lands: their trainings, or how to get them. */
+export function ClientHome({ id, name }: { id: Id<'users'>; name: string | null }) {
+  const { t } = useTranslation()
+  const week = weekStart(today())
+  const [step, setStep] = useState<string>()
+  const page = useKept(useQuery(api.trainings.ofClient, { clientId: id, weekStart: week, step }))
+  const coach = useQuery(api.coachings.coach)
+  const greeting = <Title>{name ? t('home.greeting', { name }) : t('home.greetingNoName')}</Title>
+  const yourCoach = coach && (
+    <p>
+      {t('home.yourCoach')}: <strong>{coach.name ?? t('home.noName')}</strong>
+    </p>
+  )
+
+  if (page && !hasTrainings(page)) {
+    return (
+      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 p-6 md:max-w-5xl md:justify-center md:gap-8">
+        {greeting}
+        {coach !== undefined && (
+          <section className="flex flex-col gap-2 slab bg-card-b p-6 text-lg md:p-10 md:text-2xl">
+            <p>{t(coach ? 'home.client' : 'home.noCoach')}</p>
+            {yourCoach}
+          </section>
+        )}
+        <ReviewToast />
+      </main>
+    )
+  }
+  return (
+    // On a phone the page is as tall as the window, so that the deck of trainings reaches its footer.
+    <main className="mx-auto flex w-full max-w-[100rem] flex-1 flex-col gap-6 p-6 max-lg:h-[calc(100dvh-var(--spacing-header))] max-lg:flex-none max-lg:overflow-y-auto max-lg:pb-0 md:gap-8 md:px-12 min-[150rem]:max-w-[132rem]">
+      <div>
+        {/* A phone has no room for the greeting; screen readers still get the page's heading. */}
+        <div className="max-lg:sr-only">{greeting}</div>
+        {page && (
+          <div className="flex flex-wrap gap-x-6 pt-1 text-lg md:text-2xl">
+            <p>{t('client.week', { week: formatWeek(week, currentLanguage()) })}</p>
+            {yourCoach}
+          </div>
+        )}
+      </div>
+      {page && page.current === null && (
+        <p className="slab bg-card-b p-6 text-lg md:p-8 md:text-2xl">{t(coach ? 'home.cycleOver' : 'home.cycleOverNoCoach')}</p>
+      )}
+      <ReviewToast />
+      {page && <Plan client={page} onShow={setStep} />}
+    </main>
+  )
+}

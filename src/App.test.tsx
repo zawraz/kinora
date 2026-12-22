@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { getFunctionName, type FunctionReference } from 'convex/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -33,13 +33,37 @@ vi.mock('@convex-dev/auth/methods/google/react', () => ({
 const signedInAs = (role: 'coach' | 'client' | null, isAdmin = false) => {
   backend.auth = { isLoading: false, isAuthenticated: true }
   backend.queries = {
-    'users:me': { id: 'u1', name: 'Ola', role, isAdmin },
+    'users:me': { id: 'u1', name: 'Ola', picture: null, role, isAdmin },
     'billing:current': role && { id: 'free' },
     'coachings:clients': [],
+    'coachings:board': [],
     'coachings:coach': null,
     'invitations:mine': 'abc123',
+    'trainings:ofClient': { id: 'u1', name: 'Ola', viewer: 'client', cycle: { kind: 'simple', repeats: 1 }, steps: [], trainings: [], week: { sets: 0, bodyParts: [] } },
   }
 }
+
+/** A client on the coach's home screen. */
+const card = (id: string, name: string | null, fields: object = {}) => ({
+  id,
+  name,
+  hasPlan: true,
+  step: 1,
+  steps: 4,
+  isStepEmpty: false,
+  isPeriodized: false,
+  mesocycle: null,
+  completed: 0,
+  skipped: 0,
+  all: 8,
+  completedThisWeek: 0,
+  toReview: 0,
+  newComments: 0,
+  ...fields,
+})
+
+const menuButton = () => screen.getByRole('button', { name: new RegExp(`^${t('userMenu.label')}`) })
+const openMenu = () => userEvent.click(menuButton())
 
 beforeEach(() => {
   backend.auth = { isLoading: false, isAuthenticated: false }
@@ -102,13 +126,18 @@ it('lets them try again when saving the role fails', async () => {
   expect(client).toBeEnabled()
 })
 
-it.each(['coach', 'client'] as const)('greets a %s, shows their plan and signs them out', async (role) => {
+it.each(['coach', 'client'] as const)('greets a %s, shows their plan and signs them out from the menu', async (role) => {
   signedInAs(role)
   render(<App online />)
-  expect(screen.getByRole('heading')).toHaveTextContent('Cześć, Ola!')
+  if (role === 'client') expect(screen.getByRole('heading')).toHaveTextContent('Cześć, Ola!')
+  else expect(screen.getByRole('heading')).toHaveTextContent(t('home.clients'))
   expect(screen.getByText(t(role === 'coach' ? 'home.noClients' : 'home.noCoach'))).toBeInTheDocument()
-  expect(screen.getByText(t('billing.plans.free'))).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: t('home.signOut') }))
+  // The billing plan is only in the menu.
+  expect(screen.queryByText(t('billing.plans.free'))).not.toBeInTheDocument()
+  expect(screen.queryByText(t('userMenu.signOut'))).not.toBeInTheDocument()
+  await openMenu()
+  expect(screen.getByRole('menu')).toHaveAccessibleDescription(/darmowy, bez limitów/)
+  await userEvent.click(screen.getByRole('menuitem', { name: t('userMenu.signOut') }))
   expect(backend.signOut).toHaveBeenCalledOnce()
   expect(screen.queryByRole('group', { name: t('roleSwitch.label') })).not.toBeInTheDocument()
 })
@@ -134,12 +163,127 @@ it('keeps the admin’s switch on other screens, and says when switching fails',
 
 it('lists a coach’s clients', () => {
   signedInAs('coach')
-  backend.queries['coachings:clients'] = [
-    { id: 'u2', name: 'Marek' },
-    { id: 'u3', name: null },
+  backend.queries['coachings:board'] = [card('u2', 'Marek'), card('u3', null, { hasPlan: false })]
+  render(<App online />)
+  const [first, second] = screen.getAllByRole('listitem')
+  expect(within(first!).getByRole('button', { name: 'Marek' })).toBeInTheDocument()
+  expect(second).toHaveTextContent(t('home.noName'))
+  expect(second).toHaveTextContent(t('home.noPlan'))
+})
+
+it('shows on each card how far the client is, and what the coach should do', async () => {
+  signedInAs('coach')
+  backend.queries['coachings:board'] = [
+    card('u2', 'Marek', { step: 2, completed: 3, skipped: 1, all: 8, completedThisWeek: 2, toReview: 1, newComments: 2 }),
+    card('u3', 'Ewa', { step: null, completed: 8, all: 8, toReview: 0 }),
+    card('u4', 'Jan'),
   ]
   render(<App online />)
-  expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Marek', t('home.noName')])
+  const cardOf = (name: string) => within(screen.getByRole('button', { name }).closest('li')!)
+  for (const text of ['Runda 2 z 4', 'Ukończone: 3 z 8', 'Pominięte: 1', 'Do sprawdzenia: 1', 'Nowe komentarze: 2']) {
+    expect(cardOf('Marek').getByText(text)).toBeInTheDocument()
+  }
+  expect(cardOf('Marek').queryByText(t('home.needsPlan'))).not.toBeInTheDocument()
+  // Urgent whether or not everything is reviewed.
+  expect(cardOf('Ewa').getByText(t('home.needsPlan'))).toBeInTheDocument()
+  // Nothing completed, nothing to review.
+  expect(screen.queryByRole('button', { name: 'Sprawdź: Jan' })).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: t('home.spans.week') }))
+  expect(cardOf('Marek').getByText('Ukończone: 2')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Sprawdź: Marek' }))
+  expect(window.location.pathname).toMatch(/^\/clients\/u2/)
+})
+
+it('ranks the badges on a card and gives a button only to the most important one', async () => {
+  signedInAs('coach')
+  backend.queries['coachings:board'] = [
+    card('u2', 'Marek', { step: 2, completed: 3, all: 8, toReview: 1, newComments: 2 }),
+    card('u3', 'Ewa', { step: null, completed: 8, all: 8, toReview: 2 }),
+    card('u4', 'Jan', { step: 1, isStepEmpty: true, newComments: 1 }),
+    card('u5', 'Ola', { step: 3, completed: 5, all: 8, newComments: 3 }),
+    card('u6', 'Kuba', { hasPlan: false }),
+  ]
+  render(<App online />)
+  const cardOf = (name: string) => within(screen.getByRole('button', { name }).closest('li')!)
+  const badges = (name: string) =>
+    cardOf(name).getAllByRole('button', { expanded: false }).map((badge) => badge.getAttribute('aria-label'))
+  expect(badges('Marek')).toEqual(['Do sprawdzenia: 1', 'Nowe komentarze: 2'])
+  expect(badges('Ewa')).toEqual([t('home.needsPlan'), 'Do sprawdzenia: 2'])
+  expect(badges('Jan')).toEqual([t('home.emptyWeek'), 'Nowe komentarze: 1'])
+  for (const [name, action] of [
+    ['Marek', 'home.actions.review'],
+    ['Ewa', 'home.actions.plan'],
+    ['Jan', 'home.actions.week'],
+    ['Ola', 'home.actions.comments'],
+    ['Kuba', 'home.actions.plan'],
+  ] as const) {
+    const buttons = cardOf(name).getAllByRole('button', { name: new RegExp(`: ${name}$`) })
+    expect(buttons.map((button) => button.textContent)).toContain(t(action))
+    expect(buttons).toHaveLength(3) // the settings, the grip and the one action
+  }
+  expect(screen.queryByRole('button', { name: `${t('home.actions.review')}: Ewa` })).not.toBeInTheDocument()
+
+  // A badge explains itself, and closes again.
+  const badge = cardOf('Ewa').getByRole('button', { name: t('home.needsPlan') })
+  await userEvent.click(badge)
+  expect(badge).toHaveAttribute('aria-expanded', 'true')
+  expect(badge).toHaveAccessibleDescription(new RegExp(t('home.needsPlanTip')))
+  expect(window.location.pathname).not.toMatch(/^\/clients\//)
+  await userEvent.click(document.body)
+  expect(badge).toHaveAttribute('aria-expanded', 'false')
+
+  await userEvent.click(cardOf('Ola').getByRole('button', { name: `${t('home.actions.comments')}: Ola` }))
+  expect(window.location.pathname).toBe('/clients/u5')
+})
+
+it('prepares a plan for someone who hasn’t joined yet', async () => {
+  signedInAs('coach')
+  backend.mutate.mockResolvedValue('p9')
+  render(<App online />)
+  await userEvent.click(screen.getByRole('button', { name: new RegExp(`^${t('home.addClient')}`) }))
+  await userEvent.type(screen.getByLabelText(t('plans.name')), 'Kasia')
+  await userEvent.click(screen.getByRole('button', { name: t('client.save') }))
+  expect(backend.mutate).toHaveBeenLastCalledWith('programs:createTemplate', { name: 'Kasia' })
+  expect(window.location.pathname).toBe('/plans/p9')
+})
+
+it('has a pane for coaches with a list of clients, which folds away and can be only icons', async () => {
+  signedInAs('coach')
+  backend.queries['coachings:clients'] = [{ id: 'u2', name: 'Marek' }]
+  const { unmount } = render(<App online />)
+  const pane = () => within(screen.getAllByRole('navigation', { name: t('nav.title') })[0]!)
+  await userEvent.click(pane().getByRole('button', { name: t('nav.open') }))
+  await userEvent.click(pane().getByRole('button', { name: 'Marek' }))
+  expect(window.location.pathname).toBe('/clients/u2')
+  await userEvent.click(pane().getByRole('button', { name: t('nav.clientList') }))
+  expect(pane().queryByRole('button', { name: 'Marek' })).not.toBeInTheDocument()
+  await userEvent.click(pane().getByRole('button', { name: t('home.invite') }))
+  expect(window.location.pathname).toBe('/invite')
+  // Open or closed, it stays as it was left.
+  unmount()
+  render(<App online />)
+  await userEvent.click(pane().getByRole('button', { name: t('nav.close') }))
+  expect(pane().getByRole('button', { name: t('nav.open') })).toBeInTheDocument()
+})
+
+it('leads through the reviews waiting, and shows how many there are', async () => {
+  signedInAs('coach')
+  backend.queries['reviews:queue'] = [{ id: 's1', clientId: 'u2' }, { id: 's2', clientId: 'u3' }]
+  backend.queries['reviews:pending'] = null
+  const { rerender } = render(<App online />)
+  const [link] = screen.getAllByRole('button', { name: `${t('review.title')}, czeka: 2` })
+  await userEvent.click(link!)
+  expect(window.location.pathname).toBe('/reviews')
+  backend.queries['reviews:queue'] = []
+  rerender(<App online />)
+  expect(screen.getByText(t('review.none'))).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /czeka/ })).not.toBeInTheDocument()
+})
+
+it('has no such navigation for clients', () => {
+  signedInAs('client')
+  render(<App online />)
+  expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
 })
 
 it('names a client’s coach', () => {
@@ -165,7 +309,7 @@ describe('inviting', () => {
     expect(await navigator.clipboard.readText()).toBe(LINK)
 
     await user.click(screen.getByRole('button', { name: t('invite.back') }))
-    expect(screen.getByRole('heading')).toHaveTextContent('Cześć, Ola!')
+    expect(screen.getByRole('heading')).toHaveTextContent(t('home.clients'))
   })
 
   it('says when the link could not be copied', async () => {
@@ -269,8 +413,70 @@ describe('an invitation', () => {
   })
 })
 
+describe('the user’s menu', () => {
+  const items = () => screen.getAllByRole('menuitem')
+
+  it('shows the Google picture, and the first letter when it doesn’t load', () => {
+    signedInAs('client')
+    backend.queries['users:me'] = { ...(backend.queries['users:me'] as object), picture: 'https://example.com/ola.jpg' }
+    render(<App online />)
+    const picture = menuButton().querySelector('img')!
+    expect(picture).toHaveAttribute('src', 'https://example.com/ola.jpg')
+    fireEvent.error(picture)
+    expect(menuButton().querySelector('img')).toBeNull()
+    expect(menuButton()).toHaveTextContent('OOla')
+  })
+
+  it('has a name for someone without one', () => {
+    signedInAs('client')
+    backend.queries['users:me'] = { ...(backend.queries['users:me'] as object), name: null }
+    render(<App online />)
+    expect(screen.getByRole('button', { name: t('userMenu.label') })).toBeInTheDocument()
+  })
+
+  it('works with the keyboard', async () => {
+    signedInAs('coach')
+    render(<App online />)
+    menuButton().focus()
+    await userEvent.keyboard('{Enter}')
+    expect(menuButton()).toHaveAttribute('aria-expanded', 'true')
+    expect(items()[0]).toHaveFocus()
+    await userEvent.keyboard('{ArrowDown}')
+    expect(items()[1]).toHaveFocus()
+    await userEvent.keyboard('{ArrowDown}')
+    expect(items()[0]).toHaveFocus()
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    expect(menuButton()).toHaveFocus()
+  })
+
+  it('closes on a click beside it', async () => {
+    signedInAs('coach')
+    render(<App online />)
+    await openMenu()
+    await userEvent.click(screen.getByRole('heading'))
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  })
+
+  it('leaves the settings when signing out there', async () => {
+    signedInAs('coach')
+    window.history.replaceState(null, '', '/settings')
+    render(<App online />)
+    await openMenu()
+    await userEvent.click(items()[1])
+    expect(backend.signOut).toHaveBeenCalledOnce()
+    expect(window.location.pathname).toBe('/')
+  })
+})
+
 describe('settings', () => {
-  const open = () => userEvent.click(screen.getByRole('button', { name: t('settings.title') }))
+  // From the menu when signed in, from the settings button otherwise.
+  const open = async () => {
+    if (backend.auth.isAuthenticated) {
+      await openMenu()
+      await userEvent.click(screen.getByRole('menuitem', { name: t('settings.title') }))
+    } else await userEvent.click(screen.getByRole('button', { name: t('settings.title') }))
+  }
 
   it('switches every text to the chosen language and remembers it', async () => {
     signedInAs('coach')
@@ -287,7 +493,7 @@ describe('settings', () => {
 
     window.history.replaceState(null, '', '/')
     render(<App online />)
-    expect(screen.getByRole('heading')).toHaveTextContent('Hi, Ola!')
+    expect(screen.getByRole('heading')).toHaveTextContent('My clients')
   })
 
   it('returns to the screen it was opened from, also for someone signed out', async () => {
@@ -318,7 +524,7 @@ describe('settings', () => {
 describe('a coach’s clients', () => {
   beforeEach(() => {
     signedInAs('coach')
-    backend.queries['coachings:clients'] = [{ id: 'u2', name: 'Marek' }]
+    backend.queries['coachings:board'] = [card('u2', 'Marek')]
     backend.queries['trainings:ofClient'] = null
   })
 

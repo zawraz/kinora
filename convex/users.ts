@@ -20,7 +20,11 @@ export const onSignIn = internalMutation({
   args: { method: vMethod, userId: v.id('users') },
   returns: v.null(),
   handler: async (ctx, { method, userId }) => {
-    await ctx.db.patch('users', userId, { isAdmin: isAdminProfile(method.profile, env.ADMIN_EMAILS) })
+    await ctx.db.patch('users', userId, {
+      // Undefined removes the old one, for someone who no longer has a picture.
+      picture: method.profile.picture,
+      isAdmin: isAdminProfile(method.profile, env.ADMIN_EMAILS),
+    })
     return null
   },
 })
@@ -33,6 +37,7 @@ export const me = query({
     v.object({
       id: v.id('users'),
       name: v.union(v.string(), v.null()),
+      picture: v.union(v.string(), v.null()),
       role: v.union(vRole, v.null()),
       isAdmin: v.boolean(),
     }),
@@ -43,6 +48,7 @@ export const me = query({
       user && {
         id: user._id,
         name: user.name ?? null,
+        picture: user.picture ?? null,
         role: user.role ?? null,
         isAdmin: user.isAdmin ?? false,
       }

@@ -1,0 +1,34 @@
+import type { TFunction } from 'i18next'
+import type { FunctionArgs, FunctionReturnType } from 'convex/server'
+import type { api } from '../../convex/_generated/api'
+import { stepsOf, type Cycle } from '../../convex/model/cycles'
+import type { ClientPage } from './progress'
+
+/** Which plan is on screen: the one a client follows, or one the coach is preparing. */
+export type PlanOf = FunctionArgs<typeof api.trainings.create>['plan']
+export type PreparedPlan = NonNullable<FunctionReturnType<typeof api.programs.prepared>>
+
+/** What the plan's cards need to know, whichever plan it is. */
+export type PlanView = Pick<ClientPage, 'cycle' | 'steps' | 'current' | 'shown' | 'trainings' | 'viewer'> & { of: PlanOf }
+
+export const planOfClient = (page: ClientPage): PlanView => ({ ...page, of: { clientId: page.id } })
+
+/** Nobody has begun a plan that is being prepared, so it has no current step. */
+export const planPrepared = ({ id, cycle, steps, shown, trainings }: PreparedPlan): PlanView => ({
+  of: { programId: id },
+  cycle,
+  steps,
+  shown,
+  trainings,
+  current: null,
+  viewer: 'coach',
+})
+
+export const isPrepared = ({ of }: Pick<PlanView, 'of'>) => 'programId' in of
+
+/** Whether there is anything in the plan, also when the week on screen is empty. */
+export const hasTrainings = ({ steps }: Pick<PlanView, 'steps'>) => steps.some(({ trainings }) => trainings > 0)
+
+/** How long a cycle is, in words. */
+export const lengthOf = (cycle: Cycle, t: TFunction) =>
+  t(cycle.kind === 'simple' ? 'cycle.rounds' : 'cycle.weeks', { number: stepsOf(cycle).length })

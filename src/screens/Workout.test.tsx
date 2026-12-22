@@ -1,0 +1,311 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { getFunctionName, type FunctionReference } from 'convex/server'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Id } from '../../convex/_generated/dataModel'
+import { BODY_PARTS } from '../../convex/model/bodyParts'
+import { today } from '../lib/dates'
+import { t } from '../test/t'
+import { ClientHome } from './ClientHome'
+import { Workout } from './Workout'
+
+const backend = vi.hoisted(() => ({ queries: {} as Record<string, unknown>, mutate: vi.fn() }))
+vi.mock('convex/react', () => ({
+  useQuery: (query: FunctionReference<'query'>) => backend.queries[getFunctionName(query)],
+  useMutation: (mutation: FunctionReference<'mutation'>) => (args: unknown) =>
+    backend.mutate(getFunctionName(mutation), args),
+}))
+
+const CYCLE = { cycle: { kind: 'simple', repeats: 2 }, steps: [{ key: '1', finishedOn: null, trainings: 1 }, { key: '2', finishedOn: null, trainings: 1 }], current: '1', shown: '1' }
+const ME = 'u2' as Id<'users'>
+type Result = { id: string; date: string }
+/** An exercise of the round the client is at; its result of today, if any, is this round's. */
+const exercise = (id: string, name: string, fields: { results?: Result[]; done?: Result | null; [field: string]: unknown } = {}) => ({
+  id,
+  name,
+  sets: 2,
+  measure: 'reps',
+  target: '6–8',
+  note: '',
+  bodyParts: [],
+  hasComments: false,
+  results: [],
+  done: fields.results?.findLast(({ date }) => date === today()) ?? null,
+  ...fields,
+})
+const LAST_TIME = { id: 'r1', date: '2026-01-05', sets: [{ amount: 8, kg: 80 }, { amount: 7, kg: 75 }] }
+const ruler = async (what: string, keys: string) => {
+  screen.getByRole('slider', { name: `${what}: miarka` }).focus()
+  await userEvent.keyboard(keys)
+}
+const todays = (count: number) => ({ id: 'r2', date: today(), sets: Array(count).fill({ amount: 9, kg: 82.5 }) })
+
+const setPage = (exercises: unknown[], fields: object = {}) => {
+  backend.queries['trainings:ofClient'] = {
+    id: ME,
+    name: 'Marek',
+    viewer: 'client',
+    ...CYCLE,
+    trainings: [{ id: 't1', name: 'Trening A', color: 'a', hasComments: false, decision: null, exercises, ...fields }],
+    week: { sets: 0, bodyParts: BODY_PARTS.map((part) => ({ part, sets: 0 })) },
+  }
+}
+const start = (exercises: unknown[]) => {
+  setPage(exercises)
+  return render(<Workout id="t1" clientId={ME} />)
+}
+const button = (name: string | RegExp) => screen.getByRole('button', { name })
+const card = () => screen.getByRole('heading', { level: 2, name: /^(RDL|Dipy|Plank)$/ })
+
+beforeEach(() => {
+  backend.queries = { 'comments:list': [], 'coachings:coach': { name: 'Ola' }, 'billing:current': { id: 'free' } }
+  backend.mutate.mockReset().mockResolvedValue(null)
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  window.history.replaceState(null, '', '/')
+})
+
+describe('a client’s start', () => {
+  it('shows their trainings without a way to change them, and starts one', async () => {
+    setPage([exercise('e1', 'RDL', { results: [LAST_TIME] })])
+    render(<ClientHome id={ME} name="Marek" />)
+    expect(screen.getByText('Ola')).toBeInTheDocument()
+    for (const name of [t('client.addTraining'), t('client.addExercise'), /^Zmień trening/]) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
+    }
+    await userEvent.click(button(/^RDL/))
+    const sheet = within(screen.getByRole('dialog'))
+    expect(sheet.getByRole('button', { name: t('client.addResult') })).toBeInTheDocument()
+    expect(sheet.queryByRole('button', { name: t('client.changeExercise') })).not.toBeInTheDocument()
+    await userEvent.click(button(t('sheet.close')))
+    await userEvent.click(button(t('workout.start')))
+    expect(window.location.pathname).toBe('/trainings/t1')
+  })
+
+  it('skips a training only after asking, and has nothing to start once the cycle is over', async () => {
+    setPage([exercise('e1', 'RDL')])
+    const { unmount } = render(<ClientHome id={ME} name="Marek" />)
+    expect(screen.getByText('Runda 1 z 2')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: t('cycle.change') })).not.toBeInTheDocument()
+    await userEvent.click(button(t('cycle.skip')))
+    expect(backend.mutate).not.toHaveBeenCalled()
+    await userEvent.click(button(t('cycle.skip')))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('trainings:skip', { id: 't1', step: '1', date: today() })
+    unmount()
+
+    setPage([exercise('e1', 'RDL')], { decision: { isSkipped: true, date: '2026-01-05' } })
+    Object.assign(backend.queries['trainings:ofClient'] as object, { current: null })
+    render(<ClientHome id={ME} name="Marek" />)
+    expect(screen.getByText(t('cycle.over'))).toBeInTheDocument()
+    expect(screen.getByText('Pominięty 5 sty')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: t('workout.start') })).not.toBeInTheDocument()
+  })
+
+  it('leaves a comment on the training', async () => {
+    setPage([exercise('e1', 'RDL')])
+    render(<ClientHome id={ME} name="Marek" />)
+    await userEvent.click(button('Komentarze: Trening A'))
+    await userEvent.click(button(t('comments.add')))
+    await userEvent.type(screen.getByLabelText(t('comments.yours')), 'Za ciężko')
+    await userEvent.click(button(t('client.save')))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('comments:create', {
+      trainingId: 't1',
+      exerciseId: undefined,
+      text: 'Za ciężko',
+    })
+    expect(button(t('comments.add'))).toBeInTheDocument()
+  })
+})
+
+describe('a training, card by card', () => {
+  it('has a card with nothing to do for a deleted exercise', async () => {
+    start([exercise('e1', '', { missing: 'deleted' }), exercise('e2', 'Dipy', { results: [todays(2)] })])
+    // The rest is done, so it opens the end, which counts only what could be done.
+    expect(screen.getByText(t('workout.end'))).toBeInTheDocument()
+    expect(screen.getByText('1 z 1')).toBeInTheDocument()
+    await userEvent.click(button(/^Ćwiczenie usunięte/))
+    expect(screen.getByRole('heading', { level: 2, name: 'Ćwiczenie usunięte' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Powtórzenia')).not.toBeInTheDocument()
+    await userEvent.click(button(t('workout.next')))
+    expect(card()).toHaveTextContent('Dipy')
+  })
+
+  it('saves the first set, starting from the last time', async () => {
+    start([exercise('e1', 'RDL', { results: [LAST_TIME] }), exercise('e2', 'Dipy')])
+    expect(screen.getByText('Karta 1 z 2')).toBeInTheDocument()
+    expect(card()).toHaveTextContent('RDL')
+    expect(screen.getByLabelText('Powtórzenia')).toHaveValue(8)
+    // The ruler moves a mark at a time with the arrows, half a kilo for the weight.
+    await ruler('Powtórzenia', '{ArrowRight}')
+    await userEvent.clear(screen.getByLabelText('Ciężar, kg'))
+    await userEvent.type(screen.getByLabelText('Ciężar, kg'), '82.5')
+    await ruler('Ciężar, kg', '{ArrowLeft}{ArrowLeft}')
+    await userEvent.click(button('Zapisz serię 1'))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('results:create', {
+      exerciseId: 'e1',
+      date: today(),
+      sets: [{ amount: 9, kg: 81.5 }],
+    })
+  })
+
+  it('starts a new round with nothing done, also when the round before was today', async () => {
+    // Today's result is the round before's: the server says nothing is done in this round yet.
+    start([exercise('e1', 'RDL', { results: [todays(2)], done: null })])
+    expect(screen.getByLabelText('Powtórzenia')).toHaveValue(9)
+    expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(82.5)
+    await userEvent.click(button('Zapisz serię 1'))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('results:create', {
+      exerciseId: 'e1',
+      date: today(),
+      sets: [{ amount: 9, kg: 82.5 }],
+    })
+  })
+
+  it('adds the next sets to the same result, starting from the same set the round before', async () => {
+    start([exercise('e1', 'RDL', { results: [LAST_TIME, todays(1)] })])
+    expect(screen.getByLabelText('Powtórzenia')).toHaveValue(7)
+    expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(75)
+    // Marked on the rulers too, to go by.
+    expect(screen.getByRole('slider', { name: 'Ciężar, kg: miarka' })).toHaveAttribute('aria-valuetext', '75, ostatnio: 75')
+    await userEvent.click(button('Zapisz serię 2'))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('results:update', {
+      id: 'r2',
+      date: today(),
+      sets: [{ amount: 9, kg: 82.5 }, { amount: 7, kg: 75 }],
+    })
+  })
+
+  it('starts at the coach’s lowest aim without a round before, and the weight just used after a set', async () => {
+    start([exercise('e1', 'RDL', { target: '8–12', results: [todays(1)] })])
+    expect(screen.getByLabelText('Powtórzenia')).toHaveValue(8)
+    expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(82.5)
+    expect(screen.getByRole('slider', { name: 'Powtórzenia: miarka' })).toHaveAttribute('aria-valuetext', '8')
+  })
+
+  it('starts at the coach’s lowest weight without a round before, and shows it', async () => {
+    start([exercise('e1', 'RDL', { target: '6–8', weight: '60–70' })])
+    expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(60)
+    expect(screen.getByText(/2 × 6–8 · 60–70 kg/)).toBeInTheDocument()
+  })
+
+  it('saves a set only with both numbers, 0 kg as no weight, and says when saving fails', async () => {
+    backend.mutate.mockRejectedValue(new Error('offline'))
+    start([exercise('e1', 'Plank', { measure: 'seconds', target: '45–60' }), exercise('e2', 'Dipy')])
+    expect(screen.getByLabelText('Sekundy')).toHaveValue(45)
+    expect(button('Zapisz serię 1')).toBeDisabled()
+    expect(screen.getByText(t('workout.fillSet'))).toBeInTheDocument()
+    await ruler('Ciężar, kg', '{ArrowRight}{ArrowLeft}')
+    expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(0)
+    expect(button('Zapisz serię 1')).toBeEnabled()
+    expect(screen.getByText(t('workout.noWeight'))).toBeInTheDocument()
+    await userEvent.click(button('Zapisz serię 1'))
+    expect(backend.mutate).toHaveBeenCalledWith('results:create', expect.objectContaining({ sets: [{ amount: 45, kg: null }] }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('client.failed'))
+    expect(screen.getByLabelText('Sekundy')).toHaveValue(45)
+    // Skipping needs neither number.
+    await userEvent.clear(screen.getByLabelText('Sekundy'))
+    expect(button('Zapisz serię 1')).toBeDisabled()
+    await userEvent.click(button(t('workout.skip')))
+    expect(card()).toHaveTextContent('Dipy')
+  })
+
+  it('opens a saved set to correct it, also once every set is done', async () => {
+    const { unmount } = start([exercise('e1', 'RDL', { sets: 3, results: [todays(2)] })])
+    const saved = screen.getAllByRole('button', { name: /^Popraw serię 1:/ })[0]!
+    await userEvent.click(saved)
+    expect(saved).toHaveAttribute('aria-current', 'step')
+    expect(screen.getByLabelText('Powtórzenia')).toHaveValue(9)
+    expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(82.5)
+    await ruler('Powtórzenia', '{ArrowLeft}')
+    await userEvent.click(button('Popraw serię 1'))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('results:update', {
+      id: 'r2',
+      date: today(),
+      sets: [{ amount: 8, kg: 82.5 }, { amount: 9, kg: 82.5 }],
+    })
+    // Back to the next set, which can also be gone back to by hand.
+    expect(button('Zapisz serię 3')).toBeInTheDocument()
+    await userEvent.click(screen.getAllByRole('button', { name: /^Popraw serię 2:/ })[0]!)
+    await userEvent.click(button(t('client.cancel')))
+    expect(button('Zapisz serię 3')).toBeInTheDocument()
+    unmount()
+    start([exercise('e1', 'RDL', { results: [todays(2)] }), exercise('e2', 'Dipy')])
+    await userEvent.click(button(t('workout.previous')))
+    expect(screen.queryByLabelText('Powtórzenia')).not.toBeInTheDocument()
+    await userEvent.click(screen.getAllByRole('button', { name: /^Popraw serię 2:/ })[0]!)
+    expect(screen.getByLabelText('Powtórzenia')).toHaveValue(9)
+    expect(button('Popraw serię 2')).toBeInTheDocument()
+  })
+
+  it('shows how many exercises are done as a bar, not a card count', () => {
+    start([exercise('e1', 'RDL', { results: [todays(2)] }), exercise('e2', 'Dipy'), exercise('e3', 'Plank')])
+    const bar = screen.getByRole('progressbar', { name: t('workout.progress') })
+    expect(bar).toHaveAttribute('aria-valuenow', '1')
+    expect(bar).toHaveAttribute('aria-valuetext', '1 z 3')
+  })
+
+  it('stacks the exercises still to do under the card, in the order they come', async () => {
+    start([exercise('e1', 'RDL'), exercise('e2', 'Dipy', { results: [todays(3)] }), exercise('e3', 'Plank'), exercise('e4', 'Wiosłowanie')])
+    const article = card().closest('article')!
+    const stack = [...article.parentElement!.children].filter((each) => each !== article).map((peek) => peek.textContent)
+    // The furthest first, as they lie: Plank comes next, then Wiosłowanie; Dipy is done.
+    expect(stack).toEqual(['Wiosłowanie', 'Plank'])
+    expect(stack).not.toContain('Dipy')
+  })
+
+  it('opens the first card not done yet, and goes through the rest to the summary', async () => {
+    start([exercise('e1', 'RDL', { results: [todays(2)] }), exercise('e2', 'Dipy'), exercise('e3', 'Plank')])
+    expect(card()).toHaveTextContent('Dipy')
+    await userEvent.click(button(t('workout.previous')))
+    expect(card()).toHaveTextContent('RDL')
+    await userEvent.click(button(t('workout.next')))
+    await userEvent.click(button(t('workout.skip')))
+    expect(card()).toHaveTextContent('Plank')
+    await userEvent.click(button(t('workout.skip')))
+    expect(screen.getByText(t('workout.end'))).toBeInTheDocument()
+    expect(screen.getByText('2 z 6')).toBeInTheDocument()
+    expect(screen.getByText('1 z 3')).toBeInTheDocument()
+    expect(button(t('comments.add'))).toBeInTheDocument()
+    // Completed only when the client says so, however much was skipped.
+    expect(backend.mutate).not.toHaveBeenCalled()
+    window.history.replaceState(null, '', '/trainings/t1')
+    await userEvent.click(button(t('workout.complete')))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('trainings:complete', { id: 't1', step: '1', date: today() })
+    expect(window.location.pathname).toBe('/')
+  })
+
+  it('opens a completed training on the day it was done, to correct its sets', async () => {
+    const thatDay = { id: 'r1', date: '2026-01-05', sets: [{ amount: 8, kg: 80 }, { amount: 7, kg: 75 }] }
+    setPage([exercise('e1', 'RDL', { results: [thatDay], done: thatDay })], { decision: { isSkipped: false, date: '2026-01-05' } })
+    render(<Workout id="t1" clientId={ME} />)
+    expect(screen.getByText('2 z 2')).toBeInTheDocument()
+    await userEvent.click(button(t('workout.previous')))
+    await userEvent.click(screen.getAllByRole('button', { name: /^Popraw serię 2:/ })[0]!)
+    expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(75)
+    await ruler('Ciężar, kg', '{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}')
+    await userEvent.click(button('Popraw serię 2'))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('results:update', {
+      id: 'r1',
+      date: '2026-01-05',
+      sets: [{ amount: 8, kg: 80 }, { amount: 7, kg: 80 }],
+    })
+  })
+
+  it('says that a training is completed, and stays when completing it fails', async () => {
+    const done = [exercise('e1', 'RDL', { results: [todays(2)] })]
+    backend.mutate.mockRejectedValue(new Error('offline'))
+    const { unmount } = start(done)
+    await userEvent.click(button(t('workout.complete')))
+    expect(screen.getByRole('alert')).toHaveTextContent(t('client.failed'))
+    unmount()
+    setPage(done, { decision: { isSkipped: false, date: today() } })
+    render(<Workout id="t1" clientId={ME} />)
+    expect(screen.getByRole('status')).toHaveTextContent(t('workout.completed'))
+    expect(screen.queryByRole('button', { name: t('workout.complete') })).not.toBeInTheDocument()
+  })
+
+  it('says when the training is not in the plan', () => {
+    setPage([])
+    render(<Workout id="nope" clientId={ME} />)
+    expect(screen.getByText(t('workout.notFound'))).toBeInTheDocument()
+  })
+})

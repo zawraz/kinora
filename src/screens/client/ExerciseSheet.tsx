@@ -4,94 +4,178 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { api } from '../../../convex/_generated/api'
-import type { ExerciseFields } from '../../../convex/model/trainings'
+import type { Role } from '../../../convex/model/roles'
 import { Button } from '../../components/Button'
 import { ProgressChart } from '../../components/ProgressChart'
 import { Remove } from '../../components/Remove'
 import { Sheet } from '../../components/Sheet'
 import { currentLanguage } from '../../i18n'
 import { formatFullDay } from '../../lib/dates'
-import { fieldsFrom, type Search } from '../../lib/library'
-import { changeOf, formatSets, pointsOf, quantitiesOf, type Exercise, type Quantity, type Result } from '../../lib/progress'
+import { fieldsFrom, type ExerciseStart, type Search } from '../../lib/library'
+import { changeOf, formatSets, nameOf, pointsOf, quantitiesOf, type Exercise, type Quantity, type Result } from '../../lib/progress'
+import { Comments } from './Comments'
 import { ExerciseForm } from './ExerciseForm'
 import { Guide } from './Guide'
 import { LibraryPicker } from './LibraryPicker'
+import { OwnExerciseForm } from './OwnExerciseForm'
 import { ResultForm } from './ResultForm'
 
-/** Adds an exercise: picked from the library or typed, then completed in the form. */
+type Step =
+  | { kind: 'pick' }
+  | { kind: 'own'; id?: Id<'ownExercises'> }
+  | { kind: 'plan'; initial: ExerciseStart }
+
+/**
+ * Adds an exercise: picked from the library or typed, then completed in the form. The coach's own
+ * exercises are added, changed and deleted on the way.
+ */
 export function NewExerciseSheet({ trainingId, onClose }: { trainingId: Id<'trainings'>; onClose: () => void }) {
   const { t } = useTranslation()
   const create = useMutation(api.exercises.create)
   const [search, setSearch] = useState<Search>({ text: '' })
-  const [initial, setInitial] = useState<Partial<ExerciseFields> | null>(null)
+  const [step, setStep] = useState<Step>({ kind: 'pick' })
+  const initial = step.kind === 'plan' ? step.initial : null
+  // Back to the same search.
+  const pick = () => setStep({ kind: 'pick' })
   return (
-    <Sheet title={t('client.newExercise')} keepOpen onClose={onClose}>
-      {initial ? (
+    <Sheet
+      title={step.kind === 'own' && step.id ? t('own.change') : t('client.newExercise')}
+      keepOpen
+      onClose={onClose}
+    >
+      {step.kind === 'own' && (
+        <OwnExerciseForm
+          id={step.id}
+          // A new one was wanted for this training; a changed one may not be.
+          onSaved={(exercise) => (step.id ? pick() : setStep({ kind: 'plan', initial: fieldsFrom(exercise) }))}
+          onCancel={pick}
+          onRemoved={pick}
+        />
+      )}
+      {initial && (
         <>
+          {initial.ownId && <h3 className="text-2xl font-bold wrap-anywhere md:text-3xl">{initial.name}</h3>}
           <ExerciseForm
             initial={initial}
             onSave={async (fields) => {
               await create({ trainingId, fields })
               onClose()
             }}
-            // Back to the same search, to pick another one.
-            onCancel={() => setInitial(null)}
+            onCancel={pick}
           />
-          {initial.libraryId && <Guide libraryId={initial.libraryId} />}
+          <Guide {...initial} />
         </>
-      ) : (
+      )}
+      {step.kind === 'pick' && (
         <LibraryPicker
           search={search}
           onSearch={setSearch}
-          onPick={(exercise) => setInitial(fieldsFrom(exercise))}
-          onType={() => setInitial({})}
+          onPick={(exercise) => setStep({ kind: 'plan', initial: fieldsFrom(exercise) })}
+          onType={() => setStep({ kind: 'plan', initial: {} })}
+          onOwn={(id) => setStep({ kind: 'own', id })}
         />
       )}
     </Sheet>
   )
 }
 
-type Mode = { kind: 'progress' } | { kind: 'exercise' } | { kind: 'result'; result?: Result }
+type Mode = { kind: 'progress' } | { kind: 'exercise' } | { kind: 'own' } | { kind: 'result'; result?: Result }
 
-/** An exercise in detail: its graph and results, with the forms that change them in the same place. */
-export function ExerciseSheet({ exercise, onClose }: { exercise: Exercise; onClose: () => void }) {
+/**
+ * An exercise in detail: its graph, results and comments, with the forms that change them in the same
+ * place. Only the coach can change the exercise itself. Without the exercise (`missing`) only what was
+ * done is left.
+ */
+export function ExerciseSheet({
+  trainingId,
+  exercise,
+  viewer,
+  isPrepared = false,
+  onClose,
+}: {
+  trainingId: Id<'trainings'>
+  exercise: Exercise
+  viewer: Role
+  /** In a plan nobody follows yet there is only the exercise itself to change. */
+  isPrepared?: boolean
+  onClose: () => void
+}) {
   const { t } = useTranslation()
-  const [mode, setMode] = useState<Mode>({ kind: 'progress' })
+  const [mode, setMode] = useState<Mode>({ kind: isPrepared && !exercise.missing ? 'exercise' : 'progress' })
+  const [isWriting, setIsWriting] = useState(false)
   const update = useMutation(api.exercises.update)
   const remove = useMutation(api.exercises.remove)
   const showProgress = () => setMode({ kind: 'progress' })
+  const leaveOwn = () => setMode({ kind: isPrepared ? 'exercise' : 'progress' })
+  const leaveForm = isPrepared ? onClose : showProgress
+  // The comments leave the screen, along with a half-written one.
+  const change = (next: Mode) => {
+    setIsWriting(false)
+    setMode(next)
+  }
+
+  const removal = (
+    <Remove
+      label={t('client.removeExercise')}
+      warning={t('client.removeExerciseWarning')}
+      onRemove={async () => {
+        await remove({ id: exercise.id })
+        onClose()
+      }}
+    />
+  )
 
   return (
-    <Sheet title={exercise.name} keepOpen={mode.kind !== 'progress'} onClose={onClose}>
-      {mode.kind === 'progress' && <Progress exercise={exercise} onChange={setMode} />}
+    <Sheet title={nameOf(exercise, t)} keepOpen={mode.kind !== 'progress' || isWriting} onClose={onClose}>
+      {mode.kind === 'progress' && (
+        <>
+          <Progress exercise={exercise} viewer={viewer} onChange={change} />
+          <Comments trainingId={trainingId} exerciseId={exercise.id} viewer={viewer} onWriting={setIsWriting} />
+          <Guide {...exercise} />
+          {exercise.missing && viewer === 'coach' && removal}
+        </>
+      )}
       {mode.kind === 'result' && <ResultForm exercise={exercise} result={mode.result} onDone={showProgress} />}
+      {mode.kind === 'own' && exercise.ownId && (
+        <OwnExerciseForm id={exercise.ownId} onSaved={leaveOwn} onCancel={leaveOwn} onRemoved={showProgress} />
+      )}
       {mode.kind === 'exercise' && (
         <>
+          {exercise.ownId && (
+            <div className="flex flex-wrap items-center justify-between gap-4 slab bg-quiet p-5">
+              <p className="flex-[1_1_16rem] text-lg">{t('own.everywhere')}</p>
+              <Button className="flex-auto md:flex-none" onClick={() => setMode({ kind: 'own' })}>
+                {t('own.change')}
+              </Button>
+            </div>
+          )}
           <ExerciseForm
             initial={exercise}
             onSave={async (fields) => {
               await update({ id: exercise.id, fields })
-              showProgress()
+              leaveForm()
             }}
-            onCancel={showProgress}
+            onCancel={leaveForm}
           />
-          <Remove
-            label={t('client.removeExercise')}
-            warning={t('client.removeExerciseWarning')}
-            onRemove={async () => {
-              await remove({ id: exercise.id })
-              onClose()
-            }}
-          />
+          {removal}
+          {isPrepared && <Guide {...exercise} />}
         </>
       )}
     </Sheet>
   )
 }
 
-function Progress({ exercise, onChange }: { exercise: Exercise; onChange: (mode: Mode) => void }) {
+function Progress({
+  exercise,
+  viewer,
+  onChange,
+}: {
+  exercise: Exercise
+  viewer: Role
+  onChange: (mode: Mode) => void
+}) {
   const { t } = useTranslation()
-  const { results, measure, note } = exercise
+  const { results, measure, note, missing } = exercise
   const quantities = quantitiesOf(exercise)
   const [chosen, setChosen] = useState<Quantity | null>(null)
   // The last result with a weight can be deleted while the weight graph is chosen.
@@ -103,15 +187,23 @@ function Progress({ exercise, onChange }: { exercise: Exercise; onChange: (mode:
 
   return (
     <>
-      {note && <p className="text-lg wrap-anywhere md:text-xl">{note}</p>}
-      <div className="flex flex-wrap gap-3">
-        <Button look="action" className="flex-auto md:flex-none" onClick={() => onChange({ kind: 'result' })}>
-          {t('client.addResult')}
-        </Button>
-        <Button look="quiet" className="flex-auto md:flex-none" onClick={() => onChange({ kind: 'exercise' })}>
-          {t('client.changeExercise')}
-        </Button>
-      </div>
+      {missing ? (
+        <p className="text-lg md:text-xl">{t(`client.missingText.${missing}`)}</p>
+      ) : (
+        <>
+          {note && <p className="text-lg wrap-anywhere md:text-xl">{note}</p>}
+          <div className="flex flex-wrap gap-3">
+            <Button look="action" className="flex-auto md:flex-none" onClick={() => onChange({ kind: 'result' })}>
+              {t('client.addResult')}
+            </Button>
+            {viewer === 'coach' && (
+              <Button look="quiet" className="flex-auto md:flex-none" onClick={() => onChange({ kind: 'exercise' })}>
+                {t('client.changeExercise')}
+              </Button>
+            )}
+          </div>
+        </>
+      )}
       {progress ? (
         <div className="grid gap-8 md:grid-cols-[3fr_2fr] md:gap-10">
           <section className="flex min-w-0 flex-col gap-4">
@@ -167,9 +259,8 @@ function Progress({ exercise, onChange }: { exercise: Exercise; onChange: (mode:
           </section>
         </div>
       ) : (
-        <p className="rounded-3xl bg-quiet p-6 text-lg md:text-xl">{t('client.noResultsYet')}</p>
+        !missing && <p className="slab bg-quiet p-6 text-lg md:text-xl">{t('client.noResultsYet')}</p>
       )}
-      {exercise.libraryId && <Guide libraryId={exercise.libraryId} />}
     </>
   )
 }

@@ -1,4 +1,5 @@
 import type { BodyPart } from '../../convex/model/bodyParts'
+import { LEVELS } from '../lib/bodyMap'
 
 /** Half of a figure, seen from the front and from the back; the other half is its mirror image. */
 const HALVES: Record<'front' | 'back', { part: BodyPart | null; shape: string }[]> = {
@@ -31,12 +32,6 @@ const HALVES: Record<'front' | 'back', { part: BodyPart | null; shape: string }[
     { part: 'calves', shape: 'M120 306 L141 306 Q148 330 137 356 L133 384 L126 384 Q116 336 120 306Z' },
   ],
 }
-
-/** From untouched to 7 sets and more; the first is white, so every part has an outline. */
-export const LEVELS = ['fill-white', 'fill-map-1', 'fill-map-2', 'fill-map-3'] as const
-
-/** How strong a colour a number of sets gets. */
-export const levelOf = (sets: number): (typeof LEVELS)[number] => LEVELS[sets < 1 ? 0 : sets < 4 ? 1 : sets < 7 ? 2 : 3]
 
 /**
  * The body from the front and from the back, each part in the colour `fillOf` gives it. With
@@ -82,6 +77,26 @@ export function BodyMap({
             </g>
           ))}
         </svg>
+      ))}
+    </div>
+  )
+}
+
+/** How many sets each colour stands for, as `levelOf` picks them. */
+const RANGES = ['0', '1–3', '4–6', '7+']
+
+/** What the colours of the body map mean. The map's own label says it in words. */
+export function BodyMapLegend({ title }: { title: string }) {
+  return (
+    <div aria-hidden className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 font-semibold">
+      <span>{title}</span>
+      {LEVELS.map((level, index) => (
+        <span key={level} className="flex items-center gap-1">
+          <svg viewBox="0 0 26 14" className={`h-3.5 ${level} stroke-map-line`}>
+            <rect x="0.5" y="0.5" width="25" height="13" />
+          </svg>
+          {RANGES[index]}
+        </span>
       ))}
     </div>
   )

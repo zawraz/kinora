@@ -1,17 +1,24 @@
 import { useConvexAuth, useQuery } from 'convex/react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../convex/_generated/api'
+import { CoachNav } from './components/CoachNav'
 import { Header } from './components/Header'
 import { Message } from './components/Message'
 import { RoleSwitch } from './components/RoleSwitch'
-import { clientId, INVITE, invitationCode, SETTINGS, usePath } from './lib/path'
+import { clientId, INVITE, invitationCode, planId, PLANS, reviewedClientId, REVIEWS, SETTINGS, trainingId, usePath } from './lib/path'
 import { Client } from './screens/client/Client'
 import { ChooseRole } from './screens/ChooseRole'
+import { ClientHome } from './screens/ClientHome'
 import { Home } from './screens/Home'
 import { Invite } from './screens/Invite'
 import { Join } from './screens/Join'
+import { Plans } from './screens/Plans'
+import { PreparedPlan } from './screens/PreparedPlan'
+import { Review } from './screens/Review'
+import { Reviews } from './screens/Reviews'
 import { Settings } from './screens/Settings'
 import { SignIn } from './screens/SignIn'
+import { Workout } from './screens/Workout'
 
 function SignedIn() {
   const { t } = useTranslation()
@@ -23,7 +30,16 @@ function SignedIn() {
   if (path === INVITE && me.role === 'coach') return <Invite />
   const client = clientId(path)
   if (client && me.role === 'coach') return <Client key={client} id={client} />
-  return <Home name={me.name} role={me.role} />
+  const reviewed = reviewedClientId(path)
+  if (reviewed && me.role === 'coach') return <Review key={reviewed} clientId={reviewed} />
+  const plan = planId(path)
+  if (plan && me.role === 'coach') return <PreparedPlan key={plan} id={plan} />
+  if (path === PLANS && me.role === 'coach') return <Plans />
+  if (path === REVIEWS && me.role === 'coach') return <Reviews />
+  if (me.role === 'coach') return <Home />
+  const training = trainingId(path)
+  if (training) return <Workout key={training} id={training} clientId={me.id} />
+  return <ClientHome id={me.id} name={me.name} />
 }
 
 function Online() {
@@ -33,6 +49,14 @@ function Online() {
   if (isLoading) return <Message>{t('backend.connecting')}</Message>
   if (code) return <Join code={code} />
   return isAuthenticated ? <SignedIn /> : <SignIn />
+}
+
+/** Beside every screen, for coaches only. Someone opening an invitation is about to be a client. */
+function Navigation() {
+  const { isAuthenticated } = useConvexAuth()
+  const me = useQuery(api.users.me)
+  const isJoining = invitationCode(usePath()) !== null
+  return isAuthenticated && me?.role === 'coach' && !isJoining ? <CoachNav /> : null
 }
 
 /** On top of every screen, for admins only. */
@@ -46,9 +70,10 @@ export default function App({ online }: { online: boolean }) {
   const path = usePath()
 
   return (
-    <div className="flex min-h-dvh flex-col">
-      <Header />
+    <div className="app-frame flex min-h-dvh flex-col pt-header pb-(--footer) pl-(--pane)">
+      <Header online={online} />
       {path === SETTINGS ? <Settings /> : online ? <Online /> : <Message>{t('backend.missing')}</Message>}
+      {online && <Navigation />}
       {online && <AdminTools />}
     </div>
   )

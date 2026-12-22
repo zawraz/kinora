@@ -1,22 +1,28 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BODY_PARTS, type BodyPart } from '../../../convex/model/bodyParts'
-import { MAX_NAME, MAX_NOTE, MAX_SETS, MAX_TARGET, type ExerciseFields, type Measure } from '../../../convex/model/trainings'
+import { MAX_NAME, MAX_NOTE, MAX_SETS, MAX_TARGET, type AnyExercise, type Measure } from '../../../convex/model/trainings'
 import { BodyMap } from '../../components/BodyMap'
-import { Field, INPUT } from '../../components/Field'
+import { Field } from '../../components/Field'
 import { SaveButtons } from '../../components/SaveButtons'
+import type { ExerciseStart } from '../../lib/library'
 import { useSaving } from '../../lib/useSaving'
+import { INPUT } from '../../components/classes'
+import { useSheetTop } from '../../lib/useSheetTop'
 
 const MEASURES: readonly Measure[] = ['reps', 'seconds']
 
-/** What the coach writes about an exercise, starting from what is known. Body parts are optional. */
+/**
+ * What the coach writes about an exercise, starting from what is known. Body parts are optional. One
+ * of the coach's own has its name and body parts in one place for every plan, so not here.
+ */
 export function ExerciseForm({
   initial = {},
   onSave,
   onCancel,
 }: {
-  initial?: Partial<ExerciseFields>
-  onSave: (fields: ExerciseFields) => Promise<void>
+  initial?: ExerciseStart
+  onSave: (fields: AnyExercise) => Promise<void>
   onCancel: () => void
 }) {
   const { t } = useTranslation()
@@ -24,34 +30,40 @@ export function ExerciseForm({
   const [sets, setSets] = useState(String(initial.sets ?? 3))
   const [measure, setMeasure] = useState<Measure>(initial.measure ?? 'reps')
   const [target, setTarget] = useState(initial.target ?? '')
+  const [weight, setWeight] = useState(initial.weight ?? '')
   const [note, setNote] = useState(initial.note ?? '')
   const [bodyParts, setBodyParts] = useState<BodyPart[]>(initial.bodyParts ?? [])
-  const { libraryId } = initial
-  const { save, state } = useSaving(() =>
-    onSave({ name, sets: Number(sets), measure, target, note, bodyParts, libraryId }),
-  )
+  const { libraryId, ownId } = initial
+  const form = useSheetTop<HTMLFormElement>()
+  const { save, state } = useSaving(() => {
+    const plan = { sets: Number(sets), measure, target, weight, note }
+    return onSave(ownId ? { ...plan, ownId } : { ...plan, name, bodyParts, libraryId })
+  })
 
   const toggle = (part: BodyPart) =>
     setBodyParts(bodyParts.includes(part) ? bodyParts.filter((each) => each !== part) : [...bodyParts, part])
 
   return (
     <form
+      ref={form}
       className="flex flex-col gap-6"
       onSubmit={(event) => {
         event.preventDefault()
         void save()
       }}
     >
-      <Field
-        label={t('client.exerciseName')}
-        value={name}
-        onChange={(event) => setName(event.target.value)}
-        required
-        pattern=".*\S.*"
-        maxLength={MAX_NAME}
-        autoFocus={!initial.name}
-      />
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-[1fr_2fr_3fr]">
+      {!ownId && (
+        <Field
+          label={t('client.exerciseName')}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          required
+          pattern=".*\S.*"
+          maxLength={MAX_NAME}
+          autoFocus={!initial.name}
+        />
+      )}
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-[1fr_2fr_2fr_3fr]">
         <Field
           label={t('client.sets')}
           type="number"
@@ -69,6 +81,13 @@ export function ExerciseForm({
           maxLength={MAX_TARGET}
           value={target}
           onChange={(event) => setTarget(event.target.value)}
+        />
+        <Field
+          label={t('client.weightTarget')}
+          placeholder="60–70"
+          maxLength={MAX_TARGET}
+          value={weight}
+          onChange={(event) => setWeight(event.target.value)}
         />
         <fieldset className="col-span-2 min-w-0 md:col-span-1">
           <legend className="pb-2 font-semibold md:text-xl">{t('client.measure')}</legend>
@@ -101,29 +120,31 @@ export function ExerciseForm({
           className={`${INPUT} py-3 font-normal`}
         />
       </label>
-      <fieldset className="min-w-0">
-        <legend className="pb-3 font-semibold md:text-xl">{t('client.bodyParts')}</legend>
-        <div className="flex flex-col items-center gap-6 md:flex-row">
-          <BodyMap
-            fillOf={(part) => (bodyParts.includes(part) ? 'fill-action' : 'fill-white')}
-            onToggle={toggle}
-            className="h-64 md:h-80"
-          />
-          <div className="flex flex-1 flex-wrap gap-2">
-            {BODY_PARTS.map((part) => (
-              <button
-                key={part}
-                type="button"
-                aria-pressed={bodyParts.includes(part)}
-                onClick={() => toggle(part)}
-                className="min-h-11 cursor-pointer rounded-xl bg-quiet px-4 font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action aria-pressed:bg-action aria-pressed:text-white"
-              >
-                {t(`bodyParts.${part}`)}
-              </button>
-            ))}
+      {!ownId && (
+        <fieldset className="min-w-0">
+          <legend className="pb-3 font-semibold md:text-xl">{t('client.bodyParts')}</legend>
+          <div className="flex flex-col items-center gap-6 md:flex-row">
+            <BodyMap
+              fillOf={(part) => (bodyParts.includes(part) ? 'fill-action' : 'fill-white')}
+              onToggle={toggle}
+              className="h-64 md:h-80"
+            />
+            <div className="flex flex-1 flex-wrap gap-2">
+              {BODY_PARTS.map((part) => (
+                <button
+                  key={part}
+                  type="button"
+                  aria-pressed={bodyParts.includes(part)}
+                  onClick={() => toggle(part)}
+                  className="min-h-11 cursor-pointer rounded-xl bg-quiet px-4 font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action aria-pressed:bg-action aria-pressed:text-white"
+                >
+                  {t(`bodyParts.${part}`)}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
-      </fieldset>
+        </fieldset>
+      )}
       <SaveButtons state={state} onCancel={onCancel} />
     </form>
   )

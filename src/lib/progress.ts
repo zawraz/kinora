@@ -1,4 +1,5 @@
 import type { FunctionReturnType } from 'convex/server'
+import type { TFunction } from 'i18next'
 import type { api } from '../../convex/_generated/api'
 import type { Language } from '../i18n'
 
@@ -7,9 +8,23 @@ export type Training = ClientPage['trainings'][number]
 export type Exercise = Training['exercises'][number]
 export type Result = Exercise['results'][number]
 
+/** An exercise's name, or why there is none to show. */
+export const nameOf = ({ name, missing }: Pick<Exercise, 'name' | 'missing'>, t: TFunction) =>
+  missing ? t(`client.missing.${missing}`) : name
+
 /** What a graph shows. Weight and reps have different scales, so they never share one. */
 export type Quantity = 'kg' | 'reps' | 'seconds'
 export type Point = { result: Result; value: number }
+
+/** What to aim for in a set, such as "6–10" or "45–60 s"; `fallback` when the coach left it empty. */
+/** The coach's weight, such as "60–70 kg"; empty when they gave none. */
+export const weightOf = ({ weight }: Pick<Exercise, 'weight'>) => {
+  const kilos = weight?.replace(/\s*kg$/i, '')
+  return kilos ? `${kilos} kg` : ''
+}
+
+export const aimOf = ({ target, measure }: Pick<Exercise, 'target' | 'measure'>, fallback: string) =>
+  target ? `${target}${UNITS[measure]}` : fallback
 
 /** What an exercise's progress can be shown in, the most telling first. */
 export function quantitiesOf({ measure, results }: Pick<Exercise, 'measure' | 'results'>): Quantity[] {
@@ -65,3 +80,7 @@ export function changeOf(points: Point[], quantity: Quantity, language: Language
     to: `${formatNumber(last.value, language)}${UNITS[quantity]}`,
   }
 }
+
+/** The trainings of the round the client is at that are neither completed nor skipped yet. */
+export const leftOf = ({ trainings, current, shown }: Pick<ClientPage, 'trainings' | 'current' | 'shown'>) =>
+  current !== null && current === shown ? trainings.filter(({ decision }) => !decision).map(({ name }) => name) : []

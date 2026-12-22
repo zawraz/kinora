@@ -2,14 +2,26 @@ import { defineSchema, defineTable } from 'convex/server'
 import { v } from 'convex/values'
 import { vBillingPlanId } from './model/billingPlans'
 import { vStoredBodyPart } from './model/bodyParts'
+import { vCycle } from './model/cycles'
 import { vLibraryFields } from './model/library'
+import { vOwnFields } from './model/ownExercises'
 import { vRole } from './model/roles'
-import { vExerciseFields, vSet, vTrainingColor } from './model/trainings'
+import { vPlanChange } from './model/planChanges'
+import { vExerciseFields, vOwnInPlan, vSet, vTrainingColor } from './model/trainings'
+
+const inTraining = {
+  trainingId: v.id('trainings'),
+  endedAt: v.optional(v.number()),
+  /** The exercise this one goes on from, in an earlier plan of the same client: they share their results. */
+  lineId: v.optional(v.id('exercises')),
+}
 
 export default defineSchema({
   // Google account ids and sessions live in the Convex Auth components.
   users: defineTable({
     name: v.optional(v.string()),
+    /** Address of the Google account's picture, renewed at every sign-in. */
+    picture: v.optional(v.string()),
     /** Chosen right after the first sign-in; missing until then. */
     role: v.optional(vRole),
     /** Admins can switch their role at any time. Checked at every sign-in; see ADMIN_EMAILS. */
@@ -39,37 +51,164 @@ export default defineSchema({
     coachId: v.id('users'),
     clientId: v.id('users'),
     endedAt: v.optional(v.number()),
+    /** Where the coach put the client among the others; missing until they do. */
+    position: v.optional(v.number()),
+    /** The coach's own name for the client, which only the coach sees; missing until they give one. */
+    name: v.optional(v.string()),
   })
     .index('by_coachId_and_endedAt', ['coachId', 'endedAt'])
     .index('by_clientId_and_endedAt', ['clientId', 'endedAt']),
-  // A client's training plan: trainings (A, B, C…), each with its exercises. Ended ones are no
-  // longer in the plan; they stay, because results point at them.
-  trainings: defineTable({
+  // A training plan over time: how often its trainings are repeated. `state` says what it is:
+  // - `template`: a coach's own, for no client in particular;
+  // - `draft`: being prepared for a client, who doesn't see it yet;
+  // - `next`: confirmed, waiting for the client to finish the active one;
+  // - `active`: what the client follows now;
+  // - `ended`: the client's history.
+  // A client has at most one that is active, one that is next and one draft.
+  programs: defineTable({
+    /** Missing on templates. */
+    clientId: v.optional(v.id('users')),
+    /** Who wrote it; missing when the client had no coach by the time the row was made. */
+    coachId: v.optional(v.id('users')),
+    state: v.union(
+      v.literal('template'),
+      v.literal('draft'),
+      v.literal('next'),
+      v.literal('active'),
+      v.literal('ended'),
+    ),
+    name: v.optional(v.string()),
+    cycle: vCycle,
+    /** The day it became active; missing for a client's first plan, which has everything from the start. */
+    startedOn: v.optional(v.string()),
+    /** The plan this one is the next cycle of. */
+    continues: v.optional(v.id('programs')),
+    /** The day the first of these cycles became active. */
+    seriesStartedOn: v.optional(v.string()),
+  })
+    .index('by_clientId_and_state', ['clientId', 'state'])
+    .index('by_coachId_and_state', ['coachId', 'state']),
+
+  // The steps of a plan a client has been through: how many trainings they completed and skipped.
+  // `finishedOn` is the day of the last one.
+  finishedSteps: defineTable({
     clientId: v.id('users'),
+    programId: v.id('programs'),
+    step: v.string(),
+    finishedOn: v.string(),
+    completed: v.number(),
+    skipped: v.number(),
+    /** Missing until the coach has reviewed it. */
+    reviewId: v.optional(v.id('reviews')),
+    /** True until the client has seen the step's summary; missing on steps from before there were summaries. */
+    isUnseen: v.optional(v.boolean()),
+  })
+    .index('by_programId', ['programId'])
+    .index('by_clientId', ['clientId'])
+    .index('by_clientId_and_isUnseen', ['clientId', 'isUnseen'])
+    .index('by_clientId_and_reviewId', ['clientId', 'reviewId']),
+
+  // What a coach told a client about their progress. The `text` may be empty: then all is well.
+  reviews: defineTable({
+    clientId: v.id('users'),
+    coachId: v.id('users'),
+    text: v.string(),
+  }).index('by_clientId', ['clientId']),
+
+  // What the coach changed in a plan the client had already begun, to tell them with the next review.
+  planChanges: defineTable({
+    clientId: v.id('users'),
+    ...vPlanChange.fields,
+    /** What was changed, so that changing it again adds nothing. */
+    subject: v.string(),
+    /** Missing until the client is told. */
+    reviewId: v.optional(v.id('reviews')),
+  }).index('by_clientId_and_reviewId', ['clientId', 'reviewId']),
+
+  // The trainings of a plan (A, B, C…), each with its exercises. Ended ones are no longer in the
+  // plan; they stay, because results point at them. Without `programId` they are from before there
+  // were programs; see convex/model/programs.ts.
+  trainings: defineTable({
+    /** Missing until the plan is active, so that nothing of it shows or counts before that. */
+    clientId: v.optional(v.id('users')),
+    programId: v.optional(v.id('programs')),
     name: v.string(),
     color: vTrainingColor,
+    /** The step of a periodized plan it is for. In a simple cycle every step has all the trainings. */
+    microcycle: v.optional(v.string()),
     endedAt: v.optional(v.number()),
-  }).index('by_clientId_and_endedAt', ['clientId', 'endedAt']),
+    /**
+     * The order of its exercises, when someone moved them; missing ones (added later) follow by when
+     * they were added. The client may change it too.
+     */
+    exerciseOrder: v.optional(v.array(v.id('exercises'))),
+  })
+    .index('by_programId_and_endedAt_and_microcycle', ['programId', 'endedAt', 'microcycle'])
+    .index('by_clientId_and_programId_and_endedAt', ['clientId', 'programId', 'endedAt']),
   exercises: defineTable(
-    vExerciseFields.omit('bodyParts').extend({
-      bodyParts: v.array(vStoredBodyPart),
-      trainingId: v.id('trainings'),
-      endedAt: v.optional(v.number()),
-    }),
+    v.union(
+      vExerciseFields.omit('bodyParts').extend({ bodyParts: v.array(vStoredBodyPart), ...inTraining }),
+      vOwnInPlan.extend(inTraining),
+    ),
   ).index('by_trainingId_and_endedAt', ['trainingId', 'endedAt']),
 
   // Exercises to pick from, the same for every coach, from a public dataset; `sourceId` is the id
   // there. A training gets its own copy of the name and the body parts, for the coach to change.
   library: defineTable(vLibraryFields).index('by_sourceId', ['sourceId']).index('by_name', ['name']),
 
+  // Exercises a coach added, for their own clients only. Trainings point at them and have no copy, so
+  // a change shows everywhere. Ended ones are deleted for everyone; they stay for their muscles,
+  // which the results still count towards.
+  ownExercises: defineTable(
+    vOwnFields.extend({ coachId: v.id('users'), endedAt: v.optional(v.number()) }),
+  ).index('by_coachId_and_endedAt', ['coachId', 'endedAt']),
+
+  // The exercises a coach has marked to find them faster, from the library or their own.
+  favorites: defineTable({
+    coachId: v.id('users'),
+    exerciseId: v.union(v.id('library'), v.id('ownExercises')),
+  }).index('by_coachId_and_exerciseId', ['coachId', 'exerciseId']),
+
   // What a client did of one exercise on one day, `YYYY-MM-DD`. `clientId` repeats the training's,
   // to find everything done in a week.
   results: defineTable({
     clientId: v.id('users'),
     exerciseId: v.id('exercises'),
+    /** The exercise's own `lineId`. */
+    lineId: v.optional(v.id('exercises')),
     date: v.string(),
     sets: v.array(vSet),
   })
     .index('by_exerciseId_and_date', ['exerciseId', 'date'])
+    .index('by_clientId_and_lineId_and_date', ['clientId', 'lineId', 'date'])
     .index('by_clientId_and_date', ['clientId', 'date']),
+
+  // Which trainings a client completed or skipped in a step of their plan, and on what day,
+  // `YYYY-MM-DD`. Results alone don't say it: an interrupted training has some too. One for each
+  // training in a step.
+  completions: defineTable({
+    clientId: v.id('users'),
+    trainingId: v.id('trainings'),
+    /** Missing on what was completed before there were programs. */
+    programId: v.optional(v.id('programs')),
+    step: v.optional(v.string()),
+    isSkipped: v.optional(v.boolean()),
+    date: v.string(),
+  })
+    .index('by_programId_and_step', ['programId', 'step'])
+    .index('by_clientId_and_date', ['clientId', 'date']),
+
+  // What a client writes about an exercise, or about the whole training when there is no
+  // `exerciseId`. The coach's answers have `replyTo`, the comment they are about.
+  comments: defineTable({
+    trainingId: v.id('trainings'),
+    exerciseId: v.optional(v.id('exercises')),
+    replyTo: v.optional(v.id('comments')),
+    authorId: v.id('users'),
+    text: v.string(),
+    /** Whose training it is, on a client's comment until the coach replies or marks it as read. */
+    newFrom: v.optional(v.id('users')),
+  })
+    .index('by_trainingId_and_exerciseId_and_replyTo', ['trainingId', 'exerciseId', 'replyTo'])
+    .index('by_newFrom', ['newFrom']),
 })

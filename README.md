@@ -19,7 +19,12 @@ On a new checkout, run `pnpm exec convex dev` once: it asks for the Convex proje
 
 ## Languages
 
-Polish and English, chosen at `/settings` (the button in the header). The choice is kept on the device; before one is made, the app follows the device's language. To add a language, copy `src/i18n/en.ts`, then add it in `src/i18n/index.ts` and `src/screens/Settings.tsx`: the type check reports any missing text.
+Polish and English, chosen at `/settings` (in the menu under your name in the header, or the settings button when signed out). The choice is kept on the device; before one is made, the app follows the device's language. To add a language, copy `src/i18n/en.ts`, then add it in `src/i18n/index.ts` and `src/screens/Settings.tsx`: the type check reports any missing text.
+
+## Branches
+
+- `dev` is the default branch. Every pull request goes into it; merging there does not deploy to production.
+- `main` is what is live. Only `dev` is merged into it, with a pull request, and that merge is the production deploy. Use a merge commit, not a squash, so the two branches keep the same history.
 
 ## Deploys
 
@@ -36,7 +41,7 @@ People sign in with Google through [Convex Auth](https://docs.convex.dev/auth/co
 | --- | --- | --- |
 | `AUTH_GOOGLE_CLIENT_ID`, `AUTH_GOOGLE_CLIENT_SECRET` | the Google OAuth client | the Google OAuth client |
 | `SITE_URL` | not set: `http://localhost:5173` | `https://getkinora.netlify.app` |
-| `PREVIEW_SITE` | `getkinora`: lets its deploy previews sign in | not set |
+| `PREVIEW_SITE` | `getkinora`: lets people sign in on its deploy previews and on `https://dev--getkinora.netlify.app` | not set |
 | `ADMIN_EMAILS` | Google addresses of the admins, separated by commas | the same |
 
 The Google OAuth client must allow the redirect address `<CONVEX_SITE_URL>/oauth/google/callback` of each deployment.
@@ -53,15 +58,43 @@ A coach's **invitation** is a link (`/join/<code>`) shown as text and as a QR co
 
 ## Training
 
-A coach opens a client from their list, at `/clients/<id>`: the week on a body map, and the client's trainings with the progress in every exercise. They change the plan and enter results there. Only the client's current coach can see or change any of it; `trainingClient` in `convex/model/trainings.ts` is the one place that decides.
+Coaches move around with a pane beside the page, which folds to icons, or a footer on a phone (`src/components/CoachNav.tsx`). `.app-frame` in `src/index.css` leaves room for it.
+
+A coach opens a client from their list, at `/clients/<id>`: the week on a body map, and the client's trainings with the progress in every exercise. They change the plan and enter results there.
+
+A client sees the same trainings on their start screen, without the buttons that change the plan. Starting one opens it card by card, at `/trainings/<id>`: every set is saved as soon as it is entered, so a training can be left and picked up again the same day.
+
+Only the client and their current coach can see any of it. `trainingClient` in `convex/model/trainings.ts` is the one place that decides, and `MAY` next to it says who may do what:
+
+| | Coach | Client |
+| --- | --- | --- |
+| Change workouts and exercises | yes | no |
+| Enter, change and delete results | yes | yes |
+| Complete or skip a training | no | yes |
+| Comment on an exercise or a training | replies only | yes |
+
+Everyone changes and deletes only their own `comments`. Deleting a comment deletes its replies too.
 
 - `trainings` (A, B, C…) have `exercises`, which have `results`: the sets done on one day. Removed trainings and exercises stay in the database, because results point at them; a deleted result is gone.
+- `programs` says how a client's trainings are spread over time (`convex/model/cycles.ts`). In a simple cycle every training once is a round, repeated a number of times.
+- `completions` has which trainings the client completed or skipped in each round. Only they decide that, whatever they left out; results alone don't complete anything. Once every training is decided, the round goes to `finishedSteps` and the next one starts. After the last one nothing repeats by itself.
+- A plan has a `state`: `template` (a coach's own, at `/plans`), `draft` (being prepared for a client, who doesn't see it), `next` (starts after the current one), `active` or `ended`. `prepare` makes a draft as a copy and `confirm` gives it to the client, so every new plan can be adjusted first at `/plans/<id>`.
+- A copy can come from a template, from the client's own earlier plans or from the plan of any of the coach's current clients. Results and comments are never copied.
+- "Add new client" makes a template too. The invitation link is the same for everyone, so nothing tells who a plan is meant for: the coach gives it by hand once the person has joined.
+- Trainings get their `clientId` only when the plan becomes active. Until then only the coach who prepares it can reach them (`requirePrepared`).
+- In a copy for the same client, exercises keep a link to the ones they come from (`lineId`), so the graphs go on from one plan to the next.
+- A `periodized` cycle has mesocycles made of microcycles (weeks). Each week is a step with trainings of its own (`trainings.microcycle`), which the coach can copy from the week before. A week keeps its key when others are added or removed, and nothing can change before what the client has begun. The default template is a suggestion for coaches to change, and the app doesn't claim it works better than the simple one.
+- A client's comment is new to the coach (`newFrom`) until they reply or mark it as read. `coachings.board` has what the client cards show.
+- A coach reviews each finished round at `/clients/<id>/review`, or how things are going without one. `reviews` has their remarks. `planChanges` notes what they change in a plan the client has begun, and the next review tells the client. The client goes on without waiting.
+- `/reviews` leads the coach through every round waiting for a review, oldest first.
+- A review shows progress over this week, this cycle (since the plan's `startedOn`), the whole program (this plan and the ones it `continues`) or everything ever. It puts exercises of the same name together, whichever plan they were in.
+- Plans from before `programs` have no row there. They are read as one round, and get their row with the first change (`ensureProgram`).
 - The body map counts the sets done from Monday to Sunday. Exercises without body parts don't count towards it.
 - The graphs show the heaviest set of each result, or the most reps or seconds when there is no weight. The newest 52 results are shown.
 
 ### Exercise library
 
-Coaches pick exercises from a library of about 900, or type their own. It comes from [free-exercise-db](https://github.com/yuhonas/free-exercise-db), which is in the public domain. Its names and instructions stay in English; the muscle groups and filters have names in every language of the app.
+Coaches pick exercises from a library of about 900, add their own to it, or type one for a single training. The library comes from [free-exercise-db](https://github.com/yuhonas/free-exercise-db), which is in the public domain. Its names and instructions stay in English; the muscle groups and filters have names in every language of the app.
 
 Fill it once on each deployment. Running it again only writes what changed:
 
@@ -74,6 +107,16 @@ pnpm exec convex run library:importAll --prod
 - Pictures are links to the dataset's files on GitHub; none are stored.
 - `BODY_PARTS` in `convex/model/bodyParts.ts` has exactly the dataset's muscles. Older exercises may still say "back" or "obliques": they are shown as lats and middle back, and as abdominals.
 - A training gets its own copy of the name and the muscles, which the coach can change, and a link to the library for how to do the exercise.
+
+### A coach's own exercises
+
+An exercise a coach adds is in `ownExercises`, found with the same search and filters. Only that coach and their current clients see it: `list` and `get` in `convex/ownExercises.ts` and `whatIs` in `convex/model/ownExercises.ts` check that. The library's own queries are public and never include it.
+
+- A training only points at it (`ownId`), without a copy, so a change shows in every plan at once.
+- Deleting one sets `endedAt`. Plans show an "Exercise deleted" card in its place; the results stay and still count on the body map, which needs its muscles.
+- A client who changes coaches sees an "Exercise unavailable" card for the previous coach's exercises, and so does the new coach.
+- Pictures and videos are links. `videoOf` in `convex/model/videos.ts` knows which YouTube, TikTok and Instagram links can be played, and builds the player's address from the video's id alone. TikTok's shortened links (`vm.tiktok.com`) don't have the id, so they are refused.
+- `favorites` has the exercises each coach marked, from the library or their own. Importing the library again changes neither table.
 
 ### Made-up client
 

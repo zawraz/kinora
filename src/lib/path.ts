@@ -35,14 +35,38 @@ export function goBack(): void {
 export const HOME = '/'
 export const INVITE = '/invite'
 export const SETTINGS = '/settings'
+export const PLANS = '/plans'
+export const REVIEWS = '/reviews'
 const CLIENT = '/clients/'
+const REVIEW = '/review'
 const JOIN = '/join/'
+const TRAINING = '/trainings/'
 
 /** A client's page, for their coach. */
 export const clientPath = (id: string) => `${CLIENT}${id}`
 
 /** The client whose page an address is; null on any other screen. */
-export const clientId = (path: string) => (path.startsWith(CLIENT) && path.slice(CLIENT.length)) || null
+export const clientId = (path: string) =>
+  (path.startsWith(CLIENT) && !path.endsWith(REVIEW) && path.slice(CLIENT.length)) || null
+
+/** A review of a client's progress, for their coach. */
+export const reviewPath = (id: string) => `${CLIENT}${id}${REVIEW}`
+
+/** The client whose review an address is; null on any other screen. */
+export const reviewedClientId = (path: string) =>
+  (path.startsWith(CLIENT) && path.endsWith(REVIEW) && path.slice(CLIENT.length, -REVIEW.length)) || null
+
+/** A plan the coach is preparing: a template, or one for a client. */
+export const planPath = (id: string) => `${PLANS}/${id}`
+
+/** The prepared plan an address shows; null on any other screen. */
+export const planId = (path: string) => (path.startsWith(`${PLANS}/`) && path.slice(PLANS.length + 1)) || null
+
+/** One of the client's own trainings, card by card. */
+export const trainingPath = (id: string) => `${TRAINING}${id}`
+
+/** The training whose cards an address shows; null on any other screen. */
+export const trainingId = (path: string) => (path.startsWith(TRAINING) && path.slice(TRAINING.length)) || null
 
 /** The link a coach shares, also as a QR code. */
 export const invitationLink = (code: string) => `${window.location.origin}${JOIN}${code}`

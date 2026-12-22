@@ -29,6 +29,10 @@ export const formatDay = (day: string, language: Language) => formatter(language
 export const formatFullDay = (day: string, language: Language) =>
   formatter(language, { month: 'long', year: 'numeric' }).format(toDate(day))
 
+/** A moment in milliseconds, in the person's own time zone, such as "21 grudnia 18:05". */
+export const formatMoment = (time: number, language: Language) =>
+  new Intl.DateTimeFormat(language, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(time)
+
 /** Such as "21–27 grudnia". */
 export const formatWeek = (start: string, language: Language) =>
   formatter(language, { month: 'long' }).formatRange(toDate(start), toDate(addDays(start, 6)))

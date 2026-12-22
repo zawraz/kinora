@@ -1,29 +1,55 @@
 @import 'tailwindcss';
 
-/* The deck of cards: each training has its colour, violet is for actions. */
+/* The deck of cards in raw concrete: white and pale concrete cards with black outlines and hard
+   shadows, square corners, black for actions, safety yellow for what needs attention. */
 @theme {
-  --font-sans: 'Rubik Variable', Arial, sans-serif;
-  --color-ink: #232323;
-  --color-action: #5b2bd9;
-  --color-panel: #e9e1ff;
-  --color-quiet: #ececf3;
-  --color-card-a: #b9e0ff;
-  --color-card-b: #ffc4da;
-  --color-card-c: #b4efc6;
-  --color-card-warmup: #ffe27a;
-  --color-field: #8a8a9c;
-  --color-grid: #dedee7;
+  --font-sans: 'Archivo Variable', Arial, sans-serif;
+  --font-display: 'Archivo Black', 'Arial Black', Arial, sans-serif;
+  --spacing-header: 4rem;
+  --color-concrete: #bdbab3;
+  --color-ink: #111111;
+  --color-action: #111111;
+  --color-signal: #ffd100;
+  --color-panel: #d6d2ca;
+  --color-quiet: #ebe8e2;
+  --color-card-a: #ffffff;
+  --color-card-b: #b5c4d1;
+  --color-card-c: #dedad2;
+  --color-card-warmup: #ffd100;
+  --color-field: #111111;
+  --color-grid: #a9a59d;
   /* The body map: head and hands, outlines, then from a few sets to many. */
-  --color-map-none: #dedee7;
-  --color-map-line: #77778c;
-  --color-map-1: #cdbbfa;
-  --color-map-2: #9670ee;
-  --color-map-3: #5b2bd9;
+  --color-map-none: #ebe8e2;
+  --color-map-line: #111111;
+  --color-map-1: #fff0a6;
+  --color-map-2: #ffd100;
+  --color-map-3: #c98500;
+  /* No rounded corners: concrete is cast square. Round things (badges, dots) stay round. */
+  --radius-sm: 0;
+  --radius-md: 0;
+  --radius-lg: 0;
+  --radius-xl: 0;
+  --radius-2xl: 0;
+  --radius-3xl: 0;
 
+  --animate-card: card 200ms ease-out;
+  @keyframes card {
+    from {
+      transform: translateX(1rem);
+      opacity: 0;
+    }
+  }
   --animate-sheet: sheet 200ms ease-out;
   @keyframes sheet {
     from {
       transform: translateY(100%);
+    }
+  }
+  /* The time left to press an armed button again. */
+  --animate-disarm: disarm 3s linear forwards;
+  @keyframes disarm {
+    to {
+      transform: scaleX(0);
     }
   }
 }
@@ -33,6 +59,32 @@
   /* Every size is in rem, so this scales the whole app: the browser's own size up to a full HD
      window, then growing with it. The fixed part keeps browser zoom working on big screens. */
   font-size: max(100%, 25% + min(0.6vw, 1.2vh));
+  /* What the browser scrolls to, such as a focused field, ends up below the header. */
+  scroll-padding-top: 4rem;
+}
+
+/* A screen too short for a whole workout card at the usual sizes, such as a small phone or a laptop. */
+@custom-variant short (@media (max-height: 820px));
+/* Shorter still, such as a small phone: only the next exercise peeks out behind the card. */
+@custom-variant tiny (@media (max-height: 700px));
+
+/* The room a coach's navigation takes, where there is one: a pane, or a footer on a phone. */
+.app-frame {
+  --pane: 0rem;
+  --footer: 0rem;
+  &:has([data-pane]) {
+    @variant max-md {
+      --footer: calc(4rem + env(safe-area-inset-bottom));
+    }
+    @variant md {
+      --pane: 5rem;
+    }
+  }
+  &:has([data-pane='open']) {
+    @variant md {
+      --pane: 18rem;
+    }
+  }
 }
 
 /* Nothing scrolls behind an open sheet. */
@@ -41,6 +93,35 @@
   scrollbar-gutter: stable;
 }
 
+/* A card of the deck: a black outline and a hard shadow, as if cut from a slab. */
+@utility slab {
+  border: 3px solid var(--color-ink);
+  box-shadow: 6px 6px 0 var(--color-ink);
+}
+
 body {
-  @apply bg-white font-sans text-ink;
+  @apply bg-concrete font-sans text-ink;
+  /* Only a faint speck, so the concrete stays calm under the cards. */
+  background-image:
+    radial-gradient(circle at 30% 40%, rgb(0 0 0 / 0.035) 0 1px, transparent 2px),
+    radial-gradient(circle at 60% 20%, rgb(255 255 255 / 0.14) 0 1px, transparent 2px);
+  background-size:
+    9px 11px,
+    17px 15px;
+}
+
+/* Headings and big figures are set in Archivo Black, which has one weight: no faux bold on top of
+   it, whatever weight a heading's own classes ask for. */
+h1,
+h2,
+h3,
+.font-extrabold {
+  font-family: var(--font-display);
+  font-weight: 400;
+}
+
+/* Netlify's free plan adds a "Powered by Netlify" badge over the app's bottom edge: an iframe
+   with inline styles, hence !important. It only exists on deploys, not on the dev server. */
+#nl-badge-frame {
+  display: none !important;
 }

@@ -53,7 +53,7 @@ it('remembers where a training’s exercise was picked from', async () => {
   const coach = await signInAs(t, { role: 'coach' })
   const { userId: clientId } = await signInAs(t, { role: 'client' })
   await t.run((ctx) => ctx.db.insert('coachings', { coachId: coach.userId, clientId }))
-  const trainingId = await coach.as.mutation(api.trainings.create, { clientId, name: 'A' })
+  const trainingId = await coach.as.mutation(api.trainings.create, { plan: { clientId }, name: 'A' })
   const fields = { name: 'Squat', sets: 3, measure: 'reps' as const, target: '', note: '', bodyParts: [], libraryId }
   await coach.as.mutation(api.exercises.create, { trainingId, fields })
   const page = await coach.as.query(api.trainings.ofClient, { clientId, weekStart: '2026-12-14' })

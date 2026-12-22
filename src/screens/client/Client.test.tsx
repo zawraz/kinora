@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { getFunctionName, type FunctionReference } from 'convex/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -11,12 +11,24 @@ const backend = vi.hoisted(() => ({
   page: undefined as unknown,
   library: undefined as unknown,
   guide: undefined as unknown,
+  own: [] as unknown[],
+  ownInFull: undefined as unknown,
+  favorites: [] as string[],
+  comments: undefined as unknown,
+  fresh: [] as unknown[],
   mutate: vi.fn(),
 }))
 vi.mock('convex/react', () => ({
   useQuery: (query: FunctionReference<'query'>) => {
     const name = getFunctionName(query)
-    return name === 'library:list' ? backend.library : name === 'library:guide' ? backend.guide : backend.page
+    if (name === 'library:list') return backend.library
+    if (name === 'library:guide') return backend.guide
+    if (name === 'ownExercises:list') return backend.own
+    if (name === 'ownExercises:get') return backend.ownInFull
+    if (name === 'favorites:list') return backend.favorites
+    if (name === 'comments:fresh') return backend.fresh
+    if (name === 'coachings:clients') return [{ id: 'u2', name: 'Marek' }, { id: 'u3', name: 'Ewa' }]
+    return name === 'comments:list' ? backend.comments : backend.page
   },
   useMutation: (mutation: FunctionReference<'mutation'>) => (args: unknown) =>
     backend.mutate(getFunctionName(mutation), args),
@@ -38,6 +50,17 @@ const showPage = (trainings: unknown[] = [{ id: 't1', name: 'Trening A', color: 
   backend.page = {
     id: 'u2',
     name: 'Marek',
+    viewer: 'coach',
+    cycle: { kind: 'simple', repeats: 2 },
+    steps: ['2026-01-05', null].map((finishedOn, index) => ({
+      key: String(index + 1),
+      finishedOn,
+      trainings: trainings.length,
+    })),
+    current: '2',
+    draft: null,
+    next: null,
+    shown: '2',
     trainings,
     week: { sets: 2, bodyParts: BODY_PARTS.map((part) => ({ part, sets: part === 'hamstrings' ? 2 : 0 })) },
   }
@@ -59,8 +82,24 @@ const BENCH_PRESS = {
   category: 'strength',
 }
 
+const { id: _, ...BENCH_TRAITS } = BENCH_PRESS
+const OWN = { ...BENCH_PRESS, id: 'o1', name: 'Landmine press', primary: ['shoulders'] }
+const OWN_IN_FULL = {
+  ...BENCH_TRAITS,
+  name: 'Landmine press',
+  primary: ['shoulders'],
+  instructions: ['Stań prosto.'],
+  images: ['https://example.test/own.jpg'],
+  videos: ['https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'https://www.tiktok.com/@a/video/7106594312292453675'],
+}
+
 beforeEach(() => {
+  backend.own = [OWN]
+  backend.ownInFull = OWN_IN_FULL
+  backend.favorites = []
   backend.library = [BENCH_PRESS, { ...BENCH_PRESS, id: 'l2', name: 'Plank', primary: ['abs'], equipment: 'body only' }]
+  backend.comments = []
+  backend.fresh = []
   backend.guide = { instructions: ['Lie down.', 'Push.'], images: ['https://example.test/0.jpg', 'https://example.test/1.jpg'] }
   backend.mutate.mockReset().mockResolvedValue(null)
   vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -103,6 +142,53 @@ describe('a client’s page', () => {
 })
 
 describe('changing it', () => {
+  it('sets how many times the trainings are repeated', async () => {
+    showPage()
+    expect(screen.getByText('Runda 2 z 2')).toBeInTheDocument()
+    await userEvent.click(button(t('cycle.change')))
+    await userEvent.clear(sheet().getByLabelText(t('cycle.repeats')))
+    await userEvent.type(sheet().getByLabelText(t('cycle.repeats')), '4')
+    await userEvent.click(button(t('client.save')))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('programs:setCycle', {
+      plan: { clientId: 'u2' },
+      cycle: { kind: 'simple', repeats: 4 },
+    })
+  })
+  it('keeps what the client has begun of a periodized plan', async () => {
+    showPage()
+    const block = (name: string, ...keys: string[]) => ({
+      name,
+      goal: '',
+      microcycles: keys.map((key) => ({ key, isLighter: false })),
+    })
+    backend.page = {
+      ...(backend.page as object),
+      cycle: { kind: 'periodized', mesocycles: [block('A', '1'), block('B', '2', '3'), block('C', '4')] },
+      steps: ['2026-01-05', '2026-01-12', null, null].map((finishedOn, index) => ({
+        key: String(index + 1),
+        finishedOn,
+        trainings: 1,
+      })),
+      current: '3',
+      shown: '3',
+    }
+    cleanup()
+    render(<Client id="u2" />)
+    expect(screen.getByText('Tydzień 3 z 4')).toBeInTheDocument()
+    await userEvent.click(button(t('cycle.change')))
+    expect(screen.queryByRole('group', { name: t('cycle.kind') })).not.toBeInTheDocument()
+    const weeks = (number: number) =>
+      within(sheet().getByRole('group', { name: `Mezocykl ${number}` })).getByLabelText(t('cycle.weekCount'))
+    expect(weeks(1)).toHaveAttribute('max', '1')
+    expect(weeks(2)).toHaveAttribute('min', '1')
+    expect(sheet().queryByRole('button', { name: 'Usuń mezocykl 2' })).not.toBeInTheDocument()
+    await userEvent.click(button('Usuń mezocykl 3'))
+    await userEvent.click(button(t('client.save')))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('programs:setCycle', {
+      plan: { clientId: 'u2' },
+      cycle: { kind: 'periodized', mesocycles: [block('A', '1'), block('B', '2', '3')] },
+    })
+  })
   it('adds a result, starting from the latest one', async () => {
     showPage()
     await userEvent.click(button(/^RDL/))
@@ -136,7 +222,7 @@ describe('changing it', () => {
   it('adds an exercise picked from the library, found with a filter', async () => {
     showPage()
     await userEvent.click(button(t('client.addExercise')))
-    expect(sheet().getByText('Znalezione: 2')).toBeInTheDocument()
+    expect(sheet().getByText('Znalezione: 3')).toBeInTheDocument()
     await userEvent.selectOptions(sheet().getByLabelText('Sprzęt'), 'Sztanga')
     expect(sheet().queryByRole('button', { name: /^Plank/ })).not.toBeInTheDocument()
     await userEvent.click(button(/^Bench Press/))
@@ -153,6 +239,7 @@ describe('changing it', () => {
         sets: 3,
         measure: 'reps',
         target: '',
+        weight: '',
         note: '',
         bodyParts: ['chest', 'triceps'],
         libraryId: 'l1',
@@ -184,7 +271,7 @@ describe('changing it', () => {
     await userEvent.click(button(t('client.save')))
     expect(backend.mutate).toHaveBeenLastCalledWith('exercises:create', {
       trainingId: 't1',
-      fields: { name: 'Hip thrust', sets: 3, measure: 'reps', target: '', note: '', bodyParts: ['glutes'] },
+      fields: { name: 'Hip thrust', sets: 3, measure: 'reps', target: '', weight: '', note: '', bodyParts: ['glutes'] },
     })
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
@@ -211,7 +298,11 @@ describe('changing it', () => {
     expect(screen.getByText(t('client.noTrainings'))).toBeInTheDocument()
     await userEvent.click(button(t('client.addTraining')))
     await userEvent.type(screen.getByLabelText(t('client.trainingName')), 'Trening A{Enter}')
-    expect(backend.mutate).toHaveBeenLastCalledWith('trainings:create', { clientId: 'u2', name: 'Trening A' })
+    expect(backend.mutate).toHaveBeenLastCalledWith('trainings:create', {
+      plan: { clientId: 'u2' },
+      name: 'Trening A',
+      step: '2',
+    })
   })
 
   it('renames a training', async () => {
@@ -220,4 +311,214 @@ describe('changing it', () => {
     await userEvent.type(screen.getByLabelText(t('client.trainingName')), ' i nogi{Enter}')
     expect(backend.mutate).toHaveBeenLastCalledWith('trainings:rename', { id: 't1', name: 'Trening A i nogi' })
   })
+})
+
+describe('the coach’s own exercises', () => {
+  const inPlan = { ...SPLIT_SQUAT, name: 'Landmine press', ownId: 'o1', bodyParts: ['shoulders'] }
+  const plan = { sets: 3, measure: 'reps', target: '6–8', weight: '', note: '' }
+
+  it('are found among the others, and picked without a copy of the name', async () => {
+    showPage()
+    await userEvent.click(button(t('client.addExercise')))
+    await userEvent.type(sheet().getByLabelText(t('library.search')), 'land')
+    expect(sheet().getByText('Znalezione: 1')).toBeInTheDocument()
+    await userEvent.click(button(/^Landmine press.*Twoje/))
+    expect(sheet().queryByLabelText(t('client.exerciseName'))).not.toBeInTheDocument()
+    await userEvent.click(button(t('client.save')))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('exercises:create', {
+      trainingId: 't1',
+      fields: { ...plan, target: '', ownId: 'o1' },
+    })
+  })
+
+  it('are marked as favorites, like any other, and shown alone', async () => {
+    backend.favorites = ['l1']
+    showPage()
+    await userEvent.click(button(t('client.addExercise')))
+    expect(button('Ulubione: Bench Press')).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(button('Ulubione: Landmine press'))
+    expect(backend.mutate).toHaveBeenLastCalledWith('favorites:set', { exerciseId: 'o1', isFavorite: true })
+    await userEvent.click(button('Ulubione: Bench Press'))
+    expect(backend.mutate).toHaveBeenLastCalledWith('favorites:set', { exerciseId: 'l1', isFavorite: false })
+
+    await userEvent.click(sheet().getByRole('checkbox', { name: 'Ulubione' }))
+    expect(sheet().getByText('Znalezione: 1')).toBeInTheDocument()
+    await userEvent.selectOptions(sheet().getByLabelText('Mięśnie'), 'Brzuch')
+    expect(sheet().getByText(t('library.nothing'))).toBeInTheDocument()
+    await userEvent.click(button(t('library.clear')))
+    expect(sheet().getByText('Znalezione: 3')).toBeInTheDocument()
+  })
+
+  it('are added with everything the filters need, then used in the training', async () => {
+    backend.mutate.mockResolvedValue('o2')
+    showPage()
+    await userEvent.click(button(t('client.addExercise')))
+    await userEvent.click(button(t('own.add')))
+    await userEvent.type(sheet().getByLabelText(t('client.exerciseName')), 'Press')
+    await userEvent.click(button('Barki'))
+    await userEvent.click(button(t('own.secondary')))
+    await userEvent.click(button('Triceps'))
+    for (const [trait, value] of [['Sprzęt', 'Sztanga'], ['Rodzaj', 'Siłowe'], ['Poziom', 'Średni'], ['Mechanika', 'Wielostawowe']]) {
+      await userEvent.selectOptions(sheet().getByLabelText(trait!), value!)
+    }
+    await userEvent.type(sheet().getByLabelText('Krok 1'), 'Stań prosto.')
+    await userEvent.click(button(t('own.addVideo')))
+    await userEvent.type(sheet().getByLabelText('Film 1'), 'https://vm.tiktok.com/ZM1/')
+    expect(sheet().getByText(t('own.videoHint'))).toBeInTheDocument()
+    expect(sheet().getByLabelText('Film 1')).toBeInvalid()
+    await userEvent.clear(sheet().getByLabelText('Film 1'))
+    await userEvent.type(sheet().getByLabelText('Film 1'), 'https://youtu.be/dQw4w9WgXcQ')
+    // One trait is still missing.
+    await userEvent.click(button(t('client.save')))
+    expect(backend.mutate).not.toHaveBeenCalled()
+    await userEvent.selectOptions(sheet().getByLabelText('Ruch'), 'Pchanie')
+    await userEvent.click(button(t('client.save')))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('ownExercises:create', {
+      fields: {
+        name: 'Press',
+        primary: ['shoulders'],
+        secondary: ['triceps'],
+        equipment: 'barbell',
+        category: 'strength',
+        level: 'intermediate',
+        mechanic: 'compound',
+        force: 'push',
+        instructions: ['Stań prosto.'],
+        images: [],
+        videos: ['https://youtu.be/dQw4w9WgXcQ'],
+      },
+    })
+    await userEvent.click(button(t('client.save')))
+    expect(backend.mutate).toHaveBeenLastCalledWith('exercises:create', {
+      trainingId: 't1',
+      fields: { ...plan, target: '', ownId: 'o2' },
+    })
+  })
+
+  it('are changed and deleted from the list, only after asking', async () => {
+    showPage()
+    await userEvent.click(button(t('client.addExercise')))
+    expect(screen.queryByRole('button', { name: 'Zmień: Bench Press' })).not.toBeInTheDocument()
+    await userEvent.click(button('Zmień: Landmine press'))
+    await userEvent.type(sheet().getByLabelText(t('client.exerciseName')), ' 2')
+    await userEvent.click(button(t('client.save')))
+    expect(backend.mutate).toHaveBeenLastCalledWith('ownExercises:update', {
+      id: 'o1',
+      fields: { ...OWN_IN_FULL, name: 'Landmine press 2' },
+    })
+    await userEvent.click(button('Zmień: Landmine press'))
+    await userEvent.click(button(t('own.remove')))
+    expect(screen.getByRole('alert')).toHaveTextContent(t('own.removeWarning'))
+    await userEvent.click(button(t('own.remove')))
+    expect(backend.mutate).toHaveBeenLastCalledWith('ownExercises:remove', { id: 'o1' })
+    expect(sheet().getByLabelText(t('library.search'))).toBeInTheDocument()
+  })
+
+  it('play their videos in the plan, and change there for every plan', async () => {
+    showPage([{ id: 't1', name: 'A', color: 'a', exercises: [inPlan] }])
+    await userEvent.click(button(/^Landmine press/))
+    expect(sheet().getByText('Stań prosto.')).toBeInTheDocument()
+    expect(sheet().getByTitle('YouTube, film 1')).toHaveAttribute('src', 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ')
+    expect(sheet().getByTitle('TikTok, film 2')).toHaveAttribute('src', 'https://www.tiktok.com/player/v1/7106594312292453675')
+    await userEvent.click(button(t('client.changeExercise')))
+    await userEvent.click(button(t('client.save')))
+    expect(backend.mutate).toHaveBeenLastCalledWith('exercises:update', { id: 'e2', fields: { ...plan, ownId: 'o1' } })
+    await userEvent.click(button(t('client.changeExercise')))
+    await userEvent.click(button(t('own.change')))
+    await userEvent.click(button(t('client.save')))
+    expect(backend.mutate).toHaveBeenLastCalledWith('ownExercises:update', { id: 'o1', fields: OWN_IN_FULL })
+  })
+
+  it('leave a card once deleted, with the results and a way to take it out', async () => {
+    showPage([{ id: 't1', name: 'A', color: 'a', exercises: [{ ...RDL, name: '', bodyParts: [], missing: 'deleted' }] }])
+    await userEvent.click(button(/^Ćwiczenie usunięte/))
+    expect(sheet().getByText('8, 6 × 80 kg')).toBeInTheDocument()
+    expect(sheet().queryByRole('button', { name: t('client.addResult') })).not.toBeInTheDocument()
+    expect(sheet().queryByRole('button', { name: t('client.changeExercise') })).not.toBeInTheDocument()
+    await userEvent.click(button(t('client.removeExercise')))
+    await userEvent.click(button(t('client.removeExercise')))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('exercises:remove', { id: 'e1' })
+  })
+})
+
+describe('comments', () => {
+  it('lists the new ones first, to answer or mark as read', async () => {
+    const COMMENT = { text: 'Boli kolano', authorName: 'Marek', at: 0, training: 'Trening A', exercise: 'RDL', canReply: true }
+    backend.fresh = [
+      { ...COMMENT, id: 'c1' },
+      { ...COMMENT, id: 'c2', text: 'Super', exercise: null, canReply: false },
+    ]
+    showPage()
+    expect(screen.getByText('Trening A, RDL')).toBeInTheDocument()
+    await userEvent.click(button(t('comments.reply')))
+    await userEvent.type(screen.getByLabelText(t('comments.yourReply')), 'Zmniejsz ciężar')
+    await userEvent.click(button(t('client.save')))
+    expect(backend.mutate).toHaveBeenLastCalledWith('comments:reply', { to: 'c1', text: 'Zmniejsz ciężar' })
+    await userEvent.click(screen.getAllByRole('button', { name: t('comments.markRead') })[1]!)
+    expect(backend.mutate).toHaveBeenLastCalledWith('comments:markRead', { id: 'c2' })
+  })
+  const MESSAGE = { text: 'Boli kolano', authorName: 'Marek', isMine: false, at: Date.UTC(2026, 11, 21, 12) }
+  const REPLY = { id: 'c2', text: 'Mniej kg', authorName: 'Ola', isMine: true, at: Date.UTC(2026, 11, 21, 13) }
+
+  it('shows nothing about comments to a coach when there are none', async () => {
+    showPage()
+    expect(screen.queryByRole('button', { name: /^Komentarze/ })).not.toBeInTheDocument()
+    await userEvent.click(button(/^RDL/))
+    expect(sheet().queryByRole('heading', { name: t('comments.title') })).not.toBeInTheDocument()
+  })
+
+  it('lets the coach answer a comment but not change it', async () => {
+    backend.comments = [{ ...MESSAGE, id: 'c1', replies: [] }]
+    showPage([{ id: 't1', name: 'A', color: 'a', hasComments: true, exercises: [{ ...RDL, hasComments: true }] }])
+    await userEvent.click(button(/^RDL.*Są komentarze/))
+    expect(sheet().getByText('Boli kolano')).toBeInTheDocument()
+    expect(sheet().queryByRole('button', { name: t('comments.change') })).not.toBeInTheDocument()
+    expect(sheet().queryByRole('button', { name: t('comments.add') })).not.toBeInTheDocument()
+    await userEvent.click(button(t('comments.reply')))
+    await userEvent.type(screen.getByLabelText(t('comments.yourReply')), 'Mniej kg')
+    await userEvent.click(button(t('client.save')))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('comments:reply', { to: 'c1', text: 'Mniej kg' })
+  })
+
+  it('changes and deletes one’s own message', async () => {
+    backend.comments = [{ ...MESSAGE, id: 'c1', replies: [REPLY] }]
+    showPage([{ id: 't1', name: 'A', color: 'a', hasComments: true, exercises: [] }])
+    await userEvent.click(button('Komentarze: A'))
+    await userEvent.click(button(t('comments.change')))
+    await userEvent.type(screen.getByLabelText(t('comments.yourReply')), '!')
+    await userEvent.click(button(t('client.save')))
+    expect(backend.mutate).toHaveBeenLastCalledWith('comments:update', { id: 'c2', text: 'Mniej kg!' })
+    await userEvent.click(button(t('comments.change')))
+    await userEvent.click(button(t('comments.remove')))
+    await userEvent.click(button(t('comments.remove')))
+    expect(backend.mutate).toHaveBeenLastCalledWith('comments:remove', { id: 'c2' })
+  })
+})
+
+it('offers a new plan only when the client has nothing left to do', () => {
+  showPage([])
+  expect(screen.getByRole('button', { name: t('plans.give') })).toBeInTheDocument()
+  cleanup()
+  showPage()
+  expect(screen.queryByRole('button', { name: t('plans.replace') })).not.toBeInTheDocument()
+  cleanup()
+  backend.page = { ...(backend.page as object), current: null }
+  render(<Client id="u2" />)
+  expect(screen.getByRole('button', { name: t('plans.extend') })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: t('plans.replace') })).toBeInTheDocument()
+})
+
+it('copies the plan for another client, as a draft', async () => {
+  backend.mutate.mockResolvedValue('p9')
+  showPage()
+  await userEvent.click(screen.getByRole('button', { name: t('plans.copy') }))
+  const sheet = within(screen.getByRole('dialog'))
+  expect(sheet.queryByRole('button', { name: 'Marek' })).not.toBeInTheDocument()
+  await userEvent.click(sheet.getByRole('button', { name: 'Ewa' }))
+  expect(backend.mutate).toHaveBeenLastCalledWith('programs:prepare', {
+    clientId: 'u3',
+    from: { kind: 'client', clientId: 'u2' },
+  })
+  expect(window.location.pathname).toBe('/plans/p9')
+  window.history.replaceState(null, '', '/')
 })
