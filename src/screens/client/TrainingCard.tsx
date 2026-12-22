@@ -22,6 +22,7 @@ import { Button } from '../../components/Button'
 import { ProgressChart } from '../../components/ProgressChart'
 import { currentLanguage } from '../../i18n'
 import { formatDay, today } from '../../lib/dates'
+import { upAndDownInOneColumn } from '../../lib/dragging'
 import { goTo, trainingPath } from '../../lib/path'
 import { useSaving } from '../../lib/useSaving'
 import {
@@ -215,6 +216,7 @@ function Exercises({
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
+        modifiers={[upAndDownInOneColumn]}
         // Only up and down: the handle sits by the edge of the deck, which would otherwise slide sideways.
         autoScroll={{ threshold: { x: 0, y: 0.2 } }}
         onDragEnd={drop}

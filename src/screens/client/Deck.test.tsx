@@ -4,6 +4,7 @@ import { getFunctionName, type FunctionReference } from 'convex/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BODY_PARTS } from '../../../convex/model/bodyParts'
 import { formatSets, type ClientPage } from '../../lib/progress'
+import { drag, layOut } from '../../test/drag'
 import { t } from '../../test/t'
 import { Plan } from './Plan'
 
@@ -54,9 +55,7 @@ describe('the order of a training’s exercises', () => {
     ]
     show(page({ trainings: [{ ...training('b', 'Trening B'), exercises }] as unknown as ClientPage['trainings'] }))
     // Rows that the keyboard can tell apart, as jsdom has no layout.
-    for (const [index, item] of screen.getAllByRole('listitem').entries()) {
-      item.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: index * 80, width: 300, height: 70 })
-    }
+    layOut(screen.getAllByRole('listitem'))
     screen.getByRole('button', { name: t('client.moveExercise', { name: 'Przysiad' }) }).focus()
     await userEvent.keyboard(' ')
     await userEvent.keyboard('{ArrowDown}')
@@ -68,6 +67,19 @@ describe('the order of a training’s exercises', () => {
       t('client.moveExercise', { name: 'Dipy' }),
       t('client.moveExercise', { name: 'Przysiad' }),
     ])
+  })
+
+  it('moves a held exercise only up and down', async () => {
+    const exercises = [
+      { ...EXERCISE, id: 'e1', name: 'Przysiad' },
+      { ...EXERCISE, id: 'e2', name: 'Dipy' },
+    ]
+    show(page({ trainings: [{ ...training('b', 'Trening B'), exercises }] as unknown as ClientPage['trainings'] }))
+    const rows = screen.getAllByRole('listitem')
+    layOut(rows)
+    const letGo = await drag(screen.getByRole('button', { name: t('client.moveExercise', { name: 'Przysiad' }) }), 60, 30)
+    expect(rows[0]!.style.transform).toBe('translate3d(0px, 30px, 0)')
+    await letGo()
   })
 })
 
