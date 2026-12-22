@@ -37,6 +37,7 @@ export const INVITE = '/invite'
 export const SETTINGS = '/settings'
 export const PLANS = '/plans'
 const CLIENT = '/clients/'
+const REVIEW = '/review'
 const JOIN = '/join/'
 const TRAINING = '/trainings/'
 
@@ -44,7 +45,15 @@ const TRAINING = '/trainings/'
 export const clientPath = (id: string) => `${CLIENT}${id}`
 
 /** The client whose page an address is; null on any other screen. */
-export const clientId = (path: string) => (path.startsWith(CLIENT) && path.slice(CLIENT.length)) || null
+export const clientId = (path: string) =>
+  (path.startsWith(CLIENT) && !path.endsWith(REVIEW) && path.slice(CLIENT.length)) || null
+
+/** A review of a client's progress, for their coach. */
+export const reviewPath = (id: string) => `${CLIENT}${id}${REVIEW}`
+
+/** The client whose review an address is; null on any other screen. */
+export const reviewedClientId = (path: string) =>
+  (path.startsWith(CLIENT) && path.endsWith(REVIEW) && path.slice(CLIENT.length, -REVIEW.length)) || null
 
 /** A plan the coach is preparing: a template, or one for a client. */
 export const planPath = (id: string) => `${PLANS}/${id}`

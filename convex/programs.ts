@@ -1,5 +1,6 @@
-import { ConvexError, v } from 'convex/values'
-import { mutation, query } from './_generated/server'
+import { ConvexError, v, type Infer } from 'convex/values'
+import type { Doc, Id } from './_generated/dataModel'
+import { mutation, query, type MutationCtx } from './_generated/server'
 import { checkCycle, DEFAULT_CYCLE, stepsOf, vCycle } from './model/cycles'
 import { checkDate } from './model/dates'
 import {
@@ -9,6 +10,7 @@ import {
   copyTrainings,
   currentStep,
   deletePrepared,
+  ensureProgram,
   finishedSteps,
   programFor,
   requirePlan,
@@ -16,6 +18,7 @@ import {
   trainingsOf,
   vPlanOf,
 } from './model/programs'
+import { addChange, forgetChange, noteChange } from './model/planChanges'
 import { showTrainings, vShownTraining, vStep } from './model/shownTrainings'
 import { checkName, preparedProgram, requirePrepared, requireTrainingClient } from './model/trainings'
 import { currentUser, requireCoach } from './model/users'
@@ -99,9 +102,12 @@ export const setCycle = mutation({
     const program = await requirePlan(ctx, plan)
     await checkNewCycle(ctx, program, checkCycle(cycle))
     await ctx.db.patch('programs', program._id, { cycle })
-    const { clientId } = program
+    const { clientId, _id: programId } = program
     // A shorter cycle may be over now.
-    if (program.state === 'active' && clientId) await startNextWhenOver(ctx, clientId, { ...program, cycle })
+    if (program.state === 'active' && clientId) {
+      await noteChange(ctx, { programId, clientId }, { kind: 'changed', what: 'cycle', name: '', subject: programId })
+      await startNextWhenOver(ctx, clientId, { ...program, cycle })
+    }
     return null
   },
 })
@@ -136,28 +142,58 @@ export const remove = mutation({
   args: { id: v.id('programs') },
   returns: v.null(),
   handler: async (ctx, { id }) => {
-    await requirePrepared(ctx, id)
+    const { clientId } = await requirePrepared(ctx, id)
+    if (clientId) await forgetChange(ctx, clientId, id)
     await deletePrepared(ctx, id)
     return null
   },
 })
 
+/** What a new plan starts from: nothing, one of the coach's templates, or what a client has now. */
+const vFrom = v.union(
+  v.object({ kind: v.literal('scratch') }),
+  v.object({ kind: v.literal('plan'), id: v.id('programs') }),
+  v.object({ kind: v.literal('client'), clientId: v.id('users') }),
+)
+
+/** The plan to copy, when the signed-in coach may use it for this client. */
+async function requireSource(
+  ctx: MutationCtx,
+  clientId: Id<'users'>,
+  from: Infer<typeof vFrom>,
+): Promise<Doc<'programs'> | null> {
+  if (from.kind === 'scratch') return null
+  if (from.kind === 'plan') {
+    const template = await requirePrepared(ctx, from.id)
+    if (template.state !== 'template') throw new ConvexError({ code: 'PLAN_NOT_FOUND' })
+    return template
+  }
+  if (from.clientId !== clientId) throw new ConvexError({ code: 'PLAN_NOT_FOUND' })
+  return await ensureProgram(ctx, clientId)
+}
+
 /**
- * Starts a draft for a client as a copy of one of the coach's templates. The client doesn't see it
- * until it is confirmed.
+ * Starts a draft for a client, usually as a copy. The client doesn't see it until it is confirmed.
+ * What the client has now makes their next cycle.
  */
 export const prepare = mutation({
-  args: { clientId: v.id('users'), from: v.id('programs') },
+  args: { clientId: v.id('users'), from: vFrom },
   returns: v.id('programs'),
   handler: async (ctx, { clientId, from }) => {
     await requireTrainingClient(ctx, clientId, 'changePlan')
     const { _id: coachId } = await requireCoach(ctx)
-    const source = await requirePrepared(ctx, from)
-    if (source.state !== 'template') throw new ConvexError({ code: 'PLAN_NOT_FOUND' })
+    const source = await requireSource(ctx, clientId, from)
     if (await programFor(ctx, clientId, 'draft')) throw new ConvexError({ code: 'DRAFT_EXISTS' })
-    const { name, cycle } = source
-    const id = await ctx.db.insert('programs', { clientId, coachId, state: 'draft', name, cycle })
-    await copyTrainings(ctx, { from, to: id, coachId, isSameClient: false })
+    const isSameClient = source?.clientId === clientId
+    const id = await ctx.db.insert('programs', {
+      clientId,
+      coachId,
+      state: 'draft',
+      name: source?.name,
+      cycle: source?.cycle ?? DEFAULT_CYCLE,
+      continues: isSameClient ? source._id : undefined,
+    })
+    if (source) await copyTrainings(ctx, { from: source._id, to: id, coachId, isSameClient })
     return id
   },
 })
@@ -181,8 +217,12 @@ export const confirm = mutation({
       return null
     }
     const waiting = await programFor(ctx, clientId, 'next')
-    if (waiting && waiting._id !== id) await deletePrepared(ctx, waiting._id)
+    if (waiting && waiting._id !== id) {
+      await forgetChange(ctx, clientId, waiting._id)
+      await deletePrepared(ctx, waiting._id)
+    }
     await ctx.db.patch('programs', id, { state: 'next' })
+    await addChange(ctx, clientId, { kind: 'added', what: 'nextPlan', name: program.name ?? '', subject: id })
     return null
   },
 })

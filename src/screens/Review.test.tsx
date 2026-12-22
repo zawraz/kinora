@@ -1,0 +1,118 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { getFunctionName, type FunctionReference } from 'convex/server'
+import { beforeEach, expect, it, vi } from 'vitest'
+import { today, weekStart } from '../lib/dates'
+import { t } from '../test/t'
+import { MyReviews } from './MyReviews'
+import { Review } from './Review'
+
+const backend = vi.hoisted(() => ({ queries: {} as Record<string, unknown>, asked: {} as Record<string, unknown>, mutate: vi.fn() }))
+vi.mock('convex/react', () => ({
+  useQuery: (query: FunctionReference<'query'>, args: unknown) => {
+    const name = getFunctionName(query)
+    backend.asked[name] = args
+    return backend.queries[name]
+  },
+  useMutation: (mutation: FunctionReference<'mutation'>) => (args: unknown) =>
+    backend.mutate(getFunctionName(mutation), args),
+}))
+
+const STEP = {
+  id: 's1',
+  place: { number: 1, all: 4 },
+  finishedOn: '2026-01-05',
+  trainings: [
+    { name: 'Trening A', date: '2026-01-04', isSkipped: false },
+    { name: 'Trening B', date: '2026-01-05', isSkipped: true },
+  ],
+}
+const show = (pending: object = {}, client: object = {}, onDone = vi.fn()) => {
+  backend.queries['reviews:pending'] = {
+    id: 'u2', name: 'Marek', steps: [STEP], changes: [], cycleFrom: '2026-01-01', programFrom: '', ...pending,
+  }
+  backend.queries['trainings:ofClient'] = { id: 'u2', trainings: [{ id: 't1' }], current: '2', draft: null, next: null, ...client }
+  render(<Review clientId="u2" onDone={onDone} />)
+  return onDone
+}
+const button = (name: string) => screen.getByRole('button', { name })
+
+beforeEach(() => {
+  const results = [{ id: 'r1', date: '2026-01-04', sets: [{ amount: 8, kg: 50 }] }, { id: 'r2', date: '2026-01-05', sets: [{ amount: 8, kg: 60 }] }]
+  backend.queries = {
+    'comments:fresh': [],
+    'programs:templates': [{ id: 'p1', name: 'Siła', cycle: { kind: 'simple', repeats: 4 }, trainings: ['Góra'] }],
+    'reviews:progress': {
+      completed: 3, skipped: 1, sets: 12, bodyParts: [], exercises: [{ id: 'e1', name: 'RDL', measure: 'reps', results }],
+    },
+  }
+  backend.mutate.mockReset().mockResolvedValue('p9')
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  window.history.replaceState(null, '', '/clients/u2/review')
+})
+
+it('shows the round and the progress over a chosen time', async () => {
+  show()
+  expect(screen.getByText('Runda 1 z 4, ukończona 5 stycznia 2026')).toBeInTheDocument()
+  expect(screen.getByText('Trening B').closest('li')).toHaveTextContent('pominięty 5 sty')
+  expect(screen.getByText('z 50 na 60 kg')).toBeInTheDocument()
+  const from = () => (backend.asked['reviews:progress'] as { from: string }).from
+  expect(from()).toBe('2026-01-01')
+  await userEvent.click(button(t('review.spans.week')))
+  expect(from()).toBe(weekStart(today()))
+  await userEvent.click(button(t('review.spans.ever')))
+  expect(from()).toBe('')
+})
+
+it('finishes with nothing to add, or with remarks', async () => {
+  const onDone = show()
+  await userEvent.click(button(t('review.finishWell')))
+  expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('reviews:finish', { clientId: 'u2', stepId: 's1', text: '' })
+  expect(onDone).toHaveBeenCalledOnce()
+  await userEvent.type(screen.getByLabelText(t('review.remarks')), 'Więcej snu')
+  await userEvent.click(button(t('review.finish')))
+  expect(backend.mutate).toHaveBeenLastCalledWith('reviews:finish', { clientId: 'u2', stepId: 's1', text: 'Więcej snu' })
+})
+
+it('stays for the next round of the same client, and keeps the remarks when saving fails', async () => {
+  backend.mutate.mockRejectedValueOnce(new Error('offline'))
+  const onDone = show({ steps: [STEP, { ...STEP, id: 's2' }] })
+  await userEvent.type(screen.getByLabelText(t('review.remarks')), 'Super')
+  await userEvent.click(button(t('review.finish')))
+  expect(screen.getByRole('alert')).toHaveTextContent(t('client.failed'))
+  expect(screen.getByLabelText(t('review.remarks'))).toHaveValue('Super')
+  await userEvent.click(button(t('review.finish')))
+  expect(onDone).not.toHaveBeenCalled()
+})
+
+it('starts the next cycle as a copy, or another plan', async () => {
+  show({}, { current: null })
+  expect(screen.getByText(t('review.over'))).toBeInTheDocument()
+  await userEvent.click(button(t('plans.replace')))
+  await userEvent.click(screen.getByRole('button', { name: /^Siła/ }))
+  expect(backend.mutate).toHaveBeenLastCalledWith('programs:prepare', { clientId: 'u2', from: { kind: 'plan', id: 'p1' } })
+  await userEvent.click(button(t('plans.extend')))
+  expect(backend.mutate).toHaveBeenLastCalledWith('programs:prepare', { clientId: 'u2', from: { kind: 'client', clientId: 'u2' } })
+  expect(window.location.pathname).toBe('/plans/p9')
+})
+
+it('goes on with a plan already being prepared instead of starting another', () => {
+  show({}, { draft: 'p5' })
+  expect(button(t('plans.finishDraft'))).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: t('plans.extend') })).not.toBeInTheDocument()
+})
+
+it('tells the client the remarks and what was changed', () => {
+  const REVIEW = { id: 'v1', coachName: 'Ola', at: 0, text: '', place: { number: 2, all: 4 }, changes: [] }
+  backend.queries['reviews:mine'] = [
+    { ...REVIEW, text: 'Świetnie', changes: [{ kind: 'removed', what: 'exercise', name: 'Dipy' }, { kind: 'added', what: 'plan', name: '' }] },
+    { ...REVIEW, id: 'v2' },
+  ]
+  render(<MyReviews />)
+  expect(screen.getByText('Świetnie')).toBeInTheDocument()
+  expect(screen.getByText('Usunięte ćwiczenie: Dipy')).toBeInTheDocument()
+  expect(screen.getByText(t('review.plan'))).toBeInTheDocument()
+  expect(screen.getByText('Wcześniejsze uwagi: 1')).toBeInTheDocument()
+  expect(screen.getByText(t('review.allWell'))).toBeInTheDocument()
+})

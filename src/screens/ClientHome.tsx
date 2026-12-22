@@ -6,6 +6,7 @@ import { Title } from '../components/Title'
 import { currentLanguage } from '../i18n'
 import { formatWeek, today, weekStart } from '../lib/dates'
 import { Plan } from './client/Plan'
+import { MyReviews } from './MyReviews'
 
 /** Where a client lands: their trainings, or how to get them. */
 export function ClientHome({ id, name }: { id: Id<'users'>; name: string | null }) {
@@ -30,6 +31,7 @@ export function ClientHome({ id, name }: { id: Id<'users'>; name: string | null 
             {yourCoach}
           </section>
         )}
+        <MyReviews />
       </main>
     )
   }
@@ -44,6 +46,10 @@ export function ClientHome({ id, name }: { id: Id<'users'>; name: string | null 
           </div>
         )}
       </div>
+      {page && page.current === null && (
+        <p className="rounded-3xl bg-card-b p-6 text-lg md:p-8 md:text-2xl">{t(coach ? 'home.cycleOver' : 'home.cycleOverNoCoach')}</p>
+      )}
+      <MyReviews />
       {page && <Plan client={page} week={week} />}
     </main>
   )

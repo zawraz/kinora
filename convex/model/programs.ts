@@ -3,6 +3,7 @@ import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { activeCoaching } from './coachings'
 import { DEFAULT_CYCLE, MAX_STEPS, stepsOf, type Cycle } from './cycles'
+import { addChange } from './planChanges'
 import { activeExercises, MAX_TRAININGS, requirePrepared, requireTrainingClient } from './trainings'
 
 // A client's plan is a `programs` row with its trainings. Plans from before programs have trainings
@@ -84,6 +85,14 @@ export async function finishedSteps(ctx: QueryCtx, programId: Id<'programs'>): P
     .take(MAX_STEPS)
 }
 
+/** What a client has finished and their coach hasn't reviewed, oldest first, in earlier plans too. */
+export async function unreviewedSteps(ctx: QueryCtx, clientId: Id<'users'>): Promise<Doc<'finishedSteps'>[]> {
+  return await ctx.db
+    .query('finishedSteps')
+    .withIndex('by_clientId_and_reviewId', (q) => q.eq('clientId', clientId).eq('reviewId', undefined))
+    .take(MAX_STEPS)
+}
+
 /** What the client completed or skipped in one step. */
 export async function completionsIn(
   ctx: QueryCtx,
@@ -146,7 +155,11 @@ export async function activate(
   const old = hasTrainings ? await ensureProgram(ctx, clientId) : await activeProgram(ctx, clientId)
   if (old) await ctx.db.patch('programs', old._id, { state: 'ended' })
   for (const { _id } of await trainingsOf(ctx, program._id)) await ctx.db.patch('trainings', _id, { clientId })
-  await ctx.db.patch('programs', program._id, { state: 'active', startedOn })
+  const { continues, name } = program
+  const seriesStartedOn = old && continues === old._id ? (old.seriesStartedOn ?? old.startedOn ?? '') : startedOn
+  await ctx.db.patch('programs', program._id, { state: 'active', startedOn, seriesStartedOn })
+  // The client's very first plan is no news on top of the plan itself.
+  if (old) await addChange(ctx, clientId, { kind: 'added', what: 'plan', name: name ?? '', subject: program._id })
 }
 
 /** Deletes a plan that never became a client's: there is nothing they did in it to keep. */
@@ -226,7 +239,7 @@ export async function progressOf(ctx: QueryCtx, clientId: Id<'users'>) {
     /** What the finished steps had, and what the plan has now for the others. */
     all: finished.reduce((total, { completed, skipped }) => total + completed + skipped, 0) + trainings.length * (steps.length - finished.length),
     /** Steps the coach hasn't reviewed. */
-    toReview: finished.length,
+    toReview: (await unreviewedSteps(ctx, clientId)).length,
   }
 }
 
