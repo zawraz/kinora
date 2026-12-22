@@ -56,7 +56,7 @@ export function ClientHome({ id, name }: { id: Id<'users'>; name: string | null 
         <p className="slab bg-card-b p-6 text-lg md:p-8 md:text-2xl">{t(coach ? 'home.cycleOver' : 'home.cycleOverNoCoach')}</p>
       )}
       <ReviewToast />
-      {page && <Plan client={page} week={week} onShow={setStep} />}
+      {page && <Plan client={page} onShow={setStep} />}
     </main>
   )
 }

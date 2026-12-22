@@ -162,7 +162,7 @@ export const en: Messages = {
     latest: 'last time {{sets}}',
     completedOn: 'Completed {{day}}',
     skippedOn: 'Skipped {{day}}',
-    doneThisWeek: 'Done this week',
+    done: 'Done',
     noResults: 'No results',
     noResultsYet: 'The graph will appear after the first result.',
     change: 'from {{from}} to {{to}}',

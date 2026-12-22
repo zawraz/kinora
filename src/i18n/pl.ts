@@ -160,7 +160,7 @@ export const pl = {
     latest: 'ostatnio {{sets}}',
     completedOn: 'Ukończony {{day}}',
     skippedOn: 'Pominięty {{day}}',
-    doneThisWeek: 'Zrobione w tym tygodniu',
+    done: 'Zrobione',
     noResults: 'Brak wyników',
     noResultsYet: 'Wykres pojawi się po pierwszym wyniku.',
     change: 'z {{from}} na {{to}}',

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { getFunctionName, type FunctionReference } from 'convex/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BODY_PARTS } from '../../../convex/model/bodyParts'
+import { today } from '../../lib/dates'
 import { formatSets, type ClientPage } from '../../lib/progress'
 import { drag, layOut } from '../../test/drag'
 import { t } from '../../test/t'
@@ -41,7 +42,7 @@ const page = (changes: Partial<ClientPage> = {}) =>
     ...changes,
   }) as ClientPage
 
-const show = (client: ClientPage) => render(<Plan client={client} week="2026-12-21" onShow={() => {}} />)
+const show = (client: ClientPage) => render(<Plan client={client} onShow={() => {}} />)
 const plates = () => within(screen.getByRole('group', { name: t('client.trainings') }))
 const footerButton = (name: string) => screen.getByRole('button', { name })
 
@@ -92,7 +93,14 @@ describe('an exercise in the list', () => {
       trainings: [
         {
           ...training('b', 'Trening B', decision),
-          exercises: results.map((each, index) => ({ ...EXERCISE, id: `e${index}`, name: `E${index}`, results: each })),
+          exercises: results.map((each, index) => ({
+            ...EXERCISE,
+            id: `e${index}`,
+            name: `E${index}`,
+            results: each,
+            // What was done in the round shown.
+            done: each.includes(now) ? now : null,
+          })),
         },
       ] as unknown as ClientPage['trainings'],
     })
@@ -101,6 +109,18 @@ describe('an exercise in the list', () => {
     show(withExercises(null, [before, now], [before]))
     expect(screen.getByText(formatSets(now.sets, 'reps', 'pl'))).toBeInTheDocument()
     expect(screen.getAllByText(lastTime())).toHaveLength(1)
+  })
+
+  it('starts a training over in a new round, even after the round before today', () => {
+    const roundBefore = { ...before, date: today() }
+    const { unmount } = show(withExercises(null, [roundBefore]))
+    expect(screen.getByRole('button', { name: t('workout.start') })).toBeInTheDocument()
+    unmount()
+    show(page({ trainings: withExercises(null, [roundBefore]).trainings.map((training) => ({
+      ...training,
+      exercises: training.exercises.map((exercise) => ({ ...exercise, done: roundBefore })),
+    })) as unknown as ClientPage['trainings'] }))
+    expect(screen.getByRole('button', { name: t('workout.resume') })).toBeInTheDocument()
   })
 
   it('shows no last time on a completed training', () => {

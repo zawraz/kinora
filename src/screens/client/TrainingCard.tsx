@@ -50,7 +50,6 @@ const ICON_BUTTON = `flex size-12 cursor-pointer items-center justify-center rou
 export function TrainingCard({
   training,
   viewer,
-  week,
   step,
   isPrepared,
   inDeck = false,
@@ -58,7 +57,6 @@ export function TrainingCard({
 }: {
   training: Training
   viewer: Role
-  week: string
   /** The step the client is at; null when their cycle is over. */
   step: string | null
   /** Whether nobody follows the plan yet, so that there may be no results to miss. */
@@ -70,7 +68,7 @@ export function TrainingCard({
   const { t } = useTranslation()
   const { id, name, color, exercises, hasComments, decision } = training
   const isCoach = viewer === 'coach'
-  const isStarted = exercises.some(({ results }) => results.at(-1)?.date === today())
+  const isStarted = exercises.some(({ done }) => done?.date === today())
 
   return (
     <article className={`flex min-w-0 flex-col gap-3 slab p-4 md:p-5 ${inDeck ? 'h-full min-h-0' : ''} ${TRAINING_COLORS[color]}`}>
@@ -120,7 +118,6 @@ export function TrainingCard({
             <ExerciseRow
               key={exercise.id}
               exercise={exercise}
-              week={week}
               isPrepared={isPrepared}
               isCompleted={!!decision && !decision.isSkipped}
               canMove={canMove}
@@ -232,14 +229,12 @@ function Exercises({
 
 function ExerciseRow({
   exercise,
-  week,
   isPrepared,
   isCompleted,
   canMove,
   onOpen,
 }: {
   exercise: Exercise
-  week: string
   isPrepared: boolean
   /** The training is completed: nothing in it is still to do. */
   isCompleted: boolean
@@ -258,7 +253,8 @@ function ExerciseRow({
   const change = changeOf(points, quantity, language)
   const progress = change && (change.from === null ? change.to : t('client.change', { from: change.from, to: change.to }))
   const latest = results.at(-1)
-  const isDone = !isPrepared && !!latest && latest.date >= week
+  // Done with a result in the step shown, whatever the week.
+  const done = isPrepared ? null : exercise.done
   const aim = aimOf(exercise, t(`client.measures.${measure}`))
 
   const showPreview = ({ currentTarget }: SyntheticEvent) => {
@@ -289,10 +285,10 @@ function ExerciseRow({
         <span className="min-w-0 flex-[1_1_12rem]">
           <span className="block text-lg leading-snug font-bold wrap-anywhere md:text-xl">
             {nameOf(exercise, t)}
-            {isDone && (
+            {done && (
               <Check
                 role="img"
-                aria-label={t('client.doneThisWeek')}
+                aria-label={t('client.done')}
                 strokeWidth={4}
                 className="ml-2 inline size-5 align-[-0.15em] text-action"
               />
@@ -308,8 +304,8 @@ function ExerciseRow({
           {/* Once done, what was done; until then the plan, with last time's sets to go by. */}
           {!missing && (
             <span className="block wrap-anywhere">
-              {isDone ? (
-                formatSets(latest.sets, measure, language)
+              {done ? (
+                formatSets(done.sets, measure, language)
               ) : (
                 <>
                   {sets} × {aim}

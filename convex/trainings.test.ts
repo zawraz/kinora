@@ -114,6 +114,37 @@ describe('a client’s page', () => {
   })
 })
 
+describe('what is done in a round', () => {
+  it('counts only results of the round shown, also when the next round starts the same day', async () => {
+    const t = setupTest()
+    const { client, clientId, trainingId, exerciseId, coach } = await setupExercise(t)
+    await coach.as.mutation(api.programs.setCycle, { plan: { clientId }, cycle: { kind: 'simple', repeats: 3 } })
+    const doneIn = async (step?: string) =>
+      (await coach.as.query(api.trainings.ofClient, { clientId, weekStart: WEEK, step }))!.trainings[0]!.exercises[0]!.done
+    const sets = (amount: number) => [{ amount, kg: 60 }]
+
+    expect(await doneIn()).toBeNull()
+    await client.as.mutation(api.results.create, { exerciseId, date: '2026-12-15', sets: sets(8) })
+    expect(await doneIn()).toMatchObject({ date: '2026-12-15', sets: sets(8) })
+    await client.as.mutation(api.trainings.complete, { id: trainingId, step: '1', date: '2026-12-15' })
+
+    // Round 2 starts in the same week, on the same day even: nothing of it is done yet.
+    expect(await doneIn()).toBeNull()
+    expect(await doneIn('1')).toMatchObject({ sets: sets(8) })
+    await client.as.mutation(api.results.create, { exerciseId, date: '2026-12-15', sets: sets(6) })
+    expect(await doneIn()).toMatchObject({ sets: sets(6) })
+    await client.as.mutation(api.trainings.complete, { id: trainingId, step: '2', date: '2026-12-16' })
+
+    expect(await doneIn()).toBeNull()
+    expect(await doneIn('2')).toMatchObject({ sets: sets(6) })
+    expect(await doneIn('1')).toMatchObject({ sets: sets(8) })
+    // A result entered later for a day of round 1 still belongs to it.
+    await client.as.mutation(api.results.create, { exerciseId, date: '2026-12-14', sets: sets(5) })
+    expect(await doneIn()).toBeNull()
+    expect(await doneIn('1')).toMatchObject({ sets: sets(8) })
+  })
+})
+
 describe('changing the plan', () => {
   it('renames and removes trainings, and changes exercises', async () => {
     const t = setupTest()

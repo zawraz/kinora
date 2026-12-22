@@ -10,11 +10,9 @@ import { WeekCard, WeekMap } from './WeekMap'
  */
 export function Plan({
   client,
-  week,
   onShow,
 }: {
   client: ClientPage
-  week: string
   onShow: (step: string) => void
 }) {
   const isPhone = useIsPhone()
@@ -24,14 +22,13 @@ export function Plan({
       <div className="flex min-h-0 flex-1 flex-col">
         <TrainingList
           plan={planOfClient(client)}
-          week={week}
           onShow={onShow}
           deck={{ week: <WeekCard client={client} />, summary: client.summary }}
         />
       </div>
     )
   }
-  const trainings = <TrainingList key="trainings" plan={planOfClient(client)} week={week} onShow={onShow} />
+  const trainings = <TrainingList key="trainings" plan={planOfClient(client)} onShow={onShow} />
   const map = <WeekMap key="map" client={client} />
   const isCoach = client.viewer === 'coach'
   return (

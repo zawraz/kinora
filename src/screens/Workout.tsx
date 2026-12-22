@@ -17,7 +17,6 @@ import {
   aimOf,
   formatSets,
   nameOf,
-  resultsAround,
   weightOf,
   type ClientPage,
   type Exercise,
@@ -55,7 +54,9 @@ export function Workout({ id, clientId }: { id: string; clientId: Id<'users'> })
   return <Deck page={page} training={training} day={day} />
 }
 
-const doneOn = (exercise: Exercise, day: string) => resultsAround(exercise.results, day).now?.sets ?? []
+/** The result this round's sets go to: the round's own one, when it is of that day. */
+const nowOf = (exercise: Exercise, day: string) => (exercise.done?.date === day ? exercise.done : undefined)
+const doneOn = (exercise: Exercise, day: string) => nowOf(exercise, day)?.sets ?? []
 /** Nothing is left to do of an exercise that is gone. */
 const isDone = (exercise: Exercise, day: string) => !!exercise.missing || doneOn(exercise, day).length >= exercise.sets
 
@@ -163,7 +164,9 @@ function Card({
   const update = useMutation(api.results.update)
   const language = currentLanguage()
   const { id, sets, measure, note, results, missing } = exercise
-  const { now, before } = resultsAround(results, day)
+  const now = nowOf(exercise, day)
+  // The round before may have been the same day.
+  const before = results.findLast((result) => result.id !== now?.id && result.date <= day)
   const done = now?.sets ?? []
   const isFull = isDone(exercise, day)
   const isLast = index === exercises.length - 1
