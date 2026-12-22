@@ -331,7 +331,6 @@ export const en: Messages = {
     end: 'End of the deck',
     setsOf: 'Sets: {{done}} of {{all}}',
     saveSet: 'Save set {{number}}',
-    correct: 'Correct the results',
     progress: 'Exercises done',
     saveChange: 'Save changes to set {{number}}',
     changeSet: 'Correct set {{number}}: {{set}}',

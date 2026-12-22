@@ -329,7 +329,6 @@ export const pl = {
     end: 'Koniec talii',
     setsOf: 'Serie: {{done}} z {{all}}',
     saveSet: 'Zapisz serię {{number}}',
-    correct: 'Popraw wyniki',
     progress: 'Ukończone ćwiczenia',
     saveChange: 'Popraw serię {{number}}',
     changeSet: 'Popraw serię {{number}}: {{set}}',
