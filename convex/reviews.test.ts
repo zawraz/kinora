@@ -76,6 +76,24 @@ describe('a review', () => {
     expect((await mine())[0]).toMatchObject({ text: 'Jeszcze słowo', place: null, changes: [] })
   })
 
+  it('is next in line behind older ones of every current client', async () => {
+    const { t, coach, client, clientId, complete, finish } = await setup(3)
+    const second = await signInAs(t, { role: 'client' })
+    const coachingId = await t.run((ctx) => ctx.db.insert('coachings', { coachId: coach.userId, clientId: second.userId }))
+    const b = await coach.as.mutation(api.trainings.create, { plan: { clientId: second.userId }, name: 'B' })
+    const queue = async () => (await coach.as.query(api.reviews.queue, {})).map((step) => step.clientId)
+    expect(await queue()).toEqual([])
+    await complete('1', '2026-12-01')
+    await second.as.mutation(api.trainings.complete, { id: b, step: '1', date: '2026-12-01' })
+    await complete('2', '2026-12-08')
+    expect(await queue()).toEqual([clientId, second.userId, clientId])
+    await finish()
+    expect(await queue()).toEqual([second.userId, clientId])
+    await t.run((ctx) => ctx.db.patch('coachings', coachingId, { endedAt: 1 }))
+    expect(await queue()).toEqual([clientId])
+    expect(await client.as.query(api.reviews.queue, {})).toEqual([])
+  })
+
   it('is closed to everyone but the current coach', async () => {
     const { t, client, clientId, complete, pending } = await setup()
     await complete('1', '2026-12-01')

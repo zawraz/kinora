@@ -32,6 +32,8 @@ export const pl = {
     clients: 'Podopieczni',
     plans: 'Plany',
     invite: 'Zaproś',
+    reviews: 'Sprawdź',
+    waiting: '{{label}}, czeka: {{number}}',
   },
   home: {
     greeting: 'Cześć, {{name}}!',
@@ -203,6 +205,8 @@ export const pl = {
     finishDraft: 'Dokończ',
   },
   review: {
+    title: 'Do sprawdzenia',
+    none: 'Wszystko sprawdzone. Kolejne rundy pojawią się tutaj, gdy podopieczni je ukończą.',
     step: 'Runda {{number}} z {{all}}, ukończona {{day}}',
     soFar: 'Jak idzie do tej pory',
     more: 'Czeka jeszcze rund: {{number}}',

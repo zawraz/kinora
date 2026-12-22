@@ -5,7 +5,7 @@ import { CoachNav } from './components/CoachNav'
 import { Header } from './components/Header'
 import { Message } from './components/Message'
 import { RoleSwitch } from './components/RoleSwitch'
-import { clientId, INVITE, invitationCode, planId, PLANS, reviewedClientId, SETTINGS, trainingId, usePath } from './lib/path'
+import { clientId, INVITE, invitationCode, planId, PLANS, reviewedClientId, REVIEWS, SETTINGS, trainingId, usePath } from './lib/path'
 import { Client } from './screens/client/Client'
 import { ChooseRole } from './screens/ChooseRole'
 import { ClientHome } from './screens/ClientHome'
@@ -15,6 +15,7 @@ import { Join } from './screens/Join'
 import { Plans } from './screens/Plans'
 import { PreparedPlan } from './screens/PreparedPlan'
 import { Review } from './screens/Review'
+import { Reviews } from './screens/Reviews'
 import { Settings } from './screens/Settings'
 import { SignIn } from './screens/SignIn'
 import { Workout } from './screens/Workout'
@@ -34,6 +35,7 @@ function SignedIn() {
   const plan = planId(path)
   if (plan && me.role === 'coach') return <PreparedPlan key={plan} id={plan} />
   if (path === PLANS && me.role === 'coach') return <Plans />
+  if (path === REVIEWS && me.role === 'coach') return <Reviews />
   if (me.role === 'coach') return <Home />
   const training = trainingId(path)
   if (training) return <Workout key={training} id={training} clientId={me.id} />
