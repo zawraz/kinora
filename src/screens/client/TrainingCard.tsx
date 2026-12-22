@@ -1,4 +1,4 @@
-import { Check, CircleCheck, MessageCircle, Pencil } from 'lucide-react'
+import { Check, CircleCheck, CircleSlash, MessageCircle, Pencil } from 'lucide-react'
 import { useState, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Role } from '../../../convex/model/roles'
@@ -11,6 +11,7 @@ import { goTo, trainingPath } from '../../lib/path'
 import { aimOf, changeOf, formatSets, nameOf, pointsOf, quantitiesOf, type Exercise, type Training } from '../../lib/progress'
 import { TRAINING_COLORS } from '../../lib/trainingColors'
 import type { Open } from './Plan'
+import { SkipTraining } from './SkipTraining'
 
 const FOCUS = 'focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action'
 const ICON_BUTTON = `flex size-12 cursor-pointer items-center justify-center rounded-2xl bg-white ${FOCUS}`
@@ -23,15 +24,18 @@ export function TrainingCard({
   training,
   viewer,
   week,
+  step,
   onOpen,
 }: {
   training: Training
   viewer: Role
   week: string
+  /** The step the client is at; null when their cycle is over. */
+  step: string | null
   onOpen: (open: Open) => void
 }) {
   const { t } = useTranslation()
-  const { id, name, color, exercises, hasComments, completedOn } = training
+  const { id, name, color, exercises, hasComments, decision } = training
   const isCoach = viewer === 'coach'
   const isStarted = exercises.some(({ results }) => results.at(-1)?.date === today())
 
@@ -63,10 +67,16 @@ export function TrainingCard({
           )}
         </div>
       </header>
-      {completedOn && (
+      {decision && (
         <p className="flex items-center gap-2 pl-2 font-semibold">
-          <CircleCheck aria-hidden className="size-5 flex-none text-action" />
-          {t('client.completedOn', { day: formatDay(completedOn, currentLanguage()) })}
+          {decision.isSkipped ? (
+            <CircleSlash aria-hidden className="size-5 flex-none" />
+          ) : (
+            <CircleCheck aria-hidden className="size-5 flex-none text-action" />
+          )}
+          {t(decision.isSkipped ? 'client.skippedOn' : 'client.completedOn', {
+            day: formatDay(decision.date, currentLanguage()),
+          })}
         </p>
       )}
       {exercises.length > 0 && (
@@ -81,10 +91,15 @@ export function TrainingCard({
           ))}
         </ul>
       )}
-      {!isCoach && exercises.length > 0 && (
-        <Button look="action" onClick={() => goTo(trainingPath(id))}>
-          {t(isStarted && completedOn !== today() ? 'workout.resume' : 'workout.start')}
-        </Button>
+      {!isCoach && step !== null && (!decision || decision.isSkipped) && (
+        <div className="flex flex-wrap gap-3">
+          {exercises.length > 0 && (
+            <Button look="action" className="flex-[2_1_auto]" onClick={() => goTo(trainingPath(id))}>
+              {t(isStarted ? 'workout.resume' : 'workout.start')}
+            </Button>
+          )}
+          {!decision && <SkipTraining id={id} step={step} />}
+        </div>
       )}
       {isCoach && exercises.length < MAX_EXERCISES && (
         <button

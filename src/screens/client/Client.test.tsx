@@ -48,6 +48,10 @@ const showPage = (trainings: unknown[] = [{ id: 't1', name: 'Trening A', color: 
     id: 'u2',
     name: 'Marek',
     viewer: 'coach',
+    cycle: { kind: 'simple', repeats: 2 },
+    steps: [{ key: '1', finishedOn: '2026-01-05' }, { key: '2', finishedOn: null }],
+    current: '2',
+    shown: '2',
     trainings,
     week: { sets: 2, bodyParts: BODY_PARTS.map((part) => ({ part, sets: part === 'hamstrings' ? 2 : 0 })) },
   }
@@ -128,6 +132,18 @@ describe('a client’s page', () => {
 })
 
 describe('changing it', () => {
+  it('sets how many times the trainings are repeated', async () => {
+    showPage()
+    expect(screen.getByText('Runda 2 z 2')).toBeInTheDocument()
+    await userEvent.click(button(t('cycle.change')))
+    await userEvent.clear(sheet().getByLabelText(t('cycle.repeats')))
+    await userEvent.type(sheet().getByLabelText(t('cycle.repeats')), '4')
+    await userEvent.click(button(t('client.save')))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('programs:setCycle', {
+      clientId: 'u2',
+      cycle: { kind: 'simple', repeats: 4 },
+    })
+  })
   it('adds a result, starting from the latest one', async () => {
     showPage()
     await userEvent.click(button(/^RDL/))

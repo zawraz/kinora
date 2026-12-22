@@ -1,15 +1,24 @@
 import { ConvexError, v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
-import { mutation, query, type QueryCtx } from './_generated/server'
+import { mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
 import { BODY_PARTS, vBodyPart, type BodyPart } from './model/bodyParts'
 import { activeCoaching } from './model/coachings'
 import { hasComments } from './model/comments'
+import { DEFAULT_CYCLE, stepsOf, vCycle } from './model/cycles'
 import { addDays, checkDate } from './model/dates'
 import { bodyPartsOf, whatIs } from './model/ownExercises'
+import {
+  activeProgram,
+  completionsIn,
+  currentStep,
+  ensureProgram,
+  finishedSteps,
+  finishStep,
+  trainingsIn,
+} from './model/programs'
 import { vRole } from './model/roles'
 import {
   activeExercises,
-  activeTrainings,
   checkName,
   MAX_TRAININGS,
   nextColor,
@@ -44,12 +53,14 @@ const vTraining = v.object({
   id: v.id('trainings'),
   name: v.string(),
   color: vTrainingColor,
-  /** The last day the client marked it as completed. */
-  completedOn: v.union(v.string(), v.null()),
+  /** What the client decided about it in the step that is shown, and when; null while it is open. */
+  decision: v.union(v.null(), v.object({ isSkipped: v.boolean(), date: v.string() })),
   /** On the training itself, not on its exercises. */
   hasComments: v.boolean(),
   exercises: v.array(vExercise),
 })
+
+const vStep = v.object({ key: v.string(), finishedOn: v.union(v.string(), v.null()) })
 
 /**
  * Everything on a client's page; null unless the signed-in user is that client or their coach. `weekStart` is
@@ -65,6 +76,12 @@ export const ofClient = query({
       name: v.union(v.string(), v.null()),
       /** Whether it is the client looking, or their coach. */
       viewer: vRole,
+      cycle: vCycle,
+      steps: v.array(vStep),
+      /** The step the client is at; null after the last one. */
+      current: v.union(v.string(), v.null()),
+      /** The step whose decisions are shown: the current one, or the last one after it. */
+      shown: v.string(),
       trainings: v.array(vTraining),
       week: v.object({ sets: v.number(), bodyParts: v.array(v.object({ part: vBodyPart, sets: v.number() })) }),
     }),
@@ -75,19 +92,34 @@ export const ofClient = query({
     if (!access) return null
     const { client, viewer } = access
 
-    const trainings = await activeTrainings(ctx, client._id)
+    const program = await activeProgram(ctx, client._id)
+    const cycle = program?.cycle ?? DEFAULT_CYCLE
+    const finished = program ? await finishedSteps(ctx, program._id) : []
+    const steps = stepsOf(cycle)
+    const current = currentStep(cycle, finished)
+    const shown = current ?? steps.at(-1)!
+    const completions = program ? await completionsIn(ctx, program._id, shown) : []
+    const decisionOn = (id: Id<'trainings'>) => {
+      const decided = completions.find(({ trainingId }) => trainingId === id)
+      return decided ? { isSkipped: decided.isSkipped ?? false, date: decided.date } : null
+    }
+    const trainings = await trainingsIn(ctx, client._id, program)
     const coachId = (await activeCoaching(ctx, client._id))?.coachId
     return {
       id: client._id,
       name: client.name ?? null,
       viewer,
+      cycle,
+      steps: steps.map((key) => ({ key, finishedOn: finished.find(({ step }) => step === key)?.finishedOn ?? null })),
+      current,
+      shown,
       week: await weekOf(ctx, client._id, args.weekStart),
       trainings: await Promise.all(
         trainings.map(async (training) => ({
           id: training._id,
           name: training.name,
           color: training.color,
-          completedOn: await lastCompletion(ctx, training._id),
+          decision: decisionOn(training._id),
           hasComments: await hasComments(ctx, training._id),
           exercises: await Promise.all(
             (await activeExercises(ctx, training._id)).map((exercise) => withResults(ctx, exercise, coachId)),
@@ -97,15 +129,6 @@ export const ofClient = query({
     }
   },
 })
-
-async function lastCompletion(ctx: QueryCtx, trainingId: Id<'trainings'>): Promise<string | null> {
-  const completion = await ctx.db
-    .query('completions')
-    .withIndex('by_trainingId_and_date', (q) => q.eq('trainingId', trainingId))
-    .order('desc')
-    .first()
-  return completion?.date ?? null
-}
 
 async function withResults(ctx: QueryCtx, exercise: Doc<'exercises'>, coachId: Id<'users'> | undefined) {
   const { _id, sets, measure, target, note } = exercise
@@ -158,17 +181,47 @@ async function weekOf(ctx: QueryCtx, clientId: Id<'users'>, weekStart: string) {
   }
 }
 
-/** The client says that they are done with a training for that day, whatever they skipped. */
+/** What the client says about a training in the step they are at. The step goes on once all are decided. */
+async function decide(
+  ctx: MutationCtx,
+  { id, step, date, isSkipped }: { id: Id<'trainings'>; step: string; date: string; isSkipped: boolean },
+): Promise<void> {
+  const training = await requireTraining(ctx, id, 'complete')
+  checkDate(date)
+  const program = await ensureProgram(ctx, training.clientId)
+  const decided = (await completionsIn(ctx, program._id, step)).find(({ trainingId }) => trainingId === id)
+  // Pressed twice: the first one counts, also when it has finished the step.
+  if (decided && (isSkipped || !decided.isSkipped)) return
+  if (step !== currentStep(program.cycle, await finishedSteps(ctx, program._id))) {
+    throw new ConvexError({ code: 'NOT_THIS_STEP' })
+  }
+  // A skipped training can still be done while the step lasts.
+  if (decided) await ctx.db.patch('completions', decided._id, { isSkipped: false, date })
+  else {
+    const { clientId } = training
+    await ctx.db.insert('completions', { clientId, trainingId: id, programId: program._id, step, isSkipped, date })
+  }
+  await finishStep(ctx, training.clientId, program)
+}
+
+const vDecision = { id: v.id('trainings'), step: v.string(), date: v.string() }
+
+/** The client says that they are done with a training, whatever they left out of it. */
 export const complete = mutation({
-  args: { id: v.id('trainings'), date: v.string() },
+  args: vDecision,
   returns: v.null(),
-  handler: async (ctx, { id, date }) => {
-    const { clientId } = await requireTraining(ctx, id, 'complete')
-    const done = await ctx.db
-      .query('completions')
-      .withIndex('by_trainingId_and_date', (q) => q.eq('trainingId', id).eq('date', checkDate(date)))
-      .first()
-    if (!done) await ctx.db.insert('completions', { clientId, trainingId: id, date })
+  handler: async (ctx, args) => {
+    await decide(ctx, { ...args, isSkipped: false })
+    return null
+  },
+})
+
+/** The client leaves a training out of this step. */
+export const skip = mutation({
+  args: vDecision,
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await decide(ctx, { ...args, isSkipped: true })
     return null
   },
 })
@@ -178,9 +231,15 @@ export const create = mutation({
   returns: v.id('trainings'),
   handler: async (ctx, { clientId, name }) => {
     await requireTrainingClient(ctx, clientId, 'changePlan')
-    const trainings = await activeTrainings(ctx, clientId)
+    const program = await ensureProgram(ctx, clientId)
+    const trainings = await trainingsIn(ctx, clientId, program)
     if (trainings.length >= MAX_TRAININGS) throw new ConvexError({ code: 'TOO_MANY_TRAININGS' })
-    return await ctx.db.insert('trainings', { clientId, name: checkName(name), color: nextColor(trainings) })
+    return await ctx.db.insert('trainings', {
+      clientId,
+      programId: program._id,
+      name: checkName(name),
+      color: nextColor(trainings),
+    })
   },
 })
 
@@ -199,8 +258,11 @@ export const remove = mutation({
   args: { id: v.id('trainings') },
   returns: v.null(),
   handler: async (ctx, { id }) => {
-    await requireTraining(ctx, id, 'changePlan')
+    const { clientId } = await requireTraining(ctx, id, 'changePlan')
     await ctx.db.patch('trainings', id, { endedAt: Date.now() })
+    // It may have been the only one left in this step.
+    const program = await activeProgram(ctx, clientId)
+    if (program) await finishStep(ctx, clientId, program)
     return null
   },
 })

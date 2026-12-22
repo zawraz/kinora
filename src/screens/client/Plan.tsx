@@ -7,6 +7,7 @@ import { Button } from '../../components/Button'
 import { Sheet } from '../../components/Sheet'
 import type { ClientPage, Training } from '../../lib/progress'
 import { Comments } from './Comments'
+import { CycleBar } from './CycleBar'
 import { ExerciseSheet, NewExerciseSheet } from './ExerciseSheet'
 import { TrainingCard } from './TrainingCard'
 import { TrainingSheet } from './TrainingSheet'
@@ -33,12 +34,13 @@ export function Plan({ client, week }: { client: ClientPage; week: string }) {
   const trainingList = (
     <section key="trainings" className="flex min-w-0 flex-1 flex-col gap-4">
       <h2 className="text-2xl font-bold md:text-3xl">{t('client.trainings')}</h2>
+      {trainings.length > 0 && <CycleBar client={client} />}
       {trainings.length === 0 && (
         <p className="rounded-3xl bg-card-a p-6 text-lg md:p-10 md:text-2xl">{t('client.noTrainings')}</p>
       )}
       <div className="grid items-start gap-4 xl:grid-cols-2 min-[150rem]:grid-cols-3">
         {trainings.map((training) => (
-          <TrainingCard key={training.id} training={training} viewer={viewer} week={week} onOpen={setOpen} />
+          <TrainingCard key={training.id} training={training} viewer={viewer} week={week} step={client.current} onOpen={setOpen} />
         ))}
       </div>
       {isCoach && trainings.length < MAX_TRAININGS && (

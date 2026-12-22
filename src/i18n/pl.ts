@@ -111,6 +111,7 @@ export const pl = {
     quantities: { kg: 'Ciężar', reps: 'Powtórzenia', seconds: 'Sekundy' },
     latest: 'ostatnio {{sets}}',
     completedOn: 'Ukończony {{day}}',
+    skippedOn: 'Pominięty {{day}}',
     doneThisWeek: 'Zrobione w tym tygodniu',
     noResults: 'Brak wyników',
     noResultsYet: 'Wykres pojawi się po pierwszym wyniku.',
@@ -133,6 +134,17 @@ export const pl = {
     cancel: 'Anuluj',
     keep: 'Zostaw',
     failed: 'Nie udało się zapisać. Spróbuj jeszcze raz.',
+  },
+  cycle: {
+    title: 'Cykl treningowy',
+    change: 'Zmień cykl',
+    simpleText:
+      'Wszystkie treningi zrobione po razie to runda, zwykle tydzień. Ustaw, ile rund ma zrobić podopieczny przed kolejnym planem.',
+    repeats: 'Liczba rund',
+    round: 'Runda {{number}} z {{all}}',
+    over: 'Cykl ukończony',
+    skip: 'Pomiń trening',
+    skipWarning: 'Trening nie wróci w tej rundzie. Trener zobaczy, że został pominięty.',
   },
   workout: {
     start: 'Zacznij trening',

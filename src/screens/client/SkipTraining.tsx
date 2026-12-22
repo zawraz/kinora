@@ -1,0 +1,41 @@
+import { useMutation } from 'convex/react'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { Id } from '../../../convex/_generated/dataModel'
+import { api } from '../../../convex/_generated/api'
+import { Alert } from '../../components/Alert'
+import { Button } from '../../components/Button'
+import { today } from '../../lib/dates'
+import { useSaving } from '../../lib/useSaving'
+
+/** Leaves a training out of the current step, after a second press: the last one finishes the step. */
+export function SkipTraining({ id, step }: { id: Id<'trainings'>; step: string }) {
+  const { t } = useTranslation()
+  const [isAsking, setIsAsking] = useState(false)
+  const skip = useMutation(api.trainings.skip)
+  const { save, state } = useSaving(async () => {
+    await skip({ id, step, date: today() })
+    setIsAsking(false)
+  })
+
+  if (!isAsking) {
+    return (
+      <Button look="quiet" className="flex-1 bg-white/70!" onClick={() => setIsAsking(true)}>
+        {t('cycle.skip')}
+      </Button>
+    )
+  }
+  return (
+    <div className="flex w-full flex-col gap-3">
+      <Alert>{t(state === 'failed' ? 'client.failed' : 'cycle.skipWarning')}</Alert>
+      <div className="flex flex-wrap gap-3 *:flex-auto">
+        <Button disabled={state === 'saving'} onClick={() => void save()}>
+          {t('cycle.skip')}
+        </Button>
+        <Button look="quiet" onClick={() => setIsAsking(false)}>
+          {t('client.cancel')}
+        </Button>
+      </div>
+    </div>
+  )
+}

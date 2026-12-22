@@ -84,14 +84,6 @@ export async function requireTrainingClient(ctx: QueryCtx, clientId: Id<'users'>
   if (!may(access.viewer, action)) throw new ConvexError({ code: 'NOT_ALLOWED' })
 }
 
-/** A client's trainings, oldest first. */
-export async function activeTrainings(ctx: QueryCtx, clientId: Id<'users'>): Promise<Doc<'trainings'>[]> {
-  return await ctx.db
-    .query('trainings')
-    .withIndex('by_clientId_and_endedAt', (q) => q.eq('clientId', clientId).eq('endedAt', undefined))
-    .take(MAX_TRAININGS)
-}
-
 /** A training's exercises, oldest first. */
 export async function activeExercises(ctx: QueryCtx, trainingId: Id<'trainings'>): Promise<Doc<'exercises'>[]> {
   return await ctx.db
