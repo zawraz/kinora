@@ -98,6 +98,11 @@ export function TrainingCard({
           ))}
         </ul>
       )}
+      {!inDeck && !isCoach && decision && !decision.isSkipped && exercises.length > 0 && (
+        <Button look="quiet" className="self-start" onClick={() => goTo(trainingPath(id))}>
+          {t('workout.correct')}
+        </Button>
+      )}
       {!inDeck && !isCoach && step !== null && (!decision || decision.isSkipped) && (
         <div className="flex flex-wrap gap-3">
           {exercises.length > 0 && (
