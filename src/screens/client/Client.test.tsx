@@ -239,6 +239,7 @@ describe('changing it', () => {
         sets: 3,
         measure: 'reps',
         target: '',
+        weight: '',
         note: '',
         bodyParts: ['chest', 'triceps'],
         libraryId: 'l1',
@@ -270,7 +271,7 @@ describe('changing it', () => {
     await userEvent.click(button(t('client.save')))
     expect(backend.mutate).toHaveBeenLastCalledWith('exercises:create', {
       trainingId: 't1',
-      fields: { name: 'Hip thrust', sets: 3, measure: 'reps', target: '', note: '', bodyParts: ['glutes'] },
+      fields: { name: 'Hip thrust', sets: 3, measure: 'reps', target: '', weight: '', note: '', bodyParts: ['glutes'] },
     })
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
@@ -314,7 +315,7 @@ describe('changing it', () => {
 
 describe('the coach’s own exercises', () => {
   const inPlan = { ...SPLIT_SQUAT, name: 'Landmine press', ownId: 'o1', bodyParts: ['shoulders'] }
-  const plan = { sets: 3, measure: 'reps', target: '6–8', note: '' }
+  const plan = { sets: 3, measure: 'reps', target: '6–8', weight: '', note: '' }
 
   it('are found among the others, and picked without a copy of the name', async () => {
     showPage()

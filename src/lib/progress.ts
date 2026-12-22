@@ -25,6 +25,12 @@ export function resultsAround(results: Result[], day: string): { now?: Result; b
 }
 
 /** What to aim for in a set, such as "6–10" or "45–60 s"; `fallback` when the coach left it empty. */
+/** The coach's weight, such as "60–70 kg"; empty when they gave none. */
+export const weightOf = ({ weight }: Pick<Exercise, 'weight'>) => {
+  const kilos = weight?.replace(/\s*kg$/i, '')
+  return kilos ? `${kilos} kg` : ''
+}
+
 export const aimOf = ({ target, measure }: Pick<Exercise, 'target' | 'measure'>, fallback: string) =>
   target ? `${target}${UNITS[measure]}` : fallback
 

@@ -29,12 +29,13 @@ export function ExerciseForm({
   const [sets, setSets] = useState(String(initial.sets ?? 3))
   const [measure, setMeasure] = useState<Measure>(initial.measure ?? 'reps')
   const [target, setTarget] = useState(initial.target ?? '')
+  const [weight, setWeight] = useState(initial.weight ?? '')
   const [note, setNote] = useState(initial.note ?? '')
   const [bodyParts, setBodyParts] = useState<BodyPart[]>(initial.bodyParts ?? [])
   const { libraryId, ownId } = initial
   const form = useSheetTop<HTMLFormElement>()
   const { save, state } = useSaving(() => {
-    const plan = { sets: Number(sets), measure, target, note }
+    const plan = { sets: Number(sets), measure, target, weight, note }
     return onSave(ownId ? { ...plan, ownId } : { ...plan, name, bodyParts, libraryId })
   })
 
@@ -61,7 +62,7 @@ export function ExerciseForm({
           autoFocus={!initial.name}
         />
       )}
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-[1fr_2fr_3fr]">
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-[1fr_2fr_2fr_3fr]">
         <Field
           label={t('client.sets')}
           type="number"
@@ -79,6 +80,13 @@ export function ExerciseForm({
           maxLength={MAX_TARGET}
           value={target}
           onChange={(event) => setTarget(event.target.value)}
+        />
+        <Field
+          label={t('client.weightTarget')}
+          placeholder="60–70"
+          maxLength={MAX_TARGET}
+          value={weight}
+          onChange={(event) => setWeight(event.target.value)}
         />
         <fieldset className="col-span-2 min-w-0 md:col-span-1">
           <legend className="pb-2 font-semibold md:text-xl">{t('client.measure')}</legend>

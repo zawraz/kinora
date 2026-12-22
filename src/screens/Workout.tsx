@@ -13,7 +13,16 @@ import { Title } from '../components/Title'
 import { currentLanguage } from '../i18n'
 import { today, weekStart } from '../lib/dates'
 import { goBack, goTo, HOME } from '../lib/path'
-import { aimOf, formatSets, nameOf, resultsAround, type ClientPage, type Exercise, type Training } from '../lib/progress'
+import {
+  aimOf,
+  formatSets,
+  nameOf,
+  resultsAround,
+  weightOf,
+  type ClientPage,
+  type Exercise,
+  type Training,
+} from '../lib/progress'
 import { TRAINING_COLORS, TRAINING_TINTS } from '../lib/trainingColors'
 import { useSaving } from '../lib/useSaving'
 import { Comments } from './client/Comments'
@@ -54,6 +63,16 @@ const isDone = (exercise: Exercise, day: string) => !!exercise.missing || doneOn
 const REPS: Scale = { step: 1, gap: 30, labelEvery: 1, longEvery: 5, min: 1, max: MAX_AMOUNT }
 const SECONDS: Scale = { step: 5, gap: 12, labelEvery: 30, longEvery: 30, midEvery: 15, min: 5, max: MAX_AMOUNT }
 const KG: Scale = { step: 0.5, gap: 12, labelEvery: 10, longEvery: 10, midEvery: 5, min: -MAX_KG, max: MAX_KG }
+
+/**
+ * The lowest weight the coach gave, such as 60 in "60–70" or −30 in "−30 to −20"; none when they gave
+ * none. A dash right after a number is a range, not a minus.
+ */
+export const lowestWeight = (weight = '') => {
+  const ranges = weight.replace(/(\d)\s*-/g, '$1 – ').replaceAll('−', '-')
+  const numbers = ranges.match(/-?\d+(?:[.,]\d+)?/g)?.map((each) => Number(each.replace(',', '.'))) ?? []
+  return numbers.length > 0 ? Math.min(...numbers) : undefined
+}
 
 /** The lowest number in the coach's aim, such as 6 in "6–10"; none when they left it empty. */
 export const lowestAim = (target: string) => {
@@ -182,7 +201,9 @@ function Card({
   const startAmount = fixing?.amount ?? last?.amount ?? lowestAim(exercise.target) ?? done.at(-1)?.amount
   const lastKg = last ? (last.kg ?? 0) : undefined
   // A set without a weight shows as 0, once there is a set to go by.
-  const startKg = fixing ? (fixing.kg ?? 0) : (lastKg ?? (done.length > 0 ? (done.at(-1)!.kg ?? 0) : undefined))
+  const startKg = fixing
+    ? (fixing.kg ?? 0)
+    : (lastKg ?? lowestWeight(exercise.weight) ?? (done.length > 0 ? (done.at(-1)!.kg ?? 0) : undefined))
   const isWriting = editing !== null || !isFull
   // A set is saved only with both numbers; skipping needs neither.
   const form = useRef<HTMLFormElement>(null)
@@ -227,6 +248,7 @@ function Card({
             <>
               <p className="md:text-xl">
                 {sets} × {aimOf(exercise, t(`client.measures.${measure}`))}
+                {weightOf(exercise) && ` · ${weightOf(exercise)}`}
                 {before && `, ${t('client.latest', { sets: formatSets(before.sets, measure, language) })}`}
               </p>
               {/* The whole note is in the details; here only its start, so the card fits. */}

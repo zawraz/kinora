@@ -24,7 +24,17 @@ import { currentLanguage } from '../../i18n'
 import { formatDay, today } from '../../lib/dates'
 import { goTo, trainingPath } from '../../lib/path'
 import { useSaving } from '../../lib/useSaving'
-import { aimOf, changeOf, formatSets, nameOf, pointsOf, quantitiesOf, type Exercise, type Training } from '../../lib/progress'
+import {
+  aimOf,
+  changeOf,
+  formatSets,
+  nameOf,
+  pointsOf,
+  quantitiesOf,
+  weightOf,
+  type Exercise,
+  type Training,
+} from '../../lib/progress'
 import { TRAINING_COLORS } from '../../lib/trainingColors'
 import type { Open } from './TrainingList'
 import { SkipTraining } from './SkipTraining'
@@ -294,6 +304,7 @@ function ExerciseRow({
           {!missing && (
             <span className="block wrap-anywhere">
               {sets} × {aim}
+              {weightOf(exercise) && ` · ${weightOf(exercise)}`}
               {latest && `, ${t('client.latest', { sets: formatSets(latest.sets, measure, language) })}`}
             </span>
           )}

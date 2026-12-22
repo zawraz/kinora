@@ -137,6 +137,7 @@ export const pl = {
     exerciseName: 'Nazwa ćwiczenia',
     sets: 'Serie',
     target: 'Zakres',
+    weightTarget: 'Ciężar, kg',
     measure: 'Co liczyć',
     note: 'Uwagi techniczne',
     bodyParts: 'Partie ciała (opcjonalnie)',

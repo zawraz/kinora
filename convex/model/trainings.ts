@@ -25,6 +25,11 @@ export const vPlanFields = v.object({
   measure: vMeasure,
   /** Reps or seconds to aim for, in the coach's own words, such as "6–10"; may be empty. */
   target: v.string(),
+  /**
+   * The weight to aim for, in kilograms and the coach's own words, such as "60–70" or "−20" for
+   * assistance; missing or empty when they gave none.
+   */
+  weight: v.optional(v.string()),
   note: v.string(),
 })
 export type PlanFields = Infer<typeof vPlanFields>
@@ -191,7 +196,11 @@ const isCount = (value: number, max: number) => Number.isInteger(value) && value
 
 export function checkExercise(fields: AnyExercise): AnyExercise {
   if (!isCount(fields.sets, MAX_SETS)) throw new ConvexError({ code: 'INVALID_SETS' })
-  const checked = { target: checkText(fields.target, MAX_TARGET), note: checkText(fields.note, MAX_NOTE) }
+  const checked = {
+    target: checkText(fields.target, MAX_TARGET),
+    ...(fields.weight !== undefined && { weight: checkText(fields.weight, MAX_TARGET) }),
+    note: checkText(fields.note, MAX_NOTE),
+  }
   if ('ownId' in fields) return { ...fields, ...checked }
   return { ...fields, ...checked, name: checkName(fields.name), bodyParts: [...new Set(fields.bodyParts)] }
 }
