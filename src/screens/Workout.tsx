@@ -20,11 +20,12 @@ import {
   weightOf,
   type ClientPage,
   type Exercise,
+  type Result,
   type Training,
 } from '../lib/progress'
 import { TRAINING_COLORS, TRAINING_TINTS } from '../lib/trainingColors'
 import { useSaving } from '../lib/useSaving'
-import { lowestAim, lowestWeight } from '../lib/targets'
+import { aimRange, startFrom, weightRange } from '../lib/targets'
 import { Comments } from './client/Comments'
 import { ExerciseSheet } from './client/ExerciseSheet'
 import { WeekMap } from './client/WeekMap'
@@ -59,6 +60,27 @@ const nowOf = (exercise: Exercise, day: string) => (exercise.done?.date === day 
 const doneOn = (exercise: Exercise, day: string) => nowOf(exercise, day)?.sets ?? []
 /** Nothing is left to do of an exercise that is gone. */
 const isDone = (exercise: Exercise, day: string) => !!exercise.missing || doneOn(exercise, day).length >= exercise.sets
+
+type TrainingSet = Result['sets'][number]
+/** A set without a weight shows as 0. */
+const kgOf = ({ kg }: TrainingSet) => kg ?? 0
+
+/**
+ * The numbers a set's rulers start at: those of the saved set being corrected, or of the one just
+ * done. The first set goes by the coach's range, and by the last set of the latest result, however
+ * many rounds ago, when every set was done then. Where the coach gave no numbers, a shorter one will do.
+ */
+function startOf(exercise: Exercise, set: TrainingSet | undefined, latest: Result | undefined) {
+  if (set) return { amount: set.amount, kg: kgOf(set) }
+  const aims = aimRange(exercise.target)
+  const weights = weightRange(exercise.weight)
+  const last = latest?.sets.at(-1)
+  const isFull = !!latest && latest.sets.length >= exercise.sets
+  return {
+    amount: startFrom(aims, isFull || !aims ? last?.amount : undefined),
+    kg: startFrom(weights, last && (isFull || !weights) ? kgOf(last) : undefined),
+  }
+}
 
 /**
  * How the rulers are marked. Reps are far apart with a number each, as few sets go past 14; weights
@@ -186,15 +208,9 @@ function Card({
     await (now ? update({ id: now.id, date: now.date, sets: all }) : create({ exerciseId: id, date: day, sets: all }))
     setEditing(null)
   })
-  // The same set in the round before, also marked on the rulers to go by. Without one, the reps
-  // start at the coach's lowest aim, and the weight at the one just used.
+  // The same set in the round before, marked on the rulers to go by.
   const last = before?.sets[place] ?? before?.sets.at(-1)
-  const startAmount = fixing?.amount ?? last?.amount ?? lowestAim(exercise.target) ?? done.at(-1)?.amount
-  const lastKg = last ? (last.kg ?? 0) : undefined
-  // A set without a weight shows as 0, once there is a set to go by.
-  const startKg = fixing
-    ? (fixing.kg ?? 0)
-    : (lastKg ?? lowestWeight(exercise.weight) ?? (done.length > 0 ? (done.at(-1)!.kg ?? 0) : undefined))
+  const { amount: startAmount, kg: startKg } = startOf(exercise, fixing ?? done.at(-1), before)
   const isWriting = editing !== null || !isFull
   // A set is saved only with both numbers; skipping needs neither.
   const form = useRef<HTMLFormElement>(null)
@@ -306,7 +322,7 @@ function Card({
                       rulerLabel={t('workout.ruler', { what: t('client.weight') })}
                       scale={KG}
                       start={startKg}
-                      last={lastKg}
+                      last={last && kgOf(last)}
                       lastLabel={t('workout.lastTime')}
                       rest={0}
                       onChange={check}

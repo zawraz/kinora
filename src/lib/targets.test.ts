@@ -1,17 +1,28 @@
 import { expect, it } from 'vitest'
-import { lowestAim, lowestWeight } from './targets'
+import { aimRange, startFrom, weightRange } from './targets'
 
-it('reads the lowest of the coach’s weights, a dash after a number being a range', () => {
-  expect(lowestWeight('60–70')).toBe(60)
-  expect(lowestWeight('60-70 kg')).toBe(60)
-  expect(lowestWeight('−30 to −20')).toBe(-30)
-  expect(lowestWeight('-22,5')).toBe(-22.5)
-  expect(lowestWeight('')).toBeUndefined()
-  expect(lowestWeight(undefined)).toBeUndefined()
+it('reads the range of the coach’s weights, a dash after a number being a range', () => {
+  expect(weightRange('60–70')).toEqual({ min: 60, max: 70 })
+  expect(weightRange('60-70 kg')).toEqual({ min: 60, max: 70 })
+  expect(weightRange('−30 to −20')).toEqual({ min: -30, max: -20 })
+  expect(weightRange('-22,5')).toEqual({ min: -22.5, max: -22.5 })
+  expect(weightRange('')).toBeUndefined()
+  expect(weightRange(undefined)).toBeUndefined()
 })
 
-it('reads the lowest number of the coach’s aim', () => {
-  expect(lowestAim('6–10')).toBe(6)
-  expect(lowestAim('12')).toBe(12)
-  expect(lowestAim('')).toBeUndefined()
+it('reads the range of the coach’s aim', () => {
+  expect(aimRange('6–10')).toEqual({ min: 6, max: 10 })
+  expect(aimRange('12')).toEqual({ min: 12, max: 12 })
+  expect(aimRange('')).toBeUndefined()
+})
+
+it('starts from the last time only within the coach’s range, and otherwise at its minimum', () => {
+  const range = { min: 6, max: 10 }
+  for (const last of [6, 8, 10]) expect(startFrom(range, last)).toBe(last)
+  for (const last of [5, 11, undefined]) expect(startFrom(range, last)).toBe(6)
+  // One value is what the coach wants, whatever was done.
+  expect(startFrom({ min: 8, max: 8 }, 10)).toBe(8)
+  // Without the coach's numbers there is only the last time to go by.
+  expect(startFrom(undefined, 7)).toBe(7)
+  expect(startFrom(undefined, undefined)).toBeUndefined()
 })

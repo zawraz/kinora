@@ -129,11 +129,12 @@ describe('a training, card by card', () => {
     expect(card()).toHaveTextContent('Dipy')
   })
 
-  it('saves the first set, starting from the last time', async () => {
+  it('saves the first set, starting from the last set of the last time', async () => {
     start([exercise('e1', 'RDL', { results: [LAST_TIME] }), exercise('e2', 'Dipy')])
     expect(screen.getByText('Karta 1 z 2')).toBeInTheDocument()
     expect(card()).toHaveTextContent('RDL')
-    expect(screen.getByLabelText('Powtórzenia')).toHaveValue(8)
+    expect(screen.getByLabelText('Powtórzenia')).toHaveValue(7)
+    expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(75)
     // The ruler moves a mark at a time with the arrows, half a kilo for the weight.
     await ruler('Powtórzenia', '{ArrowRight}')
     await userEvent.clear(screen.getByLabelText('Ciężar, kg'))
@@ -143,13 +144,13 @@ describe('a training, card by card', () => {
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('results:create', {
       exerciseId: 'e1',
       date: today(),
-      sets: [{ amount: 9, kg: 81.5 }],
+      sets: [{ amount: 8, kg: 81.5 }],
     })
   })
 
   it('starts a new round with nothing done, also when the round before was today', async () => {
     // Today's result is the round before's: the server says nothing is done in this round yet.
-    start([exercise('e1', 'RDL', { results: [todays(2)], done: null })])
+    start([exercise('e1', 'RDL', { target: '8–12', results: [todays(2)], done: null })])
     expect(screen.getByLabelText('Powtórzenia')).toHaveValue(9)
     expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(82.5)
     await userEvent.click(button('Zapisz serię 1'))
@@ -160,25 +161,31 @@ describe('a training, card by card', () => {
     })
   })
 
-  it('adds the next sets to the same result, starting from the same set the round before', async () => {
-    start([exercise('e1', 'RDL', { results: [LAST_TIME, todays(1)] })])
-    expect(screen.getByLabelText('Powtórzenia')).toHaveValue(7)
-    expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(75)
-    // Marked on the rulers too, to go by.
-    expect(screen.getByRole('slider', { name: 'Ciężar, kg: miarka' })).toHaveAttribute('aria-valuetext', '75, ostatnio: 75')
+  it('adds the next sets to the same result, starting from the set just done', async () => {
+    start([exercise('e1', 'RDL', { weight: '60–70', results: [LAST_TIME, todays(1)] })])
+    expect(screen.getByLabelText('Powtórzenia')).toHaveValue(9)
+    expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(82.5)
+    // The same set the round before is still marked on the rulers, to go by.
+    expect(screen.getByRole('slider', { name: 'Ciężar, kg: miarka' })).toHaveAttribute('aria-valuetext', '82.5, ostatnio: 75')
     await userEvent.click(button('Zapisz serię 2'))
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('results:update', {
       id: 'r2',
       date: today(),
-      sets: [{ amount: 9, kg: 82.5 }, { amount: 7, kg: 75 }],
+      sets: [{ amount: 9, kg: 82.5 }, { amount: 9, kg: 82.5 }],
     })
   })
 
-  it('starts at the coach’s lowest aim without a round before, and the weight just used after a set', async () => {
-    start([exercise('e1', 'RDL', { target: '8–12', results: [todays(1)] })])
-    expect(screen.getByLabelText('Powtórzenia')).toHaveValue(8)
-    expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(82.5)
-    expect(screen.getByRole('slider', { name: 'Powtórzenia: miarka' })).toHaveAttribute('aria-valuetext', '8')
+  it.each([
+    ['the last set, within both ranges', { target: '6–8', weight: '70–80' }, 7, 75],
+    ['the coach’s minimum when it is above the last set', { target: '8–12', weight: '80–90' }, 8, 80],
+    ['the coach’s minimum when the last set is above the range', { target: '4–6', weight: '60–70' }, 4, 60],
+    ['the coach’s own values when they are not a range', { target: '10', weight: '80' }, 10, 80],
+    ['the coach’s minimum when some sets were left out', { sets: 3, target: '6–8', weight: '70–80' }, 6, 70],
+    ['the last time, however short, without the coach’s numbers', { sets: 3, target: '' }, 7, 75],
+  ])('starts the first set from %s', (_, fields, amount, kg) => {
+    start([exercise('e1', 'RDL', { results: [LAST_TIME], ...fields })])
+    expect(screen.getByLabelText('Powtórzenia')).toHaveValue(amount)
+    expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(kg)
   })
 
   it('starts at the coach’s lowest weight without a round before, and shows it', async () => {
