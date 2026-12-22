@@ -32,12 +32,12 @@ const exercise = (id: string, name: string, fields: object = {}) => ({
 const LAST_TIME = { id: 'r1', date: '2026-01-05', sets: [{ amount: 8, kg: 80 }, { amount: 7, kg: 75 }] }
 const todays = (count: number) => ({ id: 'r2', date: today(), sets: Array(count).fill({ amount: 9, kg: 82.5 }) })
 
-const setPage = (exercises: unknown[]) => {
+const setPage = (exercises: unknown[], fields: object = {}) => {
   backend.queries['trainings:ofClient'] = {
     id: ME,
     name: 'Marek',
     viewer: 'client',
-    trainings: [{ id: 't1', name: 'Trening A', color: 'a', hasComments: false, exercises }],
+    trainings: [{ id: 't1', name: 'Trening A', color: 'a', hasComments: false, completedOn: null, exercises, ...fields }],
     week: { sets: 0, bodyParts: BODY_PARTS.map((part) => ({ part, sets: 0 })) },
   }
 }
@@ -153,8 +153,25 @@ describe('a training, card by card', () => {
     expect(screen.getByText('2 z 6')).toBeInTheDocument()
     expect(screen.getByText('1 z 3')).toBeInTheDocument()
     expect(button(t('comments.add'))).toBeInTheDocument()
-    await userEvent.click(button(t('workout.home')))
+    // Completed only when the client says so, however much was skipped.
+    expect(backend.mutate).not.toHaveBeenCalled()
+    window.history.replaceState(null, '', '/trainings/t1')
+    await userEvent.click(button(t('workout.complete')))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('trainings:complete', { id: 't1', date: today() })
     expect(window.location.pathname).toBe('/')
+  })
+
+  it('says that a training is completed, and stays when completing it fails', async () => {
+    const done = [exercise('e1', 'RDL', { results: [todays(2)] })]
+    backend.mutate.mockRejectedValue(new Error('offline'))
+    const { unmount } = start(done)
+    await userEvent.click(button(t('workout.complete')))
+    expect(screen.getByRole('alert')).toHaveTextContent(t('client.failed'))
+    unmount()
+    setPage(done, { completedOn: today() })
+    render(<Workout id="t1" clientId={ME} />)
+    expect(screen.getByRole('status')).toHaveTextContent(t('workout.completed'))
+    expect(screen.queryByRole('button', { name: t('workout.complete') })).not.toBeInTheDocument()
   })
 
   it('says when the training is not in the plan', () => {

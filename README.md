@@ -68,11 +68,13 @@ Only the client and their current coach can see any of it. `trainingClient` in `
 | --- | --- | --- |
 | Change workouts and exercises | yes | no |
 | Enter, change and delete results | yes | yes |
+| Mark a training as completed | no | yes |
 | Comment on an exercise or a training | replies only | yes |
 
 Everyone changes and deletes only their own `comments`. Deleting a comment deletes its replies too.
 
 - `trainings` (A, B, C…) have `exercises`, which have `results`: the sets done on one day. Removed trainings and exercises stay in the database, because results point at them; a deleted result is gone.
+- `completions` has the days a client marked a training as completed. Only they decide that, whatever they skipped; results alone don't complete anything.
 - The body map counts the sets done from Monday to Sunday. Exercises without body parts don't count towards it.
 - The graphs show the heaviest set of each result, or the most reps or seconds when there is no weight. The newest 52 results are shown.
 

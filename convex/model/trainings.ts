@@ -53,6 +53,7 @@ export const MAX_SETS = 10
 const MAY = {
   changePlan: ['coach'],
   enterResults: ['coach', 'client'],
+  complete: ['client'],
   comment: ['client'],
   reply: ['coach'],
 } satisfies Record<string, readonly Role[]>
