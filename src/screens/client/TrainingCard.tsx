@@ -121,6 +121,7 @@ export function TrainingCard({
               exercise={exercise}
               week={week}
               isPrepared={isPrepared}
+              isCompleted={!!decision && !decision.isSkipped}
               canMove={canMove}
               onOpen={() => onOpen({ kind: 'exercise', id: exercise.id })}
             />
@@ -234,12 +235,15 @@ function ExerciseRow({
   exercise,
   week,
   isPrepared,
+  isCompleted,
   canMove,
   onOpen,
 }: {
   exercise: Exercise
   week: string
   isPrepared: boolean
+  /** The training is completed: nothing in it is still to do. */
+  isCompleted: boolean
   canMove: boolean
   onOpen: () => void
 }) {
@@ -255,6 +259,7 @@ function ExerciseRow({
   const change = changeOf(points, quantity, language)
   const progress = change && (change.from === null ? change.to : t('client.change', { from: change.from, to: change.to }))
   const latest = results.at(-1)
+  const isDone = !isPrepared && !!latest && latest.date >= week
   const aim = aimOf(exercise, t(`client.measures.${measure}`))
 
   const showPreview = ({ currentTarget }: SyntheticEvent) => {
@@ -285,7 +290,7 @@ function ExerciseRow({
         <span className="min-w-0 flex-[1_1_12rem]">
           <span className="block text-lg leading-snug font-bold wrap-anywhere md:text-xl">
             {nameOf(exercise, t)}
-            {!isPrepared && latest && latest.date >= week && (
+            {isDone && (
               <Check
                 role="img"
                 aria-label={t('client.doneThisWeek')}
@@ -301,11 +306,18 @@ function ExerciseRow({
               />
             )}
           </span>
+          {/* Once done, what was done; until then the plan, with last time's sets to go by. */}
           {!missing && (
             <span className="block wrap-anywhere">
-              {sets} × {aim}
-              {weightOf(exercise) && ` · ${weightOf(exercise)}`}
-              {latest && `, ${t('client.latest', { sets: formatSets(latest.sets, measure, language) })}`}
+              {isDone ? (
+                formatSets(latest.sets, measure, language)
+              ) : (
+                <>
+                  {sets} × {aim}
+                  {weightOf(exercise) && ` · ${weightOf(exercise)}`}
+                  {latest && !isCompleted && `, ${t('client.latest', { sets: formatSets(latest.sets, measure, language) })}`}
+                </>
+              )}
             </span>
           )}
         </span>
