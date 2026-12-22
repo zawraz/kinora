@@ -161,6 +161,8 @@ export const pl = {
     results: 'Wyniki',
     addResult: 'Dodaj wynik',
     newResult: 'Nowy wynik',
+    moveExercise: 'Przesuń: {{name}}',
+    moveHint: 'Spacja podnosi ćwiczenie, strzałki je przesuwają, spacja je odkłada, a escape anuluje.',
     changeResult: 'Zmień wynik',
     removeResult: 'Usuń wynik',
     removeResultWarning: 'Wyniku nie da się przywrócić.',

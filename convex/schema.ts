@@ -134,6 +134,11 @@ export default defineSchema({
     /** The step of a periodized plan it is for. In a simple cycle every step has all the trainings. */
     microcycle: v.optional(v.string()),
     endedAt: v.optional(v.number()),
+    /**
+     * The order of its exercises, when someone moved them; missing ones (added later) follow by when
+     * they were added. The client may change it too.
+     */
+    exerciseOrder: v.optional(v.array(v.id('exercises'))),
   })
     .index('by_programId_and_endedAt_and_microcycle', ['programId', 'endedAt', 'microcycle'])
     .index('by_clientId_and_programId_and_endedAt', ['clientId', 'programId', 'endedAt']),

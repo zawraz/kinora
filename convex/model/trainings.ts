@@ -54,6 +54,7 @@ export const MAX_SETS = 10
 /** What can be done to a client's training, and who may: the client, or their current coach. */
 const MAY = {
   changePlan: ['coach'],
+  reorder: ['coach', 'client'],
   enterResults: ['coach', 'client'],
   complete: ['client'],
   comment: ['client'],
@@ -87,11 +88,19 @@ export async function requireTrainingClient(ctx: QueryCtx, clientId: Id<'users'>
 }
 
 /** A training's exercises, oldest first. */
+/** The exercises still in a training, in its order. */
 export async function activeExercises(ctx: QueryCtx, trainingId: Id<'trainings'>): Promise<Doc<'exercises'>[]> {
-  return await ctx.db
+  const exercises = await ctx.db
     .query('exercises')
     .withIndex('by_trainingId_and_endedAt', (q) => q.eq('trainingId', trainingId).eq('endedAt', undefined))
     .take(MAX_EXERCISES)
+  const order = (await ctx.db.get('trainings', trainingId))?.exerciseOrder ?? []
+  const place = (id: Id<'exercises'>) => {
+    const at = order.indexOf(id)
+    return at === -1 ? order.length : at
+  }
+  // A stable sort: those not in the order keep theirs, by when they were added.
+  return exercises.toSorted((a, b) => place(a._id) - place(b._id))
 }
 
 /**
@@ -124,7 +133,7 @@ export async function requireTraining(
   if (!training || training.endedAt !== undefined) throw new ConvexError({ code: 'TRAINING_NOT_FOUND' })
   if (training.clientId === undefined) {
     // Of a plan being prepared, where there is nothing to do but write it.
-    if (action !== 'changePlan') throw new ConvexError({ code: 'NOT_ALLOWED' })
+    if (action !== 'changePlan' && action !== 'reorder') throw new ConvexError({ code: 'NOT_ALLOWED' })
     await requirePrepared(ctx, training.programId!)
     return training
   }

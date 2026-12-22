@@ -1,13 +1,29 @@
-import { Check, CircleCheck, CircleSlash, MessageCircle, Pencil } from 'lucide-react'
-import { useState, type SyntheticEvent } from 'react'
+import {
+  closestCenter,
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type Announcements,
+  type DragEndEvent,
+} from '@dnd-kit/core'
+import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
+import { useMutation } from 'convex/react'
+import { Check, CircleCheck, CircleSlash, GripVertical, MessageCircle, Pencil } from 'lucide-react'
+import { useEffect, useState, type ReactNode, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { api } from '../../../convex/_generated/api'
 import type { Role } from '../../../convex/model/roles'
 import { MAX_EXERCISES } from '../../../convex/model/trainings'
+import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
 import { ProgressChart } from '../../components/ProgressChart'
 import { currentLanguage } from '../../i18n'
 import { formatDay, today } from '../../lib/dates'
 import { goTo, trainingPath } from '../../lib/path'
+import { useSaving } from '../../lib/useSaving'
 import { aimOf, changeOf, formatSets, nameOf, pointsOf, quantitiesOf, type Exercise, type Training } from '../../lib/progress'
 import { TRAINING_COLORS } from '../../lib/trainingColors'
 import type { Open } from './TrainingList'
@@ -86,17 +102,20 @@ export function TrainingCard({
         </p>
       )}
       {exercises.length > 0 && (
-        <ul className={`flex flex-col gap-2 ${inDeck ? 'min-h-0 flex-1 overflow-y-auto' : ''}`}>
-          {exercises.map((exercise) => (
+        <Exercises
+          training={training}
+          className={inDeck ? 'min-h-0 flex-1 overflow-y-auto' : ''}
+          row={(exercise, canMove) => (
             <ExerciseRow
               key={exercise.id}
               exercise={exercise}
               week={week}
               isPrepared={isPrepared}
+              canMove={canMove}
               onOpen={() => onOpen({ kind: 'exercise', id: exercise.id })}
             />
-          ))}
-        </ul>
+          )}
+        />
       )}
       {!inDeck && !isCoach && decision && !decision.isSkipped && exercises.length > 0 && (
         <Button look="quiet" className="self-start" onClick={() => goTo(trainingPath(id))}>
@@ -127,18 +146,97 @@ export function TrainingCard({
 }
 
 /** Opens the exercise. Until then, the mouse or the keyboard on it shows a preview of its graph. */
+type ExerciseId = Exercise['id']
+
+/**
+ * The exercises, which the client and the coach can put in another order by their grips: with a
+ * mouse, a finger, or space and the arrows. The order is the training's, so both see it.
+ */
+function Exercises({
+  training: { id, exercises },
+  className,
+  row,
+}: {
+  training: Training
+  className: string
+  row: (exercise: Exercise, canMove: boolean) => ReactNode
+}) {
+  const { t } = useTranslation()
+  const reorder = useMutation(api.trainings.reorder)
+  // Shown at once, until the server's order arrives.
+  const [moved, setMoved] = useState<ExerciseId[] | null>(null)
+  const { save, state } = useSaving(async (order: ExerciseId[]) => {
+    try {
+      await reorder({ id, order })
+    } catch (error) {
+      setMoved(null)
+      throw error
+    }
+  })
+  const serverOrder = exercises.map((exercise) => exercise.id).join()
+  useEffect(() => setMoved(null), [serverOrder])
+  const ids = moved ?? exercises.map((exercise) => exercise.id)
+  const shown = ids.flatMap((each) => exercises.find((exercise) => exercise.id === each) ?? [])
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  )
+  const drop = ({ active, over }: DragEndEvent) => {
+    if (!over || active.id === over.id) return
+    const next = arrayMove(ids, ids.indexOf(active.id as ExerciseId), ids.indexOf(over.id as ExerciseId))
+    setMoved(next)
+    void save(next)
+  }
+  const nameOfId = (each: unknown) => {
+    const exercise = exercises.find((one) => one.id === each)
+    return exercise ? nameOf(exercise, t) : ''
+  }
+  const placeOf = (each: unknown) => ids.indexOf(each as ExerciseId) + 1
+  const all = ids.length
+  const announcements: Announcements = {
+    onDragStart: ({ active }) => t('home.moving', { name: nameOfId(active.id), place: placeOf(active.id), all }),
+    onDragOver: ({ active, over }) =>
+      over ? t('home.movedTo', { name: nameOfId(active.id), place: placeOf(over.id), all }) : undefined,
+    onDragEnd: ({ active, over }) =>
+      t('home.dropped', { name: nameOfId(active.id), place: placeOf((over ?? active).id), all }),
+    onDragCancel: ({ active }) => t('home.moveCancelled', { name: nameOfId(active.id) }),
+  }
+
+  return (
+    <>
+      {state === 'failed' && <Alert>{t('client.failed')}</Alert>}
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragEnd={drop}
+        accessibility={{ announcements, screenReaderInstructions: { draggable: t('client.moveHint') } }}
+      >
+        <SortableContext items={ids} strategy={verticalListSortingStrategy}>
+          <ul className={`flex flex-col gap-2 ${className}`}>{shown.map((exercise) => row(exercise, shown.length > 1))}</ul>
+        </SortableContext>
+      </DndContext>
+    </>
+  )
+}
+
 function ExerciseRow({
   exercise,
   week,
   isPrepared,
+  canMove,
   onOpen,
 }: {
   exercise: Exercise
   week: string
   isPrepared: boolean
+  canMove: boolean
   onOpen: () => void
 }) {
   const { t } = useTranslation()
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
+    id: exercise.id,
+  })
   const [preview, setPreview] = useState<'above' | 'below' | null>(null)
   const language = currentLanguage()
   const { missing, sets, measure, results, hasComments } = exercise
@@ -155,7 +253,11 @@ function ExerciseRow({
   }
 
   return (
-    <li className="relative">
+    <li
+      ref={setNodeRef}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      className={`relative flex rounded-2xl border-2 border-ink bg-white/70 has-[button:hover]:bg-white ${isDragging ? 'z-20 bg-white shadow-xl' : ''}`}
+    >
       <button
         type="button"
         // Fingers don't hover: a tap goes straight to the full graph.
@@ -168,7 +270,7 @@ function ExerciseRow({
           setPreview(null)
           onOpen()
         }}
-        className={`flex w-full cursor-pointer flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-2xl border-2 border-ink bg-white/70 px-4 py-3 text-left hover:bg-white ${FOCUS}`}
+        className={`flex min-w-0 flex-1 cursor-pointer flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-2xl px-4 py-3 text-left ${FOCUS}`}
       >
         <span className="min-w-0 flex-[1_1_12rem]">
           <span className="block text-lg leading-snug font-bold wrap-anywhere md:text-xl">
@@ -198,6 +300,18 @@ function ExerciseRow({
         </span>
         <span className="font-semibold">{progress ?? (isPrepared ? '' : t('client.noResults'))}</span>
       </button>
+      {canMove && (
+        <button
+          ref={setActivatorNodeRef}
+          type="button"
+          {...attributes}
+          {...listeners}
+          aria-label={t('client.moveExercise', { name: nameOf(exercise, t) })}
+          className={`-ml-2 flex w-11 flex-none cursor-grab touch-none items-center justify-center rounded-2xl hover:bg-ink/10 active:cursor-grabbing ${FOCUS}`}
+        >
+          <GripVertical aria-hidden className="size-6" />
+        </button>
+      )}
       {preview && progress && (
         <div
           aria-hidden

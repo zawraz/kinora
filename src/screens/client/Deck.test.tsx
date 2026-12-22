@@ -44,6 +44,33 @@ const show = (client: ClientPage) => render(<Plan client={client} week="2026-12-
 const plates = () => within(screen.getByRole('group', { name: t('client.trainings') }))
 const footerButton = (name: string) => screen.getByRole('button', { name })
 
+describe('the order of a training’s exercises', () => {
+  beforeEach(() => mutate.mockReset().mockResolvedValue(null))
+
+  it('changes by a grip, for the client too', async () => {
+    const exercises = [
+      { ...EXERCISE, id: 'e1', name: 'Przysiad' },
+      { ...EXERCISE, id: 'e2', name: 'Dipy' },
+    ]
+    show(page({ trainings: [{ ...training('b', 'Trening B'), exercises }] as unknown as ClientPage['trainings'] }))
+    // Rows that the keyboard can tell apart, as jsdom has no layout.
+    for (const [index, item] of screen.getAllByRole('listitem').entries()) {
+      item.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: index * 80, width: 300, height: 70 })
+    }
+    screen.getByRole('button', { name: t('client.moveExercise', { name: 'Przysiad' }) }).focus()
+    await userEvent.keyboard(' ')
+    await userEvent.keyboard('{ArrowDown}')
+    await userEvent.keyboard(' ')
+    expect(mutate).toHaveBeenCalledWith('trainings:reorder', { id: 'b', order: ['e2', 'e1'] })
+    // Shown at once, before the server answers.
+    const grips = screen.getAllByRole('button', { name: /^Przesuń:/ })
+    expect(grips.map((each) => each.getAttribute('aria-label'))).toEqual([
+      t('client.moveExercise', { name: 'Dipy' }),
+      t('client.moveExercise', { name: 'Przysiad' }),
+    ])
+  })
+})
+
 describe('the trainings on a phone', () => {
   beforeEach(() => {
     mutate.mockReset()

@@ -27,6 +27,7 @@ import { vRole } from './model/roles'
 import { showTrainings, vShownTraining, vStep } from './model/shownTrainings'
 import { currentStep, finishedSteps } from './model/steps'
 import {
+  activeExercises,
   checkName,
   MAX_TRAININGS,
   nextColor,
@@ -246,6 +247,23 @@ export const create = mutation({
     })
     await noteTraining(ctx, id, 'added')
     return id
+  },
+})
+
+/**
+ * Puts a training's exercises in a new order. The client may do it too: the order is the training's,
+ * so the coach sees it as well. `order` has every exercise still in the training, once.
+ */
+export const reorder = mutation({
+  args: { id: v.id('trainings'), order: v.array(v.id('exercises')) },
+  returns: v.null(),
+  handler: async (ctx, { id, order }) => {
+    await requireTraining(ctx, id, 'reorder')
+    const ids = new Set((await activeExercises(ctx, id)).map(({ _id }) => _id))
+    const isEveryOnce = order.length === ids.size && order.every((each) => ids.has(each)) && new Set(order).size === ids.size
+    if (!isEveryOnce) throw new ConvexError({ code: 'OTHER_EXERCISES' })
+    await ctx.db.patch('trainings', id, { exerciseOrder: order })
+    return null
   },
 })
 
