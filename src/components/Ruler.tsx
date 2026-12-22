@@ -34,6 +34,8 @@ export function Ruler({
   scale,
   start,
   rest,
+  last,
+  lastLabel,
   isWhole = false,
   onChange,
 }: {
@@ -46,6 +48,10 @@ export function Ruler({
   start: number | undefined
   /** Where the ruler rests while the field is empty. */
   rest: number
+  /** What was done the round before, marked on the ruler to go by. */
+  last?: number
+  /** The mark's words, such as "last time". */
+  lastLabel: string
   /** Whole numbers only, such as reps; otherwise decimals and a minus. */
   isWhole?: boolean
   onChange?: () => void
@@ -113,13 +119,13 @@ export function Ruler({
         aria-valuemin={scale.min}
         aria-valuemax={scale.max}
         aria-valuenow={value}
-        aria-valuetext={text === '' ? '–' : String(value)}
+        aria-valuetext={`${text === '' ? '–' : value}${last === undefined ? '' : `, ${lastLabel}: ${last}`}`}
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={up}
         onPointerCancel={up}
         onKeyDown={key}
-        className={`relative h-18 cursor-ew-resize touch-none overflow-hidden border-3 border-ink bg-white select-none ${FOCUS}`}
+        className={`relative h-22 cursor-ew-resize touch-none overflow-hidden border-3 border-ink bg-white select-none ${FOCUS}`}
       >
         {marks.map((mark) => {
           const isLabel = isEvery(mark, scale.labelEvery)
@@ -146,6 +152,16 @@ export function Ruler({
             </span>
           )
         })}
+        {last !== undefined && Math.abs(last - value) <= AROUND * scale.step && (
+          <span
+            aria-hidden
+            className="absolute bottom-1 left-1/2 flex flex-col items-center"
+            style={{ transform: `translateX(calc(-50% + ${((last - value) / scale.step) * scale.gap}px))` }}
+          >
+            <span className="size-0 border-x-5 border-b-5 border-x-transparent border-b-ink" />
+            <span className="bg-ink px-1.5 text-[0.6875rem] leading-4 font-bold whitespace-nowrap text-white">{lastLabel}</span>
+          </span>
+        )}
         <span
           aria-hidden
           className={`absolute -inset-y-0.75 left-1/2 -ml-0.75 w-1.5 border-x-2 border-ink ${text === '' ? 'bg-white' : 'bg-signal'}`}

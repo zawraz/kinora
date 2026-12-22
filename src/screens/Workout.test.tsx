@@ -144,25 +144,33 @@ describe('a training, card by card', () => {
     })
   })
 
-  it('adds the next sets to the same result, with the weight just used', async () => {
+  it('adds the next sets to the same result, starting from the same set the round before', async () => {
     start([exercise('e1', 'RDL', { results: [LAST_TIME, todays(1)] })])
     expect(screen.getByLabelText('Powtórzenia')).toHaveValue(7)
-    expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(82.5)
+    expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(75)
+    // Marked on the rulers too, to go by.
+    expect(screen.getByRole('slider', { name: 'Ciężar, kg: miarka' })).toHaveAttribute('aria-valuetext', '75, ostatnio: 75')
     await userEvent.click(button('Zapisz serię 2'))
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('results:update', {
       id: 'r2',
       date: today(),
-      sets: [{ amount: 9, kg: 82.5 }, { amount: 7, kg: 82.5 }],
+      sets: [{ amount: 9, kg: 82.5 }, { amount: 7, kg: 75 }],
     })
+  })
+
+  it('starts at the coach’s lowest aim without a round before, and the weight just used after a set', async () => {
+    start([exercise('e1', 'RDL', { target: '8–12', results: [todays(1)] })])
+    expect(screen.getByLabelText('Powtórzenia')).toHaveValue(8)
+    expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(82.5)
+    expect(screen.getByRole('slider', { name: 'Powtórzenia: miarka' })).toHaveAttribute('aria-valuetext', '8')
   })
 
   it('saves a set only with both numbers, 0 kg as no weight, and says when saving fails', async () => {
     backend.mutate.mockRejectedValue(new Error('offline'))
-    start([exercise('e1', 'Plank', { measure: 'seconds' }), exercise('e2', 'Dipy')])
+    start([exercise('e1', 'Plank', { measure: 'seconds', target: '45–60' }), exercise('e2', 'Dipy')])
+    expect(screen.getByLabelText('Sekundy')).toHaveValue(45)
     expect(button('Zapisz serię 1')).toBeDisabled()
     expect(screen.getByText(t('workout.fillSet'))).toBeInTheDocument()
-    await userEvent.type(screen.getByLabelText('Sekundy'), '45')
-    expect(button('Zapisz serię 1')).toBeDisabled()
     await ruler('Ciężar, kg', '{ArrowRight}{ArrowLeft}')
     expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(0)
     expect(button('Zapisz serię 1')).toBeEnabled()

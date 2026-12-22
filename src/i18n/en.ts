@@ -335,6 +335,7 @@ export const en: Messages = {
     details: 'Results and comments',
     home: 'Back to start',
     ruler: '{{what}}: ruler',
+    lastTime: 'last time',
   },
   comments: {
     title: 'Comments',

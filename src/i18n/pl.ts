@@ -333,6 +333,7 @@ export const pl = {
     details: 'Wyniki i komentarze',
     home: 'Wróć na start',
     ruler: '{{what}}: miarka',
+    lastTime: 'ostatnio',
   },
   comments: {
     title: 'Komentarze',

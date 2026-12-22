@@ -53,6 +53,12 @@ const REPS: Scale = { step: 1, gap: 30, labelEvery: 1, longEvery: 5, min: 1, max
 const SECONDS: Scale = { step: 5, gap: 12, labelEvery: 30, longEvery: 30, midEvery: 15, min: 5, max: MAX_AMOUNT }
 const KG: Scale = { step: 0.5, gap: 12, labelEvery: 10, longEvery: 10, midEvery: 5, min: -MAX_KG, max: MAX_KG }
 
+/** The lowest number in the coach's aim, such as 6 in "6–10"; none when they left it empty. */
+export const lowestAim = (target: string) => {
+  const numbers = target.match(/\d+/g)?.map(Number) ?? []
+  return numbers.length > 0 ? Math.min(...numbers) : undefined
+}
+
 /** The training as a deck: a card for each exercise, then the summary. */
 function Deck({ page, training }: { page: ClientPage; training: Training }) {
   const { t } = useTranslation()
@@ -141,9 +147,13 @@ function Card({
     const all = [...done, { amount: Number(data.get('amount')), kg: kg === 0 ? null : kg }]
     await (now ? update({ id: now.id, date: now.date, sets: all }) : create({ exerciseId: id, date: today(), sets: all }))
   })
-  // As in the same set last time, but with the weight just used.
-  const start = before?.sets[done.length] ?? before?.sets.at(-1) ?? done.at(-1)
-  const { kg: startKg } = done.at(-1) ?? start ?? { kg: null }
+  // The same set in the round before, also marked on the rulers to go by. Without one, the reps
+  // start at the coach's lowest aim, and the weight at the one just used.
+  const last = before?.sets[done.length] ?? before?.sets.at(-1)
+  const startAmount = last?.amount ?? lowestAim(exercise.target) ?? done.at(-1)?.amount
+  const lastKg = last ? (last.kg ?? 0) : undefined
+  // A set without a weight shows as 0, once there is a set to go by.
+  const startKg = lastKg ?? (done.length > 0 ? (done.at(-1)!.kg ?? 0) : undefined)
   // A set is saved only with both numbers; skipping needs neither.
   const form = useRef<HTMLFormElement>(null)
   const [isFilled, setIsFilled] = useState(false)
@@ -204,7 +214,9 @@ function Card({
                       label={t(`client.quantities.${measure}`)}
                       rulerLabel={t('workout.ruler', { what: t(`client.quantities.${measure}`) })}
                       scale={measure === 'seconds' ? SECONDS : REPS}
-                      start={start?.amount}
+                      start={startAmount}
+                      last={last?.amount}
+                      lastLabel={t('workout.lastTime')}
                       rest={measure === 'seconds' ? 30 : 10}
                       isWhole
                       onChange={check}
@@ -214,8 +226,9 @@ function Card({
                       label={t('client.weight')}
                       rulerLabel={t('workout.ruler', { what: t('client.weight') })}
                       scale={KG}
-                      // Once there is a set to go by, no weight shows as 0.
-                      start={startKg ?? (start ? 0 : undefined)}
+                      start={startKg}
+                      last={lastKg}
+                      lastLabel={t('workout.lastTime')}
                       rest={0}
                       onChange={check}
                     />
