@@ -4,12 +4,14 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
 import { goTo, HOME, SETTINGS, usePath } from '../lib/path'
 import { UserMenu } from './UserMenu'
+import { Wordmark } from './Wordmark'
 
 const FOCUS = 'focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-action'
 
 /**
- * Stays at the top of every screen while the page scrolls under it: the app's name leads home, the
- * user's button to the settings. Its height is `--spacing-header`, which the page leaves free.
+ * Stays at the top of every screen while the page scrolls under it: the app's name, drawn as its
+ * logo, leads home, the user's button to the settings. Its height is `--spacing-header`, which the
+ * page leaves free.
  */
 export function Header({ online }: { online: boolean }) {
   const { t } = useTranslation()
@@ -19,9 +21,10 @@ export function Header({ online }: { online: boolean }) {
       <button
         type="button"
         onClick={() => goTo(HOME)}
-        className={`min-h-11 cursor-pointer rounded-lg text-2xl font-extrabold tracking-tight ${FOCUS}`}
+        className={`min-h-11 cursor-pointer ${FOCUS}`}
       >
-        {t('appTitle')}
+        <Wordmark />
+        <span className="sr-only">{t('appTitle')}</span>
       </button>
       {online ? <Account /> : <SettingsButton />}
     </header>
