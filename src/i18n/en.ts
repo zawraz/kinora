@@ -322,6 +322,8 @@ export const en: Messages = {
     end: 'End of the deck',
     setsOf: 'Sets: {{done}} of {{all}}',
     saveSet: 'Save set {{number}}',
+    fillSet: 'Fill in both numbers to save the set. For no weight, enter 0.',
+    noWeight: '0 kg means no weight. Enter assistance with a minus, such as −20.',
     skip: 'Skip',
     next: 'Next card',
     previous: 'Previous card',

@@ -151,14 +151,27 @@ describe('a training, card by card', () => {
     })
   })
 
-  it('saves a set without a weight, and says when saving fails', async () => {
+  it('saves a set only with both numbers, 0 kg as no weight, and says when saving fails', async () => {
     backend.mutate.mockRejectedValue(new Error('offline'))
-    start([exercise('e1', 'Plank', { measure: 'seconds' })])
+    start([exercise('e1', 'Plank', { measure: 'seconds' }), exercise('e2', 'Dipy')])
+    expect(button('Zapisz serię 1')).toBeDisabled()
+    expect(screen.getByText(t('workout.fillSet'))).toBeInTheDocument()
     await userEvent.type(screen.getByLabelText('Sekundy'), '45')
+    expect(button('Zapisz serię 1')).toBeDisabled()
+    await userEvent.click(button('Ciężar, kg: więcej'))
+    await userEvent.click(button('Ciężar, kg: mniej'))
+    expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(0)
+    expect(button('Zapisz serię 1')).toBeEnabled()
+    expect(screen.getByText(t('workout.noWeight'))).toBeInTheDocument()
     await userEvent.click(button('Zapisz serię 1'))
     expect(backend.mutate).toHaveBeenCalledWith('results:create', expect.objectContaining({ sets: [{ amount: 45, kg: null }] }))
     expect(await screen.findByRole('alert')).toHaveTextContent(t('client.failed'))
     expect(screen.getByLabelText('Sekundy')).toHaveValue(45)
+    // Skipping needs neither number.
+    await userEvent.clear(screen.getByLabelText('Sekundy'))
+    expect(button('Zapisz serię 1')).toBeDisabled()
+    await userEvent.click(button(t('workout.skip')))
+    expect(card()).toHaveTextContent('Dipy')
   })
 
   it('opens the first card not done yet, and goes through the rest to the summary', async () => {

@@ -320,6 +320,8 @@ export const pl = {
     end: 'Koniec talii',
     setsOf: 'Serie: {{done}} z {{all}}',
     saveSet: 'Zapisz serię {{number}}',
+    fillSet: 'Wpisz obie liczby, aby zapisać serię. Bez ciężaru wpisz 0.',
+    noWeight: '0 kg to brak ciężaru. Wspomaganie wpisz z minusem, np. −20.',
     skip: 'Pomiń',
     next: 'Następna karta',
     previous: 'Poprzednia karta',
