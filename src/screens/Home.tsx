@@ -1,7 +1,7 @@
 import { useQuery } from 'convex/react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
-import { clientPath, goTo } from '../lib/path'
+import { ClientCards } from './ClientCards'
 
 /** Where a coach lands: their clients. What to do next is in the navigation beside it. */
 export function Home() {
@@ -15,21 +15,7 @@ export function Home() {
       {clients?.length === 0 && (
         <p className="rounded-3xl bg-card-a p-6 text-lg md:p-10 md:text-2xl">{t('home.noClients')}</p>
       )}
-      {clients && clients.length > 0 && (
-        <ul className="grid gap-3 md:grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] md:gap-4">
-          {clients.map((client) => (
-            <li key={client.id}>
-              <button
-                type="button"
-                onClick={() => goTo(clientPath(client.id))}
-                className="flex min-h-16 w-full cursor-pointer items-start rounded-3xl bg-card-a p-5 text-left text-xl font-bold wrap-anywhere focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-action md:min-h-36 md:p-6 md:text-2xl"
-              >
-                {client.name ?? t('home.noName')}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      {clients && clients.length > 0 && <ClientCards clients={clients} />}
     </main>
   )
 }

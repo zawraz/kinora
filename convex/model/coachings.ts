@@ -19,6 +19,15 @@ export async function activeClients(ctx: QueryCtx, coachId: Id<'users'>, max: nu
     .take(max)
 }
 
+/** More than one coach can look after; past it the list needs pages. */
+export const MAX_CLIENTS_SHOWN = 200
+
+/** A coach's current clients in the order the coach gave them, then the new ones, oldest first. */
+export async function arrangedClients(ctx: QueryCtx, coachId: Id<'users'>): Promise<Doc<'coachings'>[]> {
+  const clients = await activeClients(ctx, coachId, MAX_CLIENTS_SHOWN)
+  return clients.sort((a, b) => (a.position ?? Infinity) - (b.position ?? Infinity) || a._creationTime - b._creationTime)
+}
+
 /** Whether the coach's billing plan lets them take one more client. */
 export async function hasRoomForClient(ctx: QueryCtx, coachId: Id<'users'>): Promise<boolean> {
   const { limits } = BILLING_PLANS[await billingPlanIdOf(ctx, coachId, 'coach')]

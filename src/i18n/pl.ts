@@ -42,6 +42,12 @@ export const pl = {
     yourCoach: 'Twój trener',
     noCoach: 'Poproś trenera o zaproszenie: link albo kod QR.',
     noName: 'Bez nazwy',
+    move: 'Przenieś: {{name}}',
+    moveHint: 'Naciśnij spację, aby podnieść kartę, strzałki, aby ją przenieść, spację, aby ją odłożyć, albo Escape, aby anulować.',
+    moving: 'Podniesiono: {{name}}, miejsce {{place}} z {{all}}.',
+    movedTo: '{{name}}: miejsce {{place}} z {{all}}.',
+    dropped: 'Odłożono: {{name}}, miejsce {{place}} z {{all}}.',
+    moveCancelled: 'Anulowano przenoszenie: {{name}}.',
   },
   invite: {
     title: 'Zaproś podopiecznych',
