@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { getFunctionName, type FunctionReference } from 'convex/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BODY_PARTS } from '../../../convex/model/bodyParts'
-import type { ClientPage } from '../../lib/progress'
+import { formatSets, type ClientPage } from '../../lib/progress'
 import { t } from '../../test/t'
 import { Plan } from './Plan'
 
@@ -68,6 +68,33 @@ describe('the order of a training’s exercises', () => {
       t('client.moveExercise', { name: 'Dipy' }),
       t('client.moveExercise', { name: 'Przysiad' }),
     ])
+  })
+})
+
+describe('an exercise in the list', () => {
+  const before = { id: 'r1', date: '2026-12-14', sets: [{ amount: 8, kg: 80 }] }
+  const now = { id: 'r2', date: '2026-12-21', sets: [{ amount: 10, kg: 90 }, { amount: 9, kg: 90 }] }
+  const lastTime = () => new RegExp(t('client.latest', { sets: formatSets(before.sets, 'reps', 'pl') }))
+  const withExercises = (decision: unknown, ...results: unknown[][]) =>
+    page({
+      trainings: [
+        {
+          ...training('b', 'Trening B', decision),
+          exercises: results.map((each, index) => ({ ...EXERCISE, id: `e${index}`, name: `E${index}`, results: each })),
+        },
+      ] as unknown as ClientPage['trainings'],
+    })
+
+  it('shows what was done once done, and last time only while still to do', () => {
+    show(withExercises(null, [before, now], [before]))
+    expect(screen.getByText(formatSets(now.sets, 'reps', 'pl'))).toBeInTheDocument()
+    expect(screen.getAllByText(lastTime())).toHaveLength(1)
+  })
+
+  it('shows no last time on a completed training', () => {
+    show(withExercises({ isSkipped: false, date: '2026-12-21' }, [before, now], [before]))
+    expect(screen.getByText(formatSets(now.sets, 'reps', 'pl'))).toBeInTheDocument()
+    expect(screen.queryByText(lastTime())).not.toBeInTheDocument()
   })
 })
 

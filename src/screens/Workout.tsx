@@ -251,7 +251,7 @@ function Card({
               <p className="md:text-xl">
                 {sets} × {aimOf(exercise, t(`client.measures.${measure}`))}
                 {weightOf(exercise) && ` · ${weightOf(exercise)}`}
-                {before && `, ${t('client.latest', { sets: formatSets(before.sets, measure, language) })}`}
+                {before && !isFull && `, ${t('client.latest', { sets: formatSets(before.sets, measure, language) })}`}
               </p>
               {/* The whole note is in the details; here only its start, so the card fits. */}
               {note && <p className="line-clamp-2 border-2 border-ink bg-white/60 px-3 py-2 whitespace-pre-wrap wrap-anywhere md:text-lg">{note}</p>}
