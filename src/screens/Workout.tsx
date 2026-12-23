@@ -1,11 +1,12 @@
 import { useMutation, useQuery } from 'convex/react'
-import { ChevronLeft, CircleCheck, MessageSquareText } from 'lucide-react'
+import { ChevronLeft, CircleCheck, History, MessageSquareText, Repeat, Timer } from 'lucide-react'
 import { useCallback, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Id } from '../../convex/_generated/dataModel'
 import { api } from '../../convex/_generated/api'
 import { MAX_AMOUNT, MAX_KG } from '../../convex/model/trainings'
 import { Alert } from '../components/Alert'
+import { Barbell } from '../components/Barbell'
 import { Button } from '../components/Button'
 import { Ruler, type Scale } from '../components/Ruler'
 import { Warning } from '../components/Warning'
@@ -54,6 +55,48 @@ export function Workout({ id, clientId }: { id: string; clientId: Id<'users'> })
   // A completed training opens on the day it was done, for its sets to be corrected.
   const day = training.decision && !training.decision.isSkipped ? training.decision.date : today()
   return <Deck page={page} training={training} day={day} />
+}
+
+/** What to do now, an icon for the sets and one for the weight, and below it what was done the round before. */
+function Aim({ exercise, last }: { exercise: Exercise; last: Result | undefined }) {
+  const { t } = useTranslation()
+  const { sets, measure } = exercise
+  const isTimed = measure === 'seconds'
+  const Sets = isTimed ? Timer : Repeat
+  const weight = weightOf(exercise)
+  const icon = 'size-5 flex-none md:size-6'
+  const fact = 'flex items-center gap-1.5 md:gap-2'
+  return (
+    <div className="flex flex-none flex-col gap-2 short:gap-0.5">
+      <p className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xl leading-7 font-extrabold md:gap-x-6 md:text-2xl short:text-lg short:leading-6">
+        <span className={fact}>
+          <Sets aria-hidden className={icon} />
+          <span>
+            <span className="sr-only">{t(isTimed ? 'workout.aimTimed' : 'workout.aim')} </span>
+            {sets} × {aimOf(exercise, t(`client.measures.${measure}`))}
+          </span>
+        </span>
+        {weight && (
+          <span className={fact}>
+            <Barbell className={icon} />
+            <span>
+              <span className="sr-only">{t('workout.weight')} </span>
+              {weight}
+            </span>
+          </span>
+        )}
+      </p>
+      {last && (
+        <p className="flex items-center gap-1.5 border-t-2 border-ink pt-2 md:gap-2 md:text-lg short:border-0 short:pt-0 short:leading-6">
+          <History aria-hidden className={icon} />
+          <strong>
+            <span className="sr-only">{t('workout.before')} </span>
+            {formatSets(last.sets, measure, currentLanguage())}
+          </strong>
+        </p>
+      )}
+    </div>
+  )
 }
 
 /** The result this round's sets go to: the round's own one, when it is of that day. */
@@ -109,13 +152,13 @@ function Deck({ page, training, day }: { page: ClientPage; training: Training; d
   return (
     // On an exercise the page is as tall as the window and never scrolls; the end can be longer.
     <main
-      className={`mx-auto flex w-full max-w-[100rem] flex-col gap-3 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:gap-8 md:px-12 md:py-6 ${exercise ? 'h-[calc(100dvh-theme(--spacing-header)-var(--footer,0px))] flex-none overflow-hidden' : 'flex-1'}`}
+      className={`mx-auto flex w-full max-w-[100rem] flex-col gap-3 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:gap-8 md:px-12 md:py-6 ${exercise ? 'tiny:gap-2 tiny:pt-3 short:md:gap-4 short:md:py-4 h-[calc(100dvh-theme(--spacing-header)-var(--footer,0px))] flex-none overflow-hidden' : 'flex-1'}`}
     >
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <Title>{name}</Title>
           <p aria-live="polite" className={exercise ? 'sr-only' : 'pt-1 text-lg md:text-2xl'}>
-            {exercise ? t('workout.card', { number: index + 1, all: exercises.length }) : t('workout.end')}
+            {exercise ? t('workout.exercise', { number: index + 1, all: exercises.length }) : t('workout.end')}
           </p>
           {exercise && (
             <div
@@ -136,7 +179,7 @@ function Deck({ page, training, day }: { page: ClientPage; training: Training; d
         </Button>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-8 lg:flex-row lg:gap-10">
-        <nav aria-label={t('workout.cards')} className="hidden w-64 flex-none flex-col gap-2 overflow-y-auto lg:flex">
+        <nav aria-label={t('workout.exercises')} className="hidden w-64 flex-none flex-col gap-2 overflow-y-auto lg:flex">
           {exercises.map((each, position) => (
             <button
               key={each.id}
@@ -238,7 +281,7 @@ function Card({
         })}
         <article
           // Only on a very short screen does the card scroll inside, never the page.
-          className={`relative flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto slab p-4 tiny:gap-2 tiny:p-3 md:gap-6 md:p-8 short:md:gap-4 short:md:p-6 ${under.length > 0 ? '-mt-3' : ''} ${TRAINING_COLORS[color]}`}
+          className={`relative flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto slab p-4 short:gap-2 short:p-3 md:gap-4 md:p-8 short:md:gap-2.5 short:md:px-6 short:md:py-4 ${under.length > 0 ? '-mt-3' : ''} ${TRAINING_COLORS[color]}`}
         >
           <div className="flex items-start justify-between gap-3">
             <h2 className="text-2xl leading-tight font-extrabold tracking-tight wrap-anywhere md:text-4xl short:md:text-3xl">{nameOf(exercise, t)}</h2>
@@ -256,13 +299,9 @@ function Card({
             <p className="text-lg md:text-xl">{t(`client.missingText.${missing}`)}</p>
           ) : (
             <>
-              <p className="md:text-xl">
-                {sets} × {aimOf(exercise, t(`client.measures.${measure}`))}
-                {weightOf(exercise) && ` · ${weightOf(exercise)}`}
-                {before && !isFull && `, ${t('client.latest', { sets: formatSets(before.sets, measure, language) })}`}
-              </p>
+              <Aim exercise={exercise} last={isFull ? undefined : before} />
               {/* The whole note is in the details; here only its start, so the card fits. */}
-              {note && <p className="line-clamp-2 border-2 border-ink bg-white/60 px-3 py-2 whitespace-pre-wrap wrap-anywhere md:text-lg">{note}</p>}
+              {note && <p className="line-clamp-2 flex-none border-2 border-ink bg-white/60 px-3 py-2 short:line-clamp-1 short:py-0.5 whitespace-pre-wrap wrap-anywhere md:text-lg">{note}</p>}
               <ol aria-label={t('client.sets')} className="grid grid-cols-3 gap-2">
                 {Array.from({ length: Math.max(sets, done.length) }, (_, position) => {
                   const set = done[position]
@@ -314,6 +353,8 @@ function Card({
                     <Ruler
                       name="amount"
                       label={t(`client.quantities.${measure}`)}
+                      icon={measure === 'seconds' ? Timer : Repeat}
+                      unit={t(`workout.units.${measure}`)}
                       rulerLabel={t('workout.ruler', { what: t(`client.quantities.${measure}`) })}
                       scale={measure === 'seconds' ? SECONDS : REPS}
                       start={startAmount}
@@ -328,6 +369,8 @@ function Card({
                     <Ruler
                       name="kg"
                       label={t('client.weight')}
+                      icon={Barbell}
+                      unit="kg"
                       rulerLabel={t('workout.ruler', { what: t('client.weight') })}
                       scale={KG}
                       start={startKg}
@@ -339,7 +382,7 @@ function Card({
                       onChange={check}
                     />
                   </div>
-                  <p aria-live="polite" className={`pt-2 text-sm md:pt-3 md:text-lg ${isFilled ? 'max-md:hidden' : ''} short:sr-only`}>
+                  <p aria-live="polite" className={`pt-2 text-sm md:pt-3 md:text-lg ${isFilled ? 'sr-only' : ''} short:sr-only`}>
                     {isFilled ? t('workout.noWeight') : t('workout.fillSet')}
                   </p>
                 </form>
@@ -412,7 +455,7 @@ function Summary({ training, step, day }: { training: Training; day: string; ste
       done: sum((each) => Math.min(doneOn(each, day).length, each.sets)),
       all: sum(({ sets }) => sets),
     },
-    { label: t('workout.cardsDone'), done: exercises.filter((each) => isDone(each, day)).length, all: exercises.length },
+    { label: t('workout.exercisesDone'), done: exercises.filter((each) => isDone(each, day)).length, all: exercises.length },
   ]
   return (
     <div className="flex flex-col gap-8">

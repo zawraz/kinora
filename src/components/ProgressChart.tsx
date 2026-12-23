@@ -111,8 +111,9 @@ export function ProgressChart({
       <figcaption
         className={`col-start-2 mr-8 ml-3 flex pt-3 text-base ${end === start ? 'justify-center' : 'justify-between'}`}
       >
-        <span>{formatDay(points[0]!.result.date, language)}</span>
-        {end !== start && <span>{formatDay(points.at(-1)!.result.date, language)}</span>}
+        {/* Each under its dot, at the ends of the line. */}
+        <span className={end === start ? '' : '-translate-x-1/2'}>{formatDay(points[0]!.result.date, language)}</span>
+        {end !== start && <span className="translate-x-1/2">{formatDay(points.at(-1)!.result.date, language)}</span>}
       </figcaption>
     </figure>
   )
