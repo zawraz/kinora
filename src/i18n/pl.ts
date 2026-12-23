@@ -114,6 +114,7 @@ export const pl = {
   },
   sheet: {
     close: 'Zamknij',
+    back: 'Wróć',
   },
   client: {
     back: 'Wróć',

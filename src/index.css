@@ -45,6 +45,12 @@
       transform: translateY(100%);
     }
   }
+  --animate-fade: fade 150ms ease-out;
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+  }
   /* The time left to press an armed button again. */
   --animate-disarm: disarm 3s linear forwards;
   @keyframes disarm {

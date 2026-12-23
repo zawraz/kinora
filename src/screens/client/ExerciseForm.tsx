@@ -31,7 +31,9 @@ export function ExerciseForm({
   const [name, setName] = useState(initial.name ?? '')
   const [sets, setSets] = useState(String(initial.sets ?? 3))
   const [measure, setMeasure] = useState<Measure>(initial.measure ?? 'reps')
-  const [target, setTarget] = useState(initial.target ?? '')
+  // Each measure keeps its own, so that 8–10 reps never turn into 8–10 seconds.
+  const [targets, setTargets] = useState({ reps: '', seconds: '', [measure]: initial.target ?? '' })
+  const target = targets[measure]
   const [weight, setWeight] = useState(initial.weight ?? '')
   const [note, setNote] = useState(initial.note ?? '')
   const [bodyParts, setBodyParts] = useState<BodyPart[]>(initial.bodyParts ?? [])
@@ -79,10 +81,12 @@ export function ExerciseForm({
         />
         <Field
           label={t('client.target')}
-          placeholder={measure === 'reps' ? '6–10' : '45–60'}
+          icon={QUANTITY_ICONS[measure]}
+          unit={measure === 'seconds' ? t('workout.units.seconds') : undefined}
+          placeholder={measure === 'reps' ? '6–10' : '30–45'}
           maxLength={MAX_TARGET}
           value={target}
-          onChange={(event) => setTarget(event.target.value)}
+          onChange={(event) => setTargets({ ...targets, [measure]: event.target.value })}
         />
         <Field
           label={t('client.weightTarget')}
