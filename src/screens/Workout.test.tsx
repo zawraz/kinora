@@ -131,7 +131,7 @@ describe('a training, card by card', () => {
 
   it('saves the first set, starting from the last set of the last time', async () => {
     start([exercise('e1', 'RDL', { results: [LAST_TIME] }), exercise('e2', 'Dipy')])
-    expect(screen.getByText('Karta 1 z 2')).toBeInTheDocument()
+    expect(screen.getByText('Ćwiczenie 1 z 2')).toBeInTheDocument()
     expect(card()).toHaveTextContent('RDL')
     expect(screen.getByLabelText('Powtórzenia')).toHaveValue(7)
     expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(75)
@@ -165,7 +165,8 @@ describe('a training, card by card', () => {
     start([exercise('e1', 'RDL', { weight: '60–70', results: [LAST_TIME, todays(1)] })])
     expect(screen.getByLabelText('Powtórzenia')).toHaveValue(9)
     expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(82.5)
-    // The same set the round before is still marked on the rulers, to go by.
+    // What was done the round before is on a line of its own, and marked on the rulers, to go by.
+    expect(card().closest('article')).toHaveTextContent('Ostatnio: 8 × 80 kg, 7 × 75 kg')
     expect(screen.getByRole('slider', { name: 'Ciężar, kg: miarka' })).toHaveAttribute('aria-valuetext', '82.5, ostatnio: 75')
     await userEvent.click(button('Zapisz serię 2'))
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('results:update', {
@@ -210,7 +211,8 @@ describe('a training, card by card', () => {
   it('starts at the coach’s lowest weight without a round before, and shows it', async () => {
     start([exercise('e1', 'RDL', { target: '6–8', weight: '60–70' })])
     expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(60)
-    expect(screen.getByText(/2 × 6–8 · 60–70 kg/)).toBeInTheDocument()
+    expect(card().closest('article')).toHaveTextContent('Serie i powtórzenia: 2 × 6–8Ciężar: 60–70 kg')
+    expect(card().closest('article')).not.toHaveTextContent('Ostatnio:')
   })
 
   it('saves a set only with both numbers, 0 kg as no weight, and says when saving fails', async () => {

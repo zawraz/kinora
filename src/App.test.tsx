@@ -416,6 +416,14 @@ describe('an invitation', () => {
 describe('the user’s menu', () => {
   const items = () => screen.getAllByRole('menuitem')
 
+  it('goes by the first name', () => {
+    signedInAs('client')
+    backend.queries['users:me'] = { ...(backend.queries['users:me'] as object), name: 'Ola Nowak' }
+    render(<App online />)
+    expect(menuButton()).toHaveAccessibleName(`${t('userMenu.label')}: Ola`)
+    expect(menuButton()).not.toHaveTextContent('Nowak')
+  })
+
   it('shows the Google picture, and the first letter when it doesn’t load', () => {
     signedInAs('client')
     backend.queries['users:me'] = { ...(backend.queries['users:me'] as object), picture: 'https://example.com/ola.jpg' }

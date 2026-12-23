@@ -9,10 +9,11 @@ const ITEM =
   'flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-xl px-4 text-left text-lg font-semibold hover:bg-quiet focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-action md:min-h-14 md:text-xl'
 const ICON = 'size-5 flex-none md:size-6'
 
-/** The signed-in user in the header. It opens a menu with their billing plan, the settings and signing out. */
+/** The signed-in user in the header, by their first name. It opens a menu with their billing plan, the settings and signing out. */
 export function UserMenu({ name, picture }: { name: string | null; picture: string | null }) {
   const { t } = useTranslation()
   const { signOut } = useAuthActions()
+  const firstName = name?.trim().split(/\s+/)[0]
   const path = usePath()
   const menuId = useId()
   const planId = useId()
@@ -58,7 +59,7 @@ export function UserMenu({ name, picture }: { name: string | null; picture: stri
       <button
         ref={button}
         type="button"
-        aria-label={name ? `${t('userMenu.label')}: ${name}` : t('userMenu.label')}
+        aria-label={firstName ? `${t('userMenu.label')}: ${firstName}` : t('userMenu.label')}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
@@ -66,7 +67,7 @@ export function UserMenu({ name, picture }: { name: string | null; picture: stri
         className="flex h-11 max-w-full cursor-pointer items-center gap-2 rounded-2xl bg-quiet px-1 text-lg font-semibold focus-visible:outline-3 focus-visible:outline-offset-1 focus-visible:outline-action"
       >
         <Avatar name={name} picture={picture} />
-        {name && <span className="max-w-64 truncate">{name}</span>}
+        {firstName && <span className="max-w-64 truncate">{firstName}</span>}
         <ChevronDown aria-hidden className="mr-1 size-5 flex-none" />
       </button>
       {open && (

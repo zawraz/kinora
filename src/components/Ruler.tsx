@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useId, useRef, useState, type ComponentType, type KeyboardEvent, type PointerEvent } from 'react'
 import { isOutside, type Range } from '../lib/targets'
 import { Warning } from './Warning'
 
@@ -32,6 +32,8 @@ const isEvery = (value: number, every: number | undefined) =>
 export function Ruler({
   name,
   label,
+  icon: Icon,
+  unit,
   rulerLabel,
   scale,
   start,
@@ -44,7 +46,11 @@ export function Ruler({
   onChange,
 }: {
   name: string
+  /** Said by the icon on the screen, and in words to screen readers. */
   label: string
+  icon: ComponentType<{ className?: string }>
+  /** Shown after the number, such as "kg". */
+  unit: string
   /** What the ruler is called for screen readers, beside the field's own label. */
   rulerLabel: string
   scale: Scale
@@ -101,16 +107,20 @@ export function Ruler({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="flex items-end justify-between gap-3">
-        <label htmlFor={id} className="pb-1.5 font-semibold md:text-xl">
-          {label}
-        </label>
-        {isWarning && (
-          <span id={`${id}-outside`} title={outsideLabel} className="mb-1.5 ml-auto tiny:mb-0.5">
-            <Warning className="size-7 md:size-8 tiny:size-6" />
-            <span className="sr-only">{outsideLabel}</span>
-          </span>
-        )}
+      {/* The sides are equally wide, so the number stays over the needle. */}
+      <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-x-1.5">
+        <span className="flex items-center gap-0.5 pb-2 md:pb-3 short:pb-2 tiny:pb-1">
+          <label htmlFor={id}>
+            <Icon className="size-6 flex-none" />
+            <span className="sr-only">{label}</span>
+          </label>
+          {isWarning && (
+            <span id={`${id}-outside`} title={outsideLabel}>
+              <Warning className="size-6" />
+              <span className="sr-only">{outsideLabel}</span>
+            </span>
+          )}
+        </span>
         <input
           id={id}
           aria-describedby={isWarning ? `${id}-outside` : undefined}
@@ -125,8 +135,11 @@ export function Ruler({
           placeholder="–"
           value={text}
           onChange={(event) => setText(event.target.value)}
-          className={`h-11 w-24 border-0 border-b-3 border-dashed border-ink bg-transparent px-1 text-center text-2xl font-extrabold md:h-13 md:w-28 md:text-3xl short:h-10 short:text-2xl tiny:h-8 tiny:text-xl [appearance:textfield] placeholder:text-ink/50 [&::-webkit-inner-spin-button]:appearance-none ${FOCUS}`}
+          className={`h-11 w-24 border-0 border-b-3 border-dashed border-ink bg-transparent px-0 text-center text-2xl font-extrabold md:h-13 md:w-22 md:text-[1.75rem] short:h-10 short:text-2xl tiny:h-8 tiny:text-xl [appearance:textfield] placeholder:text-ink/50 [&::-webkit-inner-spin-button]:appearance-none ${FOCUS}`}
         />
+        <span aria-hidden className="pb-1.5 text-lg leading-7 font-semibold md:pb-2.5 short:pb-1.5 tiny:pb-0.5">
+          {unit}
+        </span>
       </div>
       <div
         role="slider"
@@ -141,14 +154,14 @@ export function Ruler({
         onPointerUp={up}
         onPointerCancel={up}
         onKeyDown={key}
-        className={`relative h-20 cursor-ew-resize md:h-22 short:h-16 tiny:h-15 touch-none overflow-hidden border-3 border-ink bg-white select-none ${FOCUS}`}
+        className={`relative h-16 cursor-ew-resize tiny:h-15 touch-none overflow-hidden border-3 border-ink bg-white select-none ${FOCUS}`}
       >
         {marks.map((mark) => {
           const isLabel = isEvery(mark, scale.labelEvery)
           const height = isEvery(mark, scale.longEvery)
-            ? 'h-7.5 short:h-5'
+            ? 'h-5'
             : isEvery(mark, scale.midEvery)
-              ? 'h-5.5 short:h-4'
+              ? 'h-4'
               : isEvery(mark, 1)
                 ? 'h-3.5'
                 : 'h-2'
@@ -161,7 +174,7 @@ export function Ruler({
             >
               <span className={`absolute top-0 -ml-px block w-0.5 bg-ink ${height}`} />
               {isLabel && (
-                <span className="absolute top-8.5 -translate-x-1/2 text-sm font-bold short:top-5">
+                <span className="absolute top-5 -translate-x-1/2 text-sm font-bold">
                   {mark < 0 ? `−${-mark}` : mark}
                 </span>
               )}
@@ -171,7 +184,7 @@ export function Ruler({
         {last !== undefined && Math.abs(last - value) <= AROUND * scale.step && (
           <span
             aria-hidden
-            className="absolute bottom-1 left-1/2 z-10 flex flex-col items-center short:bottom-0.5"
+            className="absolute bottom-0.5 left-1/2 z-10 flex flex-col items-center"
             style={{ transform: `translateX(calc(-50% + ${((last - value) / scale.step) * scale.gap}px))` }}
           >
             <span className="size-0 border-x-5 border-b-5 border-x-transparent border-b-ink" />
