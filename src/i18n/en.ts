@@ -159,7 +159,6 @@ export const en: Messages = {
     },
     measures: { reps: 'reps', seconds: 'timed' },
     quantities: { kg: 'Weight', reps: 'Reps', seconds: 'Seconds' },
-    latest: 'last time {{sets}}',
     completedOn: 'Completed {{day}}',
     skippedOn: 'Skipped {{day}}',
     done: 'Done',

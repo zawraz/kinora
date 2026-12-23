@@ -4,8 +4,10 @@ import { BODY_PARTS, type BodyPart } from '../../../convex/model/bodyParts'
 import { MAX_NAME, MAX_NOTE, MAX_SETS, MAX_TARGET, type AnyExercise, type Measure } from '../../../convex/model/trainings'
 import { BodyMap } from '../../components/BodyMap'
 import { Field } from '../../components/Field'
+import { QuantityName } from '../../components/Quantity'
 import { SaveButtons } from '../../components/SaveButtons'
 import type { ExerciseStart } from '../../lib/library'
+import { QUANTITY_ICONS } from '../../lib/quantityIcons'
 import { useSaving } from '../../lib/useSaving'
 import { INPUT } from '../../components/classes'
 import { useSheetTop } from '../../lib/useSheetTop'
@@ -84,6 +86,8 @@ export function ExerciseForm({
         />
         <Field
           label={t('client.weightTarget')}
+          icon={QUANTITY_ICONS.kg}
+          unit="kg"
           placeholder="60–70"
           maxLength={MAX_TARGET}
           value={weight}
@@ -104,7 +108,7 @@ export function ExerciseForm({
                   checked={measure === each}
                   onChange={() => setMeasure(each)}
                 />
-                {t(`client.quantities.${each}`)}
+                <QuantityName quantity={each} />
               </label>
             ))}
           </div>

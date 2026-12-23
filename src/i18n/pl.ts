@@ -157,7 +157,6 @@ export const pl = {
     },
     measures: { reps: 'powtórzenia', seconds: 'na czas' },
     quantities: { kg: 'Ciężar', reps: 'Powtórzenia', seconds: 'Sekundy' },
-    latest: 'ostatnio {{sets}}',
     completedOn: 'Ukończony {{day}}',
     skippedOn: 'Pominięty {{day}}',
     done: 'Zrobione',

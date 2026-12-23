@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
-import { CircleCheck, CircleSlash } from 'lucide-react'
-import { useState } from 'react'
+import { ChevronDown, CircleCheck, CircleSlash } from 'lucide-react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
 import { BODY_PARTS } from '../../convex/model/bodyParts'
@@ -12,12 +12,14 @@ import { Button } from '../components/Button'
 import { Choice } from '../components/Choice'
 import { Message } from '../components/Message'
 import { ProgressChart } from '../components/ProgressChart'
+import { QuantityName } from '../components/Quantity'
 import { Title } from '../components/Title'
 import { currentLanguage } from '../i18n'
 import { formatDay, formatFullDay, today, weekStart } from '../lib/dates'
 import { clientPath, goBack, goTo, HOME } from '../lib/path'
 import { hasTrainings } from '../lib/plan'
 import { changeOf, nameOf, pointsOf, quantitiesOf } from '../lib/progress'
+import { useIsPhone } from '../lib/useIsPhone'
 import { useSaving } from '../lib/useSaving'
 import { ChangeList } from './ChangeList'
 import { NewComments } from './client/Comments'
@@ -130,7 +132,12 @@ function Progress({ pending }: { pending: Pending }) {
   const [span, setSpan] = useState<Span>('cycle')
   const from = { week: weekStart(today()), cycle: pending.cycleFrom, program: pending.programFrom, ever: '' }[span]
   const progress = useQuery(api.reviews.progress, { clientId: pending.id, from })
-  const language = currentLanguage()
+  // The exercises whose graphs are open, the latest last. A phone has room for that one only.
+  const [opened, setOpened] = useState<string[]>([])
+  const isPhone = useIsPhone()
+  const shown = isPhone ? opened.slice(-1) : opened
+  const toggle = (id: string) =>
+    setOpened(shown.includes(id) ? shown.filter((each) => each !== id) : isPhone ? [id] : [...shown, id])
   const setsOf = new Map(progress?.bodyParts.map(({ part, sets }) => [part, sets]))
   const worked = BODY_PARTS.filter((part) => setsOf.get(part))
   const most = Math.max(...setsOf.values(), 1)
@@ -173,29 +180,67 @@ function Progress({ pending }: { pending: Pending }) {
           {progress.exercises.length === 0 ? (
             <p className="flex-1 self-start slab bg-quiet p-6 text-lg md:text-xl">{t('review.nothing')}</p>
           ) : (
-            <ul className="grid min-w-0 flex-1 content-start gap-3 md:grid-cols-[repeat(auto-fill,minmax(18rem,1fr))]">
-              {progress.exercises.map((exercise) => {
-                const quantity = quantitiesOf(exercise)[0]!
-                const points = pointsOf(exercise.results, quantity)
-                const change = changeOf(points, quantity, language)
-                const text = change && (change.from === null ? change.to : t('client.change', { from: change.from, to: change.to }))
-                return (
-                  <li key={exercise.id} className="flex min-w-0 flex-col gap-1 slab bg-quiet p-4 md:p-5">
-                    <h3 className="text-lg font-bold wrap-anywhere md:text-xl">{nameOf(exercise, t)}</h3>
-                    <p>
-                      {t(`client.quantities.${quantity}`)}: <strong>{text}</strong>
-                    </p>
-                    {points.length > 1 && (
-                      <ProgressChart points={points} measure={exercise.measure} label="" isPreview className="h-28" />
-                    )}
-                  </li>
-                )
-              })}
+            <ul className="grid min-w-0 flex-1 content-start items-start gap-3 md:grid-cols-[repeat(auto-fill,minmax(18rem,1fr))]">
+              {progress.exercises.map((exercise) => (
+                <ExerciseProgress
+                  key={exercise.id}
+                  exercise={exercise}
+                  isOpen={shown.includes(exercise.id)}
+                  onToggle={() => toggle(exercise.id)}
+                />
+              ))}
             </ul>
           )}
         </div>
       )}
     </section>
+  )
+}
+
+type Worked = NonNullable<FunctionReturnType<typeof api.reviews.progress>>['exercises'][number]
+
+/** How far an exercise has come, in a line; its graph opens below. With one result there is no graph to open. */
+function ExerciseProgress({ exercise, isOpen, onToggle }: { exercise: Worked; isOpen: boolean; onToggle: () => void }) {
+  const { t } = useTranslation()
+  const graphId = useId()
+  const quantity = quantitiesOf(exercise)[0]!
+  const points = pointsOf(exercise.results, quantity)
+  const change = changeOf(points, quantity, currentLanguage())
+  const line = (
+    <span className="flex min-w-0 flex-col gap-1">
+      <span className="text-lg wrap-anywhere md:text-xl">{nameOf(exercise, t)}</span>
+      <span className="relative flex items-center gap-2 font-sans text-base font-bold">
+        <QuantityName quantity={quantity} className="size-5" />
+        <span className="min-w-0">
+          {change && (change.from === null ? change.to : t('client.change', { from: change.from, to: change.to }))}
+        </span>
+      </span>
+    </span>
+  )
+  const space = 'px-4 py-3 md:px-5 md:py-4'
+
+  return (
+    <li className="min-w-0 slab bg-quiet">
+      <h3>
+        {points.length > 1 ? (
+          <button
+            type="button"
+            aria-expanded={isOpen}
+            aria-controls={graphId}
+            onClick={onToggle}
+            className={`flex w-full cursor-pointer items-center justify-between gap-4 text-left focus-visible:outline-3 focus-visible:outline-action ${space}`}
+          >
+            {line}
+            <ChevronDown aria-hidden strokeWidth={2.5} className={`size-6 flex-none ${isOpen ? 'rotate-180' : ''}`} />
+          </button>
+        ) : (
+          <span className={`block ${space}`}>{line}</span>
+        )}
+      </h3>
+      <div id={graphId} hidden={!isOpen} className="px-4 pb-4 md:px-5 md:pb-5">
+        {isOpen && <ProgressChart points={points} measure={exercise.measure} label="" isPreview className="h-28" />}
+      </div>
+    </li>
   )
 }
 
