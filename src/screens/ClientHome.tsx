@@ -12,13 +12,13 @@ import { Plan } from './client/Plan'
 import { ReviewToast } from './ReviewToast'
 
 /** Where a client lands: their trainings, or how to get them. */
-export function ClientHome({ id, name }: { id: Id<'users'>; name: string | null }) {
+export function ClientHome({ id, firstName }: { id: Id<'users'>; firstName: string | null }) {
   const { t } = useTranslation()
   const week = weekStart(today())
   const [step, setStep] = useState<string>()
   const page = useKept(useQuery(api.trainings.ofClient, { clientId: id, weekStart: week, step }))
   const coach = useQuery(api.coachings.coach)
-  const greeting = <Title>{name ? t('home.greeting', { name }) : t('home.greetingNoName')}</Title>
+  const greeting = <Title>{firstName ? t('home.greeting', { name: firstName }) : t('home.greetingNoName')}</Title>
   const yourCoach = coach && (
     <p>
       {t('home.yourCoach')}: <strong>{coach.name ?? t('home.noName')}</strong>

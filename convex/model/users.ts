@@ -9,6 +9,14 @@ export async function currentUser(ctx: QueryCtx): Promise<Doc<'users'> | null> {
   return userId === null ? null : await ctx.db.get('users', userId)
 }
 
+/**
+ * The first name in the Google account. Without one, or until the next sign-in of someone from before
+ * it was saved, the first word of the full name.
+ */
+export function firstNameOf({ firstName, name }: Pick<Doc<'users'>, 'firstName' | 'name'>): string | null {
+  return firstName?.trim() || name?.trim().split(/\s+/)[0] || null
+}
+
 /** The signed-in user; throws when there is none. */
 export async function requireUser(ctx: QueryCtx | MutationCtx): Promise<Doc<'users'>> {
   const user = await currentUser(ctx)

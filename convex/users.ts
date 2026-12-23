@@ -3,7 +3,7 @@ import { ConvexError, v } from 'convex/values'
 import { env, internalMutation, mutation, query } from './_generated/server'
 import { isAdminProfile } from './model/admins'
 import { vRole } from './model/roles'
-import { currentUser, requireUser } from './model/users'
+import { currentUser, firstNameOf, requireUser } from './model/users'
 
 // A union of one: each further sign-in method adds its own entry.
 const vMethod = v.union(v.object({ name: v.literal('google'), profile: vGoogleProfile }))
@@ -21,7 +21,8 @@ export const onSignIn = internalMutation({
   returns: v.null(),
   handler: async (ctx, { method, userId }) => {
     await ctx.db.patch('users', userId, {
-      // Undefined removes the old one, for someone who no longer has a picture.
+      // Undefined removes the old ones, for someone who no longer has a first name or a picture.
+      firstName: method.profile.givenName,
       picture: method.profile.picture,
       isAdmin: isAdminProfile(method.profile, env.ADMIN_EMAILS),
     })
@@ -37,6 +38,7 @@ export const me = query({
     v.object({
       id: v.id('users'),
       name: v.union(v.string(), v.null()),
+      firstName: v.union(v.string(), v.null()),
       picture: v.union(v.string(), v.null()),
       role: v.union(vRole, v.null()),
       isAdmin: v.boolean(),
@@ -48,6 +50,7 @@ export const me = query({
       user && {
         id: user._id,
         name: user.name ?? null,
+        firstName: firstNameOf(user),
         picture: user.picture ?? null,
         role: user.role ?? null,
         isAdmin: user.isAdmin ?? false,
