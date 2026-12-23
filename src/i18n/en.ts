@@ -116,6 +116,7 @@ export const en: Messages = {
   },
   sheet: {
     close: 'Close',
+    back: 'Back',
   },
   client: {
     back: 'Back',

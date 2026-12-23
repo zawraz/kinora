@@ -11,7 +11,8 @@ import { Workout } from './Workout'
 
 const backend = vi.hoisted(() => ({ queries: {} as Record<string, unknown>, mutate: vi.fn() }))
 vi.mock('convex/react', () => ({
-  useQuery: (query: FunctionReference<'query'>) => backend.queries[getFunctionName(query)],
+  useQuery: (query: FunctionReference<'query'>, args: unknown) =>
+    args === 'skip' ? undefined : backend.queries[getFunctionName(query)],
   useMutation: (mutation: FunctionReference<'mutation'>) => (args: unknown) =>
     backend.mutate(getFunctionName(mutation), args),
 }))
@@ -146,6 +147,21 @@ describe('a training, card by card', () => {
       date: today(),
       sets: [{ amount: 8, kg: 81.5 }],
     })
+  })
+
+  it('shows how to do the exercise over the card, and keeps the numbers', async () => {
+    backend.queries['library:guide'] = { images: [], instructions: ['Hinge at the hips.'] }
+    start([exercise('e1', 'RDL', { libraryId: 'l1' }), exercise('e2', 'Dipy')])
+    await userEvent.type(screen.getByLabelText('Powtórzenia'), '7')
+    const typed = (screen.getByLabelText('Powtórzenia') as HTMLInputElement).value
+    await userEvent.click(button(t('library.howTo')))
+    expect(within(screen.getByRole('dialog')).getByText('Hinge at the hips.')).toBeInTheDocument()
+    await userEvent.click(button(t('sheet.close')))
+    expect(screen.queryByText('Hinge at the hips.')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Powtórzenia')).toHaveValue(Number(typed))
+    // Dipy has no instructions.
+    await userEvent.click(button(t('workout.skip')))
+    expect(screen.queryByRole('button', { name: t('library.howTo') })).not.toBeInTheDocument()
   })
 
   it('starts a new round with nothing done, also when the round before was today', async () => {

@@ -19,7 +19,8 @@ const backend = vi.hoisted(() => ({
   mutate: vi.fn(),
 }))
 vi.mock('convex/react', () => ({
-  useQuery: (query: FunctionReference<'query'>) => {
+  useQuery: (query: FunctionReference<'query'>, args: unknown) => {
+    if (args === 'skip') return undefined
     const name = getFunctionName(query)
     if (name === 'library:list') return backend.library
     if (name === 'library:guide') return backend.guide
@@ -226,7 +227,9 @@ describe('changing it', () => {
     await userEvent.selectOptions(sheet().getByLabelText('Sprzęt'), 'Sztanga')
     expect(sheet().queryByRole('button', { name: /^Plank/ })).not.toBeInTheDocument()
     await userEvent.click(button(/^Bench Press/))
+    await userEvent.click(button(t('library.howTo')))
     expect(sheet().getByText('Lie down.')).toBeInTheDocument()
+    await userEvent.click(button(t('library.howTo')))
     // Cancelling goes back to the same search.
     await userEvent.click(button(t('client.cancel')))
     expect(sheet().getByLabelText('Sprzęt')).toHaveValue('barbell')
@@ -250,13 +253,48 @@ describe('changing it', () => {
   it('shows how to do an exercise from the library, without the pictures that don’t load', async () => {
     showPage([{ id: 't1', name: 'A', color: 'a', exercises: [{ ...SPLIT_SQUAT, libraryId: 'l1' }, RDL] }])
     await userEvent.click(button(/^Split squat/))
+    expect(sheet().queryByRole('heading', { name: t('library.howTo') })).not.toBeInTheDocument()
+    await userEvent.click(button(t('library.howTo')))
     expect(sheet().getByRole('heading', { name: t('library.howTo') })).toBeInTheDocument()
     expect(sheet().getAllByRole('img')).toHaveLength(2)
     fireEvent.error(sheet().getAllByRole('img')[0]!)
     expect(sheet().getAllByRole('img')).toHaveLength(1)
     await userEvent.click(button(t('sheet.close')))
     await userEvent.click(button(/^RDL/))
+    expect(sheet().queryByRole('button', { name: t('library.howTo') })).not.toBeInTheDocument()
+  })
+
+  it('keeps what was typed while showing how to do it', async () => {
+    showPage()
+    await userEvent.click(button(t('client.addExercise')))
+    await userEvent.click(button(/^Bench Press/))
+    const note = () => sheet().getByLabelText(t('client.note'))
+    await userEvent.type(note(), 'Slowly.')
+    await userEvent.click(button(t('library.howTo')))
+    expect(button(t('library.howTo'))).toHaveAttribute('aria-pressed', 'true')
+    expect(note()).not.toBeVisible()
+    await userEvent.click(sheet().getByRole('button', { name: t('sheet.back') }))
+    expect(note()).toBeVisible()
+    expect(note()).toHaveValue('Slowly.')
+    expect(button(t('library.howTo'))).toHaveFocus()
     expect(sheet().queryByRole('heading', { name: t('library.howTo') })).not.toBeInTheDocument()
+  })
+
+  it('keeps a target for each measure, with its icon', async () => {
+    showPage()
+    await userEvent.click(button(t('client.addExercise')))
+    await userEvent.click(button(t('library.typeOwn')))
+    const target = () => sheet().getByLabelText(t('client.target'))
+    const icon = () => sheet().getByText(t('client.target')).parentElement!.querySelector('svg')!
+    const count = (measure: 'reps' | 'seconds') =>
+      userEvent.click(sheet().getByRole('radio', { name: t(`client.quantities.${measure}`) }))
+    expect(icon()).toHaveClass('lucide-repeat')
+    await userEvent.type(target(), '8–10')
+    await count('seconds')
+    expect(icon()).toHaveClass('lucide-timer')
+    expect(target()).toHaveValue('')
+    await count('reps')
+    expect(target()).toHaveValue('8–10')
   })
 
   it('adds an exercise with its body parts, and keeps what was typed when saving fails', async () => {
@@ -417,9 +455,11 @@ describe('the coach’s own exercises', () => {
   it('play their videos in the plan, and change there for every plan', async () => {
     showPage([{ id: 't1', name: 'A', color: 'a', exercises: [inPlan] }])
     await userEvent.click(button(/^Landmine press/))
+    await userEvent.click(button(t('library.howTo')))
     expect(sheet().getByText('Stań prosto.')).toBeInTheDocument()
     expect(sheet().getByTitle('YouTube, film 1')).toHaveAttribute('src', 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ')
     expect(sheet().getByTitle('TikTok, film 2')).toHaveAttribute('src', 'https://www.tiktok.com/player/v1/7106594312292453675')
+    await userEvent.click(button(t('library.howTo')))
     await userEvent.click(button(t('client.changeExercise')))
     await userEvent.click(button(t('client.save')))
     expect(backend.mutate).toHaveBeenLastCalledWith('exercises:update', { id: 'e2', fields: { ...plan, ownId: 'o1' } })

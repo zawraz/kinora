@@ -14,6 +14,7 @@ import { currentLanguage } from '../../i18n'
 import { formatFullDay } from '../../lib/dates'
 import { fieldsFrom, type ExerciseStart, type Search } from '../../lib/library'
 import { changeOf, nameOf, pointsOf, quantitiesOf, type Exercise, type Quantity, type Result } from '../../lib/progress'
+import { useGuide } from '../../lib/useGuide'
 import { Comments } from './Comments'
 import { ExerciseForm } from './ExerciseForm'
 import { Guide } from './Guide'
@@ -36,11 +37,13 @@ export function NewExerciseSheet({ trainingId, onClose }: { trainingId: Id<'trai
   const [search, setSearch] = useState<Search>({ text: '' })
   const [step, setStep] = useState<Step>({ kind: 'pick' })
   const initial = step.kind === 'plan' ? step.initial : null
+  const guide = useGuide(initial ?? {})
   // Back to the same search.
   const pick = () => setStep({ kind: 'pick' })
   return (
     <Sheet
-      title={step.kind === 'own' && step.id ? t('own.change') : t('client.newExercise')}
+      title={step.kind === 'own' && step.id ? t('own.change') : initial?.name || t('client.newExercise')}
+      info={guide && { label: t('library.howTo'), content: <Guide {...guide} /> }}
       keepOpen
       onClose={onClose}
     >
@@ -54,18 +57,14 @@ export function NewExerciseSheet({ trainingId, onClose }: { trainingId: Id<'trai
         />
       )}
       {initial && (
-        <>
-          {initial.ownId && <h3 className="text-2xl font-bold wrap-anywhere md:text-3xl">{initial.name}</h3>}
-          <ExerciseForm
-            initial={initial}
-            onSave={async (fields) => {
-              await create({ trainingId, fields })
-              onClose()
-            }}
-            onCancel={pick}
-          />
-          <Guide {...initial} />
-        </>
+        <ExerciseForm
+          initial={initial}
+          onSave={async (fields) => {
+            await create({ trainingId, fields })
+            onClose()
+          }}
+          onCancel={pick}
+        />
       )}
       {step.kind === 'pick' && (
         <LibraryPicker
@@ -104,6 +103,8 @@ export function ExerciseSheet({
   const { t } = useTranslation()
   const [mode, setMode] = useState<Mode>({ kind: isPrepared && !exercise.missing ? 'exercise' : 'progress' })
   const [isWriting, setIsWriting] = useState(false)
+  const guide = useGuide(exercise)
+  const hasGuide = mode.kind === 'progress' || (isPrepared && mode.kind === 'exercise')
   const update = useMutation(api.exercises.update)
   const remove = useMutation(api.exercises.remove)
   const showProgress = () => setMode({ kind: 'progress' })
@@ -127,12 +128,16 @@ export function ExerciseSheet({
   )
 
   return (
-    <Sheet title={nameOf(exercise, t)} keepOpen={mode.kind !== 'progress' || isWriting} onClose={onClose}>
+    <Sheet
+      title={nameOf(exercise, t)}
+      info={hasGuide && guide ? { label: t('library.howTo'), content: <Guide {...guide} /> } : null}
+      keepOpen={mode.kind !== 'progress' || isWriting}
+      onClose={onClose}
+    >
       {mode.kind === 'progress' && (
         <>
           <Progress exercise={exercise} viewer={viewer} onChange={change} />
           <Comments trainingId={trainingId} exerciseId={exercise.id} viewer={viewer} onWriting={setIsWriting} />
-          <Guide {...exercise} />
           {exercise.missing && viewer === 'coach' && removal}
         </>
       )}
@@ -159,7 +164,6 @@ export function ExerciseSheet({
             onCancel={leaveForm}
           />
           {removal}
-          {isPrepared && <Guide {...exercise} />}
         </>
       )}
     </Sheet>

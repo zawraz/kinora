@@ -1,18 +1,23 @@
 import { X } from 'lucide-react'
-import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Button } from './Button'
+import { QuestionMark } from './QuestionMark'
 
 /**
  * A panel that slides up from the bottom, over the screen. Escape and the cross close it; so does a
- * tap beside it, unless there is typing to lose (`keepOpen`).
+ * tap beside it, unless there is typing to lose (`keepOpen`). With `info`, a question mark by the title
+ * fades to it and back; the rest stays as it was, along with anything typed.
  */
 export function Sheet({
   title,
+  info,
   keepOpen = false,
   onClose,
   children,
 }: {
   title: string
+  info?: { label: string; content: ReactNode } | null
   keepOpen?: boolean
   onClose: () => void
   children: ReactNode
@@ -20,6 +25,13 @@ export function Sheet({
   const { t } = useTranslation()
   const titleId = useId()
   const dialog = useRef<HTMLDialogElement>(null)
+  const body = useRef<HTMLDivElement>(null)
+  const question = useRef<HTMLButtonElement>(null)
+  const [wantsInfo, setWantsInfo] = useState(false)
+  // What is on the screen: it follows `wantsInfo` once the old content has faded. Undefined until the first change.
+  const [shown, setShown] = useState<boolean>()
+  const isInfo = Boolean(info && shown)
+  const fade = shown === undefined ? '' : 'motion-safe:animate-fade'
 
   // The browser's own dialog keeps the keyboard inside, and closing it returns the focus to the
   // button that opened it.
@@ -28,6 +40,15 @@ export function Sheet({
     element.showModal()
     return () => element.close()
   }, [])
+
+  useLayoutEffect(() => {
+    if (wantsInfo === Boolean(shown)) return
+    const isStill = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    const out = isStill ? undefined : body.current!.animate?.({ opacity: 0 }, { duration: 150, fill: 'forwards' })
+    if (!out) return setShown(wantsInfo)
+    out.onfinish = () => setShown(wantsInfo)
+    return () => out.cancel()
+  }, [wantsInfo, shown])
 
   return (
     <dialog
@@ -43,9 +64,20 @@ export function Sheet({
     >
       <div className="flex flex-col gap-6 p-6 md:gap-8 md:p-10">
         <header className="flex items-start justify-between gap-4">
-          <h2 id={titleId} className="min-w-0 text-3xl font-extrabold tracking-tight wrap-anywhere md:text-4xl">
-            {title}
-          </h2>
+          <div className="min-w-0 text-3xl md:text-4xl">
+            <h2 id={titleId} className="inline font-extrabold tracking-tight wrap-anywhere">
+              {title}
+            </h2>
+            {info && (
+              <QuestionMark
+                ref={question}
+                label={info.label}
+                aria-pressed={wantsInfo}
+                onClick={() => setWantsInfo(!wantsInfo)}
+                className="-my-1 ml-1.5"
+              />
+            )}
+          </div>
           <button
             type="button"
             aria-label={t('sheet.close')}
@@ -55,7 +87,27 @@ export function Sheet({
             <X aria-hidden className="size-6 md:size-7" />
           </button>
         </header>
-        {children}
+        <div ref={body}>
+          <div hidden={isInfo} className={`flex flex-col gap-6 md:gap-8 [&[hidden]]:hidden ${fade}`}>
+            {children}
+          </div>
+          {isInfo && (
+            <div className={`flex flex-col gap-6 ${fade}`}>
+              {info!.content}
+              <Button
+                look="quiet"
+                className="self-start"
+                onClick={() => {
+                  // This button goes away with the rest.
+                  question.current?.focus()
+                  setWantsInfo(false)
+                }}
+              >
+                {t('sheet.back')}
+              </Button>
+            </div>
+          )}
+        </div>
       </div>
     </dialog>
   )

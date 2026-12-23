@@ -8,6 +8,8 @@ import { MAX_AMOUNT, MAX_KG } from '../../convex/model/trainings'
 import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
 import { Ruler, type Scale } from '../components/Ruler'
+import { QuestionMark } from '../components/QuestionMark'
+import { Sheet } from '../components/Sheet'
 import { Warning } from '../components/Warning'
 import { Message } from '../components/Message'
 import { Title } from '../components/Title'
@@ -26,10 +28,12 @@ import {
 } from '../lib/progress'
 import { TRAINING_COLORS, TRAINING_TINTS } from '../lib/trainingColors'
 import { QUANTITY_ICONS } from '../lib/quantityIcons'
+import { useGuide } from '../lib/useGuide'
 import { useSaving } from '../lib/useSaving'
 import { aimRange, isOutside, startFrom, weightRange } from '../lib/targets'
 import { Comments } from './client/Comments'
 import { ExerciseSheet } from './client/ExerciseSheet'
+import { Guide } from './client/Guide'
 import { WeekMap } from './client/WeekMap'
 import { ActionBar } from '../components/ActionBar'
 import { BAR_BUTTON } from '../components/classes'
@@ -227,6 +231,8 @@ function Card({
   const { t } = useTranslation()
   const formId = useId()
   const [isOpen, setIsOpen] = useState(false)
+  const [isHelping, setIsHelping] = useState(false)
+  const guide = useGuide(exercise)
   const create = useMutation(api.results.create)
   const update = useMutation(api.results.update)
   const language = currentLanguage()
@@ -284,8 +290,17 @@ function Card({
           // Only on a very short screen does the card scroll inside, never the page.
           className={`relative flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto slab p-4 short:gap-2 short:p-3 md:gap-4 md:p-8 short:md:gap-2.5 short:md:px-6 short:md:py-4 ${under.length > 0 ? '-mt-3' : ''} ${TRAINING_COLORS[color]}`}
         >
-          <div className="flex items-start justify-between gap-3">
-            <h2 className="text-2xl leading-tight font-extrabold tracking-tight wrap-anywhere md:text-4xl short:md:text-3xl">{nameOf(exercise, t)}</h2>
+          <div className="flex items-start justify-between gap-1 md:gap-3">
+            <div className="min-w-0 text-2xl leading-tight md:text-4xl short:md:text-3xl">
+              <h2 className="inline font-extrabold tracking-tight wrap-anywhere">{nameOf(exercise, t)}</h2>
+              {guide && (
+                <QuestionMark
+                  label={t('library.howTo')}
+                  onClick={() => setIsHelping(true)}
+                  className="-my-2 -mr-2.5 -ml-1.5 md:my-0 md:mr-0 md:ml-0 short:md:-my-1"
+                />
+              )}
+            </div>
             <button
               type="button"
               aria-label={t('workout.details')}
@@ -424,6 +439,12 @@ function Card({
           </>
         )}
       </div>
+      {/* Over the card, so that the numbers being entered stay. */}
+      {isHelping && guide && (
+        <Sheet title={nameOf(exercise, t)} onClose={() => setIsHelping(false)}>
+          <Guide {...guide} />
+        </Sheet>
+      )}
       {isOpen && (
         <ExerciseSheet trainingId={trainingId} exercise={exercise} viewer="client" onClose={() => setIsOpen(false)} />
       )}
