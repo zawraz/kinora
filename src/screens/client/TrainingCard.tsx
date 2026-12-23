@@ -11,7 +11,7 @@ import {
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useMutation } from 'convex/react'
-import { Check, CircleCheck, CircleSlash, GripVertical, MessageCircle, Pencil } from 'lucide-react'
+import { Check, CircleCheck, CircleSlash, GripVertical, History, MessageCircle, Pencil } from 'lucide-react'
 import { useEffect, useState, type ReactNode, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
@@ -20,10 +20,12 @@ import { MAX_EXERCISES } from '../../../convex/model/trainings'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
 import { ProgressChart } from '../../components/ProgressChart'
+import { Fact, QuantityName, SetsDone } from '../../components/Quantity'
 import { currentLanguage } from '../../i18n'
 import { formatDay, today } from '../../lib/dates'
 import { upAndDownInOneColumn } from '../../lib/dragging'
 import { goTo, trainingPath } from '../../lib/path'
+import { QUANTITY_ICONS } from '../../lib/quantityIcons'
 import { useSaving } from '../../lib/useSaving'
 import {
   aimOf,
@@ -256,6 +258,7 @@ function ExerciseRow({
   // Done with a result in the step shown, whatever the week.
   const done = isPrepared ? null : exercise.done
   const aim = aimOf(exercise, t(`client.measures.${measure}`))
+  const weight = weightOf(exercise)
 
   const showPreview = ({ currentTarget }: SyntheticEvent) => {
     const { top, bottom } = currentTarget.getBoundingClientRect()
@@ -303,14 +306,26 @@ function ExerciseRow({
           </span>
           {/* Once done, what was done; until then the plan, with last time's sets to go by. */}
           {!missing && (
-            <span className="block wrap-anywhere">
+            <span className="block font-semibold wrap-anywhere">
               {done ? (
-                formatSets(done.sets, measure, language)
+                <SetsDone sets={done.sets} measure={measure} />
               ) : (
                 <>
-                  {sets} × {aim}
-                  {weightOf(exercise) && ` · ${weightOf(exercise)}`}
-                  {latest && !isCompleted && `, ${t('client.latest', { sets: formatSets(latest.sets, measure, language) })}`}
+                  <span className="flex flex-wrap items-center gap-x-3">
+                    <Fact icon={QUANTITY_ICONS[measure]} label={t(measure === 'seconds' ? 'workout.aimTimed' : 'workout.aim')}>
+                      {sets} × {aim}
+                    </Fact>
+                    {weight && (
+                      <Fact icon={QUANTITY_ICONS.kg} label={t('workout.weight')}>
+                        {weight}
+                      </Fact>
+                    )}
+                  </span>
+                  {latest && !isCompleted && (
+                    <Fact icon={History} label={t('workout.before')} className="font-normal">
+                      {formatSets(latest.sets, measure, language)}
+                    </Fact>
+                  )}
                 </>
               )}
             </span>
@@ -335,8 +350,9 @@ function ExerciseRow({
           aria-hidden
           className={`pointer-events-none absolute inset-x-3 z-10 slab bg-white p-5 ${preview === 'below' ? 'top-full mt-2' : 'bottom-full mb-2'}`}
         >
-          <p className="font-semibold">
-            {t(`client.quantities.${quantity}`)}: {progress}
+          <p className="flex items-center gap-2 font-semibold">
+            <QuantityName quantity={quantity} className="size-5" />
+            {progress}
           </p>
           <ProgressChart points={points} measure={measure} label="" isPreview className="h-28" />
         </div>

@@ -1,12 +1,11 @@
 import { useMutation, useQuery } from 'convex/react'
-import { ChevronLeft, CircleCheck, History, MessageSquareText, Repeat, Timer } from 'lucide-react'
+import { ChevronLeft, CircleCheck, History, MessageSquareText } from 'lucide-react'
 import { useCallback, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Id } from '../../convex/_generated/dataModel'
 import { api } from '../../convex/_generated/api'
 import { MAX_AMOUNT, MAX_KG } from '../../convex/model/trainings'
 import { Alert } from '../components/Alert'
-import { Barbell } from '../components/Barbell'
 import { Button } from '../components/Button'
 import { Ruler, type Scale } from '../components/Ruler'
 import { Warning } from '../components/Warning'
@@ -26,6 +25,7 @@ import {
   type Training,
 } from '../lib/progress'
 import { TRAINING_COLORS, TRAINING_TINTS } from '../lib/trainingColors'
+import { QUANTITY_ICONS } from '../lib/quantityIcons'
 import { useSaving } from '../lib/useSaving'
 import { aimRange, isOutside, startFrom, weightRange } from '../lib/targets'
 import { Comments } from './client/Comments'
@@ -62,7 +62,8 @@ function Aim({ exercise, last }: { exercise: Exercise; last: Result | undefined 
   const { t } = useTranslation()
   const { sets, measure } = exercise
   const isTimed = measure === 'seconds'
-  const Sets = isTimed ? Timer : Repeat
+  const Sets = QUANTITY_ICONS[measure]
+  const Weight = QUANTITY_ICONS.kg
   const weight = weightOf(exercise)
   const icon = 'size-5 flex-none md:size-6'
   const fact = 'flex items-center gap-1.5 md:gap-2'
@@ -78,7 +79,7 @@ function Aim({ exercise, last }: { exercise: Exercise; last: Result | undefined 
         </span>
         {weight && (
           <span className={fact}>
-            <Barbell className={icon} />
+            <Weight className={icon} />
             <span>
               <span className="sr-only">{t('workout.weight')} </span>
               {weight}
@@ -353,7 +354,7 @@ function Card({
                     <Ruler
                       name="amount"
                       label={t(`client.quantities.${measure}`)}
-                      icon={measure === 'seconds' ? Timer : Repeat}
+                      icon={QUANTITY_ICONS[measure]}
                       unit={t(`workout.units.${measure}`)}
                       rulerLabel={t('workout.ruler', { what: t(`client.quantities.${measure}`) })}
                       scale={measure === 'seconds' ? SECONDS : REPS}
@@ -369,7 +370,7 @@ function Card({
                     <Ruler
                       name="kg"
                       label={t('client.weight')}
-                      icon={Barbell}
+                      icon={QUANTITY_ICONS.kg}
                       unit="kg"
                       rulerLabel={t('workout.ruler', { what: t('client.weight') })}
                       scale={KG}

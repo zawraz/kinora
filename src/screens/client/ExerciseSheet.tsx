@@ -7,12 +7,13 @@ import { api } from '../../../convex/_generated/api'
 import type { Role } from '../../../convex/model/roles'
 import { Button } from '../../components/Button'
 import { ProgressChart } from '../../components/ProgressChart'
+import { QuantityName, SetsDone } from '../../components/Quantity'
 import { Remove } from '../../components/Remove'
 import { Sheet } from '../../components/Sheet'
 import { currentLanguage } from '../../i18n'
 import { formatFullDay } from '../../lib/dates'
 import { fieldsFrom, type ExerciseStart, type Search } from '../../lib/library'
-import { changeOf, formatSets, nameOf, pointsOf, quantitiesOf, type Exercise, type Quantity, type Result } from '../../lib/progress'
+import { changeOf, nameOf, pointsOf, quantitiesOf, type Exercise, type Quantity, type Result } from '../../lib/progress'
 import { Comments } from './Comments'
 import { ExerciseForm } from './ExerciseForm'
 import { Guide } from './Guide'
@@ -208,8 +209,9 @@ function Progress({
         <div className="grid gap-8 md:grid-cols-[3fr_2fr] md:gap-10">
           <section className="flex min-w-0 flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h3 className="text-xl font-bold md:text-2xl">
-                {t(`client.quantities.${quantity}`)}: {progress}
+              <h3 className="relative flex items-center gap-2 text-xl font-bold md:text-2xl">
+                <QuantityName quantity={quantity} />
+                <span className="min-w-0 first-letter:uppercase">{progress}</span>
               </h3>
               {quantities.length > 1 && (
                 <div role="group" aria-label={t('client.graphOf')} className="flex gap-1 rounded-2xl bg-quiet p-1">
@@ -219,9 +221,9 @@ function Progress({
                       type="button"
                       aria-pressed={each === quantity}
                       onClick={() => setChosen(each)}
-                      className="min-h-11 cursor-pointer rounded-xl px-4 font-semibold focus-visible:outline-3 focus-visible:outline-action aria-pressed:bg-ink aria-pressed:text-white md:text-lg"
+                      className="relative flex min-h-11 cursor-pointer items-center justify-center rounded-xl px-4 font-semibold focus-visible:outline-3 focus-visible:outline-action aria-pressed:bg-ink aria-pressed:text-white md:text-lg"
                     >
-                      {t(`client.quantities.${each}`)}
+                      <QuantityName quantity={each} />
                     </button>
                   ))}
                 </div>
@@ -248,7 +250,9 @@ function Progress({
                     className="flex min-h-14 w-full cursor-pointer items-center justify-between gap-3 rounded-2xl bg-quiet px-4 py-2 text-left focus-visible:outline-3 focus-visible:outline-action"
                   >
                     <span className="min-w-0">
-                      <strong className="block text-lg leading-snug">{formatSets(result.sets, measure, language)}</strong>
+                      <strong className="block text-lg leading-snug">
+                        <SetsDone sets={result.sets} measure={measure} />
+                      </strong>
                       {formatFullDay(result.date, language)}
                     </span>
                     <Pencil role="img" aria-label={t('client.changeResult')} className="size-5 flex-none" />

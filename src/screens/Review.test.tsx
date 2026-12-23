@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { getFunctionName, type FunctionReference } from 'convex/server'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { today, weekStart } from '../lib/dates'
 import { t } from '../test/t'
 import { Review } from './Review'
@@ -71,6 +71,50 @@ it('shows the round and the progress over a chosen time', async () => {
   expect(from()).toBe(weekStart(today()))
   await userEvent.click(button(t('review.spans.ever')))
   expect(from()).toBe('')
+})
+
+describe('the exercises of a review', () => {
+  const results = [{ id: 'r1', date: '2026-01-04', sets: [{ amount: 8, kg: 50 }] }, { id: 'r2', date: '2026-01-05', sets: [{ amount: 8, kg: 60 }] }]
+  const exercise = (name: string, count = 2) => ({ id: name, name, measure: 'reps', results: results.slice(0, count) })
+  const progressOf = (...exercises: object[]) => {
+    backend.queries['reviews:progress'] = { completed: 3, skipped: 1, sets: 12, bodyParts: [], exercises }
+    show()
+  }
+  const row = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) })
+  const open = () => screen.getAllByRole('button', { expanded: true }).map(({ textContent }) => textContent!.slice(0, 3))
+
+  afterEach(() => {
+    delete (window as { matchMedia?: unknown }).matchMedia
+  })
+
+  it('are closed at first, and several can be open', async () => {
+    progressOf(exercise('RDL'), exercise('Row'))
+    expect(row('RDL')).toHaveAccessibleName(/^RDL\s*Ciężar\s*z 50 na 60 kg$/)
+    expect(screen.queryAllByRole('button', { expanded: true })).toEqual([])
+    await userEvent.click(row('RDL'))
+    await userEvent.click(row('Row'))
+    expect(open()).toEqual(['RDL', 'Row'])
+    await userEvent.click(row('RDL'))
+    expect(open()).toEqual(['Row'])
+  })
+
+  it('are open one at a time on a phone', async () => {
+    window.matchMedia = (() => ({
+      matches: true, addEventListener: () => {}, removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia
+    progressOf(exercise('RDL'), exercise('Row'))
+    await userEvent.click(row('RDL'))
+    await userEvent.click(row('Row'))
+    expect(open()).toEqual(['Row'])
+    await userEvent.click(row('Row'))
+    expect(screen.queryAllByRole('button', { expanded: true })).toEqual([])
+  })
+
+  it('have nothing to open after a single result', () => {
+    progressOf(exercise('RDL', 1))
+    expect(screen.getByText('RDL')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /RDL/ })).not.toBeInTheDocument()
+  })
 })
 
 it('names the mesocycle a week belongs to', () => {

@@ -5,13 +5,17 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import { MAX_AMOUNT, MAX_KG, MAX_SETS } from '../../../convex/model/trainings'
 import { Button } from '../../components/Button'
-import { Field } from '../../components/Field'
+import { Field, WithUnit } from '../../components/Field'
 import { Remove } from '../../components/Remove'
 import { SaveButtons } from '../../components/SaveButtons'
 import { today } from '../../lib/dates'
 import type { Exercise, Result } from '../../lib/progress'
+import { QUANTITY_ICONS } from '../../lib/quantityIcons'
 import { useSaving } from '../../lib/useSaving'
 import { INPUT } from '../../components/classes'
+
+/** On a narrow phone the numbers need the room, such as for "102.5" next to "kg". */
+const NUMBER = `${INPUT} px-2! sm:px-4!`
 
 /** A set as typed. */
 type Row = { key: number; amount: string; kg: string }
@@ -45,6 +49,8 @@ export function ResultForm({ exercise, result, onDone }: { exercise: Exercise; r
     setRows(rows.map((row) => (row.key === key ? { ...row, ...part } : row)))
   /** One more set, like the last one. */
   const addRow = () => setRows([...rows, { ...rows.at(-1)!, key: Math.max(...rows.map(({ key }) => key)) + 1 }])
+  const Amount = QUANTITY_ICONS[exercise.measure]
+  const Weight = QUANTITY_ICONS.kg
   const amountLabel = t(`client.quantities.${exercise.measure}`)
 
   return (
@@ -66,10 +72,10 @@ export function ResultForm({ exercise, result, onDone }: { exercise: Exercise; r
           required
           className="md:max-w-xs"
         />
-        <div className="grid max-w-2xl grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_auto] gap-x-2 gap-y-2 sm:gap-x-3">
-          <div aria-hidden className="col-span-full grid grid-cols-subgrid items-end text-sm font-semibold sm:text-base md:text-xl">
-            <span className="col-start-2">{amountLabel}</span>
-            <span>{t('client.weight')}</span>
+        <div className="grid max-w-2xl grid-cols-[auto_minmax(0,1fr)_minmax(0,1.5fr)_auto] sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_auto] gap-x-2 gap-y-2 sm:gap-x-3">
+          <div aria-hidden className="col-span-full grid grid-cols-subgrid items-end">
+            <Amount className="col-start-2 size-5 md:size-6" />
+            <Weight className="size-5 md:size-6" />
           </div>
           {rows.map(({ key, amount, kg }, index) => (
             <div
@@ -91,20 +97,22 @@ export function ResultForm({ exercise, result, onDone }: { exercise: Exercise; r
                 required
                 value={amount}
                 onChange={(event) => change(key, { amount: event.target.value })}
-                className={INPUT}
+                className={NUMBER}
               />
               {/* No inputMode: phone keyboards for decimals have no minus, which assisted sets need. */}
-              <input
-                aria-label={t('client.weight')}
-                type="number"
-                min={-MAX_KG}
-                max={MAX_KG}
-                step="any"
-                placeholder="–"
-                value={kg}
-                onChange={(event) => change(key, { kg: event.target.value })}
-                className={INPUT}
-              />
+              <WithUnit unit="kg">
+                <input
+                  aria-label={t('client.weight')}
+                  type="number"
+                  min={-MAX_KG}
+                  max={MAX_KG}
+                  step="any"
+                  placeholder="–"
+                  value={kg}
+                  onChange={(event) => change(key, { kg: event.target.value })}
+                  className={NUMBER}
+                />
+              </WithUnit>
               <button
                 type="button"
                 aria-label={t('client.removeSet', { number: index + 1 })}
