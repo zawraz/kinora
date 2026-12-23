@@ -67,7 +67,7 @@ beforeEach(() => {
 describe('a client’s start', () => {
   it('shows their trainings without a way to change them, and starts one', async () => {
     setPage([exercise('e1', 'RDL', { results: [LAST_TIME] })])
-    render(<ClientHome id={ME} name="Marek" />)
+    render(<ClientHome id={ME} firstName="Marek" />)
     expect(screen.getByText('Ola')).toBeInTheDocument()
     for (const name of [t('client.addTraining'), t('client.addExercise'), /^Zmień trening/]) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
@@ -83,7 +83,7 @@ describe('a client’s start', () => {
 
   it('skips a training only after asking, and has nothing to start once the cycle is over', async () => {
     setPage([exercise('e1', 'RDL')])
-    const { unmount } = render(<ClientHome id={ME} name="Marek" />)
+    const { unmount } = render(<ClientHome id={ME} firstName="Marek" />)
     expect(screen.getByText('Runda 1 z 2')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: t('cycle.change') })).not.toBeInTheDocument()
     await userEvent.click(button(t('cycle.skip')))
@@ -94,7 +94,7 @@ describe('a client’s start', () => {
 
     setPage([exercise('e1', 'RDL')], { decision: { isSkipped: true, date: '2026-01-05' } })
     Object.assign(backend.queries['trainings:ofClient'] as object, { current: null })
-    render(<ClientHome id={ME} name="Marek" />)
+    render(<ClientHome id={ME} firstName="Marek" />)
     expect(screen.getByText(t('cycle.over'))).toBeInTheDocument()
     expect(screen.getByText('Pominięty 5 sty')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: t('workout.start') })).not.toBeInTheDocument()
@@ -102,7 +102,7 @@ describe('a client’s start', () => {
 
   it('leaves a comment on the training', async () => {
     setPage([exercise('e1', 'RDL')])
-    render(<ClientHome id={ME} name="Marek" />)
+    render(<ClientHome id={ME} firstName="Marek" />)
     await userEvent.click(button('Komentarze: Trening A'))
     await userEvent.click(button(t('comments.add')))
     await userEvent.type(screen.getByLabelText(t('comments.yours')), 'Za ciężko')

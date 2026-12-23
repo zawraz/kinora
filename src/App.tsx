@@ -39,7 +39,7 @@ function SignedIn() {
   if (me.role === 'coach') return <Home />
   const training = trainingId(path)
   if (training) return <Workout key={training} id={training} clientId={me.id} />
-  return <ClientHome id={me.id} name={me.name} />
+  return <ClientHome id={me.id} firstName={me.firstName} />
 }
 
 function Online() {

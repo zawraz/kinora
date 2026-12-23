@@ -1,0 +1,43 @@
+diff --git a/dist/methods/google/server.d.ts b/dist/methods/google/server.d.ts
+index 3ed08e3c64aa98be28b7061c9e10731019dc5c97..4ccc4e1d264b70fe5ed9ac363c3ab05764942474 100644
+--- a/dist/methods/google/server.d.ts
++++ b/dist/methods/google/server.d.ts
+@@ -19,6 +19,7 @@ declare const METHOD_NAME = "google";
+ export declare const vGoogleProfile: import("convex/values").VObject<{
+     name?: string | undefined;
+     email?: string | undefined;
++    givenName?: string | undefined;
+     picture?: string | undefined;
+     hostedDomain?: string | undefined;
+     id: string;
+@@ -41,8 +42,9 @@ export declare const vGoogleProfile: import("convex/values").VObject<{
+      */
+     hostedDomain: import("convex/values").VString<string | undefined, "optional">;
+     name: import("convex/values").VString<string | undefined, "optional">;
++    givenName: import("convex/values").VString<string | undefined, "optional">;
+     picture: import("convex/values").VString<string | undefined, "optional">;
+-}, "required", "id" | "name" | "email" | "picture" | "emailVerified" | "hostedDomain">;
++}, "required", "id" | "name" | "givenName" | "email" | "picture" | "emailVerified" | "hostedDomain">;
+ export type GoogleProfile = Infer<typeof vGoogleProfile>;
+ /**
+  * Map validated Google id_token claims to {@link GoogleProfile}. Google
+diff --git a/dist/methods/google/server.js b/dist/methods/google/server.js
+index 744ca11185f53c38d877351fe66ac91283e799a3..4411da6685a58692d6223ff4beaf8e5231ffc834 100644
+--- a/dist/methods/google/server.js
++++ b/dist/methods/google/server.js
+@@ -33,6 +33,7 @@ export const vGoogleProfile = v.object({
+      */
+     hostedDomain: v.optional(v.string()),
+     name: v.optional(v.string()),
++    givenName: v.optional(v.string()),
+     picture: v.optional(v.string()),
+ });
+ /**
+@@ -50,6 +51,7 @@ export function normalizeGoogleProfile(claims) {
+         emailVerified: claims.email_verified === true,
+         hostedDomain: typeof claims.hd === "string" ? claims.hd : undefined,
+         name: claims.name,
++        givenName: typeof claims.given_name === "string" ? claims.given_name : undefined,
+         picture: claims.picture,
+     };
+ }

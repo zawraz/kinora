@@ -34,7 +34,7 @@ export function Header({ online }: { online: boolean }) {
 /** The user's menu; the settings alone when nobody is signed in or the server hasn't answered. */
 function Account() {
   const me = useQuery(api.users.me)
-  return me ? <UserMenu name={me.name} picture={me.picture} /> : <SettingsButton />
+  return me ? <UserMenu firstName={me.firstName} picture={me.picture} /> : <SettingsButton />
 }
 
 function SettingsButton() {

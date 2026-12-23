@@ -33,7 +33,7 @@ vi.mock('@convex-dev/auth/methods/google/react', () => ({
 const signedInAs = (role: 'coach' | 'client' | null, isAdmin = false) => {
   backend.auth = { isLoading: false, isAuthenticated: true }
   backend.queries = {
-    'users:me': { id: 'u1', name: 'Ola', picture: null, role, isAdmin },
+    'users:me': { id: 'u1', name: 'Ola Nowak', firstName: 'Ola', picture: null, role, isAdmin },
     'billing:current': role && { id: 'free' },
     'coachings:clients': [],
     'coachings:board': [],
@@ -418,7 +418,6 @@ describe('the user’s menu', () => {
 
   it('goes by the first name', () => {
     signedInAs('client')
-    backend.queries['users:me'] = { ...(backend.queries['users:me'] as object), name: 'Ola Nowak' }
     render(<App online />)
     expect(menuButton()).toHaveAccessibleName(`${t('userMenu.label')}: Ola`)
     expect(menuButton()).not.toHaveTextContent('Nowak')
@@ -437,7 +436,7 @@ describe('the user’s menu', () => {
 
   it('has a name for someone without one', () => {
     signedInAs('client')
-    backend.queries['users:me'] = { ...(backend.queries['users:me'] as object), name: null }
+    backend.queries['users:me'] = { ...(backend.queries['users:me'] as object), name: null, firstName: null }
     render(<App online />)
     expect(screen.getByRole('button', { name: t('userMenu.label') })).toBeInTheDocument()
   })

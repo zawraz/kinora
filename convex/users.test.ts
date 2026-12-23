@@ -1,3 +1,4 @@
+import { normalizeGoogleProfile } from '@convex-dev/auth/methods/google/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, internal } from './_generated/api'
 import { setupTest, signInAs } from './test.setup'
@@ -23,7 +24,7 @@ describe('users', () => {
     const t = setupTest()
     const ola = await signInAs(t, { name: 'Ola' })
     const jan = await signInAs(t, { name: 'Jan' })
-    expect(await ola.as.query(api.users.me, {})).toEqual({ id: ola.userId, name: 'Ola', picture: null, role: null, isAdmin: false })
+    expect(await ola.as.query(api.users.me, {})).toEqual({ id: ola.userId, name: 'Ola', firstName: 'Ola', picture: null, role: null, isAdmin: false })
 
     await ola.as.mutation(api.users.chooseRole, { role: 'coach' })
     await ola.as.mutation(api.users.chooseRole, { role: 'coach' })
@@ -70,6 +71,30 @@ describe('users', () => {
     expect(await as.query(api.users.me, {})).toMatchObject({ picture: 'https://example.com/ola.jpg' })
     await signIn()
     expect(await as.query(api.users.me, {})).toMatchObject({ picture: null })
+  })
+
+  it('takes the first name from the Google account at every sign-in', async () => {
+    const t = setupTest()
+    const { userId, as } = await signInAs(t, { name: 'Anna Maria Nowak' })
+    const signIn = (givenName?: string) =>
+      t.mutation(internal.users.onSignIn, {
+        userId,
+        method: { name: 'google', profile: { id: '1', emailVerified: true, givenName } },
+      })
+    // Not signed in since the first name is saved: the first word of the full one.
+    expect(await as.query(api.users.me, {})).toMatchObject({ firstName: 'Anna' })
+    await signIn('Anna Maria')
+    expect(await as.query(api.users.me, {})).toMatchObject({ firstName: 'Anna Maria', name: 'Anna Maria Nowak' })
+    await signIn()
+    expect(await as.query(api.users.me, {})).toMatchObject({ firstName: 'Anna' })
+  })
+
+  it('gets the first name out of what Google sends', () => {
+    // The library leaves it out; see patches/. This fails when an update drops the patch.
+    expect(normalizeGoogleProfile({ sub: '1', name: 'Anna Maria Nowak', given_name: 'Anna Maria' })).toMatchObject({
+      givenName: 'Anna Maria',
+    })
+    expect(normalizeGoogleProfile({ sub: '1' }).givenName).toBeUndefined()
   })
 
   it('has no admins when none are listed', async () => {

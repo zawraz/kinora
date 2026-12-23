@@ -10,10 +10,9 @@ const ITEM =
 const ICON = 'size-5 flex-none md:size-6'
 
 /** The signed-in user in the header, by their first name. It opens a menu with their billing plan, the settings and signing out. */
-export function UserMenu({ name, picture }: { name: string | null; picture: string | null }) {
+export function UserMenu({ firstName, picture }: { firstName: string | null; picture: string | null }) {
   const { t } = useTranslation()
   const { signOut } = useAuthActions()
-  const firstName = name?.trim().split(/\s+/)[0]
   const path = usePath()
   const menuId = useId()
   const planId = useId()
@@ -66,7 +65,7 @@ export function UserMenu({ name, picture }: { name: string | null; picture: stri
         onClick={() => setOpen(!open)}
         className="flex h-11 max-w-full cursor-pointer items-center gap-2 rounded-2xl bg-quiet px-1 text-lg font-semibold focus-visible:outline-3 focus-visible:outline-offset-1 focus-visible:outline-action"
       >
-        <Avatar name={name} picture={picture} />
+        <Avatar name={firstName} picture={picture} />
         {firstName && <span className="max-w-64 truncate">{firstName}</span>}
         <ChevronDown aria-hidden className="mr-1 size-5 flex-none" />
       </button>
