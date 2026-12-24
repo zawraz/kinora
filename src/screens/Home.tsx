@@ -10,8 +10,9 @@ import { useKept } from '../lib/useKept'
 import { useToday } from '../lib/useToday'
 import { ClientCards, SpanSwitch, type Span } from './ClientCards'
 import { NameSheet } from './NameSheet'
+import { Notebook } from './Notebook'
 
-/** Where a coach lands: their clients. What to do next is in the navigation beside it. */
+/** Where a coach lands: their clients, and below them their notebook. What to do next is in the navigation beside it. */
 export function Home() {
   const { t } = useTranslation()
   const clients = useKept(useQuery(api.coachings.board, { weekStart: weekStart(useToday()) }))
@@ -26,6 +27,7 @@ export function Home() {
       )}
       {clients && clients.length > 0 && <SpanSwitch span={span} onChange={setSpan} />}
       {clients && <ClientCards clients={clients} span={span} last={<AddClient />} />}
+      {clients && <Notebook />}
     </Page>
   )
 }

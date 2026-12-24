@@ -19,7 +19,6 @@ import {
   ClipboardCheck,
   GripVertical,
   MessageCircle,
-  NotebookPen,
   Settings,
   type LucideIcon,
 } from 'lucide-react'
@@ -174,7 +173,7 @@ function ClientCard({
       case 'review':
         return { kind, icon: ClipboardCheck, label: t('home.toReview', { number: toReview }), tip: t('home.toReviewTip'), count: toReview, isUrgent: false }
       case 'remarks':
-        return { kind, icon: NotebookPen, label: t('remarks.currentCount', { number: currentCount }), tip: t('home.currentRemarksTip'), count: currentCount, isUrgent: false }
+        return { kind, icon: MessageCircle, label: t('remarks.currentCount', { number: currentCount }), tip: t('home.currentRemarksTip'), count: currentCount, isUrgent: false }
     }
   })
   const top = badges[0]?.kind

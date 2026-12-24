@@ -1,5 +1,5 @@
 import { Check } from 'lucide-react'
-import type { MouseEvent } from 'react'
+import { useId, type MouseEvent } from 'react'
 
 /** Two clicks closer than this, in milliseconds and pixels, are a double click. */
 const DOUBLE_CLICK = { time: 500, distance: 24 }
@@ -23,38 +23,84 @@ function isStray({ currentTarget: row, timeStamp: time, clientX: x, clientY: y, 
   )
 }
 
-/** A row to tick off, with a smaller line under its text. The text of a ticked one is struck through. */
+const FOCUS = 'focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action'
+
+/**
+ * A row to tick off, with a smaller line under its text. The text of a ticked one is struck through.
+ * The whole row ticks, unless it has `opening`: then only the box does, and the words are a button of
+ * their own, which `useFocusAfterLeaving` takes for the one that opens the item's form.
+ */
 export function TickRow({
   text,
   note,
   isTicked,
   onTick,
+  opening,
 }: {
   text: string
   note?: string
   isTicked: boolean
   onTick: () => void
+  /** What a click on the words does, and what a screen reader calls them then. */
+  opening?: { label: string; onOpen: () => void }
 }) {
-  return (
-    <button
-      type="button"
-      role="checkbox"
-      aria-checked={isTicked}
-      onClick={(event) => {
-        if (!isStray(event)) onTick()
-      }}
-      className={`flex min-h-14 w-full cursor-pointer items-center gap-3 border-2 border-ink px-3 py-2 text-left hover:bg-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action ${isTicked ? '' : 'bg-white/70'}`}
+  const textId = useId()
+  const tick = (event: MouseEvent) => {
+    if (!isStray(event)) onTick()
+  }
+  const row = `flex min-h-14 w-full border-2 border-ink text-left ${isTicked ? '' : 'bg-white/70'}`
+  const box = (
+    <span
+      aria-hidden
+      className={`flex size-7 flex-none items-center justify-center border-3 border-ink ${isTicked ? 'bg-ink text-white' : 'bg-white'}`}
     >
-      <span
-        aria-hidden
-        className={`flex size-7 flex-none items-center justify-center border-3 border-ink ${isTicked ? 'bg-ink text-white' : 'bg-white'}`}
+      {isTicked && <Check strokeWidth={4} className="size-4" />}
+    </span>
+  )
+  const words = (
+    <span className="min-w-0 flex-1">
+      <strong id={textId} className={`block text-lg leading-snug wrap-anywhere ${isTicked ? 'line-through' : ''}`}>
+        {text}
+      </strong>{' '}
+      {note}
+    </span>
+  )
+
+  if (!opening) {
+    return (
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={isTicked}
+        onClick={tick}
+        className={`${row} cursor-pointer items-center gap-3 px-3 py-2 hover:bg-white ${FOCUS}`}
       >
-        {isTicked && <Check strokeWidth={4} className="size-4" />}
-      </span>
-      <span className="min-w-0 flex-1">
-        <strong className={`block text-lg leading-snug wrap-anywhere ${isTicked ? 'line-through' : ''}`}>{text}</strong>{' '}
-        {note}
-      </span>
-    </button>
+        {box}
+        {words}
+      </button>
+    )
+  }
+  return (
+    <div className={row}>
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={isTicked}
+        aria-labelledby={textId}
+        onClick={tick}
+        className={`flex flex-none cursor-pointer items-center px-3 hover:bg-white ${FOCUS}`}
+      >
+        {box}
+      </button>
+      <button
+        type="button"
+        data-opener
+        aria-label={opening.label}
+        onClick={opening.onOpen}
+        className={`flex min-w-0 flex-1 cursor-pointer items-center py-2 pr-3 text-left hover:bg-white ${FOCUS}`}
+      >
+        {words}
+      </button>
+    </div>
   )
 }

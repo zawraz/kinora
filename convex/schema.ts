@@ -268,4 +268,12 @@ export default defineSchema({
   })
     .index('by_coachId_and_clientId_and_date', ['coachId', 'clientId', 'date'])
     .index('by_clientId_and_isPublic_and_date', ['clientId', 'isPublic', 'date']),
+
+  // A coach's notebook: things to do, about nobody in particular. Only the coach who wrote them ever
+  // gets them. `tickedAt` is when it was ticked off, which sorts those; missing on open ones.
+  notebookItems: defineTable({
+    coachId: v.id('users'),
+    text: v.string(),
+    tickedAt: v.optional(v.number()),
+  }).index('by_coachId_and_tickedAt', ['coachId', 'tickedAt']),
 })

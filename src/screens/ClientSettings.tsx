@@ -1,5 +1,5 @@
 import { useMutation } from 'convex/react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
 import type { Id } from '../../convex/_generated/dataModel'
@@ -10,7 +10,7 @@ import { Field } from '../components/Field'
 import { SaveButtons } from '../components/SaveButtons'
 import { Sheet } from '../components/Sheet'
 import { useSaving } from '../lib/useSaving'
-import { ARMED_FOR } from '../lib/armed'
+import { useArmed } from '../lib/armed'
 
 /** A client's name as the coach sees it, and ending the coaching. */
 export function ClientSettings({
@@ -78,23 +78,14 @@ function ArmedButton({
   disabled: boolean
   onFire: () => void
 }) {
-  const [isArmed, setIsArmed] = useState(false)
-  useEffect(() => {
-    if (!isArmed) return
-    const timer = setTimeout(() => setIsArmed(false), ARMED_FOR)
-    return () => clearTimeout(timer)
-  }, [isArmed])
+  const { isArmed, press } = useArmed(onFire)
   return (
     <>
       <Button
         look={isArmed ? 'dark' : 'quiet'}
         className="relative self-start overflow-hidden"
         disabled={disabled}
-        onClick={() => {
-          if (!isArmed) return setIsArmed(true)
-          setIsArmed(false)
-          onFire()
-        }}
+        onClick={press}
       >
         {isArmed ? armedLabel : label}
         {/* What is left of the time to press again. */}

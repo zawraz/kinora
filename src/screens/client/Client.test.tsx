@@ -87,6 +87,11 @@ const showPage = (trainings: unknown[] = [{ id: 't1', name: 'Trening A', color: 
 
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
 const sheet = () => within(screen.getByRole('dialog'))
+/** Enters a long text at once: letter by letter takes long, in a form this big, and proves no more. */
+const paste = async (field: HTMLElement, text: string) => {
+  await userEvent.click(field)
+  await userEvent.paste(text)
+}
 
 const BENCH_PRESS = {
   id: 'l1',
@@ -476,20 +481,20 @@ describe('the coach’s own exercises', () => {
     showPage()
     await userEvent.click(button(t('client.addExercise')))
     await userEvent.click(button(t('own.add')))
-    await userEvent.type(sheet().getByLabelText(t('client.exerciseName')), 'Press')
+    await paste(sheet().getByLabelText(t('client.exerciseName')), 'Press')
     await userEvent.click(button('Barki'))
     await userEvent.click(button(t('own.secondary')))
     await userEvent.click(button('Triceps'))
     for (const [trait, value] of [['Sprzęt', 'Sztanga'], ['Rodzaj', 'Siłowe'], ['Poziom', 'Średni'], ['Mechanika', 'Wielostawowe']]) {
       await userEvent.selectOptions(sheet().getByLabelText(trait!), value!)
     }
-    await userEvent.type(sheet().getByLabelText('Krok 1'), 'Stań prosto.')
+    await paste(sheet().getByLabelText('Krok 1'), 'Stań prosto.')
     await userEvent.click(button(t('own.addVideo')))
-    await userEvent.type(sheet().getByLabelText('Film 1'), 'https://vm.tiktok.com/ZM1/')
+    await paste(sheet().getByLabelText('Film 1'), 'https://vm.tiktok.com/ZM1/')
     expect(sheet().getByText(t('own.videoHint'))).toBeInTheDocument()
     expect(sheet().getByLabelText('Film 1')).toBeInvalid()
     await userEvent.clear(sheet().getByLabelText('Film 1'))
-    await userEvent.type(sheet().getByLabelText('Film 1'), 'https://youtu.be/dQw4w9WgXcQ')
+    await paste(sheet().getByLabelText('Film 1'), 'https://youtu.be/dQw4w9WgXcQ')
     // One trait is still missing.
     await userEvent.click(button(t('client.save')))
     expect(backend.mutate).not.toHaveBeenCalled()
