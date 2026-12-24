@@ -1,6 +1,7 @@
 import { Eye, Lock } from 'lucide-react'
 import { useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { EARLIEST_DATE } from '../../../convex/model/dates'
 import { MAX_VISIT_TEXT, VISIT_KINDS, type VisitFields } from '../../../convex/model/visits'
 import { Alert } from '../../components/Alert'
 import { Choice } from '../../components/Choice'
@@ -17,10 +18,13 @@ import { visitProblem } from '../../lib/visits'
 
 /** The headline of "What was done" (`children`), with the switch that shows it to the client or hides it. */
 export function DoneHeadline({
+  name,
   isPublic,
   onChange,
   children,
 }: {
+  /** The visit's, for a screen reader, where there are several switches. */
+  name?: string
   isPublic: boolean
   onChange: (isPublic: boolean) => void
   children: ReactNode
@@ -30,7 +34,7 @@ export function DoneHeadline({
     <div className="flex flex-wrap items-center justify-between gap-x-1 gap-y-2">
       {children}
       <Choice
-        label={t('visits.who')}
+        label={name ? t('visits.whoOf', { name }) : t('visits.who')}
         options={(['private', 'public'] as const).map((value) => ({ value, label: t(`visits.${value}`) }))}
         value={isPublic ? 'public' : 'private'}
         onChange={(value) => onChange(value === 'public')}
@@ -92,6 +96,7 @@ export function VisitSheet({
             label={t('visits.date')}
             type="date"
             value={date}
+            min={EARLIEST_DATE}
             max={now}
             onChange={(event) => change({ date: event.target.value })}
             required
@@ -118,7 +123,10 @@ export function VisitSheet({
               required
               maxLength={MAX_VISIT_TEXT}
               value={done}
-              onChange={(event) => change({ done: event.target.value })}
+              onChange={(event) => {
+                setIsMissing(false)
+                change({ done: event.target.value })
+              }}
               className={`${INPUT} py-3`}
             />
             <Note id={`${id}-done-note`} icon={isPublic ? Eye : Lock}>

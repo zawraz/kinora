@@ -256,6 +256,19 @@ describe('changing the plan', () => {
     await expect(stranger.as.mutation(api.trainings.reorder, { id: trainingId, order: [dips, rdl] })).rejects.toThrow()
   })
 
+  it('lets a result stored with an unlikely year be corrected, with its day or without', async () => {
+    const t = setupTest()
+    const { coach, clientId, exerciseId } = await setupExercise(t)
+    const sets = [{ amount: 8, kg: 80 }]
+    const id = await t.run((ctx) => ctx.db.insert('results', { clientId, exerciseId, date: '0026-12-15', sets }))
+    const update = (date: string) => coach.as.mutation(api.results.update, { id, date, sets: [{ amount: 9, kg: 80 }] })
+    await update('0026-12-15')
+    expect(await t.run((ctx) => ctx.db.get('results', id))).toMatchObject({ date: '0026-12-15', sets: [{ amount: 9 }] })
+    await expect(update('0025-12-15')).rejects.toThrow('INVALID_DATE')
+    await update('2026-12-15')
+    await expect(update('0026-12-15')).rejects.toThrow('INVALID_DATE')
+  })
+
   it('refuses what makes no sense', async () => {
     const t = setupTest()
     const { coach, clientId, trainingId, exerciseId } = await setupExercise(t)
@@ -266,6 +279,7 @@ describe('changing the plan', () => {
     await expect(coach.as.mutation(api.exercises.create, { trainingId, fields: { ...RDL, note: 'x'.repeat(501) } })).rejects.toThrow('TOO_LONG')
     await expect(result('2026-02-30', [{ amount: 1, kg: null }])).rejects.toThrow('INVALID_DATE')
     await expect(result('today', [{ amount: 1, kg: null }])).rejects.toThrow('INVALID_DATE')
+    await expect(result('0026-12-15', [{ amount: 1, kg: null }])).rejects.toThrow('INVALID_DATE')
     await expect(result(WEEK, [])).rejects.toThrow('INVALID_SETS')
     await expect(result(WEEK, [{ amount: 1.5, kg: null }])).rejects.toThrow('INVALID_SETS')
     await expect(result(WEEK, [{ amount: 1, kg: Infinity }])).rejects.toThrow('INVALID_SETS')

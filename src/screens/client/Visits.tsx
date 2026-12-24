@@ -31,6 +31,9 @@ type Visit = FunctionReturnType<typeof api.visits.ofClient>['page'][number]
 /** What a client gets of a visit. */
 type PublicVisit = FunctionReturnType<typeof api.visits.mine>['page'][number]
 
+/** The visit that was saved last, and its day. */
+type Saved = { id: Id<'visits'>; date: string }
+
 /** How many visits come at a time. */
 const AT_ONCE = 10
 const LIST = 'grid gap-4 md:gap-6 lg:grid-cols-2'
@@ -40,19 +43,26 @@ export function ClientVisits({ clientId }: { clientId: string }) {
   const { t } = useTranslation()
   const about = useQuery(api.visits.about, { clientId })
   const [isAdding, setIsAdding] = useState(false)
+  const [saved, setSaved] = useState<Saved | null>(null)
   if (about === undefined) return <Message>{t('backend.connecting')}</Message>
   if (about === null) return <ClientNotFound onBack={goBack} />
   const { id, name, firstName } = about
+  const openNew = () => {
+    setSaved(null)
+    setIsAdding(true)
+  }
   return (
     <Page>
       <ClientHeader
         name={t('visits.title')}
         text={name ?? t('home.noName')}
-        action={<Button onClick={() => setIsAdding(true)}>{t('visits.add')}</Button>}
+        action={<Button onClick={openNew}>{t('visits.add')}</Button>}
         onBack={goBack}
       />
-      <VisitsToChange clientId={id} firstName={firstName} />
-      {isAdding && <NewVisit clientId={id} firstName={firstName} onClose={() => setIsAdding(false)} />}
+      <VisitsToChange clientId={id} firstName={firstName} saved={saved} onSaved={setSaved} />
+      {isAdding && (
+        <NewVisit clientId={id} firstName={firstName} onSaved={setSaved} onClose={() => setIsAdding(false)} />
+      )}
     </Page>
   )
 }
@@ -113,40 +123,80 @@ function LastVisitBlock({ visit, path }: { visit: Omit<PublicVisit, 'id'> | null
   )
 }
 
-function NewVisit({ clientId, firstName, onClose }: { clientId: Id<'users'>; firstName: string | null; onClose: () => void }) {
+function NewVisit({
+  clientId,
+  firstName,
+  onSaved,
+  onClose,
+}: {
+  clientId: Id<'users'>
+  firstName: string | null
+  onSaved: (saved: Saved) => void
+  onClose: () => void
+}) {
   const create = useMutation(api.visits.create)
   const [empty] = useState<VisitFields>(() => ({ date: today(), kind: VISIT_KINDS[0]!, done: '', next: '', isPublic: false }))
   return (
     <VisitSheet
       visit={empty}
       firstName={firstName}
-      onSave={(changes) => create({ clientId, ...empty, ...changes })}
+      onSave={async (changes) => {
+        const visit = { ...empty, ...changes }
+        onSaved({ id: await create({ clientId, ...visit }), date: visit.date })
+      }}
       onClose={onClose}
     />
   )
 }
 
 /** The coach's list. A visit whose form is open stays until it is closed. */
-function VisitsToChange({ clientId, firstName }: { clientId: Id<'users'>; firstName: string | null }) {
+function VisitsToChange({
+  clientId,
+  firstName,
+  saved,
+  onSaved,
+}: {
+  clientId: Id<'users'>
+  firstName: string | null
+  saved: Saved | null
+  onSaved: (saved: Saved | null) => void
+}) {
   const { t } = useTranslation()
+  const now = useToday()
   const { results, status, loadMore } = usePaginatedQuery(api.visits.ofClient, { clientId }, { initialNumItems: AT_ONCE })
-  const { list, rest, leave } = useFocusAfterLeaving<HTMLDivElement>()
+  const { list, rest, leave, keep } = useFocusAfterLeaving<HTMLDivElement>()
   const [changed, setChanged] = useState<Id<'visits'> | null>(null)
   const [said, setSaid] = useState('')
   const open = useOpenItem(results, changed)
   const shown = withOpen(results, open, 'newest')
   const update = useMutation(api.visits.update)
   const remove = useMutation(api.visits.remove)
+  // Its day may be older than those loaded so far; it is then nowhere to be seen.
+  const isOutOfSight =
+    saved !== null && (status === 'CanLoadMore' || status === 'LoadingMore') && !results.some(({ id }) => id === saved.id)
+
+  const change = (id: Id<'visits'>) => {
+    onSaved(null)
+    setChanged(id)
+  }
 
   return (
     <div ref={rest} tabIndex={-1} className="flex flex-col gap-6 outline-none">
       <Said text={said} />
+      <p
+        role="status"
+        className={
+          isOutOfSight ? 'sticky top-[calc(var(--spacing-header)+0.75rem)] z-10 slab bg-panel p-4 text-lg md:self-start' : 'sr-only'
+        }
+      >
+        {isOutOfSight && t('visits.savedUnder', { date: formatPastDay(saved.date, now, currentLanguage()) })}
+      </p>
       {shown.length === 0 && status === 'Exhausted' && <p className="text-lg">{t('visits.none')}</p>}
       {shown.length > 0 && (
         <ul ref={list} className={LIST}>
           {shown.map((visit, index) => (
             <li key={visit.id} data-id={visit.id} tabIndex={-1} className="min-w-0 outline-none">
-              <VisitToChange clientId={clientId} visit={visit} isLatest={index === 0} onChange={() => setChanged(visit.id)} />
+              <VisitToChange clientId={clientId} visit={visit} isLatest={index === 0} onChange={() => change(visit.id)} />
             </li>
           ))}
         </ul>
@@ -157,7 +207,10 @@ function VisitsToChange({ clientId, firstName }: { clientId: Id<'users'>; firstN
           key={open.id}
           visit={open}
           firstName={firstName}
-          onSave={(changes) => update({ id: open.id, ...changes })}
+          onSave={async (changes) => {
+            await update({ id: open.id, ...changes })
+            onSaved({ id: open.id, date: changes.date ?? open.date })
+          }}
           onRemove={async () => {
             setSaid('')
             await leave(open.id, async () => {
@@ -170,7 +223,10 @@ function VisitsToChange({ clientId, firstName }: { clientId: Id<'users'>; firstN
             })
             setSaid(t('visits.wasRemoved'))
           }}
-          onClose={() => setChanged(null)}
+          onClose={() => {
+            keep(open.id)
+            setChanged(null)
+          }}
         />
       )}
     </div>
@@ -203,6 +259,8 @@ function VisitToChange({
     (error) => visitProblem(error, t),
   )
   const failure = problem ?? (state === 'failed' ? t('client.failed') : null)
+  /** For a screen reader; two visits may be on one day. */
+  const name = `${formatPastDay(visit.date, now, currentLanguage())}, ${t(`visits.kinds.${visit.kind}`)}`
 
   return (
     <VisitCard
@@ -211,7 +269,8 @@ function VisitToChange({
       action={
         <button
           type="button"
-          aria-label={t('visits.change', { name: formatPastDay(visit.date, now, currentLanguage()) })}
+          data-opener
+          aria-label={t('visits.change', { name })}
           className={`h-12 ${ICON_BUTTON}`}
           onClick={onChange}
         >
@@ -221,6 +280,7 @@ function VisitToChange({
     >
       <div className="flex flex-col gap-2">
         <DoneHeadline
+          name={name}
           isPublic={visit.isPublic}
           onChange={(isPublic) => {
             if (isPublic !== visit.isPublic) void save(isPublic)

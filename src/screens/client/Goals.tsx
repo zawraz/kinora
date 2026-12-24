@@ -181,7 +181,7 @@ function GoalsToTick({
 }) {
   const { t } = useTranslation()
   const now = useToday()
-  const { list, rest, leave } = useFocusAfterLeaving<HTMLDivElement>()
+  const { list, rest, leave, keep } = useFocusAfterLeaving<HTMLDivElement>()
   const [changed, setChanged] = useState<Id<'goals'> | null>(null)
   const open = useOpenItem(goals, changed)
   const shown = withOpen(goals, open, 'newest')
@@ -211,6 +211,7 @@ function GoalsToTick({
               {canChange && (
                 <button
                   type="button"
+                  data-opener
                   aria-label={t('goals.change', { name: goal.text })}
                   className={ICON_BUTTON}
                   onClick={() => setChanged(goal.id)}
@@ -232,7 +233,10 @@ function GoalsToTick({
             await leave(open.id, () => remove({ id: open.id }))
             onSay(t('goals.wasRemoved'))
           }}
-          onClose={() => setChanged(null)}
+          onClose={() => {
+            keep(open.id)
+            setChanged(null)
+          }}
         />
       )}
     </div>

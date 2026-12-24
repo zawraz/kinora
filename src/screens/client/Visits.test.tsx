@@ -15,6 +15,8 @@ const backend = vi.hoisted(() => ({
   about: undefined as unknown,
   last: undefined as unknown,
   visits: [] as unknown[],
+  /** The optimistic changes that wait for their answer. */
+  waiting: [] as ((visits: unknown[]) => unknown[])[],
   status: 'Exhausted',
   asked: [] as [string, unknown][],
   loadMore: vi.fn(),
@@ -22,17 +24,20 @@ const backend = vi.hoisted(() => ({
 }))
 vi.mock('convex/react', async (original) => {
   const run = (name: string) => (args: unknown) => backend.mutate(name, args)
-  /** Like the real one: the change shows at once and is taken back when it is answered or refused. */
+  /** Like the real one: the change shows over what the server has until it is answered or refused. */
   const optimistic = (name: string, update: Update) => async (args: unknown) => {
-    const before = backend.visits
-    const getAllQueries = () => [{ args: { clientId: 'u2', paginationOpts: {} }, value: { page: before } }]
-    const setQuery = (_: unknown, __: unknown, { page }: { page: unknown[] }) => void (backend.visits = page)
-    update({ getAllQueries, setQuery }, args)
+    const apply = (visits: unknown[]) => {
+      let changed = visits
+      const getAllQueries = () => [{ args: { clientId: 'u2', paginationOpts: {} }, value: { page: visits } }]
+      const setQuery = (_: unknown, __: unknown, { page }: { page: unknown[] }) => void (changed = page)
+      update({ getAllQueries, setQuery }, args)
+      return changed
+    }
+    backend.waiting.push(apply)
     try {
       return await run(name)(args)
-    } catch (error) {
-      backend.visits = before
-      throw error
+    } finally {
+      backend.waiting = backend.waiting.filter((each) => each !== apply)
     }
   }
   return {
@@ -44,7 +49,8 @@ vi.mock('convex/react', async (original) => {
     },
     usePaginatedQuery: (query: FunctionReference<'query'>, args: unknown) => {
       backend.asked.push([getFunctionName(query), args])
-      return { results: backend.visits, status: backend.status, loadMore: backend.loadMore }
+      const results = backend.waiting.reduce((visits, apply) => apply(visits), backend.visits)
+      return { results, status: backend.status, loadMore: backend.loadMore }
     },
     useMutation: (mutation: FunctionReference<'mutation'>) => {
       const name = getFunctionName(mutation)
@@ -58,7 +64,7 @@ const visit = (id: string, date: string, fields: Partial<Visit> = {}): Visit => 
   id, at: Number(id), date, kind: 'consultation', done: `Opis ${id}`, next: '', isPublic: false, ...fields,
 })
 const button = (name: string) => screen.getByRole('button', { name })
-const pencil = (day: string) => button(t('visits.change', { name: day }))
+const pencil = (day: string) => screen.getByRole('button', { name: new RegExp(`^${t('visits.change', { name: day })},`) })
 const done = () => screen.getByLabelText(t('visits.done'))
 const next = () => screen.getByLabelText(t('visits.forNext'))
 const card = (text: string) => screen.getByText(text).closest('li')!
@@ -81,6 +87,7 @@ beforeEach(() => {
     visit('2', '2020-01-01'),
   ]
   backend.status = 'Exhausted'
+  backend.waiting = []
   backend.asked = []
   backend.loadMore.mockReset()
   backend.mutate.mockReset().mockResolvedValue(null)
@@ -132,6 +139,37 @@ describe('the coach’s list', () => {
     await userEvent.click(within(card('Opis 3')).getByRole('button', { name: t('visits.private') }))
     expect(within(card('Opis 3')).getByRole('alert')).toHaveTextContent(t('client.failed'))
     expect(isOn(card('Opis 3'), t('visits.public'))).toBe(true)
+  })
+
+  it('takes two quick presses in their order, also when the first one fails', async () => {
+    for (const first of [null, new Error('offline')]) {
+      backend.mutate.mockReset()
+      const { rerender, unmount } = render(show())
+      const answers = [Promise.withResolvers<null>(), Promise.withResolvers<null>()]
+      for (const { promise } of answers) backend.mutate.mockReturnValueOnce(promise)
+      const press = (name: string) => userEvent.click(within(card('Opis 1')).getByRole('button', { name }))
+      await press(t('visits.public'))
+      rerender(show())
+      await press(t('visits.private'))
+      rerender(show())
+      expect(backend.mutate.mock.calls.map(([, { isPublic }]) => isPublic)).toEqual([true, false])
+      expect(isOn(card('Opis 1'), t('visits.private'))).toBe(true)
+      await act(async () => (first ? answers[0]!.reject(first) : answers[0]!.resolve(null)))
+      expect(isOn(card('Opis 1'), t('visits.private'))).toBe(true)
+      await act(async () => answers[1]!.resolve(null))
+      expect(isOn(card('Opis 1'), t('visits.private'))).toBe(true)
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      unmount()
+    }
+  })
+
+  it('tells the buttons of two visits on one day apart for a screen reader', () => {
+    backend.visits = [visit('2', '2020-03-03', { kind: 'massage' }), visit('1', '2020-03-03')]
+    render(show())
+    for (const name of ['3 marca 2020, Masaż', '3 marca 2020, Konsultacja']) {
+      expect(button(t('visits.change', { name }))).toBeInTheDocument()
+      expect(screen.getByRole('group', { name: t('visits.whoOf', { name }) })).toBeInTheDocument()
+    }
   })
 
   it('steps back to the older ones, with the focus on the first of them, for the client too', async () => {
@@ -188,6 +226,7 @@ describe('a new visit', () => {
     expect(backend.mutate).not.toHaveBeenCalled()
 
     await userEvent.type(done(), 'Plecy')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     await userEvent.type(next(), 'Bark')
     await userEvent.click(within(dialog()).getByRole('button', { name: t('visits.kinds.massage') }))
     await userEvent.click(within(dialog()).getByRole('button', { name: t('visits.public') }))
@@ -201,6 +240,42 @@ describe('a new visit', () => {
     expect(backend.mutate).toHaveBeenLastCalledWith('visits:create', {
       clientId: id, date: today(), kind: 'massage', done: '  Plecy', next: 'Bark', isPublic: true,
     })
+  })
+
+  it('refuses a year typed as 26, and says so when only the server does', async () => {
+    render(show())
+    await userEvent.click(button(t('visits.add')))
+    await userEvent.type(done(), 'Bark')
+    const date = screen.getByLabelText(t('visits.date'))
+    fireEvent.change(date, { target: { value: '0026-12-01' } })
+    expect(date).toBeInvalid()
+    await userEvent.click(button(t('client.save')))
+    expect(backend.mutate).not.toHaveBeenCalled()
+    backend.mutate.mockRejectedValueOnce(new ConvexError({ code: 'INVALID_DATE' }))
+    fireEvent.submit(done().closest('form')!)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Wybierz dzień od roku 2000 do dziś.')
+  })
+
+  it('is said to be saved when it is older than those loaded, until it is loaded too', async () => {
+    const line = () => screen.queryByText('Zapisano pod datą 5 grudnia 2019.')
+    const add = async () => {
+      await userEvent.click(button(t('visits.add')))
+      await userEvent.type(done(), 'Bark')
+      fireEvent.change(screen.getByLabelText(t('visits.date')), { target: { value: '2019-12-05' } })
+      backend.mutate.mockResolvedValueOnce('7')
+      await userEvent.click(button(t('client.save')))
+    }
+    const { rerender } = render(show())
+    // All are loaded, so it is about to be there.
+    await add()
+    expect(line()).not.toBeInTheDocument()
+    backend.status = 'CanLoadMore'
+    await add()
+    expect(line()).toHaveAttribute('role', 'status')
+    expect(line()).not.toHaveClass('sr-only')
+    backend.visits = [...backend.visits, visit('7', '2019-12-05')]
+    rerender(show())
+    expect(line()).not.toBeInTheDocument()
   })
 
   it('has words for a client without a name', async () => {
@@ -286,6 +361,70 @@ describe('changing a visit', () => {
     await userEvent.click(button(t('visits.remove')))
     await userEvent.click(button(t('visits.remove')))
     expect(screen.getByRole('alert')).toHaveTextContent(t('client.failed'))
+  })
+})
+
+describe('the focus after the form of a visit closes', () => {
+  const save = async (date: string) => {
+    fireEvent.change(screen.getByLabelText(t('visits.date')), { target: { value: date } })
+    await userEvent.click(button(t('client.save')))
+  }
+
+  it('stays on its pencil when it moves down, whether the list or the answer comes first', async () => {
+    const moved = () => [visit('1', '2020-02-02'), visit('3', '2020-01-15'), visit('2', '2020-01-01')]
+    const first = backend.visits
+    for (const isListFirst of [true, false]) {
+      backend.visits = first
+      const { rerender, unmount } = render(show())
+      await userEvent.click(pencil('3 marca 2020'))
+      if (isListFirst) {
+        backend.mutate.mockImplementationOnce(async () => {
+          backend.visits = moved()
+          rerender(show())
+        })
+      }
+      await save('2020-01-15')
+      if (!isListFirst) {
+        // As a browser does when the element with the focus moves.
+        ;(document.activeElement as HTMLElement).blur()
+        backend.visits = moved()
+        rerender(show())
+      }
+      expect(pencil('15 stycznia 2020')).toHaveFocus()
+      unmount()
+    }
+  })
+
+  it('goes to the next visit when it is out of the loaded ones, which is said on the screen', async () => {
+    backend.status = 'CanLoadMore'
+    const { rerender } = render(show())
+    await userEvent.click(pencil('2 lutego 2020'))
+    await save('2019-12-05')
+    backend.visits = backend.visits.filter((each) => (each as Visit).id !== '1')
+    rerender(show())
+    expect(card('Opis 2')).toHaveFocus()
+    expect(screen.getByText('Zapisano pod datą 5 grudnia 2019.')).toBeInTheDocument()
+    await userEvent.click(pencil('3 marca 2020'))
+    expect(screen.queryByText(/^Zapisano/)).not.toBeInTheDocument()
+  })
+
+  it('goes to the next visit when it was deleted elsewhere', async () => {
+    const { rerender } = render(show())
+    await userEvent.click(pencil('3 marca 2020'))
+    backend.visits = backend.visits.slice(1)
+    rerender(show())
+    await userEvent.click(button(t('client.cancel')))
+    expect(card('Opis 1')).toHaveFocus()
+  })
+
+  it('isn’t taken back once the person has moved on', async () => {
+    const { rerender } = render(show())
+    await userEvent.click(pencil('3 marca 2020'))
+    await userEvent.click(button(t('client.cancel')))
+    await userEvent.click(document.body)
+    backend.visits = backend.visits.slice(1)
+    rerender(show())
+    expect(document.body).toHaveFocus()
   })
 })
 

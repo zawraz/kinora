@@ -86,6 +86,7 @@ describe('a client’s visits', () => {
       [{ next: long }, 'TOO_LONG'],
       [{ date: '2026-02-30' }, 'INVALID_DATE'],
       [{ date: later }, 'INVALID_DATE'],
+      [{ date: '0026-12-01' }, 'INVALID_DATE'],
     ]
     for (const [fields, error] of wrong) await expect(add(fields)).rejects.toThrow(error)
     const id = await add({ done: 'x'.repeat(MAX_VISIT_TEXT) })
@@ -186,7 +187,13 @@ describe('who may read and change visits', () => {
     expect(await t.query(api.visits.myLast, {})).toBeNull()
     expect(await t.query(api.visits.last, { clientId })).toBeNull()
     expect(await t.query(api.visits.about, { clientId })).toBeNull()
-    await expect(t.mutation(api.visits.remove, { id: ids[0]! })).rejects.toThrow('VISIT_NOT_FOUND')
+    const fields = { clientId, date: '2026-12-01', kind: 'massage' as const, done: 'X', next: '', isPublic: true }
+    await expect(t.mutation(api.visits.create, fields)).rejects.toThrow('NOT_YOUR_CLIENT')
+    for (const id of ids) {
+      await expect(t.mutation(api.visits.update, { id, isPublic: true })).rejects.toThrow('VISIT_NOT_FOUND')
+      await expect(t.mutation(api.visits.remove, { id })).rejects.toThrow('VISIT_NOT_FOUND')
+    }
+    expect(texts(await all.list())).toEqual(['Prywatna', 'Publiczna'])
     expect(await all.coach.as.query(api.visits.about, { clientId: 'nobody' })).toBeNull()
   })
 

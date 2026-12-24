@@ -1,7 +1,7 @@
 import { ConvexError, v, type Infer } from 'convex/values'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
-import { checkDate } from './dates'
+import { checkEnteredDate } from './dates'
 import { checkText, clientOfCoach, requireTrainingClient } from './trainings'
 import { currentUser } from './users'
 
@@ -82,6 +82,6 @@ const EARLIEST_ZONE_MS = 14 * 60 * 60 * 1000
 /** A day that has come at least somewhere: where the coach is, only their own clock knows. */
 export function checkVisitDate(date: string): string {
   const latest = new Date(Date.now() + EARLIEST_ZONE_MS).toISOString().slice(0, 10)
-  if (checkDate(date) > latest) throw new ConvexError({ code: 'INVALID_DATE' })
+  if (checkEnteredDate(date) > latest) throw new ConvexError({ code: 'INVALID_DATE' })
   return date
 }
