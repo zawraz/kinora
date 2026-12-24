@@ -53,6 +53,8 @@ export function ClientSettings({
             required
             pattern=".*\S.*"
             maxLength={MAX_NAME}
+            // What would be typed meanwhile would be lost; `disabled` would lose the focus.
+            readOnly={state === 'saving'}
           />
           <p>{t('home.clientNameHint')}</p>
         </div>
@@ -91,7 +93,7 @@ function ArmedButton({
   disabled: boolean
   onFire: () => void
 }) {
-  const { isArmed, press, time } = useArmed(onFire, ARMED_TO_READ)
+  const { isArmed, press, onKeyDown, time } = useArmed(onFire, ARMED_TO_READ)
   const button = useRef<HTMLButtonElement>(null)
   const pressedAt = useRef(0)
   useLayoutEffect(() => {
@@ -112,8 +114,10 @@ function ArmedButton({
       <Button
         ref={button}
         look={isArmed ? 'dark' : 'quiet'}
-        className="relative self-start overflow-hidden"
+        // The padding keeps a label of two lines off the bar; one line has more room than that anyway.
+        className="relative self-start overflow-hidden py-2.5"
         disabled={disabled}
+        onKeyDown={onKeyDown}
         onClick={() => {
           pressedAt.current = button.current!.getBoundingClientRect().top
           press()

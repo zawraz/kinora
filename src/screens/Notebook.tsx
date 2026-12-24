@@ -152,13 +152,14 @@ function ClearTicked({
 }) {
   const { t } = useTranslation()
   const upTo = useRef(newest)
-  const { isArmed, press, time } = useArmed(() => onClear(upTo.current))
+  const { isArmed, press, onKeyDown, time } = useArmed(() => onClear(upTo.current))
   const armed = t('notebook.clearArmed')
   return (
     <>
       <button
         type="button"
         aria-disabled={isSaving}
+        onKeyDown={onKeyDown}
         onClick={() => {
           if (isSaving) return
           if (!isArmed) upTo.current = newest
