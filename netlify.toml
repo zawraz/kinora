@@ -57,6 +57,16 @@
   status = 200
 
 [[redirects]]
+  from = "/report"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/report/*"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
   from = "/join/*"
   to = "/index.html"
   status = 200

@@ -1,0 +1,33 @@
+import { useQuery } from 'convex/react'
+import { CircleAlert, ClipboardList } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { api } from '../../convex/_generated/api'
+import { openWeek } from '../../convex/model/reports'
+import { Badge } from '../components/Badge'
+import { WayIn, WaysIn } from '../components/WayIn'
+import { openPart, REPORT } from '../lib/path'
+import { useToday } from '../lib/useToday'
+
+/** Under a client's trainings: the ways in to the rest of their pages. */
+export function WeekAndBody({ hasCoach }: { hasCoach: boolean }) {
+  const { t } = useTranslation()
+  const week = openWeek(useToday())
+  const mine = useQuery(api.reports.mine, week === null ? 'skip' : { weekStart: week })
+  // A report is due only when there is a coach to read it, and stays so until it is sent or its time is over.
+  const isDue = hasCoach && mine?.report === null
+
+  return (
+    <section className="flex flex-col gap-4 max-lg:pb-6">
+      <h2 className="text-2xl font-bold md:text-3xl">{t('report.weekAndBody')}</h2>
+      <WaysIn>
+        <WayIn
+          icon={ClipboardList}
+          title={t('report.title')}
+          badge={isDue && <Badge icon={CircleAlert} word={t('report.due')} isDark />}
+          isUrgent={isDue}
+          onOpen={() => openPart(REPORT)}
+        />
+      </WaysIn>
+    </section>
+  )
+}

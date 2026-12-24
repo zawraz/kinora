@@ -1,12 +1,15 @@
 import { useQuery } from 'convex/react'
+import { CircleAlert, ClipboardList } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
+import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
 import { Message } from '../../components/Message'
+import { WayIn, WaysIn } from '../../components/WayIn'
 import { currentLanguage } from '../../i18n'
 import { formatWeek, today, weekStart } from '../../lib/dates'
-import { goTo, HOME, type ClientPart } from '../../lib/path'
+import { clientPath, goTo, HOME, openPart, type ClientPart } from '../../lib/path'
 import { hasTrainings } from '../../lib/plan'
 import type { ClientPage } from '../../lib/progress'
 import { useKept } from '../../lib/useKept'
@@ -50,15 +53,31 @@ export function Client({ id, part }: { id: string; part: ClientPart }) {
         text={t('client.week', { week: formatWeek(week, currentLanguage()) })}
         onBack={() => goTo(HOME)}
       />
-      {part === 'about' && (
-        <section className="flex flex-col gap-4">
-          <h2 className="text-2xl font-bold md:text-3xl">{t('client.parts.about')}</h2>
-          <p className="text-lg">{t('client.aboutEmpty')}</p>
-        </section>
-      )}
+      {part === 'about' && <About clientId={client.id} />}
       {part === 'plan' && <CurrentPlan client={client} onShow={setStep} />}
       {part === 'comments' && <ClientComments clientId={client.id} />}
     </main>
+  )
+}
+
+/** The ways in to what the client tells their coach besides the trainings. */
+function About({ clientId }: { clientId: string }) {
+  const { t } = useTranslation()
+  const worse = useQuery(api.reports.newest, { clientId })?.worse.length ?? 0
+
+  return (
+    <section className="flex flex-col gap-4">
+      <h2 className="text-2xl font-bold md:text-3xl">{t('client.parts.about')}</h2>
+      <WaysIn>
+        <WayIn
+          icon={ClipboardList}
+          title={t('report.title')}
+          badge={worse > 0 && <Badge icon={CircleAlert} count={worse} label={t('report.worseCount', { number: worse })} isDark />}
+          isUrgent={worse > 0}
+          onOpen={() => openPart(clientPath(clientId, 'report'))}
+        />
+      </WaysIn>
+    </section>
   )
 }
 

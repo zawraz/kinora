@@ -647,3 +647,26 @@ describe('a coach’s clients', () => {
     expect(screen.getByText(t('home.noCoach'))).toBeInTheDocument()
   })
 })
+
+describe('the weekly report', () => {
+  it('has pages of its own for the client, and one below the client for the coach', () => {
+    signedInAs('client')
+    backend.queries['reports:mine'] = { report: null, last: null }
+    backend.queries['reports:ofClient'] = { name: 'Ola', reports: [] }
+    window.history.replaceState(null, '', '/report')
+    const { unmount } = render(<App online />)
+    expect(screen.getByRole('heading', { level: 1, name: t('report.title') })).toBeInTheDocument()
+    unmount()
+    window.history.replaceState(null, '', '/report/earlier')
+    const earlier = render(<App online />)
+    expect(screen.getByRole('heading', { level: 1, name: t('report.yourEarlier') })).toBeInTheDocument()
+    earlier.unmount()
+
+    signedInAs('coach')
+    backend.queries['reports:ofClient'] = { name: 'Marek', reports: [] }
+    window.history.replaceState(null, '', '/clients/u2/report')
+    render(<App online />)
+    expect(screen.getByRole('heading', { level: 1, name: t('report.title') })).toBeInTheDocument()
+    expect(screen.getByText('Marek')).toBeInTheDocument()
+  })
+})

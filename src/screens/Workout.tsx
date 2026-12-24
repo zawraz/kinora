@@ -7,6 +7,8 @@ import { api } from '../../convex/_generated/api'
 import { MAX_AMOUNT, MAX_KG } from '../../convex/model/trainings'
 import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
+import { Peek } from '../components/Peek'
+import { ProgressBar } from '../components/ProgressBar'
 import { Ruler, type Scale } from '../components/Ruler'
 import { QuestionMark } from '../components/QuestionMark'
 import { Sheet } from '../components/Sheet'
@@ -166,17 +168,7 @@ function Deck({ page, training, day }: { page: ClientPage; training: Training; d
             {exercise ? t('workout.exercise', { number: index + 1, all: exercises.length }) : t('workout.end')}
           </p>
           {exercise && (
-            <div
-              role="progressbar"
-              aria-label={t('workout.progress')}
-              aria-valuemin={0}
-              aria-valuemax={exercises.length}
-              aria-valuenow={finished}
-              aria-valuetext={t('client.ofAll', { done: finished, all: exercises.length })}
-              className="mt-2 flex h-3 w-40 overflow-hidden border-2 border-ink bg-white md:mt-3 md:h-4 md:w-64"
-            >
-              <span className="bg-ink transition-[width]" style={{ width: `${(100 * finished) / exercises.length}%` }} />
-            </div>
+            <ProgressBar label={t('workout.progress')} done={finished} all={exercises.length} className="mt-2 md:mt-3" />
           )}
         </div>
         <Button look="quiet" className="flex-none" onClick={goBack}>
@@ -448,18 +440,6 @@ function Card({
       {isOpen && (
         <ExerciseSheet trainingId={trainingId} exercise={exercise} viewer="client" onClose={() => setIsOpen(false)} />
       )}
-    </div>
-  )
-}
-
-/**
- * The top edge of a card further down the deck: a thin strip with a small name. The card in front
- * covers the rest, as it comes later on the page.
- */
-function Peek({ name, className }: { name: string; className: string }) {
-  return (
-    <div aria-hidden className={`relative truncate border-3 border-b-0 border-ink px-3 pt-0.5 pb-3 text-xs leading-4 font-semibold ${className}`}>
-      {name}
     </div>
   )
 }

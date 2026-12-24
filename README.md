@@ -62,13 +62,15 @@ Coaches move around with a pane beside the page, which folds to icons, or a foot
 
 A coach opens a client from their list, one part at a time:
 
-- **About**, at `/clients/<id>`.
+- **About**, at `/clients/<id>`: the ways in to what the client tells the coach besides the trainings. Now it is the weekly report, at `/clients/<id>/report`.
 - **Current plan**, at `/clients/<id>/plan`: the client's trainings with the progress in every exercise, and the week on a body map. The coach changes the plan and enters results there.
 - **Comments**, at `/clients/<id>/comments`: the new ones, then the earlier ones with the coach's replies.
 
 A page opened from About gets an address below the client's too: add it to `CLIENT_PAGES` in `src/lib/path.ts` and to `src/App.tsx`, and the navigation stays with About marked.
 
 A client sees the same trainings on their start screen, without the buttons that change the plan. Starting one opens it card by card, at `/trainings/<id>`: every set is saved as soon as it is entered, so a training can be left and picked up again the same day.
+
+Clients also fill in a **weekly report**, at `/report`: how they felt, recovered, slept and ate. A week goes from Monday to Sunday, and its report is open from that Sunday to the end of Wednesday, where the client is. Their earlier reports are at `/report/earlier`.
 
 Only the client and their current coach can see any of it. `trainingClient` in `convex/model/trainings.ts` is the one place that decides, and `MAY` next to it says who may do what:
 
@@ -78,9 +80,11 @@ Only the client and their current coach can see any of it. `trainingClient` in `
 | Enter, change and delete results | yes | yes |
 | Complete or skip a training | no | yes |
 | Comment on an exercise or a training | replies only | yes |
+| Fill in the weekly report | no | yes |
 
 Everyone changes and deletes only their own `comments`. Deleting a comment deletes its replies too.
 
+- `reports` has one report per client and week. `openWeek` in `convex/model/reports.ts` says which week can be filled in, and the server checks it with its own clock and the client's distance from UTC. What got worse or better since the week before is worked out for the coach and never shown to the client.
 - `trainings` (A, B, C…) have `exercises`, which have `results`: the sets done on one day. Removed trainings and exercises stay in the database, because results point at them; a deleted result is gone.
 - `programs` says how a client's trainings are spread over time (`convex/model/cycles.ts`). In a simple cycle every training once is a round, repeated a number of times.
 - `completions` has which trainings the client completed or skipped in each round. Only they decide that, whatever they left out; results alone don't complete anything. Once every training is decided, the round goes to `finishedSteps` and the next one starts. After the last one nothing repeats by itself.

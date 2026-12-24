@@ -1,4 +1,4 @@
-import { addDays } from '../../convex/model/dates'
+import { addDays, weekStart } from '../../convex/model/dates'
 import type { Language } from '../i18n'
 
 // Days are `YYYY-MM-DD` texts, as on the server. For display they are read as UTC, so that the time
@@ -11,10 +11,10 @@ export function today(now = new Date()): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
 }
 
-/** The Monday of a day's week. */
-export function weekStart(day: string): string {
-  return addDays(day, -((toDate(day).getUTCDay() + 6) % 7))
-}
+export { weekStart }
+
+/** How many minutes the person's clock is ahead of UTC, for the server to know what day it is for them. */
+export const utcOffset = (now = new Date()) => 0 - now.getTimezoneOffset()
 
 /** The position of a day on a time axis. */
 export const dayTime = (day: string) => toDate(day).getTime()

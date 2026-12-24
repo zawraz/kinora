@@ -10,6 +10,7 @@ import { hasTrainings } from '../lib/plan'
 import { useKept } from '../lib/useKept'
 import { Plan } from './client/Plan'
 import { ReviewToast } from './ReviewToast'
+import { WeekAndBody } from './WeekAndBody'
 
 /** Where a client lands: their trainings, or how to get them. */
 export function ClientHome({ id, firstName }: { id: Id<'users'>; firstName: string | null }) {
@@ -28,35 +29,43 @@ export function ClientHome({ id, firstName }: { id: Id<'users'>; firstName: stri
   if (page && !hasTrainings(page)) {
     return (
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 p-6 md:max-w-5xl md:justify-center md:gap-8">
-        {greeting}
-        {coach !== undefined && (
-          <section className="flex flex-col gap-2 slab bg-card-b p-6 text-lg md:p-10 md:text-2xl">
-            <p>{t(coach ? 'home.client' : 'home.noCoach')}</p>
-            {yourCoach}
-          </section>
-        )}
-        <ReviewToast />
+        {/* On a phone it takes the whole first screen, less the page's padding, and the rest comes below. */}
+        <div className="flex flex-col gap-6 max-lg:min-h-[calc(100dvh-var(--spacing-header)-3rem)] md:justify-center md:gap-8">
+          {greeting}
+          {coach !== undefined && (
+            <section className="flex flex-col gap-2 slab bg-card-b p-6 text-lg md:p-10 md:text-2xl">
+              <p>{t(coach ? 'home.client' : 'home.noCoach')}</p>
+              {yourCoach}
+            </section>
+          )}
+          <ReviewToast />
+        </div>
+        {coach && <WeekAndBody hasCoach />}
       </main>
     )
   }
   return (
-    // On a phone the page is as tall as the window, so that the deck of trainings reaches its footer.
+    // On a phone the page is as tall as the window, and the first screen in it too, so that the deck of
+    // trainings reaches its footer. The rest comes below.
     <main className="mx-auto flex w-full max-w-[100rem] flex-1 flex-col gap-6 p-6 max-lg:h-[calc(100dvh-var(--spacing-header))] max-lg:flex-none max-lg:overflow-y-auto max-lg:pb-0 md:gap-8 md:px-12 min-[150rem]:max-w-[132rem]">
-      <div>
-        {/* A phone has no room for the greeting; screen readers still get the page's heading. */}
-        <div className="max-lg:sr-only">{greeting}</div>
-        {page && (
-          <div className="flex flex-wrap gap-x-6 pt-1 text-lg md:text-2xl">
-            <p>{t('client.week', { week: formatWeek(week, currentLanguage()) })}</p>
-            {yourCoach}
-          </div>
+      <div className="flex flex-col gap-6 max-lg:min-h-full max-lg:flex-none md:gap-8">
+        <div>
+          {/* A phone has no room for the greeting; screen readers still get the page's heading. */}
+          <div className="max-lg:sr-only">{greeting}</div>
+          {page && (
+            <div className="flex flex-wrap gap-x-6 pt-1 text-lg md:text-2xl">
+              <p>{t('client.week', { week: formatWeek(week, currentLanguage()) })}</p>
+              {yourCoach}
+            </div>
+          )}
+        </div>
+        {page && page.current === null && (
+          <p className="slab bg-card-b p-6 text-lg md:p-8 md:text-2xl">{t(coach ? 'home.cycleOver' : 'home.cycleOverNoCoach')}</p>
         )}
+        <ReviewToast />
+        {page && <Plan client={page} onShow={setStep} />}
       </div>
-      {page && page.current === null && (
-        <p className="slab bg-card-b p-6 text-lg md:p-8 md:text-2xl">{t(coach ? 'home.cycleOver' : 'home.cycleOverNoCoach')}</p>
-      )}
-      <ReviewToast />
-      {page && <Plan client={page} onShow={setStep} />}
+      {page && <WeekAndBody hasCoach={!!coach} />}
     </main>
   )
 }
