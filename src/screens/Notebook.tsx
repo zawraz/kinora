@@ -11,6 +11,7 @@ import { Block } from '../components/Block'
 import { Field } from '../components/Field'
 import { Said } from '../components/Said'
 import { TickRow } from '../components/TickRow'
+import { TimeLeft } from '../components/TimeLeft'
 import { useArmed } from '../lib/armed'
 import { notebookProblem } from '../lib/notebook'
 import { useFailure, type Failures } from '../lib/useFailure'
@@ -151,7 +152,7 @@ function ClearTicked({
 }) {
   const { t } = useTranslation()
   const upTo = useRef(newest)
-  const { isArmed, press } = useArmed(() => onClear(upTo.current))
+  const { isArmed, press, time } = useArmed(() => onClear(upTo.current))
   const armed = t('notebook.clearArmed')
   return (
     <>
@@ -166,8 +167,7 @@ function ClearTicked({
         className="relative min-h-11 cursor-pointer self-start font-semibold underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-action aria-disabled:opacity-60"
       >
         {isArmed ? armed : t('notebook.clear', { number })}
-        {/* What is left of the time to press again. */}
-        {isArmed && <span aria-hidden className="absolute inset-x-0 bottom-0 h-1.5 origin-left bg-signal motion-safe:animate-disarm" />}
+        {isArmed && <TimeLeft time={time} />}
       </button>
       <p aria-live="polite" className="sr-only">
         {isArmed ? armed : ''}

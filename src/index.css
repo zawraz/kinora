@@ -51,8 +51,8 @@
       opacity: 0;
     }
   }
-  /* The time left to press an armed button again. */
-  --animate-disarm: disarm 3s linear forwards;
+  /* The time left to press an armed button again; `TimeLeft` sets how long that is. */
+  --animate-disarm: disarm linear forwards;
   @keyframes disarm {
     to {
       transform: scaleX(0);

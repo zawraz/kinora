@@ -8,7 +8,7 @@ import { formatNumber } from '../lib/progress'
 import { t } from '../test/t'
 import { drag, layOut } from '../test/drag'
 import { ClientCards } from './ClientCards'
-import { ARMED_FOR } from '../lib/armed'
+import { ARMED_FOR, ARMED_TO_READ } from '../lib/armed'
 
 const mutate = vi.hoisted(() => vi.fn(async () => null))
 vi.mock('convex/react', () => ({ useMutation: () => mutate }))
@@ -77,13 +77,45 @@ describe('a client’s settings', () => {
       open()
       fireEvent.click(screen.getByRole('button', { name: t('home.deleteClient') }))
       expect(mutate).not.toHaveBeenCalled()
-      act(() => vi.advanceTimersByTime(ARMED_FOR))
+      act(() => vi.advanceTimersByTime(ARMED_TO_READ))
       // Too late: the button is back as it was, and this press only arms it again.
       fireEvent.click(screen.getByRole('button', { name: t('home.deleteClient') }))
       expect(mutate).not.toHaveBeenCalled()
-      act(() => vi.advanceTimersByTime(ARMED_FOR - 500))
+      act(() => vi.advanceTimersByTime(ARMED_TO_READ - 500))
       await act(async () => fireEvent.click(screen.getByRole('button', { name: t('home.deleteArmed') })))
       expect(mutate).toHaveBeenCalledWith({ clientId: 'u1' })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('says what deleting does only while the button waits for the second press, and once for a screen reader', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      open()
+      const press = (name: string) => act(async () => fireEvent.click(screen.getByRole('button', { name })))
+      const hint = () => screen.queryByText(t('home.deleteHint'))
+      expect(hint()).not.toBeInTheDocument()
+
+      await press(t('home.deleteClient'))
+      // Alone, in the one place that is read out, below the button's new label.
+      expect(hint()!.parentElement).toHaveAttribute('aria-live', 'polite')
+      expect(hint()!.parentElement).toHaveTextContent(`${t('home.deleteArmed')} ${t('home.deleteHint')}`)
+      act(() => vi.advanceTimersByTime(ARMED_FOR))
+      expect(hint()).toBeInTheDocument()
+      act(() => vi.advanceTimersByTime(ARMED_TO_READ - ARMED_FOR))
+      expect(hint()).not.toBeInTheDocument()
+      expect(mutate).not.toHaveBeenCalled()
+
+      await press(t('home.deleteClient'))
+      mutate.mockRejectedValueOnce(new Error('offline'))
+      await press(t('home.deleteArmed'))
+      expect(mutate).toHaveBeenCalledOnce()
+      expect(hint()).not.toBeInTheDocument()
+      expect(screen.getByRole('alert')).toHaveTextContent(t('client.failed'))
+      await press(t('home.deleteClient'))
+      expect(hint()).toBeInTheDocument()
     } finally {
       vi.useRealTimers()
     }

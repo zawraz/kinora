@@ -1,5 +1,5 @@
 import { useMutation } from 'convex/react'
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
 import type { Id } from '../../convex/_generated/dataModel'
@@ -9,8 +9,9 @@ import { Button } from '../components/Button'
 import { Field } from '../components/Field'
 import { SaveButtons } from '../components/SaveButtons'
 import { Sheet } from '../components/Sheet'
+import { TimeLeft } from '../components/TimeLeft'
+import { ARMED_TO_READ, useArmed } from '../lib/armed'
 import { useSaving } from '../lib/useSaving'
-import { useArmed } from '../lib/armed'
 
 /** A client's name as the coach sees it, and ending the coaching. */
 export function ClientSettings({
@@ -58,47 +59,69 @@ export function ClientSettings({
         <SaveButtons state={state} onCancel={onClose} />
       </form>
       <div className="flex flex-col gap-3 border-t-3 border-ink pt-6">
-        <p className="max-w-2xl">{t('home.deleteHint')}</p>
         {removing === 'failed' && <Alert>{t('client.failed')}</Alert>}
-        <ArmedButton label={t('home.deleteClient')} armedLabel={t('home.deleteArmed')} disabled={removing === 'saving'} onFire={() => void remove()} />
+        <ArmedButton
+          label={t('home.deleteClient')}
+          armedLabel={t('home.deleteArmed')}
+          hint={t('home.deleteHint')}
+          disabled={removing === 'saving'}
+          onFire={() => void remove()}
+        />
       </div>
     </Sheet>
   )
 }
 
-/** Acts only on a second press within `ARMED_FOR` of the first; after that it disarms. */
+/**
+ * Acts only on a second press within the time to read `hint`, which shows in between; after that it
+ * disarms. The hint is above the button, which stays where it is: a sheet grows upwards, and one that
+ * can't grow any more is scrolled as far as the button would move.
+ */
 function ArmedButton({
   label,
   armedLabel,
+  hint,
   disabled,
   onFire,
 }: {
   label: string
   armedLabel: string
+  /** What the second press will do. */
+  hint: string
   disabled: boolean
   onFire: () => void
 }) {
-  const { isArmed, press } = useArmed(onFire)
+  const { isArmed, press, time } = useArmed(onFire, ARMED_TO_READ)
+  const button = useRef<HTMLButtonElement>(null)
+  const pressedAt = useRef(0)
+  useLayoutEffect(() => {
+    if (!isArmed) return
+    const { top } = button.current!.getBoundingClientRect()
+    button.current!.closest('dialog')!.scrollTop += top - pressedAt.current
+  }, [isArmed])
   return (
     <>
+      {/* It is there before its text, or a screen reader wouldn't read that out. */}
+      <div aria-live="polite" className={isArmed ? 'max-w-2xl' : 'sr-only'}>
+        {isArmed && (
+          <>
+            <span className="sr-only">{armedLabel}</span> <p>{hint}</p>
+          </>
+        )}
+      </div>
       <Button
+        ref={button}
         look={isArmed ? 'dark' : 'quiet'}
         className="relative self-start overflow-hidden"
         disabled={disabled}
-        onClick={press}
+        onClick={() => {
+          pressedAt.current = button.current!.getBoundingClientRect().top
+          press()
+        }}
       >
         {isArmed ? armedLabel : label}
-        {/* What is left of the time to press again. */}
-        {isArmed && (
-          <span
-            aria-hidden
-            className="absolute inset-x-0 bottom-0 h-1.5 origin-left bg-signal motion-safe:animate-disarm"
-          />
-        )}
+        {isArmed && <TimeLeft time={time} />}
       </Button>
-      <p aria-live="polite" className="sr-only">
-        {isArmed ? armedLabel : ''}
-      </p>
     </>
   )
 }
