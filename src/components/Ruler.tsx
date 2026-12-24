@@ -27,7 +27,8 @@ const isEvery = (value: number, every: number | undefined) =>
 
 /**
  * A number set by dragging a ruler under a fixed needle, like a scale; the number above it can be
- * typed in too. The field is a form field by `name`; `onChange` follows every change, typed or dragged.
+ * typed in too. Without a `start` it begins empty and has to be set. The field is a form field by
+ * `name`; `onChange` follows every change, typed or dragged.
  */
 export function Ruler({
   name,
@@ -60,15 +61,16 @@ export function Ruler({
   rest: number
   /** What was done the round before, marked on the ruler to go by. */
   last?: number
-  /** The mark's words, such as "last time". */
-  lastLabel: string
+  /** The mark's words, such as "last time"; needed with `last`. */
+  lastLabel?: string
   /** What the coach asked for; a number outside it gets a warning sign. */
   range?: Range
-  /** The sign's words. */
-  outsideLabel: string
+  /** The sign's words; needed with `range`. */
+  outsideLabel?: string
   /** Whole numbers only, such as reps; otherwise decimals and a minus. */
   isWhole?: boolean
-  onChange?: () => void
+  /** The number after a change, and at the start; null while there is none that will do. */
+  onChange?: (value: number | null) => void
 }) {
   const id = useId()
   const [text, setText] = useState(start === undefined ? '' : String(start))
@@ -77,7 +79,9 @@ export function Ruler({
   const isWarning = Number.isFinite(typed) && isOutside(range, typed)
   const drag = useRef<{ x: number; from: number } | null>(null)
 
-  useEffect(() => onChange?.(), [text]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    onChange?.(typed >= scale.min && typed <= scale.max ? typed : null)
+  }, [text]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = (next: number) => setText(String(round(next, scale)))
   const down = (event: PointerEvent<HTMLDivElement>) => {
