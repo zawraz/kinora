@@ -3,7 +3,7 @@ import type { Doc, Id } from './_generated/dataModel'
 import { mutation, query, type QueryCtx } from './_generated/server'
 import { BODY_PARTS, vBodyPart, type BodyPart } from './model/bodyParts'
 import { arrangedClients } from './model/coachings'
-import { newComments } from './model/comments'
+import { MAX_COMMENTS_SHOWN, newComments } from './model/comments'
 import { mesocycleOf, stepsOf } from './model/cycles'
 import { addDays, checkDate } from './model/dates'
 import { bodyPartsOf, ownFinder, whatIs } from './model/ownExercises'
@@ -11,7 +11,7 @@ import { showChange, untoldChanges, vPlanChange } from './model/planChanges'
 import { activeProgram, unreviewedSteps } from './model/programs'
 import { MAX_REMARKS } from './model/reviews'
 import { currentStep, finishedSteps } from './model/steps'
-import { checkText, requireTrainingClient, trainingClient, vMeasure, vSet } from './model/trainings'
+import { checkText, clientOfCoach, requireTrainingClient, vMeasure, vSet } from './model/trainings'
 import { currentUser, requireCoach } from './model/users'
 
 /** The newest reviews a client sees. */
@@ -66,13 +66,6 @@ async function mesocycleStart(ctx: QueryCtx, program: Doc<'programs'>, reviewed?
   return last ? addDays(last.finishedOn, 1) : null
 }
 
-/** The client, when the signed-in user is their coach. The id comes from the page's address. */
-async function clientOfCoach(ctx: QueryCtx, id: string): Promise<Doc<'users'> | null> {
-  const clientId = ctx.db.normalizeId('users', id)
-  const access = clientId && (await trainingClient(ctx, clientId))
-  return access && access.viewer === 'coach' ? access.client : null
-}
-
 /** What a coach reviews: the steps waiting, oldest first, and what they changed since the last review. */
 export const pending = query({
   args: { clientId: v.string() },
@@ -96,7 +89,7 @@ export const pending = query({
     }),
   ),
   handler: async (ctx, args) => {
-    const client = await clientOfCoach(ctx, args.clientId)
+    const client = (await clientOfCoach(ctx, args.clientId))?.client
     if (!client) return null
     const steps = await unreviewedSteps(ctx, client._id)
     // After the last step the next plan may have started, but the one to look at is the one reviewed.
@@ -160,7 +153,7 @@ export const progress = query({
     }),
   ),
   handler: async (ctx, args) => {
-    const client = await clientOfCoach(ctx, args.clientId)
+    const client = (await clientOfCoach(ctx, args.clientId))?.client
     if (!client) return null
     const { _id: coachId } = await requireCoach(ctx)
     const from = args.from && checkDate(args.from)
@@ -230,7 +223,7 @@ export const finish = mutation({
     const reviewId = await ctx.db.insert('reviews', { clientId, coachId, text: checkText(text, MAX_REMARKS) })
     if (step) await ctx.db.patch('finishedSteps', step._id, { reviewId })
     for (const { _id } of await untoldChanges(ctx, clientId)) await ctx.db.patch('planChanges', _id, { reviewId })
-    for (const { _id } of await newComments(ctx, clientId)) await ctx.db.patch('comments', _id, { newFrom: undefined })
+    for (const { _id } of await newComments(ctx, clientId).take(MAX_COMMENTS_SHOWN)) await ctx.db.patch('comments', _id, { newFrom: undefined })
     return null
   },
 })

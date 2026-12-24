@@ -14,7 +14,7 @@ import {
   vAnswerName,
   vReportAnswers,
 } from './model/reports'
-import { requireTrainingClient, trainingClient } from './model/trainings'
+import { clientOf, clientOfCoach, requireTrainingClient } from './model/trainings'
 import { currentUser, requireUser } from './model/users'
 
 const vText = v.union(v.string(), v.null())
@@ -38,8 +38,7 @@ export const ofClient = query({
   args: { clientId: v.string() },
   returns: v.union(v.null(), v.object({ name: vText, reports: v.array(vReport) })),
   handler: async (ctx, args) => {
-    const clientId = ctx.db.normalizeId('users', args.clientId)
-    const access = clientId && (await trainingClient(ctx, clientId))
+    const access = await clientOf(ctx, args.clientId)
     if (!access) return null
     const newestFirst = await ctx.db
       .query('reports')
@@ -69,9 +68,8 @@ export const newest = query({
   args: { clientId: v.string(), weekStart: v.string() },
   returns: v.union(v.null(), v.object({ weekStart: v.string(), worse: v.array(vAnswerName) })),
   handler: async (ctx, args) => {
-    const clientId = ctx.db.normalizeId('users', args.clientId)
-    const access = clientId && (await trainingClient(ctx, clientId))
-    if (!access || access.viewer !== 'coach') return null
+    const access = await clientOfCoach(ctx, args.clientId)
+    if (!access) return null
     const newest = await newestReport(ctx, access.client._id, args.weekStart)
     if (!newest) return null
     const { report, changes } = newest

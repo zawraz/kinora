@@ -10,6 +10,9 @@ beforeEach(async () => {
 })
 afterEach(() => cleanup())
 
+// Nor does jsdom scroll the page.
+window.scrollTo = () => {}
+
 // jsdom has no modal dialogs yet: these open and close them, without the backdrop or the focus.
 HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
   this.open = true

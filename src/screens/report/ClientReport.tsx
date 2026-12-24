@@ -8,6 +8,7 @@ import { ANSWER_NAMES, changesOf, type AnswerName } from '../../../convex/model/
 import { ChangeBadge } from '../../components/ChangeBadge'
 import { FoldingBlock } from '../../components/FoldingBlock'
 import { Message } from '../../components/Message'
+import { Page } from '../../components/Page'
 import { currentLanguage } from '../../i18n'
 import { formatMoment, formatWeek } from '../../lib/dates'
 import { goBack } from '../../lib/path'
@@ -38,7 +39,7 @@ export function ClientReport({ clientId }: { clientId: string }) {
   const week = chosen ?? last?.weekStart
 
   return (
-    <main className="mx-auto flex w-full max-w-[100rem] flex-1 flex-col gap-6 p-6 md:gap-8 md:px-12 min-[150rem]:max-w-[132rem]">
+    <Page>
       <ClientHeader name={t('report.title')} text={name} onBack={goBack} />
       {first && last && week ? (
         <>
@@ -64,7 +65,7 @@ export function ClientReport({ clientId }: { clientId: string }) {
       ) : (
         <p className="text-lg">{t('report.none')}</p>
       )}
-    </main>
+    </Page>
   )
 }
 

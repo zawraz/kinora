@@ -13,7 +13,7 @@ import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
 import { Choice } from '../../components/Choice'
 import { Message } from '../../components/Message'
-import { Title } from '../../components/Title'
+import { Page, PageHeader } from '../../components/Page'
 import { goBack } from '../../lib/path'
 import { remarkCount } from '../../lib/remarks'
 import { useFocusAfterLeaving } from '../../lib/useFocusAfterLeaving'
@@ -30,8 +30,6 @@ type Remark = FunctionReturnType<typeof api.comments.current>['page'][number]
 const LISTS = ['current', 'settled'] as const
 type Shown = (typeof LISTS)[number]
 
-const PAGE = 'mx-auto flex w-full max-w-[100rem] flex-1 flex-col gap-6 p-6 md:gap-8 md:px-12 min-[150rem]:max-w-[132rem]'
-
 /** A client's remarks for their coach, who answers and settles them. */
 export function ClientRemarks({ clientId }: { clientId: string }) {
   const { t } = useTranslation()
@@ -40,7 +38,7 @@ export function ClientRemarks({ clientId }: { clientId: string }) {
   if (about === undefined) return <Message>{t('backend.connecting')}</Message>
   if (about === null) return <ClientNotFound onBack={goBack} />
   return (
-    <main className={PAGE}>
+    <Page>
       <ClientHeader name={t('remarks.title')} text={about.name ?? t('home.noName')} onBack={goBack} />
       <div className="flex flex-col gap-6">
         <CurrentOrSettled about={about} shown={shown} onShow={setShown} />
@@ -48,7 +46,7 @@ export function ClientRemarks({ clientId }: { clientId: string }) {
           <RemarkList key={each} clientId={clientId} about={about} list={each} isShown={each === shown} viewer="coach" />
         ))}
       </div>
-    </main>
+    </Page>
   )
 }
 
@@ -59,16 +57,8 @@ export function Remarks({ clientId }: { clientId: Id<'users'> }) {
   const about = useQuery(api.comments.remarksOf, { clientId })
   if (!about) return <Message>{t('backend.connecting')}</Message>
   return (
-    <main className={PAGE}>
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <Title>{t('remarks.title')}</Title>
-          <p className="pt-1 text-lg md:text-2xl">{t('remarks.text')}</p>
-        </div>
-        <Button look="quiet" onClick={goBack}>
-          {t('client.back')}
-        </Button>
-      </div>
+    <Page>
+      <PageHeader title={t('remarks.title')} text={t('remarks.text')} />
       {/* The form is above the remarks on a phone, and beside them on a computer. */}
       <div className="grid gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr] lg:items-start">
         <div className="flex">
@@ -81,7 +71,7 @@ export function Remarks({ clientId }: { clientId: Id<'users'> }) {
           <RemarkList key={each} clientId={clientId} about={about} list={each} isShown={each === shown} viewer="client" />
         ))}
       </div>
-    </main>
+    </Page>
   )
 }
 

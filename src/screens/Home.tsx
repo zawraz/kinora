@@ -3,19 +3,22 @@ import { UserPlus } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
-import { today, weekStart } from '../lib/dates'
+import { Page } from '../components/Page'
+import { weekStart } from '../lib/dates'
 import { goTo, planPath } from '../lib/path'
+import { useKept } from '../lib/useKept'
+import { useToday } from '../lib/useToday'
 import { ClientCards, SpanSwitch, type Span } from './ClientCards'
 import { NameSheet } from './NameSheet'
 
 /** Where a coach lands: their clients. What to do next is in the navigation beside it. */
 export function Home() {
   const { t } = useTranslation()
-  const clients = useQuery(api.coachings.board, { weekStart: weekStart(today()) })
+  const clients = useKept(useQuery(api.coachings.board, { weekStart: weekStart(useToday()) }))
   const [span, setSpan] = useState<Span>('cycle')
 
   return (
-    <main className="mx-auto flex w-full max-w-[100rem] flex-1 flex-col gap-6 p-6 md:gap-8 md:px-12 min-[150rem]:max-w-[132rem]">
+    <Page>
       {/* The navigation already says where this is; screen readers still need a heading. */}
       <h1 className="sr-only">{t('home.clients')}</h1>
       {clients?.length === 0 && (
@@ -23,7 +26,7 @@ export function Home() {
       )}
       {clients && clients.length > 0 && <SpanSwitch span={span} onChange={setSpan} />}
       {clients && <ClientCards clients={clients} span={span} last={<AddClient />} />}
-    </main>
+    </Page>
   )
 }
 

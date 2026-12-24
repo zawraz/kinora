@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { api } from './_generated/api'
 import type { Id } from './_generated/dataModel'
-import { MAX_EARLIER_COUNTED } from './model/comments'
+import { MAX_COMMENTS_SHOWN, MAX_REMARKS_COUNTED } from './model/comments'
 import { setupTest, signInAs } from './test.setup'
 
 const FIELDS = { name: 'RDL', sets: 3, measure: 'reps', target: '', note: '', bodyParts: [] } as const
@@ -56,6 +56,28 @@ describe('comments', () => {
     expect(await other.as.query(api.comments.fresh, { clientId: client.userId })).toEqual([])
     await coach.as.mutation(api.comments.markRead, { id: second })
     expect(await fresh()).toEqual([])
+  })
+
+  it('that are new are counted for the navigation, up to one past those shown, for the coach only', async () => {
+    const { t, coach, client, trainingId } = await setup()
+    const clientId = client.userId
+    const count = (who: Pick<typeof t, 'query'> = coach.as) => who.query(api.comments.freshCount, { clientId })
+    expect(await count()).toBe(0)
+    await client.as.mutation(api.comments.create, { trainingId, text: 'A' })
+    // A general one is among the remarks instead.
+    await client.as.mutation(api.comments.create, { text: 'B' })
+    expect(await count()).toBe(1)
+    await t.run(async (ctx) => {
+      for (let index = 0; index <= MAX_COMMENTS_SHOWN; index++) {
+        await ctx.db.insert('comments', { trainingId, authorId: clientId, newFrom: clientId, text: String(index) })
+      }
+    })
+    expect(await count()).toBe(MAX_COMMENTS_SHOWN + 1)
+    expect(await coach.as.query(api.comments.fresh, { clientId })).toHaveLength(MAX_COMMENTS_SHOWN)
+
+    const stranger = await signInAs(t, { role: 'coach' })
+    await coach.as.mutation(api.coachings.end, { clientId })
+    for (const who of [stranger.as, client.as, coach.as, t]) expect(await count(who)).toBe(0)
   })
 
   it('can be changed and deleted by their author only', async () => {
@@ -170,14 +192,14 @@ describe('a client’s earlier comments', () => {
     expect((await load({ ...page(2), endCursor: first.next })).texts).toEqual(['6', '5', '4'])
   })
 
-  it('are counted only so far', async () => {
+  it('are counted only up to one past the limit, which tells that there are more', async () => {
     const { t, coach, client, trainingId } = await setup()
     await t.run(async (ctx) => {
-      for (let index = 0; index <= MAX_EARLIER_COUNTED; index++) {
+      for (let index = 0; index <= MAX_REMARKS_COUNTED + 1; index++) {
         await ctx.db.insert('comments', { trainingId, authorId: client.userId, text: String(index) })
       }
     })
-    expect(await coach.as.query(api.comments.earlierCount, { clientId: client.userId })).toBe(MAX_EARLIER_COUNTED)
+    expect(await coach.as.query(api.comments.earlierCount, { clientId: client.userId })).toBe(MAX_REMARKS_COUNTED + 1)
   })
 
   it('are for the current coach only', async () => {

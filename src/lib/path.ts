@@ -17,12 +17,18 @@ export const usePath = () => useSyncExternalStore(subscribe, () => window.locati
 /** Marks the screens opened from another one, so that there is something to go back to. */
 type Entry = { hasPrevious?: boolean } | null
 
-/** Opens another screen. `replace` leaves the current one out of the browser's history. */
+/**
+ * Opens another screen from its top, however far the one before was scrolled; the browser's back
+ * button returns to the place it was at. `replace` leaves the current one out of the browser's history.
+ */
 export function goTo(path: string, { replace = false } = {}): void {
-  if (path === window.location.pathname) return
-  if (replace) window.history.replaceState(window.history.state, '', path)
-  else window.history.pushState({ hasPrevious: true } satisfies Entry, '', path)
-  window.dispatchEvent(new Event(CHANGED))
+  if (path !== window.location.pathname) {
+    if (replace) window.history.replaceState(window.history.state, '', path)
+    else window.history.pushState({ hasPrevious: true } satisfies Entry, '', path)
+    window.dispatchEvent(new Event(CHANGED))
+  }
+  // Not returned: newer browsers give a promise here, which an effect would take for its cleanup.
+  window.scrollTo(0, 0)
 }
 
 /** Returns to the screen this one was opened from, or home when it was opened by its address. */
@@ -72,12 +78,6 @@ export function openedClient(path: string): { id: string; page: ClientPageName }
   if (!path.startsWith(CLIENT)) return null
   const [id, page = ''] = path.slice(CLIENT.length).split('/')
   return id ? { id, page: Object.hasOwn(CLIENT_PAGES, page) ? (page as ClientPageName) : 'about' } : null
-}
-
-/** Opens one of a client's pages from its top, however far the screen before was scrolled. */
-export function openPart(path: string): void {
-  goTo(path)
-  window.scrollTo(0, 0)
 }
 
 /** The part of the client's navigation a page belongs to. */

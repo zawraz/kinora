@@ -29,11 +29,11 @@ import { currentStep, finishedSteps, stepSpan } from './model/steps'
 import {
   activeExercises,
   checkName,
+  clientOf,
   MAX_TRAININGS,
   nextColor,
   requireClientTraining,
   requireTraining,
-  trainingClient,
 } from './model/trainings'
 import { requireCoach, requireUser } from './model/users'
 import { unseenSummary } from './model/volume'
@@ -89,8 +89,7 @@ export const ofClient = query({
     }),
   ),
   handler: async (ctx, args) => {
-    const clientId = ctx.db.normalizeId('users', args.clientId)
-    const access = clientId && (await trainingClient(ctx, clientId))
+    const access = await clientOf(ctx, args.clientId)
     if (!access) return null
     const { client, viewer } = access
 

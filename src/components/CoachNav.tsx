@@ -14,19 +14,20 @@ import {
 import { useEffect, useId, useRef, useState, type ComponentType } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
+import { MAX_COMMENTS_SHOWN } from '../../convex/model/comments'
 import {
   clientPath,
   goTo,
   HOME,
   INVITE,
   openedClient,
-  openPart,
   partOf,
   PLANS,
   REVIEWS,
   usePath,
   type ClientPart,
 } from '../lib/path'
+import { remarkCount } from '../lib/remarks'
 import { Barbell } from './Barbell'
 
 const PANE_KEY = 'kinora:pane'
@@ -52,7 +53,7 @@ function useOpenClient() {
   const { t } = useTranslation()
   const opened = openedClient(usePath())
   const clients = useQuery(api.coachings.clients)
-  const newComments = useQuery(api.comments.fresh, opened ? { clientId: opened.id } : 'skip')?.length ?? 0
+  const newComments = useQuery(api.comments.freshCount, opened ? { clientId: opened.id } : 'skip') ?? 0
   if (!opened) return null
   const { id, page } = opened
   const client = clients?.find((each) => each.id === id)
@@ -64,7 +65,8 @@ function useOpenClient() {
       label: t(label),
       short: t(short),
       icon: icon as Icon,
-      count: part === 'comments' ? newComments : 0,
+      /** As it is shown; missing when nothing waits there. */
+      count: part === 'comments' && newComments > 0 ? remarkCount(newComments, undefined, MAX_COMMENTS_SHOWN) : undefined,
       // A page opened from a part keeps that part marked.
       current: page === part ? ('page' as const) : partOf(page) === part ? ('true' as const) : undefined,
     })),
@@ -206,7 +208,7 @@ function MyClients({ isClosed }: { isClosed: boolean }) {
             <li key={id}>
               <button
                 type="button"
-                onClick={() => openPart(clientPath(id))}
+                onClick={() => goTo(clientPath(id))}
                 className={`min-h-11 w-full cursor-pointer truncate rounded-2xl pr-3 pl-12.5 text-left hover:bg-white/15 ${open?.id === id ? 'font-extrabold' : 'font-medium'} ${FOCUS}`}
               >
                 {name ?? t('home.noName')}
@@ -237,7 +239,7 @@ function Parts({ label, parts, isClosed }: { label: string | undefined; parts: P
       className={`flex flex-none flex-col gap-0.5 border-l-2 border-white/40 ${isClosed ? 'mb-1 pl-1' : 'mt-0.5 mb-3 ml-16 pl-2'}`}
     >
       {parts.map(({ path, label, icon: Icon, count, current }) => {
-        const fullLabel = count > 0 ? t('nav.waiting', { label, number: count }) : label
+        const fullLabel = count ? t('nav.waiting', { label, number: count }) : label
         return (
           <li key={path}>
             <button
@@ -245,12 +247,12 @@ function Parts({ label, parts, isClosed }: { label: string | undefined; parts: P
               aria-label={fullLabel}
               title={isClosed ? fullLabel : undefined}
               aria-current={current}
-              onClick={() => openPart(path)}
+              onClick={() => goTo(path)}
               className={`relative flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-2xl text-left font-medium hover:bg-white/15 aria-[current]:bg-signal aria-[current]:text-ink ${isClosed ? 'justify-center' : 'px-2.5'} ${FOCUS}`}
             >
               <Icon className="size-5 flex-none" />
               {!isClosed && <span className="truncate">{label}</span>}
-              {count > 0 && <span className={`${COUNT} ${isClosed ? 'absolute top-0 right-0' : 'ml-auto'}`}>{count}</span>}
+              {count && <span className={`${COUNT} ${isClosed ? 'absolute top-0 right-0' : 'ml-auto'}`}>{count}</span>}
             </button>
           </li>
         )
@@ -266,10 +268,10 @@ function Footer() {
   const pending = usePending()
   const open = useOpenClient()
   const usual = [
-    { path: HOME, label: t('nav.clients'), icon: Users, count: 0 },
-    { path: PLANS, label: t('nav.plans'), icon: Layers, count: 0 },
-    { path: REVIEWS, label: t('nav.reviews'), icon: ClipboardCheck, count: pending },
-    { path: INVITE, label: t('nav.invite'), icon: UserPlus, count: 0 },
+    { path: HOME, label: t('nav.clients'), icon: Users, count: undefined },
+    { path: PLANS, label: t('nav.plans'), icon: Layers, count: undefined },
+    { path: REVIEWS, label: t('nav.reviews'), icon: ClipboardCheck, count: pending || undefined },
+    { path: INVITE, label: t('nav.invite'), icon: UserPlus, count: undefined },
   ].map((item) => ({ ...item, icon: item.icon as Icon, current: here === item.path ? ('page' as const) : undefined }))
   const items = open ? open.parts.map(({ short, ...part }) => ({ ...part, label: short })) : usual
   return (
@@ -281,14 +283,14 @@ function Footer() {
         <button
           key={path}
           type="button"
-          aria-label={count > 0 ? t('nav.waiting', { label, number: count }) : undefined}
+          aria-label={count ? t('nav.waiting', { label, number: count }) : undefined}
           aria-current={current}
-          onClick={() => (open ? openPart(path) : goTo(path))}
+          onClick={() => goTo(path)}
           className={`group flex min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 px-0.5 text-xs font-semibold min-[23rem]:text-sm ${FOCUS}`}
         >
           <span className="relative flex h-8 w-14 items-center justify-center rounded-2xl group-aria-[current]:bg-signal group-aria-[current]:text-ink">
             <Icon className="size-6" />
-            {count > 0 && <span className={`${COUNT} absolute -top-1 -right-1`}>{count}</span>}
+            {count && <span className={`${COUNT} absolute -top-1 -right-1`}>{count}</span>}
           </span>
           <span className="max-w-full truncate">{label}</span>
         </button>

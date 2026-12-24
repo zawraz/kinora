@@ -4,7 +4,7 @@ import { useState, type ComponentType, type MouseEventHandler, type ReactNode } 
 import { useTranslation } from 'react-i18next'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { api } from '../../../convex/_generated/api'
-import { MAX_COMMENT, MAX_EARLIER_COUNTED, MAX_REPLIES } from '../../../convex/model/comments'
+import { MAX_COMMENT, MAX_REMARKS_COUNTED, MAX_REPLIES } from '../../../convex/model/comments'
 import type { Role } from '../../../convex/model/roles'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
@@ -12,6 +12,7 @@ import { Remove } from '../../components/Remove'
 import { SaveButtons } from '../../components/SaveButtons'
 import { currentLanguage } from '../../i18n'
 import { formatMoment } from '../../lib/dates'
+import { remarkCount } from '../../lib/remarks'
 import { useFocusAfterLeaving } from '../../lib/useFocusAfterLeaving'
 import { useOpenItem, withOpen } from '../../lib/useOpenItem'
 import { useSaving } from '../../lib/useSaving'
@@ -154,8 +155,8 @@ function EarlierComments({ clientId, count }: { clientId: string; count: number 
   const [changed, setChanged] = useState<Id<'comments'> | null>(null)
   // Those shown may all be gone while there are older ones to load.
   if (status === 'LoadingFirstPage' || (results.length === 0 && status === 'Exhausted')) return null
-  // They are counted only so far; past that the button has no number.
-  const left = count < MAX_EARLIER_COUNTED ? count - results.length : 0
+  // None is known to be left once as many are shown as are counted.
+  const left = Math.min(count, MAX_REMARKS_COUNTED) - results.length
 
   return (
     <section className="flex flex-col gap-4">
@@ -193,7 +194,7 @@ function EarlierComments({ clientId, count }: { clientId: string; count: number 
           disabled={status !== 'CanLoadMore'}
           onClick={() => loadMore(EARLIER_AT_ONCE)}
         >
-          {left > 0 ? t('comments.moreLeft', { number: left }) : t('comments.more')}
+          {left > 0 ? t('comments.moreLeft', { number: remarkCount(count, left) }) : t('comments.more')}
         </Button>
       )}
     </section>

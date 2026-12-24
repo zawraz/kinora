@@ -10,6 +10,7 @@ import { Button } from '../components/Button'
 import { Message } from '../components/Message'
 import { Remove } from '../components/Remove'
 import { Sheet } from '../components/Sheet'
+import { Page } from '../components/Page'
 import { Title } from '../components/Title'
 import { today } from '../lib/dates'
 import { clientPath, goBack, goTo, PLANS } from '../lib/path'
@@ -64,7 +65,7 @@ function Preparing({
   const clientName = client?.name ?? t('home.noName')
 
   return (
-    <main className="mx-auto flex w-full max-w-[100rem] flex-1 flex-col gap-6 p-6 md:gap-8 md:px-12 min-[150rem]:max-w-[132rem]">
+    <Page>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <div className="flex items-start gap-3">
@@ -120,7 +121,7 @@ function Preparing({
           onClose={() => setIsNaming(false)}
         />
       )}
-    </main>
+    </Page>
   )
 }
 

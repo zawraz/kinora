@@ -672,6 +672,15 @@ describe('comments', () => {
     expect(backend.loadMore).toHaveBeenCalledOnce()
   })
 
+  it('has a plus on the number of the older ones past the limit of the counting', () => {
+    for (const [count, name] of [[200, 'Pokaż więcej (200)'], [201, 'Pokaż więcej (200+)']] as const) {
+      backend.earlierCount = count
+      showPage(undefined, 'comments')
+      expect(button(name)).toBeInTheDocument()
+      cleanup()
+    }
+  })
+
   it('says when there are none at all', () => {
     showPage(undefined, 'comments')
     expect(screen.getByRole('heading', { level: 2, name: t('comments.title') })).toBeInTheDocument()

@@ -6,14 +6,16 @@ import { api } from '../../../convex/_generated/api'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
 import { Message } from '../../components/Message'
+import { Page } from '../../components/Page'
 import { WayIn, WaysIn } from '../../components/WayIn'
 import { currentLanguage } from '../../i18n'
-import { formatWeek, today, weekStart } from '../../lib/dates'
-import { clientPath, goTo, HOME, openPart, type ClientPart } from '../../lib/path'
+import { formatWeek, weekStart } from '../../lib/dates'
+import { clientPath, goTo, HOME, type ClientPart } from '../../lib/path'
 import { hasTrainings } from '../../lib/plan'
 import type { ClientPage } from '../../lib/progress'
 import { remarkCount } from '../../lib/remarks'
 import { useKept } from '../../lib/useKept'
+import { useToday } from '../../lib/useToday'
 import { NewPlan } from '../NewPlan'
 import { ClientPicker } from '../PreparedPlan'
 import { ClientHeader } from './ClientHeader'
@@ -25,7 +27,7 @@ import { PreparedNotice } from './PreparedNotice'
 /** A client as their coach sees them, one part of the navigation at a time. */
 export function Client({ id, part }: { id: string; part: ClientPart }) {
   const { t } = useTranslation()
-  const week = weekStart(today())
+  const week = weekStart(useToday())
   const [step, setStep] = useState<string>()
   const client = useKept(useQuery(api.trainings.ofClient, { clientId: id, weekStart: week, step }))
 
@@ -33,13 +35,13 @@ export function Client({ id, part }: { id: string; part: ClientPart }) {
   if (client === null) return <ClientNotFound onBack={() => goTo(HOME)} />
 
   return (
-    <main
-      className={`mx-auto flex w-full max-w-[100rem] flex-1 flex-col gap-6 p-6 md:gap-8 md:px-12 min-[150rem]:max-w-[132rem] ${
-        // On a phone the plan is as tall as the room for it, so that only the training scrolls.
+    <Page
+      // On a phone the plan is as tall as the room for it, so that only the training scrolls.
+      className={
         part === 'plan'
           ? 'max-lg:h-[calc(100dvh-var(--spacing-header)-var(--footer))] max-lg:flex-none max-lg:gap-3 max-lg:overflow-y-auto max-lg:py-3'
           : ''
-      }`}
+      }
     >
       <ClientHeader
         name={client.name}
@@ -49,7 +51,7 @@ export function Client({ id, part }: { id: string; part: ClientPart }) {
       {part === 'about' && <About clientId={client.id} week={week} />}
       {part === 'plan' && <CurrentPlan client={client} onShow={setStep} />}
       {part === 'comments' && <ClientComments clientId={client.id} />}
-    </main>
+    </Page>
   )
 }
 
@@ -85,14 +87,14 @@ function About({ clientId, week }: { clientId: string; week: string }) {
           title={t('report.title')}
           badge={worse > 0 && <Badge icon={CircleAlert} count={worse} label={t('report.worseCount', { number: worse })} isDark />}
           isUrgent={worse > 0}
-          onOpen={() => openPart(clientPath(clientId, 'report'))}
+          onOpen={() => goTo(clientPath(clientId, 'report'))}
         />
         <WayIn
           icon={MessageCircle}
           title={t('remarks.title')}
           badge={remarksBadge}
           isUrgent={remarks.new > 0}
-          onOpen={() => openPart(clientPath(clientId, 'remarks'))}
+          onOpen={() => goTo(clientPath(clientId, 'remarks'))}
         />
       </WaysIn>
     </section>
