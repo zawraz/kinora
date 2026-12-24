@@ -1,11 +1,11 @@
 import { ConvexError, v } from 'convex/values'
 import type { Id } from './_generated/dataModel'
 import { mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
-import { BODY_PARTS, vBodyPart, type BodyPart } from './model/bodyParts'
+import { vBodyPart } from './model/bodyParts'
+import { countSets, weekResults, workIn } from './model/bodySets'
 import { activeCoaching } from './model/coachings'
 import { DEFAULT_CYCLE, stepsOf, vCycle } from './model/cycles'
-import { addDays, checkDate } from './model/dates'
-import { bodyPartsOf } from './model/ownExercises'
+import { checkDate } from './model/dates'
 import {
   activeProgram,
   checkOpenStep,
@@ -37,9 +37,6 @@ import {
 } from './model/trainings'
 import { requireCoach, requireUser } from './model/users'
 import { unseenSummary } from './model/volume'
-
-/** Far more results than one person has in a week. */
-const MAX_WEEK_RESULTS = 500
 
 /**
  * Everything on a client's page; null unless the signed-in user is that client or their coach. `weekStart` is
@@ -137,32 +134,10 @@ export const ofClient = query({
 
 /** How many sets the client did in the week starting that day, and how many for each body part. */
 async function weekOf(ctx: QueryCtx, clientId: Id<'users'>, weekStart: string) {
-  const from = checkDate(weekStart)
-  const results = await ctx.db
-    .query('results')
-    .withIndex('by_clientId_and_date', (q) =>
-      q.eq('clientId', clientId).gte('date', from).lt('date', addDays(from, 7)),
-    )
-    .take(MAX_WEEK_RESULTS)
-  const exerciseIds = [...new Set(results.map((result) => result.exerciseId))]
-  const partsOf = new Map(
-    await Promise.all(
-      // Exercises removed from the plan or deleted since then still count: the work was done.
-      exerciseIds.map(async (id) => {
-        const exercise = await ctx.db.get('exercises', id)
-        return [id, exercise ? await bodyPartsOf(ctx, exercise) : []] as const
-      }),
-    ),
-  )
-
-  const setsOf = (part: BodyPart) =>
-    results.reduce(
-      (sum, result) => sum + (partsOf.get(result.exerciseId)?.includes(part) ? result.sets.length : 0),
-      0,
-    )
+  const results = await weekResults(ctx, clientId, weekStart)
   return {
     sets: results.reduce((sum, result) => sum + result.sets.length, 0),
-    bodyParts: BODY_PARTS.map((part) => ({ part, sets: setsOf(part) })),
+    bodyParts: countSets(await workIn(ctx, results)),
   }
 }
 

@@ -52,6 +52,8 @@ export const REMARKS = '/remarks'
 export const GOALS = '/goals'
 /** The client's visits their coaches made public. */
 export const VISITS = '/visits'
+/** The client's own body map. */
+export const BODY = '/body'
 const CLIENT = '/clients/'
 const JOIN = '/join/'
 const TRAINING = '/trainings/'
@@ -71,6 +73,7 @@ const CLIENT_PAGES = {
   remarks: 'about',
   goals: 'about',
   visits: 'about',
+  body: 'about',
 } as const satisfies Record<string, 'about' | 'plan' | 'comments'>
 export type ClientPageName = keyof typeof CLIENT_PAGES
 export type ClientPart = (typeof CLIENT_PAGES)[ClientPageName]

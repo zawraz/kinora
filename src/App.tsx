@@ -6,6 +6,7 @@ import { Header } from './components/Header'
 import { Message } from './components/Message'
 import { RoleSwitch } from './components/RoleSwitch'
 import {
+  BODY,
   EARLIER_REPORTS,
   GOALS,
   INVITE,
@@ -21,6 +22,7 @@ import {
   usePath,
   VISITS,
 } from './lib/path'
+import { Body, ClientBody } from './screens/client/Body'
 import { Client } from './screens/client/Client'
 import { ClientGoals, Goals } from './screens/client/Goals'
 import { ClientRemarks, Remarks } from './screens/client/Remarks'
@@ -57,6 +59,7 @@ function SignedIn() {
     if (page === 'remarks') return <ClientRemarks key={id} clientId={id} />
     if (page === 'goals') return <ClientGoals key={id} clientId={id} />
     if (page === 'visits') return <ClientVisits key={id} clientId={id} />
+    if (page === 'body') return <ClientBody key={id} clientId={id} />
     return <Client key={id} id={id} part={page} />
   }
   const plan = planId(path)
@@ -71,6 +74,7 @@ function SignedIn() {
   if (path === REMARKS) return <Remarks clientId={me.id} />
   if (path === GOALS) return <Goals clientId={me.id} />
   if (path === VISITS) return <Visits />
+  if (path === BODY) return <Body clientId={me.id} />
   return <ClientHome id={me.id} firstName={me.firstName} />
 }
 

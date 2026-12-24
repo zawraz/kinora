@@ -821,3 +821,31 @@ describe('the visits', () => {
     expect(marked.some((each) => each.hasAttribute('aria-current'))).toBe(true)
   })
 })
+
+describe('the body page', () => {
+  const SETS = { name: 'Marek', hasCycle: false, time: 'week', bodyParts: [] }
+
+  it('opens from the client’s main screen', async () => {
+    signedInAs('client')
+    backend.queries['coachings:coach'] = { name: 'Jan' }
+    backend.queries['body:sets'] = SETS
+    render(<App online />)
+    await userEvent.click(screen.getByRole('button', { name: t('body.title') }))
+    expect(window.location.pathname).toBe('/body')
+    expect(screen.getByRole('heading', { level: 1, name: t('body.title') })).toBeInTheDocument()
+  })
+
+  it('opens from About for the coach, which stays marked', async () => {
+    signedInAs('coach')
+    backend.queries['coachings:clients'] = [{ id: 'u2', name: 'Marek' }]
+    backend.queries['trainings:ofClient'] = { ...(backend.queries['trainings:ofClient'] as object), id: 'u2', viewer: 'coach' }
+    backend.queries['body:sets'] = SETS
+    window.history.replaceState(null, '', '/clients/u2')
+    render(<App online />)
+    await userEvent.click(screen.getByRole('button', { name: t('body.title') }))
+    expect(window.location.pathname).toBe('/clients/u2/body')
+    expect(screen.getByRole('heading', { level: 1, name: t('body.title') })).toBeInTheDocument()
+    const marked = screen.getAllByRole('button', { name: t('client.parts.about') })
+    expect(marked.some((each) => each.hasAttribute('aria-current'))).toBe(true)
+  })
+})

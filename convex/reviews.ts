@@ -1,7 +1,8 @@
 import { ConvexError, v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
 import { mutation, query, type QueryCtx } from './_generated/server'
-import { BODY_PARTS, vBodyPart, type BodyPart } from './model/bodyParts'
+import { vBodyPart } from './model/bodyParts'
+import { countSets, type Work } from './model/bodySets'
 import { arrangedClients } from './model/coachings'
 import { MAX_COMMENTS_SHOWN, newComments } from './model/comments'
 import { mesocycleOf, stepsOf } from './model/cycles'
@@ -174,14 +175,14 @@ export const progress = query({
       if (same) same.push(result)
       else results.set(result.exerciseId, [result])
     }
-    const setsOf = new Map<BodyPart, number>()
+    const work: Pick<Work, 'parts' | 'sets'>[] = []
     const exercises = new Map<string, { id: Id<'exercises'>; name: string; measure: 'reps' | 'seconds'; missing?: 'deleted' | 'private'; results: Doc<'results'>[] }>()
     const findOwn = ownFinder(ctx)
     for (const [id, done] of [...results].slice(-MAX_EXERCISES)) {
       const exercise = await ctx.db.get('exercises', id)
       if (!exercise) continue
       const sets = done.reduce((sum, result) => sum + result.sets.length, 0)
-      for (const part of await bodyPartsOf(ctx, exercise, findOwn)) setsOf.set(part, (setsOf.get(part) ?? 0) + sets)
+      work.push({ parts: await bodyPartsOf(ctx, exercise, findOwn), sets })
       const { name, missing } = await whatIs(ctx, exercise, coachId, findOwn)
       const { measure } = exercise
       const key = missing ? id : `${measure} ${name.toLowerCase()}`
@@ -195,7 +196,7 @@ export const progress = query({
       completed: completions.length - skipped,
       skipped,
       sets: newest.reduce((sum, result) => sum + result.sets.length, 0),
-      bodyParts: BODY_PARTS.map((part) => ({ part, sets: setsOf.get(part) ?? 0 })),
+      bodyParts: countSets(work),
       exercises: [...exercises.values()].map(({ results, ...exercise }) => ({
         ...exercise,
         results: results

@@ -1,0 +1,187 @@
+import { useQuery } from 'convex/react'
+import type { FunctionReturnType } from 'convex/server'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { api } from '../../../convex/_generated/api'
+import type { Id } from '../../../convex/_generated/dataModel'
+import type { BodyPart } from '../../../convex/model/bodyParts'
+import { Block } from '../../components/Block'
+import { BodyMap, BodyMapLegend } from '../../components/BodyMap'
+import { Choice } from '../../components/Choice'
+import { Message } from '../../components/Message'
+import { Page, PageHeader } from '../../components/Page'
+import { levelOf } from '../../lib/bodyMap'
+import { weekStart } from '../../lib/dates'
+import { goBack } from '../../lib/path'
+import { useKept } from '../../lib/useKept'
+import { useToday } from '../../lib/useToday'
+import { ClientHeader } from './ClientHeader'
+import { ClientNotFound } from './ClientNotFound'
+
+type Sets = NonNullable<FunctionReturnType<typeof api.body.sets>>
+type Time = Sets['time']
+type PartSets = NonNullable<Sets['bodyParts']>[number]
+
+/** A client's body map for their coach, with what is behind its colours. */
+export function ClientBody({ clientId }: { clientId: string }) {
+  const { t } = useTranslation()
+  const { sets, setTime } = useSets(clientId)
+  if (sets === undefined) return <Message>{t('backend.connecting')}</Message>
+  if (sets === null) return <ClientNotFound onBack={goBack} />
+  return (
+    <Page>
+      <ClientHeader name={t('body.title')} text={sets.name ?? t('home.noName')} onBack={goBack} />
+      <BodySets sets={sets} onTime={setTime} />
+    </Page>
+  )
+}
+
+/** The client's own. */
+export function Body({ clientId }: { clientId: Id<'users'> }) {
+  const { t } = useTranslation()
+  const { sets, setTime } = useSets(clientId)
+  if (!sets) return <Message>{t('backend.connecting')}</Message>
+  return (
+    <Page>
+      <PageHeader title={t('body.title')} />
+      <BodySets sets={sets} onTime={setTime} />
+    </Page>
+  )
+}
+
+/** The sets over the time chosen last. Until they come, those shown stay, with their own time marked. */
+function useSets(clientId: string) {
+  const week = weekStart(useToday())
+  const [time, setTime] = useState<Time>('week')
+  return { sets: useKept(useQuery(api.body.sets, { clientId, weekStart: week, time })), setTime }
+}
+
+/** The map, the part chosen on it, and every part as buttons, which is also the keyboard's way to them. */
+function BodySets({ sets: { time, hasCycle, bodyParts }, onTime }: { sets: Sets; onTime: (time: Time) => void }) {
+  const { t } = useTranslation()
+  const [chosen, setChosen] = useState<BodyPart | null>(null)
+  const times: Time[] = hasCycle ? ['week', 'lastWeek', 'cycle'] : ['week', 'lastWeek']
+  const sorted = bodyParts?.toSorted((a, b) => b.sets - a.sets) ?? []
+  // The part shown first stays when the time or the numbers change, as one that was tapped does.
+  const most = sorted[0]
+  if (chosen === null && most && most.sets > 0) setChosen(most.part)
+  const shown = sorted.find(({ part }) => part === chosen)
+
+  return (
+    <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-10">
+      <section className="flex min-w-0 flex-col gap-4 slab bg-panel p-4 md:p-5 lg:flex-1">
+        <Choice
+          label={t('body.time')}
+          options={times.map((value) => ({ value, label: t(`body.times.${value}`) }))}
+          value={time}
+          onChange={onTime}
+        />
+        {bodyParts ? (
+          <>
+            <SetsMap time={time} bodyParts={bodyParts} chosen={chosen} onChoose={setChosen} />
+            <BodyMapLegend title={t('client.legend')} />
+            <p className="text-center">{t('body.hint')}</p>
+          </>
+        ) : (
+          <p className="text-lg">{t('body.tooMuch')}</p>
+        )}
+      </section>
+      {bodyParts && (
+        <div className="flex min-w-0 flex-col gap-6 lg:w-88 lg:flex-none">
+          {shown ? (
+            <PartCard of={shown} />
+          ) : (
+            <Block title={t('body.none')}>
+              <p>{t('body.noneText')}</p>
+            </Block>
+          )}
+          <section className="flex flex-col gap-3">
+            <h2 className="text-xl font-extrabold md:text-2xl">{t('body.every')}</h2>
+            <div className="flex flex-wrap gap-2">
+              {sorted.map(({ part, sets }) => (
+                <button
+                  key={part}
+                  type="button"
+                  aria-pressed={part === chosen}
+                  onClick={() => setChosen(part)}
+                  className="min-h-11 cursor-pointer rounded-xl bg-quiet px-4 font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action aria-pressed:bg-action aria-pressed:text-white"
+                >
+                  {t(`bodyParts.${part}`)}: {sets}
+                </button>
+              ))}
+            </div>
+          </section>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** The body map with the chosen part in black. Its label says the numbers in words. */
+function SetsMap({
+  time,
+  bodyParts,
+  chosen,
+  onChoose,
+}: {
+  time: Time
+  bodyParts: PartSets[]
+  chosen: BodyPart | null
+  onChoose: (part: BodyPart) => void
+}) {
+  const { t } = useTranslation()
+  const setsOf = new Map(bodyParts.map(({ part, sets }) => [part, sets]))
+  const parts = bodyParts
+    .filter(({ sets }) => sets > 0)
+    .map(({ part, sets }) => `${t(`bodyParts.${part}`)}: ${sets}`)
+    .join(', ')
+  const isThisWeek = time === 'week'
+  const label = parts
+    ? t(isThisWeek ? 'client.mapLabel' : 'review.mapLabel', { parts })
+    : t(isThisWeek ? 'client.mapEmpty' : 'body.noneText')
+  return (
+    <div className="flex justify-center py-2">
+      <BodyMap
+        label={label}
+        fillOf={(part) => (part === chosen ? 'fill-action' : levelOf(setsOf.get(part) ?? 0))}
+        onToggle={onChoose}
+        className="h-80 max-[22rem]:h-64 md:h-120"
+      />
+    </div>
+  )
+}
+
+/** One part: its number of sets, the exercises they are of, and how it was the week before. */
+function PartCard({ of: { part, sets, before, exercises } }: { of: PartSets }) {
+  const { t } = useTranslation()
+  return (
+    <Block
+      title={t(`bodyParts.${part}`)}
+      aside={<strong className="flex-none text-2xl font-extrabold">{t('body.sets', { count: sets })}</strong>}
+      look="bg-signal"
+    >
+      {exercises.length > 0 ? (
+        <ul className="flex flex-col gap-2">
+          {exercises.map(({ name, missing, training, sets }, index) => (
+            <li key={index} className="flex items-center justify-between gap-3 border-2 border-ink bg-white/70 px-4 py-2">
+              <span className="min-w-0 wrap-anywhere">
+                <strong className="block text-lg leading-snug">{missing ? t(`client.missing.${missing}`) : name}</strong>
+                {training}
+              </span>
+              <strong className="flex-none">{t('body.sets', { count: sets })}</strong>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>{t('body.noSets')}</p>
+      )}
+      {before !== null && (
+        <p>
+          {sets === before
+            ? t('body.asMany')
+            : t(sets > before ? 'body.more' : 'body.fewer', { number: Math.abs(sets - before) })}
+        </p>
+      )}
+    </Block>
+  )
+}

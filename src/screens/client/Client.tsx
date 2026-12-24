@@ -1,5 +1,5 @@
 import { useQuery } from 'convex/react'
-import { CircleAlert, ClipboardList, MessageCircle } from 'lucide-react'
+import { CircleAlert, ClipboardList, MessageCircle, PersonStanding } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
@@ -66,7 +66,7 @@ export function Client({ id, part }: { id: string; part: ClientPart }) {
   )
 }
 
-/** The ways in to what the client tells their coach besides the trainings. */
+/** The ways in to what the client tells their coach besides the trainings, and to their body map. */
 function About({ clientId, week }: { clientId: string; week: string }) {
   const { t } = useTranslation()
   const worse = useQuery(api.reports.newest, { clientId, weekStart: week })?.worse.length ?? 0
@@ -107,6 +107,7 @@ function About({ clientId, week }: { clientId: string; week: string }) {
           isUrgent={remarks.new > 0}
           onOpen={() => goTo(clientPath(clientId, 'remarks'))}
         />
+        <WayIn icon={PersonStanding} title={t('body.title')} onOpen={() => goTo(clientPath(clientId, 'body'))} />
       </WaysIn>
     </section>
   )
