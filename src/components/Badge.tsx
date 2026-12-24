@@ -5,13 +5,15 @@ import type { ReactNode } from 'react'
  * The three kinds of badges: only an icon, an icon with a count, and a word with or without an icon.
  * They differ only in width; an icon alone is a square. A black one needs attention, a white one doesn't.
  */
-type Kind = { icon: LucideIcon; count?: number; word?: never } | { word: string; icon?: LucideIcon; count?: never }
+type Kind = { icon: LucideIcon; count?: Count; word?: never } | { word: string; icon?: LucideIcon; count?: never }
+/** Text for one that was counted only so far, such as "200+". */
+type Count = number | string
 type Look = Kind & { isDark?: boolean }
 
 /** A badge that only shows. An icon needs a `label`, which a screen reader says instead of it and its count. */
 export function Badge(
   props: { isDark?: boolean } & (
-    | { icon: LucideIcon; count?: number; label: string; word?: never }
+    | { icon: LucideIcon; count?: Count; label: string; word?: never }
     | { word: string; icon?: LucideIcon; count?: never; label?: never }
   ),
 ) {
@@ -74,7 +76,7 @@ export function BadgeLine({ children }: { children: ReactNode }) {
   return <ul className="pointer-events-none relative flex flex-wrap gap-1.5 px-1">{children}</ul>
 }
 
-const lookOf = ({ count, word, isDark }: { count?: number; word?: string; isDark?: boolean }) =>
+const lookOf = ({ count, word, isDark }: { count?: Count; word?: string; isDark?: boolean }) =>
   `flex h-6 min-w-6 flex-none items-center justify-center gap-1 border-2 border-ink leading-none font-extrabold shadow-[2px_2px_0_var(--color-ink)] md:h-6.5 md:min-w-6.5 ${
     word !== undefined ? 'px-1.5 text-xs md:text-sm' : count !== undefined ? 'px-1.5 text-xs' : ''
   } ${isDark ? 'bg-ink text-white' : 'bg-white text-ink'}`

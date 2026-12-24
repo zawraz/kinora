@@ -56,6 +56,8 @@ export function WriteRemark({ clientId, onSent }: { clientId: Id<'users'>; onSen
     onSent()
   })
   const isSending = state === 'saving'
+  /** There is no training to choose, or not yet. */
+  const hasNoChoice = kind !== 'general' && !plan?.trainings.length
 
   return (
     <div>
@@ -116,7 +118,7 @@ export function WriteRemark({ clientId, onSent }: { clientId: Id<'users'>; onSen
             />
           </label>
           {state === 'failed' && <Alert>{t('client.failed')}</Alert>}
-          <Button type="submit" look="action" disabled={isSending}>
+          <Button type="submit" look="action" disabled={isSending || hasNoChoice}>
             {t('remarks.send')}
           </Button>
           {isPhone && (

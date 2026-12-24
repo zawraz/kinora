@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { getFunctionName, type FunctionReference } from 'convex/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -12,6 +12,7 @@ const backend = vi.hoisted(() => ({
   about: undefined as unknown,
   current: [] as unknown[],
   settled: [] as unknown[],
+  plan: undefined as unknown,
   status: 'Exhausted',
   loadMore: vi.fn(),
   mutate: vi.fn(),
@@ -19,13 +20,16 @@ const backend = vi.hoisted(() => ({
 vi.mock('convex/react', () => ({
   useQuery: (query: FunctionReference<'query'>, args: unknown) => {
     if (args === 'skip') return undefined
-    return getFunctionName(query) === 'comments:remarksOf' ? backend.about : PLAN
+    return getFunctionName(query) === 'comments:remarksOf' ? backend.about : backend.plan
   },
-  usePaginatedQuery: (query: FunctionReference<'query'>) => ({
-    results: getFunctionName(query) === 'comments:current' ? backend.current : backend.settled,
-    status: backend.status,
-    loadMore: backend.loadMore,
-  }),
+  usePaginatedQuery: (query: FunctionReference<'query'>, args: unknown) =>
+    args === 'skip'
+      ? { results: [], status: 'LoadingFirstPage', loadMore: backend.loadMore }
+      : {
+          results: getFunctionName(query) === 'comments:current' ? backend.current : backend.settled,
+          status: backend.status,
+          loadMore: backend.loadMore,
+        },
   useMutation: (mutation: FunctionReference<'mutation'>) => (args: unknown) => backend.mutate(getFunctionName(mutation), args),
 }))
 
@@ -48,6 +52,7 @@ beforeEach(() => {
   backend.about = { name: 'Marek Lis', firstName: 'Marek', current: 5, settled: 11 }
   backend.current = ['1', '2', '3', '4', '5'].map((id) => remark(id))
   backend.settled = []
+  backend.plan = PLAN
   backend.status = 'Exhausted'
   backend.loadMore.mockReset()
   backend.mutate.mockReset().mockResolvedValue(null)
@@ -218,4 +223,132 @@ it('says when there are none, in English too', async () => {
   expect(screen.getByText('There are no current remarks.')).toBeInTheDocument()
   await userEvent.click(button('Settled: 0'))
   expect(screen.getByText('No remark has been settled yet.')).toBeInTheDocument()
+})
+
+describe('while something is being written', () => {
+  const reply = () => screen.getByLabelText(t('comments.yourReply'))
+  const openReply = async (text: string) => {
+    await userEvent.click(item(text).getByRole('button', { name: t('comments.reply') }))
+    await userEvent.type(reply(), 'Mniej')
+  }
+
+  it('keeps a remark on a phone that newer ones push out of the first three', async () => {
+    setPhone()
+    const { rerender } = asCoach()
+    await openReply('Uwaga 3')
+    backend.current = [remark('0'), ...backend.current]
+    backend.about = { name: 'Marek Lis', firstName: 'Marek', current: 6, settled: 11 }
+    rerender(<ClientRemarks clientId="u2" />)
+    expect(screen.getAllByText(/^Uwaga \d$/).map(({ textContent }) => textContent)).toEqual(['Uwaga 0', 'Uwaga 1', 'Uwaga 2', 'Uwaga 3'])
+    expect(reply()).toHaveValue('Mniej')
+    await userEvent.click(button('Pokaż więcej (2)'))
+    expect(screen.getByText('Uwaga 4').closest('li')).toHaveFocus()
+    expect(reply()).toHaveValue('Mniej')
+    await userEvent.click(button(t('client.cancel')))
+    expect(screen.getAllByText(/^Uwaga \d$/)).toHaveLength(6)
+  })
+
+  it('keeps the client’s change when they send a new remark above it', async () => {
+    setPhone()
+    backend.current = ['1', '2', '3'].map((id) => remark(id, { isMine: true }))
+    const { rerender } = asClient()
+    await userEvent.click(item('Uwaga 3').getByRole('button', { name: t('comments.change') }))
+    await userEvent.type(screen.getByLabelText(t('remarks.yours')), '!')
+    backend.current = [remark('0', { isMine: true }), ...backend.current]
+    rerender(<Remarks clientId={'u2' as Id<'users'>} />)
+    expect(screen.getByLabelText(t('remarks.yours'))).toHaveValue('Uwaga 3!')
+    await userEvent.click(button(t('client.save')))
+    expect(backend.mutate).toHaveBeenLastCalledWith('comments:update', { id: '3', text: 'Uwaga 3!' })
+    expect(screen.queryByText('Uwaga 3')).not.toBeInTheDocument()
+  })
+
+  it('keeps a remark in its place that the other one has settled, until the reply is sent', async () => {
+    backend.current = ['1', '2', '3'].map((id, index) => remark(id, { at: 10 - index }))
+    const { rerender } = asCoach()
+    await openReply('Uwaga 2')
+    // Nor can it be settled from under one's own reply.
+    expect(item('Uwaga 2').queryByRole('button', { name: t('remarks.settle') })).not.toBeInTheDocument()
+    expect(item('Uwaga 1').getByRole('button', { name: t('remarks.settle') })).toBeInTheDocument()
+    backend.current = backend.current.filter((each) => (each as { id: string }).id !== '2')
+    rerender(<ClientRemarks clientId="u2" />)
+    expect(screen.getAllByText(/^Uwaga \d$/).map(({ textContent }) => textContent)).toEqual(['Uwaga 1', 'Uwaga 2', 'Uwaga 3'])
+    await userEvent.type(reply(), ' kg')
+    await userEvent.click(button(t('client.save')))
+    expect(backend.mutate).toHaveBeenLastCalledWith('comments:reply', { to: '2', text: 'Mniej kg' })
+    expect(screen.queryByText('Uwaga 2')).not.toBeInTheDocument()
+  })
+
+  it('keeps the only remark, settled meanwhile, with the coach’s own reply being changed', async () => {
+    backend.current = [remark('1', { replies: [{ ...REPLY, isMine: true }] })]
+    const { rerender } = asCoach()
+    await userEvent.click(button(t('comments.change')))
+    await userEvent.type(reply(), '!')
+    expect(screen.queryByRole('button', { name: t('remarks.settle') })).not.toBeInTheDocument()
+    backend.current = []
+    rerender(<ClientRemarks clientId="u2" />)
+    expect(reply()).toHaveValue('Mniej kg!')
+    expect(screen.queryByText(t('remarks.noCurrent'))).not.toBeInTheDocument()
+    await userEvent.click(button(t('client.cancel')))
+    expect(screen.getByText(t('remarks.noCurrent'))).toBeInTheDocument()
+  })
+
+  it('keeps the text while the settled ones are looked at', async () => {
+    backend.settled = [remark('9')]
+    asCoach()
+    await openReply('Uwaga 1')
+    await userEvent.click(button(/^Załatwione/))
+    expect(screen.getByText('Uwaga 9')).toBeVisible()
+    expect(reply()).not.toBeVisible()
+    await userEvent.click(button(/^Aktualne/))
+    expect(reply()).toBeVisible()
+    expect(reply()).toHaveValue('Mniej')
+  })
+})
+
+describe('the focus after settling', () => {
+  /** Settles a remark as Convex does: the promise is done first, and only then the remark leaves the list. */
+  const settle = async (id: string) => {
+    const { rerender } = asCoach()
+    await userEvent.click(item(`Uwaga ${id}`).getByRole('button', { name: t('remarks.settle') }))
+    await act(async () => {})
+    backend.current = backend.current.filter((each) => (each as { id: string }).id !== id)
+    rerender(<ClientRemarks clientId="u2" />)
+  }
+
+  it('goes to the remark that takes its place, or the last one', async () => {
+    await settle('2')
+    expect(screen.getByText('Uwaga 3').closest('li')).toHaveFocus()
+    cleanup()
+    await settle('5')
+    expect(screen.getByText('Uwaga 4').closest('li')).toHaveFocus()
+  })
+
+  it('stays on the list when it was the only one, and where someone has moved it', async () => {
+    backend.current = [remark('1')]
+    await settle('1')
+    expect(document.body).not.toHaveFocus()
+    expect(document.activeElement).toHaveTextContent(t('remarks.noCurrent'))
+    cleanup()
+
+    backend.current = [remark('1'), remark('2')]
+    const { rerender } = asCoach()
+    await userEvent.click(item('Uwaga 1').getByRole('button', { name: t('remarks.settle') }))
+    act(() => button(t('client.back')).focus())
+    backend.current = [remark('2')]
+    rerender(<ClientRemarks clientId="u2" />)
+    expect(button(t('client.back'))).toHaveFocus()
+  })
+})
+
+it('can’t send a remark about a training while the plan is loading or empty', async () => {
+  for (const plan of [undefined, { trainings: [] }]) {
+    backend.plan = plan
+    asClient()
+    expect(button(t('remarks.send'))).toBeEnabled()
+    await userEvent.click(button(t('remarks.kinds.exercise')))
+    expect(button(t('remarks.send'))).toBeDisabled()
+    await userEvent.click(button(t('remarks.kinds.general')))
+    expect(button(t('remarks.send'))).toBeEnabled()
+    cleanup()
+  }
 })

@@ -12,6 +12,7 @@ import { formatWeek, today, weekStart } from '../../lib/dates'
 import { clientPath, goTo, HOME, openPart, type ClientPart } from '../../lib/path'
 import { hasTrainings } from '../../lib/plan'
 import type { ClientPage } from '../../lib/progress'
+import { remarkCount } from '../../lib/remarks'
 import { useKept } from '../../lib/useKept'
 import { NewPlan } from '../NewPlan'
 import { ClientPicker } from '../PreparedPlan'
@@ -59,10 +60,19 @@ function About({ clientId }: { clientId: string }) {
   const remarks = useQuery(api.comments.currentCount, { clientId }) ?? { new: 0, current: 0 }
   const remarksBadge =
     remarks.new > 0 ? (
-      <Badge icon={MessageCircle} count={remarks.new} label={t('remarks.newCount', { number: remarks.new })} isDark />
+      <Badge
+        icon={MessageCircle}
+        count={remarkCount(remarks.new)}
+        label={t('remarks.newCount', { number: remarkCount(remarks.new) })}
+        isDark
+      />
     ) : (
       remarks.current > 0 && (
-        <Badge icon={MessageCircle} count={remarks.current} label={t('remarks.currentCount', { number: remarks.current })} />
+        <Badge
+          icon={MessageCircle}
+          count={remarkCount(remarks.current)}
+          label={t('remarks.currentCount', { number: remarkCount(remarks.current) })}
+        />
       )
     )
 

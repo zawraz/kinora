@@ -7,6 +7,7 @@ import { openWeek } from '../../convex/model/reports'
 import { Badge } from '../components/Badge'
 import { WayIn, WaysIn } from '../components/WayIn'
 import { openPart, REMARKS, REPORT } from '../lib/path'
+import { remarkCount } from '../lib/remarks'
 import { useToday } from '../lib/useToday'
 
 /** Under a client's trainings: the ways in to the rest of their pages. */
@@ -16,7 +17,8 @@ export function WeekAndBody({ clientId, hasCoach }: { clientId: Id<'users'>; has
   const mine = useQuery(api.reports.mine, week === null ? 'skip' : { weekStart: week })
   // A report is due only when there is a coach to read it, and stays so until it is sent or its time is over.
   const isDue = hasCoach && mine?.report === null
-  const remarks = useQuery(api.comments.currentCount, { clientId })?.current ?? 0
+  const current = useQuery(api.comments.currentCount, { clientId })?.current ?? 0
+  const remarks = remarkCount(current)
 
   return (
     <section className="flex flex-col gap-4 max-lg:pb-6">
@@ -32,7 +34,7 @@ export function WeekAndBody({ clientId, hasCoach }: { clientId: Id<'users'>; has
         <WayIn
           icon={MessageCircle}
           title={t('remarks.title')}
-          badge={remarks > 0 && <Badge icon={MessageCircle} count={remarks} label={t('remarks.currentCount', { number: remarks })} />}
+          badge={current > 0 && <Badge icon={MessageCircle} count={remarks} label={t('remarks.currentCount', { number: remarks })} />}
           onOpen={() => openPart(REMARKS)}
         />
       </WaysIn>

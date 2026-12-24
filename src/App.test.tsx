@@ -679,10 +679,13 @@ describe('the remarks', () => {
     backend.queries['comments:currentCount'] = { new: 1, current: 2 }
     backend.queries['comments:remarksOf'] = { name: 'Ola', firstName: 'Ola', current: 0, settled: 0 }
     window.history.replaceState(null, '', '/')
-    const { unmount } = render(<App online />)
+    const { unmount, rerender } = render(<App online />)
     // Whether they are new is only for the coach.
     const way = screen.getByRole('button', { name: new RegExp(`^${t('remarks.title')}.*${t('remarks.currentCount', { number: 2 })}`) })
     expect(way).toHaveClass('bg-card-a')
+    backend.queries['comments:currentCount'] = { new: 1, current: 200 }
+    rerender(<App online />)
+    expect(way).toHaveTextContent(/200\+$/)
     await userEvent.click(way)
     expect(window.location.pathname).toBe('/remarks')
     expect(screen.getByRole('heading', { level: 1, name: t('remarks.title') })).toBeInTheDocument()
