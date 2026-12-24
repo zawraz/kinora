@@ -687,6 +687,9 @@ describe('the remarks', () => {
     expect(way).toHaveClass('bg-card-a')
     backend.queries['comments:currentCount'] = { new: 1, current: 200 }
     rerender(<App online />)
+    expect(way).toHaveTextContent(/200$/)
+    backend.queries['comments:currentCount'] = { new: 1, current: 201 }
+    rerender(<App online />)
     expect(way).toHaveTextContent(/200\+$/)
     await userEvent.click(way)
     expect(window.location.pathname).toBe('/remarks')

@@ -63,7 +63,7 @@ export const board = query({
       completedThisWeek: v.number(),
       /** How many finished steps the coach hasn't reviewed. */
       toReview: v.number(),
-      /** Each number only up to `MAX_CARD_REMARKS`; `newest` is the start of the newest new one. */
+      /** Each number only up to one past `MAX_CARD_REMARKS`; `newest` is the start of the newest new one. */
       remarks: v.object({ new: v.number(), current: v.number(), newest: v.union(v.string(), v.null()) }),
       /** Null when there is no report, or only an old one. */
       report: v.union(vCardReport, v.null()),

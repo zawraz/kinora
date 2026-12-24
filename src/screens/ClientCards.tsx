@@ -26,6 +26,7 @@ import {
 import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
+import { MAX_CARD_REMARKS } from '../../convex/model/comments'
 import { Alert } from '../components/Alert'
 import { BadgeLine, TipBadge } from '../components/Badge'
 import { Button } from '../components/Button'
@@ -35,7 +36,7 @@ import { currentLanguage } from '../i18n'
 import { formatWeek } from '../lib/dates'
 import { upAndDownInOneColumn } from '../lib/dragging'
 import { clientPath, openPart, type ClientPageName } from '../lib/path'
-import { cardRemarkCount } from '../lib/remarks'
+import { remarkCount } from '../lib/remarks'
 import { answerText } from '../lib/report'
 import { REPORT_ICONS } from '../lib/reportIcons'
 import { useOpenTip } from '../lib/useOpenTip'
@@ -149,8 +150,8 @@ function ClientCard({
   const isOver = hasPlan && step === null
   const open = () => openPart(clientPath(id))
 
-  const newCount = cardRemarkCount(remarks.new)
-  const currentCount = cardRemarkCount(remarks.current)
+  const newCount = remarkCount(remarks.new, undefined, MAX_CARD_REMARKS)
+  const currentCount = remarkCount(remarks.current, undefined, MAX_CARD_REMARKS)
 
   const shown: Record<Kind, boolean> = {
     remark: remarks.new > 0,
@@ -270,6 +271,7 @@ function ClientCard({
       {remarks.newest !== null && (
         // Three lines are cut off inside the box, so that no fourth one shows in its padding.
         <div className={ATTENTION}>
+          <span className="sr-only">{t('home.newestRemark')}</span>
           <p className="line-clamp-3 text-lg leading-snug font-semibold wrap-anywhere">
             {t('report.quoted', { text: remarks.newest })}
           </p>

@@ -172,7 +172,7 @@ describe('a client’s page', () => {
     expect(button(new RegExp(t('remarks.currentCount', { number: 5 })))).toHaveClass('bg-card-a')
     cleanup()
     // They are counted only so far.
-    backend.remarks = { new: 200, current: 200 }
+    backend.remarks = { new: 201, current: 201 }
     showPage(undefined, 'about')
     expect(button(new RegExp(t('remarks.newCount', { number: '200\\+' })))).toHaveTextContent(/200\+$/)
     cleanup()

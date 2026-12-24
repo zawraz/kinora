@@ -206,13 +206,20 @@ it('has the settled ones on the same page, without settling them again, and load
 })
 
 it('reaches all current ones on a computer too, and has a plus where the counting stopped', async () => {
-  backend.about = { name: 'Marek', firstName: 'Marek', current: 200, settled: 200 }
+  backend.about = { name: 'Marek', firstName: 'Marek', current: 201, settled: 201 }
   backend.status = 'CanLoadMore'
   asClient()
   expect(button('Aktualne: 200+')).toBeInTheDocument()
   expect(button('Załatwione: 200+')).toBeInTheDocument()
   await userEvent.click(button('Pokaż więcej (195+)'))
   expect(backend.loadMore).toHaveBeenCalledExactlyOnceWith(50)
+})
+
+it('has no plus on a number at the limit of the counting', () => {
+  backend.about = { name: 'Marek', firstName: 'Marek', current: 200, settled: 200 }
+  asClient()
+  expect(button('Aktualne: 200')).toBeInTheDocument()
+  expect(button('Załatwione: 200')).toBeInTheDocument()
 })
 
 it('says when there are none, in English too', async () => {

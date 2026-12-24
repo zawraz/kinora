@@ -216,9 +216,21 @@ describe('remarks on a client’s card', () => {
     expect(card.querySelector('.line-clamp-3')).toBeNull()
   })
 
-  it('writes a number counted only so far with a plus', () => {
+  it('writes a number at the limit as it is', () => {
     showOne(remarks(MAX_CARD_REMARKS, MAX_CARD_REMARKS))
+    expect(badges()).toEqual([newBadge(MAX_CARD_REMARKS), currentBadge(MAX_CARD_REMARKS)])
+  })
+
+  it('writes a number past the limit as the limit with a plus', () => {
+    showOne(remarks(MAX_CARD_REMARKS + 1, MAX_CARD_REMARKS + 1))
     expect(badges()).toEqual([newBadge(`${MAX_CARD_REMARKS}+`), currentBadge(`${MAX_CARD_REMARKS}+`)])
+  })
+
+  it('tells a screen reader that the quotation is the newest new remark', () => {
+    showOne(remarks(1, 1))
+    const leadIn = screen.getByText(t('home.newestRemark'))
+    expect(leadIn).toHaveClass('sr-only')
+    expect(leadIn.parentElement).toContainElement(screen.getByText(t('report.quoted', { text: 'My shoulder hurts.' })))
   })
 
   it('has the words of its button in every form of both languages', async () => {

@@ -135,7 +135,7 @@ describe('a client’s remarks', () => {
     const read = await write('B')
     await coach.as.mutation(api.comments.markRead, { id: read })
     expect(await coach.as.query(api.comments.fresh, { clientId })).toMatchObject([{ text: 'A' }])
-    expect(await coach.as.query(api.coachings.board, { weekStart: '2026-12-21' })).toMatchObject([{ remarks: { new: MAX_CARD_REMARKS, newest: 'A' } }])
+    expect(await coach.as.query(api.coachings.board, { weekStart: '2026-12-21' })).toMatchObject([{ remarks: { new: MAX_CARD_REMARKS + 1, newest: 'A' } }])
     expect(await coach.as.query(api.comments.earlierCount, { clientId })).toBe(0)
     expect((await coach.as.query(api.comments.earlier, { clientId, paginationOpts: page(5) })).page).toEqual([])
     expect(await t.run((ctx) => ctx.db.query('comments').collect())).toHaveLength(MAX_COMMENTS_SHOWN + 2)
@@ -169,16 +169,20 @@ describe('a client’s remarks', () => {
     expect(await card()).toBeUndefined()
   })
 
-  it('send a card only the start of a long one, and count only so far for it', async () => {
-    const { coach, clientId, write, old } = await setup()
-    for (let index = 0; index <= MAX_CARD_REMARKS; index++) await old('A', { newFrom: clientId })
+  it('send a card only the start of a long one', async () => {
+    const { coach, write } = await setup()
     await write('😀'.repeat(MAX_CARD_TEXT + 1))
     const [card] = await coach.as.query(api.coachings.board, { weekStart: '2026-12-21' })
-    expect(card!.remarks).toEqual({
-      new: MAX_CARD_REMARKS,
-      current: MAX_CARD_REMARKS,
-      newest: `${'😀'.repeat(MAX_CARD_TEXT)}…`,
-    })
+    expect(card!.remarks.newest).toBe(`${'😀'.repeat(MAX_CARD_TEXT)}…`)
+  })
+
+  it('are counted for a card only up to one past its limit, which tells that there are more', async () => {
+    const { coach, clientId, old } = await setup()
+    const card = async () => (await coach.as.query(api.coachings.board, { weekStart: '2026-12-21' }))[0]!.remarks
+    for (let index = 0; index < MAX_CARD_REMARKS; index++) await old('A', { newFrom: clientId })
+    expect(await card()).toMatchObject({ new: MAX_CARD_REMARKS, current: MAX_CARD_REMARKS })
+    for (let index = 0; index < 2; index++) await old('A', { newFrom: clientId })
+    expect(await card()).toMatchObject({ new: MAX_CARD_REMARKS + 1, current: MAX_CARD_REMARKS + 1 })
   })
 
   it('come page by page, all of them, and are counted only so far', async () => {
@@ -197,11 +201,12 @@ describe('a client’s remarks', () => {
       ;({ isDone, continueCursor: cursor } = loaded)
     }
     expect(texts).toEqual(Array.from({ length: MAX_REMARKS_COUNTED + 1 }, (_, index) => String(MAX_REMARKS_COUNTED - index)))
+    // One past the limit, which tells that there are more.
     expect(await client.as.query(api.comments.remarksOf, { clientId })).toMatchObject({
-      current: MAX_REMARKS_COUNTED, settled: MAX_REMARKS_COUNTED,
+      current: MAX_REMARKS_COUNTED + 1, settled: MAX_REMARKS_COUNTED + 1,
     })
     expect(await client.as.query(api.comments.currentCount, { clientId })).toEqual({
-      new: MAX_REMARKS_COUNTED / 2, current: MAX_REMARKS_COUNTED,
+      new: MAX_REMARKS_COUNTED / 2, current: MAX_REMARKS_COUNTED + 1,
     })
   })
 

@@ -7,7 +7,10 @@ import { checkText } from './trainings'
 export const MAX_COMMENTS_SHOWN = 50
 /** How far a client's earlier comments are counted. */
 export const MAX_EARLIER_COUNTED = 200
-/** How far a client's current remarks, new remarks and settled remarks are counted, each on their own. */
+/**
+ * How far a client's current remarks, new remarks and settled remarks are counted, each on their own.
+ * Each is read one further, which tells that there are more.
+ */
 export const MAX_REMARKS_COUNTED = 200
 /** How far a client's card counts their new and their current remarks: it is read for every client at once. */
 export const MAX_CARD_REMARKS = 20
@@ -48,17 +51,17 @@ export const settledRemarks = (ctx: QueryCtx, clientId: Id<'users'>) =>
 export const newRemarks = (ctx: QueryCtx, clientId: Id<'users'>) =>
   ctx.db.query('comments').withIndex('by_newFrom', (q) => q.eq('newFrom', clientId))
 
-/** How many remarks there are, up to `MAX_REMARKS_COUNTED`. */
+/** How many remarks there are, up to one past `MAX_REMARKS_COUNTED`. */
 export const countRemarks = async (remarks: ReturnType<typeof newRemarks | typeof currentRemarks>) =>
-  (await remarks.take(MAX_REMARKS_COUNTED)).length
+  (await remarks.take(MAX_REMARKS_COUNTED + 1)).length
 
 /**
- * What a client's card says of their remarks: how many are new and current, each up to
+ * What a client's card says of their remarks: how many are new and current, each up to one past
  * `MAX_CARD_REMARKS`, and the start of the newest new one, on one line.
  */
 export async function cardRemarks(ctx: QueryCtx, clientId: Id<'users'>) {
-  const fresh = await newRemarks(ctx, clientId).order('desc').take(MAX_CARD_REMARKS)
-  const current = await currentRemarks(ctx, clientId).take(MAX_CARD_REMARKS)
+  const fresh = await newRemarks(ctx, clientId).order('desc').take(MAX_CARD_REMARKS + 1)
+  const current = await currentRemarks(ctx, clientId).take(MAX_CARD_REMARKS + 1)
   return { new: fresh.length, current: current.length, newest: fresh[0] ? startOf(fresh[0].text) : null }
 }
 
