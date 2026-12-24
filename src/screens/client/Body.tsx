@@ -10,7 +10,8 @@ import { BodyMap, BodyMapLegend } from '../../components/BodyMap'
 import { Choice } from '../../components/Choice'
 import { Message } from '../../components/Message'
 import { Page, PageHeader } from '../../components/Page'
-import { levelOf } from '../../lib/bodyMap'
+import { Said } from '../../components/Said'
+import { levelOf, setsInWords } from '../../lib/bodyMap'
 import { weekStart } from '../../lib/dates'
 import { goBack } from '../../lib/path'
 import { useKept } from '../../lib/useKept'
@@ -67,8 +68,24 @@ function BodySets({ sets: { time, hasCycle, bodyParts }, onTime }: { sets: Sets;
   if (chosen === null && most && most.sets > 0) setChosen(most.part)
   const shown = sorted.find(({ part }) => part === chosen)
 
+  // A screen reader hears what the card has changed to: a part chosen, or the same one at another time.
+  const [said, setSaid] = useState('')
+  const [heardTime, setHeardTime] = useState(time)
+  const inWords = ({ part, sets }: PartSets) => `${t(`bodyParts.${part}`)}: ${t('body.sets', { count: sets })}`
+  const choose = (part: BodyPart) => {
+    setChosen(part)
+    setSaid(inWords(sorted.find((each) => each.part === part)!))
+  }
+  if (time !== heardTime) {
+    setHeardTime(time)
+    const first = most && most.sets > 0 ? most : undefined
+    const now = shown ?? first
+    setSaid(`${t(`body.times.${time}`)}. ${now ? inWords(now) : t(bodyParts ? 'body.noneText' : 'body.tooMuch')}`)
+  }
+
   return (
     <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-10">
+      <Said text={said} />
       <section className="flex min-w-0 flex-col gap-4 slab bg-panel p-4 md:p-5 lg:flex-1">
         <Choice
           label={t('body.time')}
@@ -78,7 +95,7 @@ function BodySets({ sets: { time, hasCycle, bodyParts }, onTime }: { sets: Sets;
         />
         {bodyParts ? (
           <>
-            <SetsMap time={time} bodyParts={bodyParts} chosen={chosen} onChoose={setChosen} />
+            <SetsMap time={time} bodyParts={bodyParts} chosen={chosen} onChoose={choose} />
             <BodyMapLegend title={t('client.legend')} />
             <p className="text-center">{t('body.hint')}</p>
           </>
@@ -103,7 +120,7 @@ function BodySets({ sets: { time, hasCycle, bodyParts }, onTime }: { sets: Sets;
                   key={part}
                   type="button"
                   aria-pressed={part === chosen}
-                  onClick={() => setChosen(part)}
+                  onClick={() => choose(part)}
                   className="min-h-11 cursor-pointer rounded-xl bg-quiet px-4 font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action aria-pressed:bg-action aria-pressed:text-white"
                 >
                   {t(`bodyParts.${part}`)}: {sets}
@@ -131,10 +148,7 @@ function SetsMap({
 }) {
   const { t } = useTranslation()
   const setsOf = new Map(bodyParts.map(({ part, sets }) => [part, sets]))
-  const parts = bodyParts
-    .filter(({ sets }) => sets > 0)
-    .map(({ part, sets }) => `${t(`bodyParts.${part}`)}: ${sets}`)
-    .join(', ')
+  const parts = setsInWords(bodyParts, t)
   const isThisWeek = time === 'week'
   const label = parts
     ? t(isThisWeek ? 'client.mapLabel' : 'review.mapLabel', { parts })

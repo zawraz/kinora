@@ -19,8 +19,8 @@ const OWN: OwnFields = {
 const sets = (count: number) => Array(count).fill({ amount: 8, kg: 60 })
 
 /** A client whose plan has two trainings: A with an RDL and dips, and B with an RDL of its own. */
-async function setup() {
-  const t = setupTest()
+async function setup(limits: Parameters<typeof setupTest>[0] = false) {
+  const t = setupTest(limits)
   const coach = await signInAs(t, { name: 'Ola', role: 'coach' })
   const client = await signInAs(t, { name: 'Marek', role: 'client' })
   const clientId = client.userId
@@ -160,16 +160,92 @@ describe('the whole cycle', () => {
     expect(answer!.bodyParts!.find(({ part }) => part === 'glutes')).toMatchObject({ sets: 2 })
   })
 
-  it('has a true number for a year of trainings, and none rather than a wrong one past what can be read', async () => {
-    const { t, clientId, rdl, partOf, ask } = await setup()
-    const add = (count: number) =>
-      t.run(async (ctx) => {
-        for (let i = 0; i < count; i++) await ctx.db.insert('results', { clientId, exerciseId: rdl, date: '2026-12-01', sets: sets(1) })
-      })
-    await add(6000)
-    expect(await partOf('cycle', 'glutes')).toMatchObject({ sets: 6000 })
-    await add(14_001)
-    expect(await ask('cycle')).toMatchObject({ time: 'cycle', bodyParts: null })
+  it('has what was entered in the plan for a day before it started, and nothing of the plan before', async () => {
+    const { coach, clientId, rdl, did, partOf } = await setup()
+    await did(rdl, '2026-12-14', 3)
+    const next = await coach.as.mutation(api.programs.prepare, { clientId, from: { kind: 'client', clientId } })
+    // While the next plan is being prepared, the client still trains by the one they have.
+    await did(rdl, '2026-12-16', 2)
+    await coach.as.mutation(api.programs.confirm, { id: next, start: 'now', today: '2026-12-16' })
+    const page = (await coach.as.query(api.trainings.ofClient, { clientId, weekStart: WEEK }))!
+    const training = page.trainings[0]!
+    await did(training.exercises[0]!.id, '2026-12-15', 4)
+    expect(await partOf('cycle', 'glutes')).toMatchObject({ sets: 4, exercises: [{ name: 'RDL', training: 'A', sets: 4 }] })
+    expect(await partOf('week', 'glutes')).toMatchObject({ sets: 9 })
+
+    // What has left the plan was still done in it.
+    await did(training.exercises[1]!.id, '2026-12-16', 1)
+    await coach.as.mutation(api.exercises.remove, { id: training.exercises[1]!.id })
+    expect(await partOf('cycle', 'chest')).toMatchObject({ sets: 1 })
+    await coach.as.mutation(api.trainings.remove, { id: training.id })
+    expect(await partOf('cycle', 'glutes')).toMatchObject({ sets: 4 })
+  })
+
+  it('stays when the plan is finished and there is no next one', async () => {
+    const { client, a, b, rdl, did, ask, partOf } = await setup()
+    await did(rdl, '2026-12-07', 3)
+    for (const id of [a, b]) await client.as.mutation(api.trainings.complete, { id, step: '1', date: '2026-12-07' })
+    expect(await ask('cycle')).toMatchObject({ hasCycle: true, time: 'cycle' })
+    expect(await partOf('cycle', 'glutes')).toMatchObject({ sets: 3 })
+  })
+})
+
+describe('what one query can read', () => {
+  type Plan = { trainings: number; exercises: number; rounds?: number; owns?: number; note?: string }
+  /** Fills the plan with trainings and exercises, all done with three sets in each round. */
+  const fill = (
+    { t, clientId, coach, a }: Awaited<ReturnType<typeof setup>>,
+    { trainings, exercises, rounds = 1, owns = 0, note = '' }: Plan,
+  ) =>
+    t.run(async (ctx) => {
+      const { _id, _creationTime, ...training } = (await ctx.db.get('trainings', a))!
+      for (let i = 0; i < trainings; i++) {
+        const trainingId = await ctx.db.insert('trainings', training)
+        for (let j = 0; j < exercises; j++) {
+          const plan = { sets: 3, measure: 'reps' as const, target: '6–8', weight: '60–70', note, trainingId }
+          const exerciseId = await ctx.db.insert(
+            'exercises',
+            i * exercises + j < owns
+              ? { ...plan, ownId: await ctx.db.insert('ownExercises', { ...OWN, coachId: coach.userId }) }
+              : { ...plan, name: `Barbell Hip Thrust ${j}`, bodyParts: ['glutes', 'hamstrings'] },
+          )
+          for (let k = 0; k < rounds; k++) {
+            await ctx.db.insert('results', { clientId, exerciseId, lineId: exerciseId, date: '2026-12-01', sets: sets(3) })
+          }
+        }
+      }
+    })
+
+  it('is enough for the largest plan there can be, five trainings a week for a year', async () => {
+    const all = await setup(true)
+    // In parts: a test may not write more at once than a function may.
+    for (let part = 0; part < 5; part++) {
+      await fill(all, { trainings: 52, exercises: 20, owns: 60, note: 'Łopatki ściągnięte, trzy sekundy w dół. '.repeat(3) })
+    }
+    expect(await all.partOf('cycle', 'glutes')).toMatchObject({ sets: 260 * 20 * 3 })
+  }, 60_000)
+
+  it.each([
+    ['results', { documentsRead: 1500 }, { trainings: 1, exercises: 1, rounds: 600 }],
+    ['text', { bytesRead: 1.5 * 1024 * 1024 }, { trainings: 20, exercises: 20, note: 'x'.repeat(1500) }],
+    ['trainings', { databaseQueries: 200 }, { trainings: 110, exercises: 1 }],
+    ['own exercises', { databaseQueries: 200 }, { trainings: 10, exercises: 20, owns: 200 }],
+  ] as const)('gives no number rather than a wrong one with too many %s', async (_, limits, plan) => {
+    const all = await setup(limits)
+    await all.did(all.rdl, WEEK, 3)
+    expect(await all.partOf('cycle', 'glutes')).toMatchObject({ sets: 3 })
+    await fill(all, plan)
+    expect(await all.ask('cycle')).toMatchObject({ time: 'cycle', bodyParts: null })
+  })
+
+  it('looks up a training once', async () => {
+    const all = await setup({ databaseQueries: 240 })
+    await fill(all, { trainings: 80, exercises: 1 })
+    await all.t.run(async (ctx) => {
+      const program = await ctx.db.query('programs').unique()
+      await ctx.db.patch('programs', program!._id, { startedOn: '2026-11-30' })
+    })
+    expect(await all.partOf('cycle', 'glutes')).toMatchObject({ sets: 240 })
   })
 })
 

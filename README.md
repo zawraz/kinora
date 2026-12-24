@@ -114,7 +114,7 @@ Everyone changes and deletes only their own `comments`. Deleting a comment delet
 - `/reviews` leads the coach through every round waiting for a review, oldest first.
 - A review shows progress over this week, this cycle (since the plan's `startedOn`), the whole program (this plan and the ones it `continues`) or everything ever. It puts exercises of the same name together, whichever plan they were in.
 - Plans from before `programs` have no row there. They are read as one round, and get their row with the first change (`ensureProgram`).
-- The body map counts the sets done from Monday to Sunday, and on its own page also in the whole plan followed now. Exercises without body parts don't count towards it. `convex/model/bodySets.ts` has the rule, the same for every map. A cycle with more results than one query can read gets no numbers at all rather than wrong ones.
+- The body map counts the sets done from Monday to Sunday, and on its own page also in the whole plan followed now: everything entered in that plan, whatever day it is for. Exercises without body parts don't count towards it. `convex/model/bodySets.ts` has the rule, the same for every map. A cycle with more results than one query can read gets no numbers at all rather than wrong ones.
 - The graphs show the heaviest set of each result, or the most reps or seconds when there is no weight. The newest 52 results are shown.
 
 ### Exercise library

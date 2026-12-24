@@ -4,7 +4,6 @@ import { ChevronDown, CircleCheck, CircleSlash } from 'lucide-react'
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
-import { BODY_PARTS } from '../../convex/model/bodyParts'
 import { MAX_REMARKS } from '../../convex/model/reviews'
 import { Alert } from '../components/Alert'
 import { BodyMap } from '../components/BodyMap'
@@ -27,7 +26,7 @@ import { NewComments } from './client/Comments'
 import { PreparedNotice } from './client/PreparedNotice'
 import { NewPlan } from './NewPlan'
 import { INPUT } from '../components/classes'
-import { levelOf } from '../lib/bodyMap'
+import { levelOf, setsInWords } from '../lib/bodyMap'
 
 type Pending = NonNullable<FunctionReturnType<typeof api.reviews.pending>>
 
@@ -126,7 +125,7 @@ function Progress({ pending }: { pending: Pending }) {
   const toggle = (id: string) =>
     setOpened(shown.includes(id) ? shown.filter((each) => each !== id) : isPhone ? [id] : [...shown, id])
   const setsOf = new Map(progress?.bodyParts.map(({ part, sets }) => [part, sets]))
-  const worked = BODY_PARTS.filter((part) => setsOf.get(part))
+  const parts = setsInWords(progress?.bodyParts ?? [], t)
   const most = Math.max(...setsOf.values(), 1)
 
   return (
@@ -151,13 +150,7 @@ function Progress({ pending }: { pending: Pending }) {
             </dl>
             <div className="mx-auto">
               <BodyMap
-                label={
-                  worked.length > 0
-                    ? t('review.mapLabel', {
-                        parts: worked.map((part) => `${t(`bodyParts.${part}`)}: ${setsOf.get(part)}`).join(', '),
-                      })
-                    : t('review.nothing')
-                }
+                label={parts ? t('review.mapLabel', { parts }) : t('review.nothing')}
                 // Next to the part worked most, whatever the time chosen: seven steps to the darkest.
                 fillOf={(part) => levelOf(Math.ceil((7 * (setsOf.get(part) ?? 0)) / most))}
                 className="h-56 md:h-72"

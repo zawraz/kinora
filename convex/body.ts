@@ -1,7 +1,7 @@
 import { v } from 'convex/values'
 import { query } from './_generated/server'
 import { vBodyPart } from './model/bodyParts'
-import { countSets, cycleWork, exercisesByPart, hasCycle, weekResults, workIn } from './model/bodySets'
+import { countSets, cycleWork, exercisesByPart, hasCycle, trainingFinder, weekResults, workIn } from './model/bodySets'
 import { activeCoaching } from './model/coachings'
 import { addDays } from './model/dates'
 import { ownFinder } from './model/ownExercises'
@@ -56,14 +56,15 @@ export const sets = query({
     const about = { name: client.name ?? null, hasCycle: isInPlan, time }
 
     const findOwn = ownFinder(ctx)
+    const trainings = trainingFinder(ctx)
     const weekWork = async (start: string) => await workIn(ctx, await weekResults(ctx, client._id, start), findOwn)
     const start = time === 'lastWeek' ? addDays(args.weekStart, -7) : args.weekStart
-    const work = time === 'cycle' ? await cycleWork(ctx, client._id, findOwn) : await weekWork(start)
+    const work = time === 'cycle' ? await cycleWork(ctx, client._id, findOwn, trainings) : await weekWork(start)
     if (work === null) return { ...about, bodyParts: null }
 
     const before = time === 'cycle' ? null : countSets(await weekWork(addDays(start, -7)))
     const coachId = (await activeCoaching(ctx, client._id))?.coachId
-    const exercises = await exercisesByPart(ctx, work, coachId, findOwn)
+    const exercises = await exercisesByPart(ctx, work, coachId, findOwn, trainings)
     return {
       ...about,
       bodyParts: countSets(work).map(({ part, sets }) => ({

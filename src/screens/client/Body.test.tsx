@@ -33,6 +33,7 @@ const answer = (time: Time, parts: Partial<Record<BodyPart, Part>>, hasCycle = t
 
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
 const isOn = (name: string | RegExp) => button(name).getAttribute('aria-pressed') === 'true'
+const said = () => screen.getByRole('status')
 const card = () => screen.getAllByRole('heading', { level: 2 })[0]!.closest('section')!
 const list = () => screen.getByRole('heading', { level: 2, name: t('body.every') }).closest('section')!
 
@@ -120,6 +121,29 @@ describe('the body page', () => {
     rerender(<Body clientId={id} />)
     expect(isOn('Cały cykl')).toBe(true)
     expect(card()).toHaveTextContent('Czworogłowe uda7 serii')
+  })
+
+  it('says a part chosen, and the time once its numbers are there, each once', async () => {
+    const { lastWeek } = backend.answers
+    backend.answers.lastWeek = undefined
+    const { container, rerender } = render(<Body clientId={id} />)
+    expect(said()).toBeEmptyDOMElement()
+    fireEvent.click(container.querySelector('[role=img] path.fill-map-1')!)
+    expect(said()).toHaveTextContent(/^Klatka: 1 seria$/)
+    await userEvent.click(button('Czworogłowe uda: 5'))
+    expect(said()).toHaveTextContent(/^Czworogłowe uda: 5 serii$/)
+    await userEvent.click(button('Zeszły tydzień'))
+    expect(said()).toHaveTextContent(/^Czworogłowe uda: 5 serii$/)
+    backend.answers.lastWeek = lastWeek
+    rerender(<Body clientId={id} />)
+    expect(said()).toHaveTextContent(/^Zeszły tydzień\. Czworogłowe uda: 0 serii$/)
+  })
+
+  it('says the part that comes first when there was none before', async () => {
+    backend.answers.week = answer('week', {})
+    render(<Body clientId={id} />)
+    await userEvent.click(button('Zeszły tydzień'))
+    expect(said()).toHaveTextContent(/^Zeszły tydzień\. Pośladki: 22 serie$/)
   })
 
   it('is calm with nothing done, where a part can still be chosen, and has no cycle without a plan', async () => {
