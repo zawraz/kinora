@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { currentLanguage } from '../i18n'
+import { MAX_CARD_REMARKS } from '../../convex/model/comments'
+import i18n, { currentLanguage } from '../i18n'
 import { formatWeek } from '../lib/dates'
 import { formatNumber } from '../lib/progress'
 import { t } from '../test/t'
@@ -26,7 +27,7 @@ const client = (id: string, name: string) => ({
   all: 8,
   completedThisWeek: 0,
   toReview: 0,
-  newComments: 0,
+  remarks: { new: 0, current: 0, newest: null },
   report: null,
 })
 
@@ -112,8 +113,8 @@ describe('a client’s card', () => {
     expect(screen.getByText(says(), { selector: 'p, p span' }).closest('.bg-signal')).not.toBeNull()
   })
 
-  it('has nothing yellow but the button for a review or comments', () => {
-    const card = showOne({ toReview: 1, newComments: 2 })
+  it('has nothing yellow but the button for a review', () => {
+    const card = showOne({ toReview: 1 })
     expect(card).toHaveClass('bg-card-a')
     expect(isYellow(t('cycle.round', { number: 1, all: 4 }))).toBe(false)
     expect(screen.getByRole('button', { name: t('home.actionOf', { action: t('home.actions.review'), name: 'Marek' }) })).toHaveClass('bg-signal!')
@@ -157,6 +158,85 @@ describe('a client’s card', () => {
     expect(screen.getByText('3')).toHaveAttribute('aria-hidden')
     expect(screen.queryByText(t('home.skipped', { number: 1 }))).toBeNull()
     expect(card.querySelector('.bg-action')).toBeNull()
+  })
+})
+
+describe('remarks on a client’s card', () => {
+  const remarks = (fresh: number, current: number, newest: string | null = fresh ? 'My shoulder hurts.' : null) => ({
+    remarks: { new: fresh, current, newest },
+  })
+  const badges = () => screen.queryAllByRole('button', { expanded: false }).map((badge) => badge.getAttribute('aria-label'))
+  const newBadge = (number: number | string) => t('remarks.newCount', { number })
+  const currentBadge = (number: number | string) => t('remarks.currentCount', { number })
+  const action = (label: string) => screen.queryByRole('button', { name: t('home.actionOf', { action: label, name: 'Marek' }) })
+
+  it('quotes the newest new one in a yellow box above a dark button, on a white card', () => {
+    const card = showOne(remarks(1, 1))
+    expect(card).toHaveClass('bg-card-a')
+    const words = screen.getByText(t('report.quoted', { text: 'My shoulder hurts.' }))
+    expect(words).toHaveClass('line-clamp-3')
+    expect(isYellow('My shoulder hurts.')).toBe(true)
+    // Cutting after three lines works only on an element without padding of its own.
+    expect(words.className).not.toMatch(/(^| )p[xy]?-/)
+    const button = action(t('home.actions.remarks', { count: 1 }))!
+    expect(button).toHaveClass('bg-ink')
+    expect(button).not.toHaveClass('bg-signal!')
+    expect(words.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByText(t('home.noReport')).compareDocumentPosition(words) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('puts the new ones before every other badge and the current ones after them, and takes the button', () => {
+    showOne({ ...remarks(2, 5), hasPlan: false, toReview: 1 })
+    expect(badges()).toEqual([newBadge(2), t('home.noPlan'), t('home.toReview', { number: 1 }), currentBadge(5)])
+    // What else needs attention stays yellow.
+    expect(screen.getByText(t('home.noPlan'), { selector: 'p' })).toHaveClass('bg-signal')
+    expect(action(t('home.actions.remarks', { count: 2 }))).not.toBeNull()
+    expect(action(t('home.actions.plan'))).toBeNull()
+  })
+
+  it('opens the remarks page from its button', () => {
+    showOne(remarks(1, 1))
+    fireEvent.click(action(t('home.actions.remarks', { count: 1 }))!)
+    expect(window.location.pathname).toBe('/clients/u1/remarks')
+  })
+
+  it('only counts those that are current but no longer new, in a white badge without words or a button', () => {
+    const card = showOne(remarks(0, 3))
+    expect(badges()).toEqual([currentBadge(3)])
+    expect(screen.getByRole('button', { name: currentBadge(3) })).toHaveClass('bg-white')
+    expect(card.querySelector('.bg-signal')).toBeNull()
+    // Only the name, the settings and the badge: one card has no grip.
+    expect(action(t('home.actions.remarks', { count: 1 }))).toBeNull()
+    expect(within(card).getAllByRole('button')).toHaveLength(3)
+  })
+
+  it('says nothing of remarks without current ones', () => {
+    const card = showOne()
+    expect(badges()).toEqual([])
+    expect(card.querySelector('.line-clamp-3')).toBeNull()
+  })
+
+  it('writes a number at the limit as it is', () => {
+    showOne(remarks(MAX_CARD_REMARKS, MAX_CARD_REMARKS))
+    expect(badges()).toEqual([newBadge(MAX_CARD_REMARKS), currentBadge(MAX_CARD_REMARKS)])
+  })
+
+  it('writes a number past the limit as the limit with a plus', () => {
+    showOne(remarks(MAX_CARD_REMARKS + 1, MAX_CARD_REMARKS + 1))
+    expect(badges()).toEqual([newBadge(`${MAX_CARD_REMARKS}+`), currentBadge(`${MAX_CARD_REMARKS}+`)])
+  })
+
+  it('tells a screen reader that the quotation is the newest new remark', () => {
+    showOne(remarks(1, 1))
+    const leadIn = screen.getByText(t('home.newestRemark'))
+    expect(leadIn).toHaveClass('sr-only')
+    expect(leadIn.parentElement).toContainElement(screen.getByText(t('report.quoted', { text: 'My shoulder hurts.' })))
+  })
+
+  it('has the words of its button in every form of both languages', async () => {
+    const forms = (lng: 'pl' | 'en') => [1, 2, 5, 22].map((count) => i18n.t('home.actions.remarks', { count, lng }))
+    expect(forms('en')).toEqual(['See the remark', 'See the remarks', 'See the remarks', 'See the remarks'])
+    expect(forms('pl')).toEqual(['Zobacz uwagę', 'Zobacz uwagi', 'Zobacz uwagi', 'Zobacz uwagi'])
   })
 })
 

@@ -1,4 +1,10 @@
 import { MAX_REMARKS_COUNTED } from '../../convex/model/comments'
 
-/** A number of remarks as it is shown. They are counted only so far; past that it has a plus. */
-export const remarkCount = (count: number, left = count) => (count >= MAX_REMARKS_COUNTED ? `${left}+` : String(left))
+/**
+ * A number of remarks as it is shown. They are counted only up to one past `max`: a `count` above it
+ * is written as `max` with a plus, or `left` with one, where only a part of them is meant.
+ */
+export function remarkCount(count: number, left?: number, max = MAX_REMARKS_COUNTED) {
+  const shown = String(left ?? Math.min(count, max))
+  return count > max ? `${shown}+` : shown
+}

@@ -257,7 +257,7 @@ export const settled = query({
 })
 
 /**
- * Whose remarks they are, and how many, each number up to `MAX_REMARKS_COUNTED`. Null for anyone but
+ * Whose remarks they are, and how many, each number up to one past `MAX_REMARKS_COUNTED`. Null for anyone but
  * the client and their current coach.
  */
 export const remarksOf = query({

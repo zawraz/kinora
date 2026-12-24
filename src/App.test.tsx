@@ -59,7 +59,7 @@ const card = (id: string, name: string | null, fields: object = {}) => ({
   all: 8,
   completedThisWeek: 0,
   toReview: 0,
-  newComments: 0,
+  remarks: { new: 0, current: 0, newest: null },
   ...fields,
 })
 
@@ -176,13 +176,13 @@ it('lists a coach’s clients', () => {
 it('shows on each card how far the client is, and what the coach should do', async () => {
   signedInAs('coach')
   backend.queries['coachings:board'] = [
-    card('u2', 'Marek', { step: 2, completed: 3, skipped: 1, all: 8, completedThisWeek: 2, toReview: 1, newComments: 2 }),
+    card('u2', 'Marek', { step: 2, completed: 3, skipped: 1, all: 8, completedThisWeek: 2, toReview: 1, remarks: { new: 2, current: 3, newest: 'Au' } }),
     card('u3', 'Ewa', { step: null, completed: 8, all: 8, toReview: 0 }),
     card('u4', 'Jan'),
   ]
   render(<App online />)
   const cardOf = (name: string) => within(screen.getByRole('button', { name }).closest('li')!)
-  for (const text of ['Runda 2 z 4', 'Ukończone: 3 z 8', 'Pominięte: 1', 'Do sprawdzenia: 1', 'Nowe komentarze: 2']) {
+  for (const text of ['Runda 2 z 4', 'Ukończone: 3 z 8', 'Pominięte: 1', 'Do sprawdzenia: 1', 'Nowe uwagi: 2', 'Aktualne uwagi: 3', '„Au”']) {
     expect(cardOf('Marek').getByText(text)).toBeInTheDocument()
   }
   expect(cardOf('Marek').queryByText(t('home.needsPlan'))).not.toBeInTheDocument()
@@ -190,33 +190,35 @@ it('shows on each card how far the client is, and what the coach should do', asy
   expect(cardOf('Ewa').getByText(t('home.needsPlan'))).toBeInTheDocument()
   // Nothing completed, nothing to review.
   expect(screen.queryByRole('button', { name: 'Sprawdź: Jan' })).not.toBeInTheDocument()
+  // A new remark takes the button from the review.
+  expect(screen.queryByRole('button', { name: 'Sprawdź: Marek' })).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: t('home.spans.week') }))
   expect(cardOf('Marek').getByText('Ukończone: 2')).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: 'Sprawdź: Marek' }))
-  expect(window.location.pathname).toMatch(/^\/clients\/u2/)
+  await userEvent.click(screen.getByRole('button', { name: 'Zobacz uwagi: Marek' }))
+  expect(window.location.pathname).toBe('/clients/u2/remarks')
 })
 
 it('ranks the badges on a card and gives a button only to the most important one', async () => {
   signedInAs('coach')
   backend.queries['coachings:board'] = [
-    card('u2', 'Marek', { step: 2, completed: 3, all: 8, toReview: 1, newComments: 2 }),
+    card('u2', 'Marek', { step: 2, completed: 3, all: 8, toReview: 1, remarks: { new: 0, current: 2, newest: null } }),
     card('u3', 'Ewa', { step: null, completed: 8, all: 8, toReview: 2 }),
-    card('u4', 'Jan', { step: 1, isStepEmpty: true, newComments: 1 }),
-    card('u5', 'Ola', { step: 3, completed: 5, all: 8, newComments: 3 }),
+    card('u4', 'Jan', { step: 1, isStepEmpty: true, remarks: { new: 0, current: 1, newest: null } }),
+    card('u5', 'Ola', { step: 3, completed: 5, all: 8, remarks: { new: 1, current: 3, newest: 'Au' } }),
     card('u6', 'Kuba', { hasPlan: false }),
   ]
   render(<App online />)
   const cardOf = (name: string) => within(screen.getByRole('button', { name }).closest('li')!)
   const badges = (name: string) =>
     cardOf(name).getAllByRole('button', { expanded: false }).map((badge) => badge.getAttribute('aria-label'))
-  expect(badges('Marek')).toEqual(['Do sprawdzenia: 1', 'Nowe komentarze: 2'])
+  expect(badges('Marek')).toEqual(['Do sprawdzenia: 1', 'Aktualne uwagi: 2'])
   expect(badges('Ewa')).toEqual([t('home.needsPlan'), 'Do sprawdzenia: 2'])
-  expect(badges('Jan')).toEqual([t('home.emptyWeek'), 'Nowe komentarze: 1'])
+  expect(badges('Jan')).toEqual([t('home.emptyWeek'), 'Aktualne uwagi: 1'])
   for (const [name, action] of [
     ['Marek', 'home.actions.review'],
     ['Ewa', 'home.actions.plan'],
     ['Jan', 'home.actions.week'],
-    ['Ola', 'home.actions.comments'],
+    ['Ola', 'home.actions.remarks_one'],
     ['Kuba', 'home.actions.plan'],
   ] as const) {
     const buttons = cardOf(name).getAllByRole('button', { name: new RegExp(`: ${name}$`) })
@@ -234,8 +236,8 @@ it('ranks the badges on a card and gives a button only to the most important one
   await userEvent.click(document.body)
   expect(badge).toHaveAttribute('aria-expanded', 'false')
 
-  await userEvent.click(cardOf('Ola').getByRole('button', { name: `${t('home.actions.comments')}: Ola` }))
-  expect(window.location.pathname).toBe('/clients/u5/comments')
+  await userEvent.click(cardOf('Ola').getByRole('button', { name: 'Zobacz uwagę: Ola' }))
+  expect(window.location.pathname).toBe('/clients/u5/remarks')
 })
 
 it('prepares a plan for someone who hasn’t joined yet', async () => {
@@ -684,6 +686,9 @@ describe('the remarks', () => {
     const way = screen.getByRole('button', { name: new RegExp(`^${t('remarks.title')}.*${t('remarks.currentCount', { number: 2 })}`) })
     expect(way).toHaveClass('bg-card-a')
     backend.queries['comments:currentCount'] = { new: 1, current: 200 }
+    rerender(<App online />)
+    expect(way).toHaveTextContent(/200$/)
+    backend.queries['comments:currentCount'] = { new: 1, current: 201 }
     rerender(<App online />)
     expect(way).toHaveTextContent(/200\+$/)
     await userEvent.click(way)

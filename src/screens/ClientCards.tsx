@@ -19,12 +19,14 @@ import {
   ClipboardCheck,
   GripVertical,
   MessageCircle,
+  NotebookPen,
   Settings,
   type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
+import { MAX_CARD_REMARKS } from '../../convex/model/comments'
 import { Alert } from '../components/Alert'
 import { BadgeLine, TipBadge } from '../components/Badge'
 import { Button } from '../components/Button'
@@ -34,6 +36,7 @@ import { currentLanguage } from '../i18n'
 import { formatWeek } from '../lib/dates'
 import { upAndDownInOneColumn } from '../lib/dragging'
 import { clientPath, openPart, type ClientPageName } from '../lib/path'
+import { remarkCount } from '../lib/remarks'
 import { answerText } from '../lib/report'
 import { REPORT_ICONS } from '../lib/reportIcons'
 import { useOpenTip } from '../lib/useOpenTip'
@@ -113,18 +116,19 @@ const FOCUS = 'focus-visible:outline-3 focus-visible:outline-offset-3 focus-visi
 export type Span = 'cycle' | 'week'
 
 /** What a client's card can point out, most important first. Only the first one gets a button. */
-const KINDS = ['plan', 'noPlan', 'week', 'review', 'comments'] as const
+const KINDS = ['remark', 'plan', 'noPlan', 'week', 'review', 'remarks'] as const
 type Kind = (typeof KINDS)[number]
 
-type CardBadge = { kind: Kind; icon: LucideIcon; label: string; tip: string; count?: number; isUrgent: boolean }
+type CardBadge = { kind: Kind; icon: LucideIcon; label: string; tip: string; count?: number | string; isUrgent: boolean }
 
 /** A part of a card that needs the coach's attention: the card itself stays white. */
 const ATTENTION = 'border-2 border-ink bg-signal px-3 py-2.5'
 
 /**
- * How a client is doing. Where there is nothing to train until the coach gives them a plan or fills
- * the week, which is more urgent than a review, the part that says so is yellow. A click anywhere on
- * the card opens the client, apart from its badges, its grip and its button.
+ * How a client is doing. A new remark comes first, with its words in yellow. Where there is nothing
+ * to train until the coach gives them a plan or fills the week, which is more urgent than a review,
+ * the part that says so is yellow. A click anywhere on the card opens the client, apart from its
+ * badges, its grip and its button.
  */
 function ClientCard({
   client,
@@ -138,7 +142,7 @@ function ClientCard({
   tips: ReturnType<typeof useOpenTip>
 }) {
   const { t } = useTranslation()
-  const { id, step, steps, completed, completedThisWeek, skipped, all, toReview, newComments, hasPlan } = client
+  const { id, step, steps, completed, completedThisWeek, skipped, all, toReview, remarks, hasPlan } = client
   const { isStepEmpty, isPeriodized, mesocycle } = client
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id })
   const name = client.name ?? t('home.noName')
@@ -146,15 +150,21 @@ function ClientCard({
   const isOver = hasPlan && step === null
   const open = () => openPart(clientPath(id))
 
+  const newCount = remarkCount(remarks.new, undefined, MAX_CARD_REMARKS)
+  const currentCount = remarkCount(remarks.current, undefined, MAX_CARD_REMARKS)
+
   const shown: Record<Kind, boolean> = {
+    remark: remarks.new > 0,
     plan: isOver,
     noPlan: !hasPlan,
     week: isStepEmpty,
     review: toReview > 0,
-    comments: newComments > 0,
+    remarks: remarks.current > 0,
   }
   const badges = KINDS.filter((kind) => shown[kind]).map((kind): CardBadge => {
     switch (kind) {
+      case 'remark':
+        return { kind, icon: MessageCircle, label: t('remarks.newCount', { number: newCount }), tip: t('home.newRemarksTip'), count: newCount, isUrgent: true }
       case 'plan':
         return { kind, icon: CircleAlert, label: t('home.needsPlan'), tip: t('home.needsPlanTip'), isUrgent: true }
       case 'noPlan':
@@ -163,13 +173,14 @@ function ClientCard({
         return { kind, icon: CircleAlert, label: t('home.emptyWeek'), tip: t('home.emptyWeekTip'), isUrgent: true }
       case 'review':
         return { kind, icon: ClipboardCheck, label: t('home.toReview', { number: toReview }), tip: t('home.toReviewTip'), count: toReview, isUrgent: false }
-      case 'comments':
-        return { kind, icon: MessageCircle, label: t('home.newComments', { number: newComments }), tip: t('home.newCommentsTip'), count: newComments, isUrgent: false }
+      case 'remarks':
+        return { kind, icon: NotebookPen, label: t('remarks.currentCount', { number: currentCount }), tip: t('home.currentRemarksTip'), count: currentCount, isUrgent: false }
     }
   })
   const top = badges[0]?.kind
   const isUrgent = badges[0]?.isUrgent ?? false
-  const action = top && ACTIONS[top]
+  // Current remarks only wait to be settled: they never take the button.
+  const action = top && top !== 'remarks' ? ACTIONS[top] : null
   const hasTip = badges.some(({ kind }) => tips.open === `${id}:${kind}`)
 
   return (
@@ -257,14 +268,23 @@ function ClientCard({
         <p className={`text-lg font-semibold ${ATTENTION}`}>{t('home.noPlan')}</p>
       )}
       <CardReport report={client.report} />
+      {remarks.newest !== null && (
+        // Three lines are cut off inside the box, so that no fourth one shows in its padding.
+        <div className={ATTENTION}>
+          <span className="sr-only">{t('home.newestRemark')}</span>
+          <p className="line-clamp-3 text-lg leading-snug font-semibold wrap-anywhere">
+            {t('report.quoted', { text: remarks.newest })}
+          </p>
+        </div>
+      )}
       {action && (
         <Button
           look={isUrgent ? 'dark' : 'quiet'}
           className={`relative z-10 mt-auto min-h-12! py-2 ${isUrgent ? '' : 'bg-signal!'}`}
-          aria-label={t('home.actionOf', { action: t(action.label), name })}
+          aria-label={t('home.actionOf', { action: t(action.label, { count: remarks.new }), name })}
           onClick={() => openPart(clientPath(id, action.page))}
         >
-          {t(action.label)}
+          {t(action.label, { count: remarks.new })}
         </Button>
       )}
       {isSetting && <ClientSettings clientId={id} name={client.name ?? ''} onClose={() => setIsSetting(false)} />}
@@ -274,12 +294,12 @@ function ClientCard({
 
 /** The button for a card's most important badge, and where it leads. */
 const ACTIONS = {
+  remark: { label: 'home.actions.remarks', page: 'remarks' },
   plan: { label: 'home.actions.plan', page: 'plan' },
   noPlan: { label: 'home.actions.plan', page: 'plan' },
   week: { label: 'home.actions.week', page: 'plan' },
   review: { label: 'home.actions.review', page: 'review' },
-  comments: { label: 'home.actions.comments', page: 'comments' },
-} as const satisfies Record<Kind, { label: string; page: ClientPageName }>
+} as const satisfies Record<Exclude<Kind, 'remarks'>, { label: string; page: ClientPageName }>
 
 /**
  * Two answers from the client's newest weekly report, with the week it is about. One that got worse

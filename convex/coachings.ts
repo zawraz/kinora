@@ -1,7 +1,7 @@
 import { v } from 'convex/values'
 import { mutation, query } from './_generated/server'
 import { activeCoaching, arrangedClients, clientNameFor, requireOwnClient } from './model/coachings'
-import { newComments } from './model/comments'
+import { cardRemarks } from './model/comments'
 import { addDays, checkDate } from './model/dates'
 import { checkName } from './model/trainings'
 import { progressOf } from './model/programs'
@@ -63,7 +63,8 @@ export const board = query({
       completedThisWeek: v.number(),
       /** How many finished steps the coach hasn't reviewed. */
       toReview: v.number(),
-      newComments: v.number(),
+      /** Each number only up to one past `MAX_CARD_REMARKS`; `newest` is the start of the newest new one. */
+      remarks: v.object({ new: v.number(), current: v.number(), newest: v.union(v.string(), v.null()) }),
       /** Null when there is no report, or only an old one. */
       report: v.union(vCardReport, v.null()),
     }),
@@ -85,7 +86,7 @@ export const board = query({
           name: await clientNameFor(ctx, coaching),
           ...(await progressOf(ctx, clientId)),
           completedThisWeek: week.filter(({ isSkipped }) => !isSkipped).length,
-          newComments: (await newComments(ctx, clientId)).length,
+          remarks: await cardRemarks(ctx, clientId),
           report: newest && {
             weekStart: newest.report.weekStart,
             answers: newest.report.answers,

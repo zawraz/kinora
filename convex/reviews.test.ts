@@ -51,7 +51,7 @@ describe('a review', () => {
       { text: '', place: { number: 1, all: 3 } },
     ])
     expect((await coach.as.query(api.coachings.board, { weekStart: '2026-12-07' }))[0]).toMatchObject({
-      toReview: 0, newComments: 0, step: 3,
+      toReview: 0, remarks: { new: 0, current: 1, newest: null }, step: 3,
     })
     expect(await coach.as.query(api.comments.fresh, { clientId })).toEqual([])
   })

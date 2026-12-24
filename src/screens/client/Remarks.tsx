@@ -6,7 +6,7 @@ import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
-import { MAX_REPLIES } from '../../../convex/model/comments'
+import { MAX_REMARKS_COUNTED, MAX_REPLIES } from '../../../convex/model/comments'
 import type { Role } from '../../../convex/model/roles'
 import { Alert } from '../../components/Alert'
 import { Badge } from '../../components/Badge'
@@ -188,7 +188,7 @@ function RemarkList({
   if (!isNeeded || (status === 'LoadingFirstPage' && !writing)) return null
 
   const hidden = results.filter((remark) => !remarks.includes(remark))
-  const left = about[list] - (results.length - hidden.length)
+  const left = Math.min(about[list], MAX_REMARKS_COUNTED) - (results.length - hidden.length)
   const showMore = () => {
     if (!hidden[0]) return loadMore(AT_ONCE[list])
     flushSync(() => setIsUnfolded(true))
