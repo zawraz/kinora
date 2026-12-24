@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { api } from './_generated/api'
+import type { Id } from './_generated/dataModel'
 import { MAX_EARLIER_COUNTED } from './model/comments'
 import { setupTest, signInAs } from './test.setup'
 
@@ -149,7 +150,7 @@ describe('a client’s earlier comments', () => {
   it('come once each, also when one is read between two pages', async () => {
     const { coach, client, trainingId } = await setup()
     const clientId = client.userId
-    const ids = []
+    const ids: Id<'comments'>[] = []
     for (const text of ['1', '2', '3', '4', '5', '6']) {
       ids.push(await client.as.mutation(api.comments.create, { trainingId, text }))
     }
