@@ -33,6 +33,8 @@ export const mine = query({
       ),
       /** Whether there are ticked ones older than those in `items`. */
       hasMoreTicked: v.boolean(),
+      /** When the last one was ticked, for `clearTicked`; null when none is. */
+      newestTickedAt: v.union(v.number(), v.null()),
     }),
   ),
   handler: async (ctx) => {
@@ -48,6 +50,7 @@ export const mine = query({
         at: _creationTime,
       })),
       hasMoreTicked: ticked.length > MAX_SHOWN_TICKED,
+      newestTickedAt: ticked[0]?.tickedAt ?? null,
     }
   },
 })
@@ -85,26 +88,28 @@ export const setTicked = mutation({
   },
 })
 
-/** Deletes an item for good. Nothing when it is gone already. */
+/** Deletes an item for good. Nothing when it is gone already, or another's, which must look the same. */
 export const remove = mutation({
   args: { id: v.id('notebookItems') },
   returns: v.null(),
   handler: async (ctx, { id }) => {
-    await requireCoach(ctx)
-    if (!(await ctx.db.get('notebookItems', id))) return null
-    await requireItem(ctx, id)
-    await ctx.db.delete('notebookItems', id)
+    const { _id: coachId } = await requireCoach(ctx)
+    const item = await ctx.db.get('notebookItems', id)
+    if (item?.coachId === coachId) await ctx.db.delete('notebookItems', id)
     return null
   },
 })
 
-/** Deletes every ticked item for good, also those `mine` doesn't show. */
+/**
+ * Deletes for good the items ticked by `upTo`, also those `mine` doesn't show. What was ticked later,
+ * or has been unticked meanwhile, stays.
+ */
 export const clearTicked = mutation({
-  args: {},
+  args: { upTo: v.number() },
   returns: v.null(),
-  handler: async (ctx) => {
+  handler: async (ctx, args) => {
     const { _id: coachId } = await requireCoach(ctx)
-    const upTo = Date.now()
+    const upTo = Math.min(args.upTo, Date.now())
     if (await deleteTicked(ctx, coachId, upTo)) {
       await ctx.scheduler.runAfter(0, internal.notebook.clearMore, { coachId, upTo })
     }

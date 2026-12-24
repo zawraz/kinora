@@ -97,11 +97,46 @@ describe('a coach’s notebook', () => {
     const other = await signInAs(t, { name: 'Jan', role: 'coach' })
     await tick(await add('theirs', other.as), true, other.as)
     await seedTicked(CLEARED_AT_ONCE * 2 + 5)
-    await coach.as.mutation(api.notebook.clearTicked, {})
+    await coach.as.mutation(api.notebook.clearTicked, { upTo: (await coach.as.query(api.notebook.mine, {}))!.newestTickedAt! })
     await t.finishAllScheduledFunctions(vi.runAllTimers)
     expect(await texts()).toEqual(['open'])
     expect(await stored()).toBe(2)
     expect(await texts(other.as)).toEqual(['[x] theirs'])
+  })
+
+  it('clears only what was ticked by then: what is ticked later, or unticked meanwhile, stays', async () => {
+    const { coach, add, tick, mine, texts } = await setup()
+    expect(await mine()).toMatchObject({ newestTickedAt: null })
+    const [a, b, c] = [await add('A'), await add('B'), await add('C')]
+    await tick(a)
+    await later()
+    await tick(b)
+    const upTo = (await mine())!.newestTickedAt!
+    await later()
+    await tick(c)
+    await tick(a, false)
+    await coach.as.mutation(api.notebook.clearTicked, { upTo })
+    expect(await texts()).toEqual(['A', '[x] C'])
+  })
+
+  it('clears all ticked at the same moment, also across transactions', async () => {
+    vi.useFakeTimers()
+    const { t, coach, stored } = await setup()
+    await t.run(async (ctx) => {
+      for (let i = 0; i < CLEARED_AT_ONCE + 5; i++) {
+        await ctx.db.insert('notebookItems', { coachId: coach.userId, text: `S${i}`, tickedAt: 7 })
+      }
+    })
+    await coach.as.mutation(api.notebook.clearTicked, { upTo: 7 })
+    await t.finishAllScheduledFunctions(vi.runAllTimers)
+    expect(await stored()).toBe(0)
+  })
+
+  it('never clears past the server’s now', async () => {
+    const { t, coach, stored } = await setup()
+    await t.run((ctx) => ctx.db.insert('notebookItems', { coachId: coach.userId, text: 'ahead', tickedAt: Date.now() + 60_000 }))
+    await coach.as.mutation(api.notebook.clearTicked, { upTo: Number.MAX_SAFE_INTEGER })
+    expect(await stored()).toBe(1)
   })
 
   it('is only for the coach who wrote it', async () => {
@@ -120,13 +155,14 @@ describe('a coach’s notebook', () => {
       await expect(as.mutation(api.notebook.update, { id, text: 'A' })).rejects.toThrow()
       await expect(as.mutation(api.notebook.setTicked, { id, isTicked: true })).rejects.toThrow()
       await expect(as.mutation(api.notebook.remove, { id })).rejects.toThrow()
-      await expect(as.mutation(api.notebook.clearTicked, {})).rejects.toThrow()
+      await expect(as.mutation(api.notebook.clearTicked, { upTo: 1 })).rejects.toThrow()
     }
     // To another coach, it is as if there were no such note.
     await expect(other.as.mutation(api.notebook.update, { id, text: 'A' })).rejects.toThrow('ITEM_NOT_FOUND')
     await expect(other.as.mutation(api.notebook.setTicked, { id, isTicked: true })).rejects.toThrow('ITEM_NOT_FOUND')
-    await expect(other.as.mutation(api.notebook.remove, { id })).rejects.toThrow('ITEM_NOT_FOUND')
-    await other.as.mutation(api.notebook.clearTicked, {})
+    // Deleting one answers the same whether it is there or not.
+    expect(await other.as.mutation(api.notebook.remove, { id })).toBeNull()
+    await other.as.mutation(api.notebook.clearTicked, { upTo: Date.now() })
     expect(await texts()).toEqual(['secret', '[x] T0'])
     expect(await stored()).toBe(2)
   })

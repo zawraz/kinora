@@ -16,8 +16,8 @@ vi.mock('convex/react', () => ({
 }))
 
 const item = (id: string, isTicked = false) => ({ id, text: `Rzecz ${id}`, isTicked, at: Number(id) })
-const have = (items: ReturnType<typeof item>[], hasMoreTicked = false) => {
-  backend.notebook = { items, hasMoreTicked }
+const have = (items: ReturnType<typeof item>[], hasMoreTicked = false, newestTickedAt = 100) => {
+  backend.notebook = { items, hasMoreTicked, newestTickedAt }
 }
 const button = (name: string) => screen.getByRole('button', { name })
 const box = (id: string) => screen.getByRole('checkbox', { name: `Rzecz ${id}` })
@@ -34,6 +34,14 @@ const answerLater = () => {
   backend.mutate.mockReturnValueOnce(promise)
   return () => act(async () => resolve(null))
 }
+const clearButton = () => screen.getByRole('button', { name: /^(Usuń odhaczone|Naciśnij ponownie)/ })
+/** Both presses of "Clear N ticked". */
+const clear = async () => {
+  await act(async () => fireEvent.click(clearButton()))
+  await act(async () => fireEvent.click(clearButton()))
+}
+const fail = () => backend.mutate.mockRejectedValueOnce(new Error('offline'))
+const tooMany = () => backend.mutate.mockRejectedValueOnce(new ConvexError({ code: 'TOO_MANY_ITEMS' }))
 
 beforeEach(() => {
   have([item('1'), item('2'), item('3', true), item('4', true)])
@@ -198,13 +206,94 @@ describe('the notebook', () => {
     // Too late: this only arms it again.
     fireEvent.click(clear())
     expect(backend.mutate).not.toHaveBeenCalled()
+    const answer = answerLater()
     await act(async () => fireEvent.click(button(t('notebook.clearArmed'))))
-    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('notebook:clearTicked', {})
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('notebook:clearTicked', { upTo: 100 })
     document.body.focus()
     have([item('1'), item('2')])
     rerender(<Notebook />)
+    // Convex answers only after the list.
+    await answer()
     expect(box('2').closest('li')).toHaveFocus()
     said(t('notebook.wasCleared'))
+  })
+
+  it('clears only what was ticked when the button was armed', async () => {
+    const { rerender } = render(<Notebook />)
+    fireEvent.click(clearButton())
+    have([item('1'), item('3', true), item('4', true), item('2', true)], false, 200)
+    rerender(<Notebook />)
+    await act(async () => fireEvent.click(clearButton()))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('notebook:clearTicked', { upTo: 100 })
+  })
+
+  it('takes a failure away when something else is done', async () => {
+    render(<Notebook />)
+    fail()
+    await clear()
+    expect(screen.getByRole('alert')).toHaveTextContent(t('client.failed'))
+    await click(box('1'))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    tooMany()
+    await userEvent.type(field(), 'A{Enter}')
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    await click(box('2'))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    tooMany()
+    await click(box('3'))
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    await userEvent.click(words('1'))
+    await userEvent.click(button(t('notebook.remove')))
+    // The sheet's warning is an alert too.
+    await userEvent.click(button(t('notebook.remove')))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    fail()
+    await click(box('1'))
+    await userEvent.type(field(), '{Enter}')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('takes a failure away when something else succeeds after it', async () => {
+    render(<Notebook />)
+    const answer = answerLater()
+    await userEvent.type(field(), 'A{Enter}')
+    fail()
+    await click(box('1'))
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    await answer()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('stops watching an item that stays after clearing, so the focus isn’t moved later', async () => {
+    const { rerender } = render(<Notebook />)
+    const answer = answerLater()
+    await clear()
+    // Unticked elsewhere meanwhile, so it stays.
+    have([item('1'), item('2'), item('3')])
+    rerender(<Notebook />)
+    await answer()
+    ;(document.activeElement as HTMLElement).blur()
+    have([item('1'), item('2')])
+    rerender(<Notebook />)
+    expect(document.body).toHaveFocus()
+  })
+
+  it('keeps the focus on the clear button while clearing and after it fails, and ignores more presses', async () => {
+    const { promise, reject } = Promise.withResolvers<null>()
+    backend.mutate.mockReturnValueOnce(promise)
+    render(<Notebook />)
+    clearButton().focus()
+    await clear()
+    expect(clearButton()).not.toBeDisabled()
+    expect(clearButton()).toHaveAttribute('aria-disabled', 'true')
+    await clear()
+    expect(backend.mutate).toHaveBeenCalledOnce()
+    await act(async () => reject(new Error('offline')))
+    expect(clearButton()).toHaveFocus()
+    expect(clearButton()).toHaveAttribute('aria-disabled', 'false')
   })
 
   it('writes a plus when there are more ticked ones than it shows', () => {

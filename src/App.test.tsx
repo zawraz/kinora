@@ -43,7 +43,7 @@ const signedInAs = (role: 'coach' | 'client' | null, isAdmin = false) => {
     'billing:current': role && { id: 'free' },
     'coachings:clients': [],
     'coachings:board': [],
-    'notebook:mine': role === 'coach' ? { items: [], hasMoreTicked: false } : null,
+    'notebook:mine': role === 'coach' ? { items: [], hasMoreTicked: false, newestTickedAt: null } : null,
     'coachings:coach': null,
     'invitations:mine': 'abc123',
     'trainings:ofClient': { id: 'u1', name: 'Ola', viewer: 'client', cycle: { kind: 'simple', repeats: 1 }, steps: [], trainings: [], week: { sets: 0, bodyParts: [] } },
