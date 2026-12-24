@@ -7,7 +7,8 @@ import { QuestionMark } from './QuestionMark'
 /**
  * A panel that slides up from the bottom, over the screen. Escape and the cross close it; so does a
  * tap beside it, unless there is typing to lose (`keepOpen`). With `info`, a question mark by the title
- * fades to it and back; the rest stays as it was, along with anything typed.
+ * fades to it and back; the rest stays as it was, along with anything typed. The keyboard focus starts
+ * on the element with `data-autofocus`, if any: React's `autoFocus` comes before the dialog is open.
  */
 export function Sheet({
   title,
@@ -38,6 +39,7 @@ export function Sheet({
   useLayoutEffect(() => {
     const element = dialog.current!
     element.showModal()
+    element.querySelector<HTMLElement>('[data-autofocus]')?.focus()
     return () => element.close()
   }, [])
 

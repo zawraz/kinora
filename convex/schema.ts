@@ -237,4 +237,15 @@ export default defineSchema({
     /** Anything else about the week. */
     remark: v.optional(v.string()),
   }).index('by_clientId_and_weekStart', ['clientId', 'weekStart']),
+
+  // What a client is working towards, written by their coach. The days are the coach's, `YYYY-MM-DD`.
+  // One that no longer matters is deleted.
+  goals: defineTable({
+    clientId: v.id('users'),
+    text: v.string(),
+    addedOn: v.string(),
+    /** The day it was ticked off as reached, and the moment, which sorts them; both missing on current ones. */
+    reachedOn: v.optional(v.string()),
+    reachedAt: v.optional(v.number()),
+  }).index('by_clientId_and_reachedAt', ['clientId', 'reachedAt']),
 })

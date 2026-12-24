@@ -10,6 +10,7 @@ import { formatWeek, weekStart } from '../lib/dates'
 import { hasTrainings } from '../lib/plan'
 import { useKept } from '../lib/useKept'
 import { useToday } from '../lib/useToday'
+import { GoalsNow } from './client/Goals'
 import { Plan } from './client/Plan'
 import { ReviewToast } from './ReviewToast'
 import { WeekAndBody } from './WeekAndBody'
@@ -43,6 +44,8 @@ export function ClientHome({ id, firstName }: { id: Id<'users'>; firstName: stri
           <ReviewToast />
         </div>
         {coach && <WeekAndBody clientId={id} hasCoach />}
+        {/* Without a coach there is no one to tell anything, but the goals are still theirs. */}
+        {coach === null && <GoalsNow clientId={id} />}
       </main>
     )
   }

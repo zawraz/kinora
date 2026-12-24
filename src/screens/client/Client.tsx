@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import { Badge } from '../../components/Badge'
+import { Blocks } from '../../components/Block'
 import { Button } from '../../components/Button'
 import { Message } from '../../components/Message'
 import { Page } from '../../components/Page'
@@ -21,6 +22,7 @@ import { ClientPicker } from '../PreparedPlan'
 import { ClientHeader } from './ClientHeader'
 import { ClientNotFound } from './ClientNotFound'
 import { ClientComments } from './Comments'
+import { ClientGoalsNow } from './Goals'
 import { Plan } from './Plan'
 import { PreparedNotice } from './PreparedNotice'
 
@@ -48,7 +50,14 @@ export function Client({ id, part }: { id: string; part: ClientPart }) {
         text={t('client.week', { week: formatWeek(week, currentLanguage()) })}
         onBack={() => goTo(HOME)}
       />
-      {part === 'about' && <About clientId={client.id} week={week} />}
+      {part === 'about' && (
+        <>
+          <About clientId={client.id} week={week} />
+          <Blocks>
+            <ClientGoalsNow clientId={client.id} />
+          </Blocks>
+        </>
+      )}
       {part === 'plan' && <CurrentPlan client={client} onShow={setStep} />}
       {part === 'comments' && <ClientComments clientId={client.id} />}
     </Page>

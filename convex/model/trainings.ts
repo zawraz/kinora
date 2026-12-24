@@ -56,7 +56,7 @@ export const MAX_PLAN_TRAININGS = 260
 export const MAX_EXERCISES = 20
 export const MAX_SETS = 10
 
-/** What can be done to a client's training and their weekly report, and who may: the client, or their current coach. */
+/** What can be done to a client's training, weekly report and goals, and who may: the client, or their current coach. */
 const MAY = {
   changePlan: ['coach'],
   reorder: ['coach', 'client'],
@@ -66,6 +66,7 @@ const MAY = {
   reply: ['coach'],
   settle: ['coach', 'client'],
   fillReport: ['client'],
+  changeGoals: ['coach'],
 } satisfies Record<string, readonly Role[]>
 export type TrainingAction = keyof typeof MAY
 

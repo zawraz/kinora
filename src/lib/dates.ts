@@ -29,6 +29,10 @@ export const formatDay = (day: string, language: Language) => formatter(language
 export const formatFullDay = (day: string, language: Language) =>
   formatter(language, { month: 'long', year: 'numeric' }).format(toDate(day))
 
+/** Such as "21 grudnia", with the year once the day is a year ago or more. */
+export const formatPastDay = (day: string, today: string, language: Language) =>
+  day > addDays(today, -365) ? formatter(language, { month: 'long' }).format(toDate(day)) : formatFullDay(day, language)
+
 /** A moment in milliseconds, in the person's own time zone, such as "21 grudnia 18:05". */
 export const formatMoment = (time: number, language: Language) =>
   new Intl.DateTimeFormat(language, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(time)
