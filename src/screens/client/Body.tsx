@@ -9,6 +9,7 @@ import type { Role } from '../../../convex/model/roles'
 import { Block } from '../../components/Block'
 import { BodyMap, BodyMapLegend } from '../../components/BodyMap'
 import { Choice } from '../../components/Choice'
+import { MapLayout } from '../../components/MapLayout'
 import { Message } from '../../components/Message'
 import { Page, PageHeader } from '../../components/Page'
 import { Said } from '../../components/Said'
@@ -117,53 +118,58 @@ function BodySets({ sets: { time, hasCycle, bodyParts }, onTime }: { sets: Sets;
   }
 
   return (
-    <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-10">
+    <>
       <Said text={said} />
-      <section className="flex min-w-0 flex-col gap-4 slab bg-panel p-4 md:p-5 lg:flex-1">
-        <Choice
-          label={t('body.time')}
-          options={times.map((value) => ({ value, label: t(`body.times.${value}`) }))}
-          value={time}
-          onChange={onTime}
-        />
-        {bodyParts ? (
+      <MapLayout
+        map={
           <>
-            <SetsMap time={time} bodyParts={bodyParts} chosen={chosen} onChoose={choose} />
-            <BodyMapLegend title={t('client.legend')} />
-            <p className="text-center">{t('body.hint')}</p>
+            <Choice
+              label={t('body.time')}
+              options={times.map((value) => ({ value, label: t(`body.times.${value}`) }))}
+              value={time}
+              onChange={onTime}
+            />
+            {bodyParts ? (
+              <>
+                <SetsMap time={time} bodyParts={bodyParts} chosen={chosen} onChoose={choose} />
+                <BodyMapLegend title={t('client.legend')} />
+                <p className="text-center">{t('body.hint')}</p>
+              </>
+            ) : (
+              <p className="text-lg">{t('body.tooMuch')}</p>
+            )}
           </>
-        ) : (
-          <p className="text-lg">{t('body.tooMuch')}</p>
+        }
+      >
+        {bodyParts && (
+          <>
+            {shown ? (
+              <PartCard of={shown} />
+            ) : (
+              <Block title={t('body.none')}>
+                <p>{t('body.noneText')}</p>
+              </Block>
+            )}
+            <section className="flex flex-col gap-3">
+              <h2 className="text-xl font-extrabold md:text-2xl">{t('body.every')}</h2>
+              <div className="flex flex-wrap gap-2">
+                {sorted.map(({ part, sets }) => (
+                  <button
+                    key={part}
+                    type="button"
+                    aria-pressed={part === chosen}
+                    onClick={() => choose(part)}
+                    className="min-h-11 cursor-pointer rounded-xl bg-quiet px-4 font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action aria-pressed:bg-action aria-pressed:text-white"
+                  >
+                    {t(`bodyParts.${part}`)}: {sets}
+                  </button>
+                ))}
+              </div>
+            </section>
+          </>
         )}
-      </section>
-      {bodyParts && (
-        <div className="flex min-w-0 flex-col gap-6 lg:w-88 lg:flex-none">
-          {shown ? (
-            <PartCard of={shown} />
-          ) : (
-            <Block title={t('body.none')}>
-              <p>{t('body.noneText')}</p>
-            </Block>
-          )}
-          <section className="flex flex-col gap-3">
-            <h2 className="text-xl font-extrabold md:text-2xl">{t('body.every')}</h2>
-            <div className="flex flex-wrap gap-2">
-              {sorted.map(({ part, sets }) => (
-                <button
-                  key={part}
-                  type="button"
-                  aria-pressed={part === chosen}
-                  onClick={() => choose(part)}
-                  className="min-h-11 cursor-pointer rounded-xl bg-quiet px-4 font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action aria-pressed:bg-action aria-pressed:text-white"
-                >
-                  {t(`bodyParts.${part}`)}: {sets}
-                </button>
-              ))}
-            </div>
-          </section>
-        </div>
-      )}
-    </div>
+      </MapLayout>
+    </>
   )
 }
 
@@ -192,7 +198,7 @@ function SetsMap({
         label={label}
         fillOf={(part) => (part === chosen ? 'fill-action' : levelOf(setsOf.get(part) ?? 0))}
         onToggle={onChoose}
-        className="h-80 max-[22rem]:h-64 md:h-120"
+        className="h-80 max-[22rem]:h-64 md:@min-[28rem]:h-120"
       />
     </div>
   )

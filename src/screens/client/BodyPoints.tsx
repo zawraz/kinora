@@ -10,6 +10,7 @@ import { isOnFigure, roundedPlace } from '../../../convex/model/bodyPlaces'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
 import { ICON_BUTTON } from '../../components/classes'
+import { MapLayout } from '../../components/MapLayout'
 import { DotMark, PointFigure, SideChoice, type Dot } from '../../components/PointFigure'
 import { Said } from '../../components/Said'
 import { Sheet } from '../../components/Sheet'
@@ -109,26 +110,28 @@ export function BodyPoints({ points, viewer }: { points: Points; viewer: 'coach'
         : t('points.sharedNoName')
 
   return (
-    <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-10">
+    <>
       <Said text={said} />
-      <section className="flex min-w-0 flex-col gap-4 slab bg-panel p-4 md:p-5 lg:flex-1">
-        {isPhone && <SideChoice side={side} dots={dots} onChange={setSide} />}
-        <p className="text-center text-lg">{t('points.hint')}</p>
-        <div className="flex justify-center gap-4 py-2">
-          {(isPhone ? [side] : SIDES).map((each) => (
-            <TapFigure
-              key={each}
-              side={each}
-              dots={dots}
-              onPoint={(id) => openPoint(shown.find((point) => point.id === id)!)}
-              onPlace={openNew}
-            />
-          ))}
-        </div>
-        {shared && <p className="text-center">{shared}</p>}
-      </section>
-
-      <div className="flex min-w-0 flex-col gap-6 lg:w-88 lg:flex-none">
+      <MapLayout
+        map={
+          <>
+            {isPhone && <SideChoice side={side} dots={dots} onChange={setSide} />}
+            <p className="text-center text-lg">{t('points.hint')}</p>
+            <div className="flex justify-center gap-4 py-2">
+              {(isPhone ? [side] : SIDES).map((each) => (
+                <TapFigure
+                  key={each}
+                  side={each}
+                  dots={dots}
+                  onPoint={(id) => openPoint(shown.find((point) => point.id === id)!)}
+                  onPlace={openNew}
+                />
+              ))}
+            </div>
+            {shared && <p className="text-center">{shared}</p>}
+          </>
+        }
+      >
         {open && !isPhone && (
           <PointCard key={open.id} name={placeName(open.place, t)} number={numberOf(open.id)} onClose={() => closePoint(open.id)}>
             {details}
@@ -166,7 +169,7 @@ export function BodyPoints({ points, viewer }: { points: Points; viewer: 'coach'
           )}
         </section>
         {hasEarlier && <EarlierPoints clientId={clientId} onAgain={openNew} />}
-      </div>
+      </MapLayout>
 
       {open && isPhone && !opened?.isChanging && (
         <Sheet key={open.id} title={placeName(open.place, t)} onClose={() => closePoint(open.id)}>
@@ -215,7 +218,7 @@ export function BodyPoints({ points, viewer }: { points: Points; viewer: 'coach'
           onClose={() => setAdded(null)}
         />
       )}
-    </div>
+    </>
   )
 }
 
