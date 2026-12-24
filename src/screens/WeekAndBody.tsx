@@ -1,5 +1,5 @@
 import { useQuery } from 'convex/react'
-import { CircleAlert, ClipboardList, MessageCircle } from 'lucide-react'
+import { CircleAlert, ClipboardList, MessageCircle, PersonStanding } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
 import type { Id } from '../../convex/_generated/dataModel'
@@ -7,7 +7,7 @@ import { openWeek } from '../../convex/model/reports'
 import { Badge } from '../components/Badge'
 import { Blocks } from '../components/Block'
 import { WayIn, WaysIn } from '../components/WayIn'
-import { goTo, REMARKS, REPORT } from '../lib/path'
+import { BODY, goTo, REMARKS, REPORT } from '../lib/path'
 import { remarkCount } from '../lib/remarks'
 import { useToday } from '../lib/useToday'
 import { GoalsNow } from './client/Goals'
@@ -41,6 +41,7 @@ export function WeekAndBody({ clientId, hasCoach }: { clientId: Id<'users'>; has
             badge={current > 0 && <Badge icon={MessageCircle} count={remarks} label={t('remarks.currentCount', { number: remarks })} />}
             onOpen={() => goTo(REMARKS)}
           />
+          <WayIn icon={PersonStanding} title={t('body.title')} onOpen={() => goTo(BODY)} />
         </WaysIn>
       </section>
       <Blocks>

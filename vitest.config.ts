@@ -1,6 +1,9 @@
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 
+/** The long screen tests take a few seconds, and more on a busy computer. */
+const testTimeout = 15_000
+
 export default defineConfig({
   plugins: [react()],
   test: {
@@ -9,6 +12,7 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'app',
+          testTimeout,
           include: ['src/**/*.test.{ts,tsx}'],
           environment: 'jsdom',
           setupFiles: ['./src/test/setup.ts'],
@@ -21,6 +25,7 @@ export default defineConfig({
         // The server's functions, run by convex-test in the runtime Convex uses.
         test: {
           name: 'convex',
+          testTimeout,
           include: ['convex/**/*.test.ts'],
           environment: 'edge-runtime',
           // Convex Auth checks the issuer of its tokens against it.

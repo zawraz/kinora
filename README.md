@@ -62,7 +62,7 @@ Coaches move around with a pane beside the page, which folds to icons, or a foot
 
 A coach opens a client from their list, one part at a time:
 
-- **About**, at `/clients/<id>`: the ways in to what the client tells the coach besides the trainings. Now they are the weekly report, at `/clients/<id>/report`, and the remarks, at `/clients/<id>/remarks`. Below them are the client's current goals, with all of them at `/clients/<id>/goals`, and the last visit, with all of them at `/clients/<id>/visits`.
+- **About**, at `/clients/<id>`: the ways in to what the client tells the coach besides the trainings. Now they are the weekly report, at `/clients/<id>/report`, and the remarks, at `/clients/<id>/remarks`. The way in to the body map is there too, at `/clients/<id>/body`. Below them are the client's current goals, with all of them at `/clients/<id>/goals`, and the last visit, with all of them at `/clients/<id>/visits`.
 - **Current plan**, at `/clients/<id>/plan`: the client's trainings with the progress in every exercise, and the week on a body map. The coach changes the plan and enters results there.
 - **Comments**, at `/clients/<id>/comments`: the new ones about trainings and exercises, then the earlier ones with the coach's replies.
 
@@ -79,6 +79,8 @@ A client's **goals** are what matters now, in the coach's words. The coach keeps
 A coach also has a **notebook** on their home screen, below the client cards: things to do, about nobody in particular. Items are ticked off, which moves them to the bottom, and the ticked ones are cleared together, for good. Only the coach who wrote them ever gets them (`convex/notebook.ts`, table `notebookItems`).
 
 A **visit** is what a coach did with a client at one consultation or massage: its day, its kind, what was done and, for themselves, what to do next time. It is private until the coach makes it public. The client has the last public one on their start screen and all of them at `/visits`, to read.
+
+The **body map** has a page of its own, for the client at `/body`: tapping a part shows its sets this week, last week or in the whole cycle, and the exercises they are of.
 
 Only the client and their current coach can see any of it, and private visits only the coach who wrote them. `trainingClient` in `convex/model/trainings.ts` is the one place that decides, and `MAY` next to it says who may do what:
 
@@ -112,7 +114,7 @@ Everyone changes and deletes only their own `comments`. Deleting a comment delet
 - `/reviews` leads the coach through every round waiting for a review, oldest first.
 - A review shows progress over this week, this cycle (since the plan's `startedOn`), the whole program (this plan and the ones it `continues`) or everything ever. It puts exercises of the same name together, whichever plan they were in.
 - Plans from before `programs` have no row there. They are read as one round, and get their row with the first change (`ensureProgram`).
-- The body map counts the sets done from Monday to Sunday. Exercises without body parts don't count towards it.
+- The body map counts the sets done from Monday to Sunday, and on its own page also in the whole plan followed now: everything entered in that plan, whatever day it is for. Exercises without body parts don't count towards it. `convex/model/bodySets.ts` has the rule, the same for every map. A cycle with more results than one query can read gets no numbers at all rather than wrong ones.
 - The graphs show the heaviest set of each result, or the most reps or seconds when there is no weight. The newest 52 results are shown.
 
 ### Exercise library

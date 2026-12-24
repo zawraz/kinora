@@ -185,7 +185,9 @@ export default defineSchema({
   })
     .index('by_exerciseId_and_date', ['exerciseId', 'date'])
     .index('by_clientId_and_lineId_and_date', ['clientId', 'lineId', 'date'])
-    .index('by_clientId_and_date', ['clientId', 'date']),
+    .index('by_clientId_and_date', ['clientId', 'date'])
+    // In the order they were entered.
+    .index('by_clientId', ['clientId']),
 
   // Which trainings a client completed or skipped in a step of their plan, and on what day,
   // `YYYY-MM-DD`. Results alone don't say it: an interrupted training has some too. One for each
