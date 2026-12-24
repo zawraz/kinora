@@ -9,6 +9,10 @@ export const MAX_COMMENTS_SHOWN = 50
 export const MAX_EARLIER_COUNTED = 200
 /** How far a client's current remarks, new remarks and settled remarks are counted, each on their own. */
 export const MAX_REMARKS_COUNTED = 200
+/** How far a client's card counts their new and their current remarks: it is read for every client at once. */
+export const MAX_CARD_REMARKS = 20
+/** How much of a remark a client's card is sent, in characters; it shows three lines of it. */
+export const MAX_CARD_TEXT = 240
 export const MAX_REPLIES = 20
 export const MAX_COMMENT = 1000
 
@@ -47,6 +51,23 @@ export const newRemarks = (ctx: QueryCtx, clientId: Id<'users'>) =>
 /** How many remarks there are, up to `MAX_REMARKS_COUNTED`. */
 export const countRemarks = async (remarks: ReturnType<typeof newRemarks | typeof currentRemarks>) =>
   (await remarks.take(MAX_REMARKS_COUNTED)).length
+
+/**
+ * What a client's card says of their remarks: how many are new and current, each up to
+ * `MAX_CARD_REMARKS`, and the start of the newest new one, on one line.
+ */
+export async function cardRemarks(ctx: QueryCtx, clientId: Id<'users'>) {
+  const fresh = await newRemarks(ctx, clientId).order('desc').take(MAX_CARD_REMARKS)
+  const current = await currentRemarks(ctx, clientId).take(MAX_CARD_REMARKS)
+  return { new: fresh.length, current: current.length, newest: fresh[0] ? startOf(fresh[0].text) : null }
+}
+
+function startOf(text: string): string {
+  // By code points, so that no emoji is cut in half.
+  const characters = Array.from(text.replace(/\s+/g, ' ').trim())
+  if (characters.length <= MAX_CARD_TEXT) return characters.join('')
+  return `${characters.slice(0, MAX_CARD_TEXT).join('').trimEnd()}…`
+}
 
 /** The comments on an exercise, or on the training itself without one. Replies are not among them. */
 export const commentsOn = (ctx: QueryCtx, trainingId: Id<'trainings'>, exerciseId?: Id<'exercises'>) =>

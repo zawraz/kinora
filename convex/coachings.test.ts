@@ -32,7 +32,7 @@ it('tells the coach how each client is doing', async () => {
   const clientId = client.userId
   await t.run((ctx) => ctx.db.insert('coachings', { coachId: coach.userId, clientId }))
   const card = async () => (await coach.as.query(api.coachings.board, { weekStart: '2026-12-14' }))[0]!
-  expect(await card()).toMatchObject({ name: 'Marek', hasPlan: false, toReview: 0, newComments: 0 })
+  expect(await card()).toMatchObject({ name: 'Marek', hasPlan: false, toReview: 0, remarks: { new: 0, current: 0, newest: null } })
 
   const a = await coach.as.mutation(api.trainings.create, { plan: { clientId }, name: 'A' })
   const b = await coach.as.mutation(api.trainings.create, { plan: { clientId }, name: 'B' })
