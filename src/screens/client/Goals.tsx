@@ -18,9 +18,9 @@ import { currentLanguage } from '../../i18n'
 import { formatPastDay, today } from '../../lib/dates'
 import { goalProblem } from '../../lib/goals'
 import { clientPath, goBack, GOALS, goTo } from '../../lib/path'
+import { useFailure, type Failures } from '../../lib/useFailure'
 import { useFocusAfterLeaving } from '../../lib/useFocusAfterLeaving'
 import { useOpenItem, withOpen } from '../../lib/useOpenItem'
-import { useSaving } from '../../lib/useSaving'
 import { useToday } from '../../lib/useToday'
 import { ClientHeader } from './ClientHeader'
 import { ClientNotFound } from './ClientNotFound'
@@ -39,6 +39,7 @@ export function ClientGoals({ clientId }: { clientId: string }) {
   const goals = useQuery(api.goals.ofClient, { clientId })
   const [isAdding, setIsAdding] = useState(false)
   const [said, setSaid] = useState('')
+  const failures = useFailure(goalProblem)
   if (goals === undefined) return <Message>{t('backend.connecting')}</Message>
   if (goals === null) return <ClientNotFound onBack={goBack} />
   const { id, name, current } = goals
@@ -53,14 +54,14 @@ export function ClientGoals({ clientId }: { clientId: string }) {
       <Said text={said} />
       <Blocks>
         <Block title={t('goals.current')} aside={<Count number={current.length} />}>
-          <GoalsToTick goals={current} canChange onSay={setSaid} />
+          <GoalsToTick goals={current} canChange {...failures} onSay={setSaid} />
           {current.length > 0 && <p>{t('goals.hint')}</p>}
         </Block>
         <Block title={t('goals.reached')} look={REACHED_LOOK}>
-          <ReachedToUntick clientId={id} onSay={setSaid} />
+          <ReachedToUntick clientId={id} {...failures} onSay={setSaid} />
         </Block>
       </Blocks>
-      {isAdding && <NewGoal clientId={id} onClose={() => setIsAdding(false)} />}
+      {isAdding && <NewGoal clientId={id} {...failures} onClose={() => setIsAdding(false)} />}
     </Page>
   )
 }
@@ -92,6 +93,7 @@ export function ClientGoalsNow({ clientId }: { clientId: Id<'users'> }) {
   const goals = useQuery(api.goals.ofClient, { clientId })
   const [isAdding, setIsAdding] = useState(false)
   const [said, setSaid] = useState('')
+  const failures = useFailure(goalProblem)
   if (!goals) return null
   return (
     <Block
@@ -103,9 +105,9 @@ export function ClientGoalsNow({ clientId }: { clientId: Id<'users'> }) {
       }
     >
       <Said text={said} />
-      <GoalsToTick goals={goals.current} onSay={setSaid} />
+      <GoalsToTick goals={goals.current} {...failures} onSay={setSaid} />
       <AllGoals path={clientPath(clientId, 'goals')} />
-      {isAdding && <NewGoal clientId={clientId} onClose={() => setIsAdding(false)} />}
+      {isAdding && <NewGoal clientId={clientId} {...failures} onClose={() => setIsAdding(false)} />}
     </Block>
   )
 }
@@ -139,31 +141,14 @@ function AllGoals({ path }: { path: string }) {
 const Count = ({ number }: { number: number }) =>
   number > 0 && <strong className="flex-none text-xl font-extrabold">{number}</strong>
 
-function NewGoal({ clientId, onClose }: { clientId: Id<'users'>; onClose: () => void }) {
+function NewGoal({ clientId, attempt, onClose }: { clientId: Id<'users'>; onClose: () => void } & Failures) {
   const create = useMutation(api.goals.create)
-  return <GoalSheet onSave={(text) => create({ clientId, text, date: today() })} onClose={onClose} />
-}
-
-/**
- * Ticks a goal off or back on, after which it leaves its list, and tells how it went: `alert` on the
- * screen when it failed, `onSay` for a screen reader when it is done.
- */
-function useTicking<Ticked extends { id: Id<'goals'>; text: string }>(
-  change: (goal: Ticked) => Promise<unknown>,
-  done: 'goals.wasReached' | 'goals.isCurrentAgain',
-  onSay: (text: string) => void,
-) {
-  const { t } = useTranslation()
-  const { save, state, problem } = useSaving(
-    async (goal: Ticked) => {
-      onSay('')
-      await change(goal)
-      onSay(t(done, { name: goal.text }))
-    },
-    (error) => goalProblem(error, t),
+  return (
+    <GoalSheet
+      onSave={(text) => attempt({ about: 'new' }, () => create({ clientId, text, date: today() }))}
+      onClose={onClose}
+    />
   )
-  const failure = problem ?? (state === 'failed' ? t('client.failed') : null)
-  return { tick: (goal: Ticked) => void save(goal), alert: failure && <Alert>{failure}</Alert> }
 }
 
 /**
@@ -173,12 +158,14 @@ function useTicking<Ticked extends { id: Id<'goals'>; text: string }>(
 function GoalsToTick({
   goals,
   canChange = false,
+  attempt,
+  failureAt,
   onSay,
 }: {
   goals: Goal[]
   canChange?: boolean
   onSay: (text: string) => void
-}) {
+} & Failures) {
   const { t } = useTranslation()
   const now = useToday()
   const { list, rest, leave, keep } = useFocusAfterLeaving<HTMLDivElement>()
@@ -188,15 +175,17 @@ function GoalsToTick({
   const reach = useMutation(api.goals.reach)
   const update = useMutation(api.goals.update)
   const remove = useMutation(api.goals.remove)
-  const { tick, alert } = useTicking(
-    ({ id }: Goal) => leave(id, () => reach({ id, date: today() })),
-    'goals.wasReached',
-    onSay,
-  )
+  const tick = ({ id, text }: Goal) =>
+    void attempt({ about: id, at: 'current' }, async () => {
+      onSay('')
+      await leave(id, () => reach({ id, date: today() }))
+      onSay(t('goals.wasReached', { name: text }))
+    })
+  const failure = failureAt('current')
 
   return (
     <div ref={rest} tabIndex={-1} className="flex flex-col gap-4 outline-none">
-      {alert}
+      {failure && <Alert>{failure}</Alert>}
       {shown.length === 0 && <p className="text-lg">{t('goals.none')}</p>}
       {shown.length > 0 && (
         <ul ref={list} className="flex flex-col gap-2">
@@ -227,12 +216,14 @@ function GoalsToTick({
         <GoalSheet
           key={open.id}
           initial={open.text}
-          onSave={(text) => update({ id: open.id, text })}
-          onRemove={async () => {
-            onSay('')
-            await leave(open.id, () => remove({ id: open.id }))
-            onSay(t('goals.wasRemoved'))
-          }}
+          onSave={(text) => attempt({ about: open.id }, () => update({ id: open.id, text }))}
+          onRemove={() =>
+            attempt({ about: open.id }, async () => {
+              onSay('')
+              await leave(open.id, () => remove({ id: open.id }))
+              onSay(t('goals.wasRemoved'))
+            })
+          }
           onClose={() => {
             keep(open.id)
             setChanged(null)
@@ -259,20 +250,31 @@ function useReached(clientId: Id<'users'>, list: RefObject<HTMLUListElement | nu
 }
 
 /** The reached goals for the coach: unticking one makes it current again. */
-function ReachedToUntick({ clientId, onSay }: { clientId: Id<'users'>; onSay: (text: string) => void }) {
+function ReachedToUntick({
+  clientId,
+  attempt,
+  failureAt,
+  onSay,
+}: {
+  clientId: Id<'users'>
+  onSay: (text: string) => void
+} & Failures) {
+  const { t } = useTranslation()
   const now = useToday()
   const { list, rest, leave } = useFocusAfterLeaving<HTMLDivElement>()
   const { reached, after } = useReached(clientId, list)
   const unreach = useMutation(api.goals.unreach)
-  const { tick: untick, alert } = useTicking(
-    ({ id }: (typeof reached)[number]) => leave(id, () => unreach({ id })),
-    'goals.isCurrentAgain',
-    onSay,
-  )
+  const untick = ({ id, text }: (typeof reached)[number]) =>
+    void attempt({ about: id, at: 'reached' }, async () => {
+      onSay('')
+      await leave(id, () => unreach({ id }))
+      onSay(t('goals.isCurrentAgain', { name: text }))
+    })
+  const failure = failureAt('reached')
 
   return (
     <div ref={rest} tabIndex={-1} className="flex flex-col gap-4 outline-none">
-      {alert}
+      {failure && <Alert>{failure}</Alert>}
       {reached.length > 0 && (
         <ul ref={list} className="flex flex-col gap-2">
           {reached.map((goal) => (

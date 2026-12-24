@@ -14,6 +14,7 @@ import { Said } from '../components/Said'
 import { TickRow } from '../components/TickRow'
 import { useArmed } from '../lib/armed'
 import { notebookProblem } from '../lib/notebook'
+import { useFailure, type Failures } from '../lib/useFailure'
 import { useFocusAfterLeaving } from '../lib/useFocusAfterLeaving'
 import { useOpenItem } from '../lib/useOpenItem'
 import { useSaving } from '../lib/useSaving'
@@ -27,7 +28,7 @@ export function Notebook() {
   const { t } = useTranslation()
   const notebook = useQuery(api.notebook.mine)
   const [said, setSaid] = useState('')
-  const failures = useFailure()
+  const failures = useFailure(notebookProblem)
   if (!notebook) return null
   return (
     <Block title={t('notebook.title')} icon={NotebookPen} look="bg-card-c">
@@ -39,39 +40,12 @@ export function Notebook() {
   )
 }
 
-/** What went wrong last in the notebook, and where it is said. */
-type Failure = { at: 'items' | 'form'; error: unknown }
-
-/** The notebook's one failure: it goes when something else is started, or succeeds. */
-function useFailure() {
-  const { t } = useTranslation()
-  const [failure, setFailure] = useState<Failure | null>(null)
-  const forget = () => setFailure(null)
-  /** Runs a change, and keeps its error to be said at `at`. */
-  const attempt = async (at: Failure['at'], change: () => Promise<unknown>) => {
-    forget()
-    try {
-      await change()
-      forget()
-    } catch (error) {
-      if (notebookProblem(error, t) === null) console.error('Saving failed:', error)
-      setFailure({ at, error })
-    }
-  }
-  const failureAt = (at: Failure['at']) =>
-    failure?.at === at ? (notebookProblem(failure.error, t) ?? t('client.failed')) : null
-  return { attempt, forget, failureAt }
-}
-
-type Failures = ReturnType<typeof useFailure>
-
 /** The items to tick off, change and delete, and the button that clears the ticked ones. */
 function Items({
   items,
   hasMoreTicked,
   newestTickedAt,
   attempt,
-  forget,
   failureAt,
   onSay,
 }: {
@@ -90,16 +64,15 @@ function Items({
   const open = useOpenItem(items, changed)
   const ticked = items.filter(({ isTicked }) => isTicked)
 
-  const tick = useSaving(({ id, isTicked }: Item) =>
-    attempt('items', async () => {
+  const tick = ({ id, isTicked }: Item) =>
+    void attempt({ about: id, at: 'items' }, async () => {
       onSay('')
       // Ticking moves the item down; the focus stays on its box.
       keep(id, '[role="checkbox"]')
       await setTicked({ id, isTicked: !isTicked })
-    }),
-  )
+    })
   const clear = useSaving((upTo: number) =>
-    attempt('items', async () => {
+    attempt({ about: 'ticked', at: 'items' }, async () => {
       onSay('')
       // The first one may stay, when it was unticked meanwhile.
       await leave(ticked[0]!.id, () => clearTicked({ upTo }), { mayStay: true })
@@ -118,7 +91,7 @@ function Items({
               <TickRow
                 text={item.text}
                 isTicked={item.isTicked}
-                onTick={() => void tick.save(item)}
+                onTick={() => tick(item)}
                 opening={{ label: t('notebook.change', { name: item.text }), onOpen: () => setChanged(item.id) }}
               />
             </li>
@@ -137,18 +110,14 @@ function Items({
         <ItemSheet
           key={open.id}
           initial={open.text}
-          onSave={async (text) => {
-            forget()
-            await update({ id: open.id, text })
-            forget()
-          }}
-          onRemove={async () => {
-            forget()
-            onSay('')
-            await leave(open.id, () => remove({ id: open.id }))
-            forget()
-            onSay(t('notebook.wasRemoved'))
-          }}
+          onSave={(text) => attempt({ about: open.id }, () => update({ id: open.id, text }))}
+          onRemove={() =>
+            attempt({ about: open.id }, async () => {
+              onSay('')
+              await leave(open.id, () => remove({ id: open.id }))
+              onSay(t('notebook.wasRemoved'))
+            })
+          }
           onClose={() => {
             keep(open.id)
             setChanged(null)
@@ -209,7 +178,7 @@ function NewItem({ attempt, failureAt, onSay }: { onSay: (text: string) => void 
   const [text, setText] = useState('')
   const input = useRef<HTMLInputElement>(null)
   const { save, state } = useSaving((sent: string) =>
-    attempt('form', async () => {
+    attempt({ about: 'new', at: 'form' }, async () => {
       onSay('')
       await create({ text: sent })
       // What was typed meanwhile stays.

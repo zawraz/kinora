@@ -256,15 +256,16 @@ describe('the notebook', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
-  it('takes a failure away when something else succeeds after it', async () => {
+  it('keeps a failure when something else begun before it was known succeeds', async () => {
     render(<Notebook />)
-    const answer = answerLater()
-    await userEvent.type(field(), 'A{Enter}')
-    fail()
+    const first = Promise.withResolvers<null>()
+    backend.mutate.mockReturnValueOnce(first.promise)
     await click(box('1'))
-    expect(screen.getByRole('alert')).toBeInTheDocument()
+    const answer = answerLater()
+    await click(box('2'))
+    await act(async () => first.reject(new Error('offline')))
     await answer()
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent(t('client.failed'))
   })
 
   it('stops watching an item that stays after clearing, so the focus isn’t moved later', async () => {

@@ -190,6 +190,50 @@ describe('all goals, for the coach', () => {
   })
 })
 
+describe('a failure', () => {
+  const fail = (error: Error = new Error('offline')) => backend.mutate.mockRejectedValueOnce(error)
+
+  it('goes when a goal is ticked off in the other block', async () => {
+    render(<ClientGoals clientId={id} />)
+    fail(new ConvexError({ code: 'TOO_MANY_GOALS' }))
+    await click(box('Cel 0'))
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    await click(box('Cel 2'))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('goes when a goal is deleted or saved in its form, or a new one is added', async () => {
+    render(<ClientGoals clientId={id} />)
+    for (const presses of [
+      [t('goals.change', { name: 'Cel 2' }), t('goals.remove'), t('goals.remove')],
+      [t('goals.change', { name: 'Cel 2' }), t('client.save')],
+      [t('goals.add'), t('client.save')],
+    ]) {
+      fail()
+      await click(box('Cel 2'))
+      expect(screen.getByRole('alert')).toHaveTextContent(t('client.failed'))
+      for (const press of presses) {
+        if (press === t('client.save')) await userEvent.type(field(), '!')
+        await userEvent.click(button(press))
+      }
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    }
+  })
+
+  it('stays when another goal ticked before it is known succeeds', async () => {
+    render(<ClientGoals clientId={id} />)
+    const first = Promise.withResolvers<null>()
+    backend.mutate.mockReturnValueOnce(first.promise)
+    await click(box('Cel 3'))
+    const answer = answerLater()
+    await click(box('Cel 2'))
+    await act(async () => first.reject(new Error('offline')))
+    await answer()
+    expect(screen.getByRole('alert')).toHaveTextContent(t('client.failed'))
+  })
+})
+
 describe('a form closed before its answer', () => {
   it('doesn’t close the form of another goal, or lose its text, whether it was saving or deleting', async () => {
     render(<ClientGoals clientId={id} />)
@@ -247,8 +291,10 @@ describe('a goal deleted elsewhere', () => {
     for (const name of ['Cel 2', 'Cel 0']) {
       gone()
       await click(box(name))
+      expect(screen.getByRole('alert')).toHaveTextContent(t('goals.gone'))
+      // In the block of the goal.
+      expect(screen.getByRole('alert').parentElement).toContainElement(box(name))
     }
-    expect(screen.getAllByRole('alert').map(({ textContent }) => textContent)).toEqual([t('goals.gone'), t('goals.gone')])
   })
 })
 
