@@ -12,15 +12,26 @@ import { arrayMove, rectSortingStrategy, SortableContext, sortableKeyboardCoordi
 import { CSS } from '@dnd-kit/utilities'
 import { useMutation } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
-import { CircleAlert, ClipboardCheck, GripVertical, MessageCircle, Settings, type LucideIcon } from 'lucide-react'
+import {
+  CircleAlert,
+  CircleCheck,
+  CircleSlash,
+  ClipboardCheck,
+  GripVertical,
+  MessageCircle,
+  Settings,
+  type LucideIcon,
+} from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
 import { Alert } from '../components/Alert'
+import { BadgeLine, TipBadge } from '../components/Badge'
 import { Button } from '../components/Button'
 import { Choice } from '../components/Choice'
 import { upAndDownInOneColumn } from '../lib/dragging'
 import { clientPath, goTo, reviewPath } from '../lib/path'
+import { useOpenTip } from '../lib/useOpenTip'
 import { useSaving } from '../lib/useSaving'
 import { ClientSettings } from './ClientSettings'
 
@@ -43,19 +54,7 @@ export function ClientCards({ clients, span, last }: { clients: ClientSummary[];
   const serverOrder = clients.map(({ id }) => id).join()
   useEffect(() => setMoved(null), [serverOrder])
   const ids = moved ?? clients.map(({ id }) => id)
-  // One badge's tooltip at a time, closed by a click anywhere else or by escape.
-  const [tip, setTip] = useState<string | null>(null)
-  useEffect(() => {
-    if (tip === null) return
-    const close = () => setTip(null)
-    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && close()
-    document.addEventListener('click', close)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('click', close)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [tip])
+  const tips = useOpenTip()
   const shown = ids.flatMap((id) => clients.find((client) => client.id === id) ?? [])
 
   const sensors = useSensors(
@@ -93,7 +92,7 @@ export function ClientCards({ clients, span, last }: { clients: ClientSummary[];
         <SortableContext items={ids} strategy={rectSortingStrategy}>
           <ul className="grid gap-3 md:grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] md:gap-4">
             {shown.map((client) => (
-              <ClientCard key={client.id} client={client} span={span} canMove={clients.length > 1} tip={tip} onTip={setTip} />
+              <ClientCard key={client.id} client={client} span={span} canMove={clients.length > 1} tips={tips} />
             ))}
             <li>{last}</li>
           </ul>
@@ -112,25 +111,26 @@ export type Span = 'cycle' | 'week'
 const KINDS = ['plan', 'noPlan', 'week', 'review', 'comments'] as const
 type Kind = (typeof KINDS)[number]
 
-type Badge = { kind: Kind; icon: LucideIcon; label: string; tip: string; count?: number; isUrgent: boolean }
+type CardBadge = { kind: Kind; icon: LucideIcon; label: string; tip: string; count?: number; isUrgent: boolean }
+
+/** A part of a card that needs the coach's attention: the card itself stays white. */
+const ATTENTION = 'border-2 border-ink bg-signal px-3 py-2.5'
 
 /**
- * How a client is doing. The card turns yellow when there is nothing to train until the coach gives
- * them a plan or fills the week, which is more urgent than a review. A click anywhere on it opens the
- * client, apart from its badges, its grip and its button.
+ * How a client is doing. Where there is nothing to train until the coach gives them a plan or fills
+ * the week, which is more urgent than a review, the part that says so is yellow. A click anywhere on
+ * the card opens the client, apart from its badges, its grip and its button.
  */
 function ClientCard({
   client,
   span,
   canMove,
-  tip,
-  onTip,
+  tips,
 }: {
   client: ClientSummary
   span: Span
   canMove: boolean
-  tip: string | null
-  onTip: (tip: string | null) => void
+  tips: ReturnType<typeof useOpenTip>
 }) {
   const { t } = useTranslation()
   const { id, step, steps, completed, completedThisWeek, skipped, all, toReview, newComments, hasPlan } = client
@@ -148,7 +148,7 @@ function ClientCard({
     review: toReview > 0,
     comments: newComments > 0,
   }
-  const badges = KINDS.filter((kind) => shown[kind]).map((kind): Badge => {
+  const badges = KINDS.filter((kind) => shown[kind]).map((kind): CardBadge => {
     switch (kind) {
       case 'plan':
         return { kind, icon: CircleAlert, label: t('home.needsPlan'), tip: t('home.needsPlanTip'), isUrgent: true }
@@ -165,13 +165,13 @@ function ClientCard({
   const top = badges[0]?.kind
   const isUrgent = badges[0]?.isUrgent ?? false
   const action = top && ACTIONS[top]
-  const hasTip = badges.some(({ kind }) => tip === `${id}:${kind}`)
+  const hasTip = badges.some(({ kind }) => tips.open === `${id}:${kind}`)
 
   return (
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={`relative flex min-w-0 flex-col gap-3 slab p-4 hover:z-10 focus-within:z-10 md:p-5 md:hover:-translate-[3px] md:hover:shadow-[9px_9px_0_var(--color-ink)] ${isUrgent ? 'bg-card-warmup' : 'bg-card-a'} ${isDragging ? 'z-10 shadow-xl' : ''} ${hasTip ? 'z-10' : ''}`}
+      className={`relative flex min-w-0 flex-col gap-3 slab p-4 hover:z-10 focus-within:z-10 md:p-5 bg-card-a md:hover:-translate-[3px] md:hover:shadow-[9px_9px_0_var(--color-ink)] ${isDragging ? 'z-10 shadow-xl' : ''} ${hasTip ? 'z-10' : ''}`}
     >
       <div className="flex items-center gap-2">
         <button
@@ -190,14 +190,6 @@ function ClientCard({
           <Settings aria-hidden className="size-5" />
         </button>
         <span className="flex-1" />
-        {badges.length > 0 && (
-          <ul className="relative z-10 flex flex-none gap-1.5">
-            {badges.map((badge) => {
-              const key = `${id}:${badge.kind}`
-              return <BadgeItem key={key} id={key} badge={badge} isOpen={tip === key} onToggle={() => onTip(tip === key ? null : key)} />
-            })}
-          </ul>
-        )}
         {canMove && (
           <button
             ref={setActivatorNodeRef}
@@ -211,29 +203,53 @@ function ClientCard({
           </button>
         )}
       </div>
+      {badges.length > 0 && (
+        <BadgeLine>
+          {badges.map(({ kind, icon, label, tip, count, isUrgent }) => {
+            const key = `${id}:${kind}`
+            return (
+              <TipBadge
+                key={key}
+                id={key}
+                icon={icon}
+                count={count}
+                label={label}
+                tip={tip}
+                isDark={isUrgent}
+                isOpen={tips.open === key}
+                onToggle={() => tips.toggle(key)}
+              />
+            )
+          })}
+        </BadgeLine>
+      )}
       {hasPlan ? (
-        <div className="flex flex-col gap-2 px-1">
+        <div className={`flex flex-col gap-2 ${isOver || isStepEmpty ? ATTENTION : 'px-1'}`}>
           <p className="flex flex-wrap justify-between gap-x-4 text-lg">
             <span className="font-semibold">
               {isOver ? t('cycle.over') : t(isPeriodized ? 'cycle.week' : 'cycle.round', { number: step, all: steps })}
               {mesocycle && `, ${mesocycle}`}
             </span>
-            <span>
-              {span === 'week'
-                ? t('home.doneThisWeek', { number: completedThisWeek })
-                : t('home.doneInCycle', { done: completed, all })}
+            <span className="flex items-center gap-3">
+              {span === 'week' ? (
+                <Figure icon={CircleCheck} says={t('home.doneThisWeek', { number: completedThisWeek })} shows={completedThisWeek} />
+              ) : (
+                <>
+                  <Figure icon={CircleCheck} says={t('home.doneInCycle', { done: completed, all })} shows={t('home.doneOfAll', { done: completed, all })} />
+                  {skipped > 0 && <Figure icon={CircleSlash} says={t('home.skipped', { number: skipped })} shows={skipped} />}
+                </>
+              )}
             </span>
           </p>
           {span === 'cycle' && (
             <div aria-hidden className="flex h-3.5 overflow-hidden border-2 border-ink bg-white">
               <span className="bg-action" style={{ width: `${(100 * completed) / all}%` }} />
-              <span className="bg-map-1" style={{ width: `${(100 * skipped) / all}%` }} />
+              <span className="bg-grid" style={{ width: `${(100 * skipped) / all}%` }} />
             </div>
           )}
-          {span === 'cycle' && skipped > 0 && <p>{t('home.skipped', { number: skipped })}</p>}
         </div>
       ) : (
-        <p className="px-1 text-lg">{t('home.noPlan')}</p>
+        <p className={`text-lg font-semibold ${ATTENTION}`}>{t('home.noPlan')}</p>
       )}
       {action && (
         <Button
@@ -259,39 +275,14 @@ const ACTIONS = {
   comments: { label: 'home.actions.comments', path: clientPath },
 } as const satisfies Record<Kind, { label: string; path: (id: string) => string }>
 
-/**
- * A small badge: an icon, with a count where there is one. A tap or a click shows what it means, and
- * so do hovering and keyboard focus where there is a pointer that hovers.
- */
-function BadgeItem({ id, badge, isOpen, onToggle }: { id: string; badge: Badge; isOpen: boolean; onToggle: () => void }) {
-  const { icon: Icon, label, tip, count, isUrgent } = badge
-  const tipId = `tip-${id}`
+/** An icon with a figure beside it. A screen reader says `says`, which has the word for the icon. */
+function Figure({ icon: Icon, says, shows }: { icon: LucideIcon; says: string; shows: ReactNode }) {
   return (
-    <li className="group/badge relative flex">
-      <button
-        type="button"
-        aria-label={label}
-        aria-describedby={tipId}
-        aria-expanded={isOpen}
-        onClick={(event) => {
-          event.stopPropagation()
-          onToggle()
-        }}
-        className={`relative flex h-6 min-w-6 cursor-pointer items-center justify-center gap-1 border-2 border-ink text-xs leading-none font-extrabold shadow-[2px_2px_0_var(--color-ink)] before:absolute before:-inset-2.5 before:content-[''] md:h-6.5 md:min-w-6.5 ${count === undefined ? '' : 'px-1.5'} ${isUrgent ? 'bg-ink text-white' : 'bg-white text-ink'} ${FOCUS}`}
-      >
-        <Icon aria-hidden strokeWidth={2.5} className="size-3.5 flex-none md:size-4" />
-        {count !== undefined && <span aria-hidden>{count}</span>}
-      </button>
-      <span
-        id={tipId}
-        role="tooltip"
-        className={`absolute top-full right-0 z-20 mt-2.5 w-58 bg-ink px-3 py-2.5 text-sm leading-snug text-white shadow-[4px_4px_0_var(--color-signal)] group-hover/badge:block group-has-[:focus-visible]/badge:block ${isOpen ? 'block' : 'hidden'}`}
-      >
-        <span aria-hidden className="absolute -top-1.5 right-2 size-3 rotate-45 bg-ink" />
-        <strong className="relative block font-extrabold">{label}</strong>
-        <span className="relative">{tip}</span>
-      </span>
-    </li>
+    <span className="flex items-center gap-1.5 whitespace-nowrap">
+      <Icon aria-hidden className="size-5 flex-none" />
+      <span className="sr-only">{says}</span>
+      <span aria-hidden>{shows}</span>
+    </span>
   )
 }
 
