@@ -65,6 +65,7 @@ export const en: Messages = {
     count: 'Count completed trainings',
     spans: { cycle: 'Whole cycle', week: 'This week' },
     doneInCycle: 'Completed: {{done}} of {{all}}',
+    doneOfAll: '{{done}} of {{all}}',
     doneThisWeek: 'Completed: {{number}}',
     skipped: 'Skipped: {{number}}',
     actions: { plan: 'New plan', week: 'Fill the week', review: 'Review', comments: 'Read comments' },

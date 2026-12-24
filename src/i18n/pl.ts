@@ -63,6 +63,7 @@ export const pl = {
     count: 'Licz ukończone treningi',
     spans: { cycle: 'Cały cykl', week: 'Ten tydzień' },
     doneInCycle: 'Ukończone: {{done}} z {{all}}',
+    doneOfAll: '{{done}} z {{all}}',
     doneThisWeek: 'Ukończone: {{number}}',
     skipped: 'Pominięte: {{number}}',
     actions: { plan: 'Nowy plan', week: 'Uzupełnij tydzień', review: 'Sprawdź', comments: 'Przeczytaj komentarze' },

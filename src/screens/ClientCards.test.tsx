@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { t } from '../test/t'
@@ -82,5 +82,76 @@ describe('a client’s settings', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+type Client = ComponentProps<typeof ClientCards>['clients'][number]
+
+/** One card, of a client with what `changes` says. */
+const showOne = (changes: Partial<Client> = {}, span: 'cycle' | 'week' = 'cycle') => {
+  const clients = [{ ...client('u1', 'Marek'), ...changes }] as unknown as Client[]
+  render(<ClientCards clients={clients} span={span} last={null} />)
+  return screen.getAllByRole('listitem')[0]!
+}
+
+/** Whether what shows `text` sits in a yellow box. */
+const isYellow = (text: string) => screen.getByText(text, { exact: false }).closest('.bg-signal') !== null
+
+describe('a client’s card', () => {
+  it.each([
+    ['the cycle is completed', { step: null }, () => t('cycle.over')],
+    ['the week is empty', { isStepEmpty: true }, () => t('cycle.round', { number: 1, all: 4 })],
+    ['there is no plan', { hasPlan: false }, () => t('home.noPlan')],
+  ])('stays white with only the part that needs attention yellow when %s', (_, changes, says) => {
+    const card = showOne(changes)
+    expect(card).toHaveClass('bg-card-a')
+    expect(screen.getByText(says(), { selector: 'p, p span' }).closest('.bg-signal')).not.toBeNull()
+  })
+
+  it('has nothing yellow but the button for a review or comments', () => {
+    const card = showOne({ toReview: 1, newComments: 2 })
+    expect(card).toHaveClass('bg-card-a')
+    expect(isYellow(t('cycle.round', { number: 1, all: 4 }))).toBe(false)
+    expect(screen.getByRole('button', { name: t('home.actionOf', { action: t('home.actions.review'), name: 'Marek' }) })).toHaveClass('bg-signal!')
+  })
+
+  it('has its badges on a line of their own under the name, and no empty line without them', () => {
+    showOne({ toReview: 1 })
+    const badge = screen.getByRole('button', { name: t('home.toReview', { number: 1 }) })
+    const line = badge.closest('ul')!
+    expect(within(line).queryByRole('button', { name: t('home.move', { name: 'Marek' }) })).toBeNull()
+    expect(within(line).queryByText('Marek')).toBeNull()
+    expect(line.previousElementSibling).toContainElement(screen.getByRole('button', { name: 'Marek' }))
+  })
+
+  it('has no line for badges when there are none', () => {
+    const card = showOne()
+    expect(card.querySelector('ul')).toBeNull()
+  })
+
+  it('shows completed and skipped trainings as icons with numbers, and says the words', () => {
+    showOne({ completed: 5, skipped: 1 })
+    const done = screen.getByText(t('home.doneInCycle', { done: 5, all: 8 }))
+    expect(done).toHaveClass('sr-only')
+    expect(screen.getByText(t('home.doneOfAll', { done: 5, all: 8 }))).toHaveAttribute('aria-hidden')
+    const skipped = screen.getByText(t('home.skipped', { number: 1 }))
+    expect(skipped).toHaveClass('sr-only')
+    expect(skipped.closest('p')).toBe(done.closest('p'))
+    expect(done.closest('p')!.querySelectorAll('svg[aria-hidden]')).toHaveLength(2)
+  })
+
+  it('shows no skipped trainings when there are none, and greys their part of the bar', () => {
+    const card = showOne({ completed: 5 })
+    expect(screen.queryByText(t('home.skipped', { number: 0 }))).toBeNull()
+    expect(card.querySelector('.bg-grid')).not.toBeNull()
+    expect(card.querySelector('.bg-map-1')).toBeNull()
+  })
+
+  it('counts only the completed trainings of the week, without the bar and the skipped', () => {
+    const card = showOne({ completedThisWeek: 3, skipped: 1 }, 'week')
+    expect(screen.getByText(t('home.doneThisWeek', { number: 3 }))).toHaveClass('sr-only')
+    expect(screen.getByText('3')).toHaveAttribute('aria-hidden')
+    expect(screen.queryByText(t('home.skipped', { number: 1 }))).toBeNull()
+    expect(card.querySelector('.bg-action')).toBeNull()
   })
 })
