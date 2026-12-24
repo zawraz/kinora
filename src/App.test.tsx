@@ -1,7 +1,7 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { getFunctionName, type FunctionReference } from 'convex/server'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { loadLanguage, setLanguage } from './i18n'
 import { t } from './test/t'
@@ -10,6 +10,7 @@ import { t } from './test/t'
 const backend = vi.hoisted(() => ({
   auth: { isLoading: false, isAuthenticated: false },
   queries: {} as Record<string, unknown>,
+  asked: {} as Record<string, unknown>,
   chooseRole: vi.fn(),
   mutate: vi.fn(),
   signIn: vi.fn(),
@@ -18,7 +19,11 @@ const backend = vi.hoisted(() => ({
 }))
 vi.mock('convex/react', () => ({
   useConvexAuth: () => backend.auth,
-  useQuery: (query: FunctionReference<'query'>) => backend.queries[getFunctionName(query)],
+  useQuery: (query: FunctionReference<'query'>, args: unknown) => {
+    const name = getFunctionName(query)
+    backend.asked[name] = args
+    return backend.queries[name]
+  },
   usePaginatedQuery: () => ({ results: [], status: 'Exhausted', loadMore: () => {} }),
   useMutation: (mutation: FunctionReference<'mutation'>) => {
     const name = getFunctionName(mutation)
@@ -534,6 +539,24 @@ describe('settings', () => {
   })
 })
 
+describe('an app left open past midnight on Sunday', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it.each([
+    ['a client’s main screen', 'client', '/', 'trainings:ofClient'],
+    ['the coach’s cards', 'coach', '/', 'coachings:board'],
+    ['a client’s page', 'coach', '/clients/u2', 'trainings:ofClient'],
+  ] as const)('goes on to the new week on %s', (_, role, path, query) => {
+    vi.useFakeTimers({ now: new Date(2027, 0, 10, 23, 59, 50) })
+    signedInAs(role)
+    window.history.replaceState(null, '', path)
+    render(<App online />)
+    expect(backend.asked[query]).toMatchObject({ weekStart: '2027-01-04' })
+    act(() => vi.advanceTimersByTime(60_000))
+    expect(backend.asked[query]).toMatchObject({ weekStart: '2027-01-11' })
+  })
+})
+
 describe('a coach’s clients', () => {
   beforeEach(() => {
     signedInAs('coach')
@@ -548,6 +571,16 @@ describe('a coach’s clients', () => {
     expect(screen.getByText(t('client.notFound'))).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: t('client.back') }))
     expect(await screen.findByRole('button', { name: 'Marek' })).toBeInTheDocument()
+  })
+
+  it('opens every screen from its top, and leaves the place to the browser when going back', async () => {
+    render(<App online />)
+    await userEvent.click(within(screen.getAllByRole('navigation')[0]!).getByRole('button', { name: t('plans.title') }))
+    expect(window.location.pathname).toBe('/plans')
+    expect(window.scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0)
+    window.history.back()
+    await waitFor(() => expect(window.location.pathname).toBe('/'))
+    expect(window.scrollTo).toHaveBeenCalledOnce()
   })
 
   it('leads from a card’s button to the part it is about', async () => {
@@ -575,7 +608,7 @@ describe('a coach’s clients', () => {
     beforeEach(() => {
       localStorage.setItem('kinora:pane', 'open')
       backend.queries['coachings:clients'] = [{ id: 'u2', name: 'Marek' }, { id: 'u3', name: 'Ewa' }]
-      backend.queries['comments:fresh'] = [{ id: 'c1' }, { id: 'c2' }]
+      backend.queries['comments:freshCount'] = 2
       window.history.replaceState(null, '', '/clients/u2')
     })
 
@@ -630,6 +663,17 @@ describe('a coach’s clients', () => {
       await userEvent.click(screen.getByRole('button', { name: t('client.back') }))
       expect(window.location.pathname).toBe('/')
       expect(names()).toContain(t('nav.clients'))
+    })
+
+    it('with a plus on the new comments past the limit of the counting', () => {
+      for (const [count, shown] of [[50, '50'], [51, '50+']] as const) {
+        backend.queries['comments:freshCount'] = count
+        const { unmount } = render(<App online />)
+        for (const nav of [pane(), footer()]) {
+          expect(nav.getByRole('button', { name: `Komentarze, czeka: ${shown}` })).toHaveTextContent(shown)
+        }
+        unmount()
+      }
     })
 
     it('also during a review, which is about the plan', () => {

@@ -483,6 +483,7 @@ export const pl = {
     new: 'Nowe komentarze',
     earlier: 'Wcześniejsze komentarze',
     none: 'Nie ma jeszcze komentarzy.',
+    noneNew: 'Nie ma już nowych komentarzy.',
     more: 'Pokaż więcej',
     moreLeft: 'Pokaż więcej ({{number}})',
     markRead: 'Oznacz jako przeczytany',

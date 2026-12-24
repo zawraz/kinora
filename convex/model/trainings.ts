@@ -71,14 +71,14 @@ export type TrainingAction = keyof typeof MAY
 
 export const may = (viewer: Role, action: TrainingAction) => (MAY[action] as readonly Role[]).includes(viewer)
 
+/** A client, and as whom the signed-in user sees them. */
+export type ClientAccess = { client: Doc<'users'>; viewer: Role }
+
 /**
  * The client whose training the signed-in user may see, and as whom they see it; null when they may
  * not. Only the client and their current coach may.
  */
-export async function trainingClient(
-  ctx: QueryCtx,
-  clientId: Id<'users'>,
-): Promise<{ client: Doc<'users'>; viewer: Role } | null> {
+export async function trainingClient(ctx: QueryCtx, clientId: Id<'users'>): Promise<ClientAccess | null> {
   const user = await currentUser(ctx)
   if (user?.role === 'client') return user._id === clientId ? { client: user, viewer: 'client' } : null
   if (user?.role !== 'coach') return null
@@ -86,6 +86,18 @@ export async function trainingClient(
   const client = coaching?.coachId === user._id ? await ctx.db.get('users', clientId) : null
   // The coach sees the name they gave the client, if any.
   return client && { client: { ...client, name: coaching?.name ?? client.name }, viewer: 'coach' }
+}
+
+/** The same for an id from a page's address, which may be no client's at all. */
+export async function clientOf(ctx: QueryCtx, id: string): Promise<ClientAccess | null> {
+  const clientId = ctx.db.normalizeId('users', id)
+  return clientId && (await trainingClient(ctx, clientId))
+}
+
+/** The same, for the client's current coach only. */
+export async function clientOfCoach(ctx: QueryCtx, id: string): Promise<ClientAccess | null> {
+  const access = await clientOf(ctx, id)
+  return access?.viewer === 'coach' ? access : null
 }
 
 /** Throws unless the signed-in user may do this to the client's training. */

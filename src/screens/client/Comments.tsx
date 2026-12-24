@@ -4,7 +4,7 @@ import { useState, type ComponentType, type MouseEventHandler, type ReactNode } 
 import { useTranslation } from 'react-i18next'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { api } from '../../../convex/_generated/api'
-import { MAX_COMMENT, MAX_EARLIER_COUNTED, MAX_REPLIES } from '../../../convex/model/comments'
+import { MAX_COMMENT, MAX_REMARKS_COUNTED, MAX_REPLIES } from '../../../convex/model/comments'
 import type { Role } from '../../../convex/model/roles'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
@@ -12,6 +12,9 @@ import { Remove } from '../../components/Remove'
 import { SaveButtons } from '../../components/SaveButtons'
 import { currentLanguage } from '../../i18n'
 import { formatMoment } from '../../lib/dates'
+import { remarkCount } from '../../lib/remarks'
+import { useFocusAfterLeaving } from '../../lib/useFocusAfterLeaving'
+import { useOpenItem, withOpen } from '../../lib/useOpenItem'
 import { useSaving } from '../../lib/useSaving'
 import { INPUT } from '../../components/classes'
 
@@ -43,6 +46,7 @@ export function Comments({
   const create = useMutation(api.comments.create)
   const reply = useMutation(api.comments.reply)
   const markRead = useMutation(api.comments.markRead)
+  const { save: read, state: reading } = useSaving((id: Id<'comments'>) => markRead({ id }))
   const write = (next: Writing | null) => {
     setWriting(next)
     onWriting?.(next !== null)
@@ -64,6 +68,7 @@ export function Comments({
   return (
     <section className="flex max-w-3xl flex-col gap-4">
       <h3 className="text-xl font-bold md:text-2xl">{t('comments.title')}</h3>
+      {reading === 'failed' && <Alert>{t('client.failed')}</Alert>}
       {threads.length > 0 && (
         <ul className="flex flex-col gap-4">
           {threads.map((thread) => (
@@ -78,7 +83,7 @@ export function Comments({
                       <TextButton onClick={() => write({ kind: 'reply', id: thread.id })}>{t('comments.reply')}</TextButton>
                     )}
                     {thread.isNew && (
-                      <TextButton onClick={() => void markRead({ id: thread.id })}>{t('comments.markRead')}</TextButton>
+                      <TextButton onClick={() => void read(thread.id)}>{t('comments.markRead')}</TextButton>
                     )}
                   </>
                 ),
@@ -152,8 +157,8 @@ function EarlierComments({ clientId, count }: { clientId: string; count: number 
   const [changed, setChanged] = useState<Id<'comments'> | null>(null)
   // Those shown may all be gone while there are older ones to load.
   if (status === 'LoadingFirstPage' || (results.length === 0 && status === 'Exhausted')) return null
-  // They are counted only so far; past that the button has no number.
-  const left = count < MAX_EARLIER_COUNTED ? count - results.length : 0
+  // None is known to be left once as many are shown as are counted.
+  const left = Math.min(count, MAX_REMARKS_COUNTED) - results.length
 
   return (
     <section className="flex flex-col gap-4">
@@ -191,7 +196,7 @@ function EarlierComments({ clientId, count }: { clientId: string; count: number 
           disabled={status !== 'CanLoadMore'}
           onClick={() => loadMore(EARLIER_AT_ONCE)}
         >
-          {left > 0 ? t('comments.moreLeft', { number: left }) : t('comments.more')}
+          {left > 0 ? t('comments.moreLeft', { number: remarkCount(count, left) }) : t('comments.more')}
         </Button>
       )}
     </section>
@@ -207,33 +212,47 @@ export function Subject({ training, exercise }: { training: string | null; exerc
 
 /**
  * What the client wrote that the coach hasn't answered or marked as read, from anywhere in their
- * trainings. Nothing when there is none.
+ * trainings. Nothing when there is none. One being answered stays until the form is closed, also when
+ * the client settles it meanwhile.
  */
 export function NewComments({ clientId }: { clientId: string }) {
   const { t } = useTranslation()
-  const comments = useQuery(api.comments.fresh, { clientId })
+  const fresh = useQuery(api.comments.fresh, { clientId })
   const reply = useMutation(api.comments.reply)
   const markRead = useMutation(api.comments.markRead)
   const [replyTo, setReplyTo] = useState<Id<'comments'> | null>(null)
-  const { save: read, state } = useSaving((id: Id<'comments'>) => markRead({ id }))
-  if (!comments || comments.length === 0) return null
+  const { list, rest, leave } = useFocusAfterLeaving<HTMLParagraphElement>()
+  const [hadSome, setHadSome] = useState(false)
+  const { save: read, state } = useSaving((id: Id<'comments'>) => leave(id, () => markRead({ id })))
+  const open = useOpenItem(fresh ?? [], replyTo)
+  if (!fresh) return null
+  const comments = withOpen(fresh, open, 'oldest')
+  if (comments.length > 0 && !hadSome) setHadSome(true)
+  if (comments.length === 0) {
+    // For the focus of the last one's button, and a screen reader.
+    return hadSome && (
+      <p ref={rest} tabIndex={-1} className="sr-only">
+        {t('comments.noneNew')}
+      </p>
+    )
+  }
 
   return (
     <section className="flex flex-col gap-4">
       <h2 className="text-2xl font-bold md:text-3xl">{t('comments.new')}</h2>
       {state === 'failed' && <Alert>{t('client.failed')}</Alert>}
-      <ul className="flex max-w-3xl flex-col gap-3">
+      <ul ref={list} className="flex max-w-3xl flex-col gap-3">
         {comments.map(({ id, training, exercise, canReply, ...comment }) => (
-          <li key={id} className="flex flex-col gap-3">
+          <li key={id} data-id={id} tabIndex={-1} className="flex flex-col gap-3 outline-none">
             <Subject training={training} exercise={exercise} />
             <MessageText message={{ id, ...comment, isMine: false }}>
               {canReply && <TextButton onClick={() => setReplyTo(id)}>{t('comments.reply')}</TextButton>}
-              <TextButton onClick={() => void read(id)}>{t('comments.markRead')}</TextButton>
+              {replyTo !== id && <TextButton onClick={() => void read(id)}>{t('comments.markRead')}</TextButton>}
             </MessageText>
             {replyTo === id && (
               <CommentForm
                 label={t('comments.yourReply')}
-                onSave={(text) => reply({ to: id, text })}
+                onSave={(text) => leave(id, () => reply({ to: id, text }))}
                 onDone={() => setReplyTo(null)}
               />
             )}

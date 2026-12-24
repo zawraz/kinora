@@ -1,9 +1,9 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { getFunctionName, type FunctionReference } from 'convex/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { BODY_PARTS } from '../../../convex/model/bodyParts'
-import { today } from '../../lib/dates'
+import { today, weekStart } from '../../lib/dates'
 import { t } from '../../test/t'
 import { Client } from './Client'
 
@@ -16,6 +16,7 @@ const backend = vi.hoisted(() => ({
   favorites: [] as string[],
   comments: undefined as unknown,
   newest: null as unknown,
+  asked: {} as Record<string, unknown>,
   remarks: undefined as unknown,
   fresh: [] as unknown[],
   earlier: [] as unknown[],
@@ -27,6 +28,7 @@ vi.mock('convex/react', () => ({
   useQuery: (query: FunctionReference<'query'>, args: unknown) => {
     if (args === 'skip') return undefined
     const name = getFunctionName(query)
+    backend.asked[name] = args
     if (name === 'library:list') return backend.library
     if (name === 'library:guide') return backend.guide
     if (name === 'ownExercises:list') return backend.own
@@ -78,7 +80,7 @@ const showPage = (trainings: unknown[] = [{ id: 't1', name: 'Trening A', color: 
     trainings,
     week: { sets: 2, bodyParts: BODY_PARTS.map((part) => ({ part, sets: part === 'hamstrings' ? 2 : 0 })) },
   }
-  render(<Client id="u2" part={part} />)
+  return render(<Client id="u2" part={part} />)
 }
 
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
@@ -155,6 +157,8 @@ describe('a client’s page', () => {
     showPage(undefined, 'about')
     const report = button(new RegExp(`^${t('report.title')}.*${t('report.worseCount', { number: 2 })}`))
     expect(report).toHaveClass('bg-signal')
+    // An old report counts no more here than on the client's card, which goes by the same week.
+    expect(backend.asked['reports:newest']).toEqual({ clientId: 'u2', weekStart: weekStart(today()) })
     await userEvent.click(report)
     expect(window.location.pathname).toBe('/clients/u2/report')
   })
@@ -575,6 +579,67 @@ describe('comments', () => {
     await userEvent.click(screen.getAllByRole('button', { name: t('comments.markRead') })[1]!)
     expect(backend.mutate).toHaveBeenLastCalledWith('comments:markRead', { id: 'c2' })
   })
+
+  describe('that are new', () => {
+    const fresh = (id: string, at: number) => ({
+      id, text: `Komentarz ${id}`, authorName: 'Marek', at, training: 'Trening A', exercise: null, canReply: true,
+    })
+    const texts = () => screen.getAllByText(/^Komentarz \d$/).map(({ textContent }) => textContent)
+    const item = (text: string) => within(screen.getByText(text).closest('li')!)
+    const reply = () => screen.getByLabelText(t('comments.yourReply'))
+    /** The page once a comment is no longer new, whoever did that. */
+    const without = (id: string, { rerender }: ReturnType<typeof showPage>) => {
+      backend.fresh = backend.fresh.filter((each) => (each as { id: string }).id !== id)
+      rerender(<Client id="u2" part="comments" />)
+    }
+    beforeEach(() => {
+      backend.fresh = [fresh('1', 1), fresh('2', 2), fresh('3', 3)]
+    })
+
+    it('keep a half-typed reply in its place when the client settles the comment, until it is sent', async () => {
+      const page = showPage(undefined, 'comments')
+      await userEvent.click(item('Komentarz 2').getByRole('button', { name: t('comments.reply') }))
+      await userEvent.type(reply(), 'Mniej')
+      // Nor can it be marked as read from under one's own reply.
+      expect(item('Komentarz 2').queryByRole('button', { name: t('comments.markRead') })).not.toBeInTheDocument()
+      expect(item('Komentarz 1').getByRole('button', { name: t('comments.markRead') })).toBeInTheDocument()
+      without('2', page)
+      expect(texts()).toEqual(['Komentarz 1', 'Komentarz 2', 'Komentarz 3'])
+      expect(reply()).toHaveValue('Mniej')
+      await userEvent.type(reply(), ' kg')
+      await userEvent.click(button(t('client.save')))
+      expect(backend.mutate).toHaveBeenLastCalledWith('comments:reply', { to: '2', text: 'Mniej kg' })
+      expect(texts()).toEqual(['Komentarz 1', 'Komentarz 3'])
+      expect(screen.getByText('Komentarz 3').closest('li')).toHaveFocus()
+    })
+
+    it('keep the reply to the only one too, until it is cancelled', async () => {
+      backend.fresh = [fresh('1', 1)]
+      const page = showPage(undefined, 'comments')
+      await userEvent.click(button(t('comments.reply')))
+      await userEvent.type(reply(), 'Mniej')
+      without('1', page)
+      expect(reply()).toHaveValue('Mniej')
+      await userEvent.click(button(t('client.cancel')))
+      expect(screen.queryByText('Komentarz 1')).not.toBeInTheDocument()
+    })
+
+    it('hand the focus on once one marked as read is gone', async () => {
+      const page = showPage(undefined, 'comments')
+      const read = async (id: string) => {
+        await userEvent.click(item(`Komentarz ${id}`).getByRole('button', { name: t('comments.markRead') }))
+        await act(async () => {})
+        without(id, page)
+      }
+      await read('1')
+      expect(screen.getByText('Komentarz 2').closest('li')).toHaveFocus()
+      await read('3')
+      expect(screen.getByText('Komentarz 2').closest('li')).toHaveFocus()
+      await read('2')
+      expect(screen.getByText(t('comments.noneNew'))).toHaveFocus()
+    })
+  })
+
   const MESSAGE = { text: 'Boli kolano', authorName: 'Marek', isMine: false, at: Date.UTC(2026, 11, 21, 12) }
   const REPLY = { id: 'c2', text: 'Mniej kg', authorName: 'Ola', isMine: true, at: Date.UTC(2026, 11, 21, 13) }
 
@@ -607,6 +672,15 @@ describe('comments', () => {
     expect(backend.loadMore).toHaveBeenCalledOnce()
   })
 
+  it('has a plus on the number of the older ones past the limit of the counting', () => {
+    for (const [count, name] of [[200, 'Pokaż więcej (200)'], [201, 'Pokaż więcej (200+)']] as const) {
+      backend.earlierCount = count
+      showPage(undefined, 'comments')
+      expect(button(name)).toBeInTheDocument()
+      cleanup()
+    }
+  })
+
   it('says when there are none at all', () => {
     showPage(undefined, 'comments')
     expect(screen.getByRole('heading', { level: 2, name: t('comments.title') })).toBeInTheDocument()
@@ -631,6 +705,16 @@ describe('comments', () => {
     await userEvent.type(screen.getByLabelText(t('comments.yourReply')), 'Mniej kg')
     await userEvent.click(button(t('client.save')))
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('comments:reply', { to: 'c1', text: 'Mniej kg' })
+  })
+
+  it('says when one under an exercise could not be marked as read', async () => {
+    backend.comments = [{ ...MESSAGE, id: 'c1', isNew: true, replies: [] }]
+    backend.mutate.mockRejectedValue(new Error('offline'))
+    showPage([{ id: 't1', name: 'A', color: 'a', hasComments: true, exercises: [{ ...RDL, hasComments: true }] }])
+    await userEvent.click(button(/^RDL.*Są komentarze/))
+    await userEvent.click(button(t('comments.markRead')))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('comments:markRead', { id: 'c1' })
+    expect(await sheet().findByRole('alert')).toHaveTextContent(t('client.failed'))
   })
 
   it('changes and deletes one’s own message', async () => {

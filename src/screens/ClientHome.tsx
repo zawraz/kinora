@@ -3,11 +3,13 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Id } from '../../convex/_generated/dataModel'
 import { api } from '../../convex/_generated/api'
+import { Page } from '../components/Page'
 import { Title } from '../components/Title'
 import { currentLanguage } from '../i18n'
-import { formatWeek, today, weekStart } from '../lib/dates'
+import { formatWeek, weekStart } from '../lib/dates'
 import { hasTrainings } from '../lib/plan'
 import { useKept } from '../lib/useKept'
+import { useToday } from '../lib/useToday'
 import { Plan } from './client/Plan'
 import { ReviewToast } from './ReviewToast'
 import { WeekAndBody } from './WeekAndBody'
@@ -15,7 +17,7 @@ import { WeekAndBody } from './WeekAndBody'
 /** Where a client lands: their trainings, or how to get them. */
 export function ClientHome({ id, firstName }: { id: Id<'users'>; firstName: string | null }) {
   const { t } = useTranslation()
-  const week = weekStart(today())
+  const week = weekStart(useToday())
   const [step, setStep] = useState<string>()
   const page = useKept(useQuery(api.trainings.ofClient, { clientId: id, weekStart: week, step }))
   const coach = useQuery(api.coachings.coach)
@@ -47,7 +49,7 @@ export function ClientHome({ id, firstName }: { id: Id<'users'>; firstName: stri
   return (
     // On a phone the page is as tall as the window, and the first screen in it too, so that the deck of
     // trainings reaches its footer. The rest comes below.
-    <main className="mx-auto flex w-full max-w-[100rem] flex-1 flex-col gap-6 p-6 max-lg:h-[calc(100dvh-var(--spacing-header))] max-lg:flex-none max-lg:overflow-y-auto max-lg:pb-0 md:gap-8 md:px-12 min-[150rem]:max-w-[132rem]">
+    <Page className="max-lg:h-[calc(100dvh-var(--spacing-header))] max-lg:flex-none max-lg:overflow-y-auto max-lg:pb-0">
       <div className="flex flex-col gap-6 max-lg:min-h-full max-lg:flex-none md:gap-8">
         <div>
           {/* A phone has no room for the greeting; screen readers still get the page's heading. */}
@@ -66,6 +68,6 @@ export function ClientHome({ id, firstName }: { id: Id<'users'>; firstName: stri
         {page && <Plan client={page} onShow={setStep} />}
       </div>
       {page && <WeekAndBody clientId={id} hasCoach={!!coach} />}
-    </main>
+    </Page>
   )
 }

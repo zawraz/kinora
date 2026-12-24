@@ -24,14 +24,14 @@ import { Button } from '../../components/Button'
 import { INPUT } from '../../components/classes'
 import { Field } from '../../components/Field'
 import { Message } from '../../components/Message'
+import { Page, PageHeader } from '../../components/Page'
 import { ProgressBar } from '../../components/ProgressBar'
 import { ChoiceQuestion, RulerQuestion } from '../../components/Question'
 import { QuestionCard } from '../../components/QuestionCard'
 import type { Scale } from '../../components/Ruler'
-import { Title } from '../../components/Title'
 import { currentLanguage } from '../../i18n'
 import { formatWeek, utcOffset } from '../../lib/dates'
-import { EARLIER_REPORTS, goBack, HOME, openPart } from '../../lib/path'
+import { EARLIER_REPORTS, goTo, HOME } from '../../lib/path'
 import { REPORT_ICONS } from '../../lib/reportIcons'
 import { useSaving } from '../../lib/useSaving'
 import { useToday } from '../../lib/useToday'
@@ -53,9 +53,9 @@ export function Report({ clientId }: { clientId: Id<'users'> }) {
 
   if (week === null) {
     return (
-      <Page>
+      <ReportPage>
         <p className="max-w-3xl slab bg-card-b p-6 text-lg md:p-8 md:text-2xl">{t('report.closed')}</p>
-      </Page>
+      </ReportPage>
     )
   }
   if (!mine) return <Message>{t('backend.connecting')}</Message>
@@ -63,31 +63,23 @@ export function Report({ clientId }: { clientId: Id<'users'> }) {
 }
 
 /** The top of the report: which week it is about, how far it is, and the way to the earlier ones. */
-function Page({ week, progress, children }: { week?: string; progress?: ReactNode; children: ReactNode }) {
+function ReportPage({ week, progress, children }: { week?: string; progress?: ReactNode; children: ReactNode }) {
   const { t } = useTranslation()
   return (
-    <main className="mx-auto flex w-full max-w-[100rem] flex-1 flex-col gap-3 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:gap-8 md:px-12 md:py-6">
-      <div className="flex items-start justify-between gap-4 max-[23rem]:gap-2">
-        <div className="min-w-0">
-          <Title>{t('report.title')}</Title>
-          {week && <p className="pt-1 text-lg md:text-2xl">{formatWeek(week, currentLanguage())}</p>}
-        </div>
-        <Button look="quiet" className="flex-none max-[23rem]:px-3!" onClick={goBack}>
-          {t('client.back')}
-        </Button>
-      </div>
+    <Page isCompact>
+      <PageHeader isCompact title={t('report.title')} text={week && formatWeek(week, currentLanguage())} />
       <div className="flex items-center justify-between gap-4 md:-mt-6">
         {progress}
         <button
           type="button"
-          onClick={() => openPart(EARLIER_REPORTS)}
+          onClick={() => goTo(EARLIER_REPORTS)}
           className={`min-h-11 cursor-pointer font-semibold underline underline-offset-4 ${FOCUS}`}
         >
           {t('report.earlier')}
         </button>
       </div>
       {children}
-    </main>
+    </Page>
   )
 }
 
@@ -169,7 +161,7 @@ function Filling({ id, week, mine }: { id: string; week: string; mine: Mine }) {
     }
     if (drafts.get(id) === draft) drafts.delete(id)
     // Whoever left while it was being sent stays where they went.
-    if (isHere.current) openPart(HOME)
+    if (isHere.current) goTo(HOME)
   })
   const isSending = state === 'saving'
   // A newer version came from another device. One's own comes too, just before the page closes.
@@ -190,7 +182,7 @@ function Filling({ id, week, mine }: { id: string; week: string; mine: Mine }) {
     (BEST_FIRST.includes(name) ? CHOICES[name].toReversed() : CHOICES[name]).map((value) => ({ value, label: t(`report.choices.${value}`) }))
 
   return (
-    <Page week={week} progress={<ProgressBar label={t('report.progress')} done={step} all={cards.length} />}>
+    <ReportPage week={week} progress={<ProgressBar label={t('report.progress')} done={step} all={cards.length} />}>
       <p aria-live="polite" className="sr-only">
         {t('report.card', { number: step + 1, all: cards.length, name: card.name })}
       </p>
@@ -300,6 +292,6 @@ function Filling({ id, week, mine }: { id: string; week: string; mine: Mine }) {
           </div>
         </div>
       </div>
-    </Page>
+    </ReportPage>
   )
 }

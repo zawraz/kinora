@@ -7,10 +7,9 @@ import type { AnswerName } from '../../../convex/model/reports'
 import { Button } from '../../components/Button'
 import { FoldingBlock } from '../../components/FoldingBlock'
 import { Message } from '../../components/Message'
-import { Title } from '../../components/Title'
+import { Page, PageHeader } from '../../components/Page'
 import { currentLanguage } from '../../i18n'
 import { formatWeek } from '../../lib/dates'
-import { goBack } from '../../lib/path'
 import { answerText, type Report } from '../../lib/report'
 import { REPORT_ICONS } from '../../lib/reportIcons'
 import { AnswerBlocks } from './AnswerBlocks'
@@ -26,15 +25,9 @@ export function EarlierReports({ clientId }: { clientId: Id<'users'> }) {
   const last = reports.at(-1)
 
   return (
-    <main className="mx-auto flex w-full max-w-[100rem] flex-1 flex-col gap-6 p-6 md:gap-8 md:px-12">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <Title>{t('report.yourEarlier')}</Title>
-        </div>
-        <Button look="quiet" onClick={goBack}>
-          {t('client.back')}
-        </Button>
-      </div>
+    // As wide as the report it is opened from.
+    <Page className="min-[150rem]:max-w-[100rem]!">
+      <PageHeader title={t('report.yourEarlier')} />
       <p className="text-lg">{t(last ? 'report.howToRead' : 'report.none')}</p>
       {last && (
         <AnswerBlocks>
@@ -53,7 +46,7 @@ export function EarlierReports({ clientId }: { clientId: Id<'users'> }) {
         </AnswerBlocks>
       )}
       <Comments reports={reports} />
-    </main>
+    </Page>
   )
 }
 

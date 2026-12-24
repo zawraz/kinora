@@ -6,7 +6,7 @@ import type { Id } from '../../convex/_generated/dataModel'
 import { openWeek } from '../../convex/model/reports'
 import { Badge } from '../components/Badge'
 import { WayIn, WaysIn } from '../components/WayIn'
-import { openPart, REMARKS, REPORT } from '../lib/path'
+import { goTo, REMARKS, REPORT } from '../lib/path'
 import { remarkCount } from '../lib/remarks'
 import { useToday } from '../lib/useToday'
 
@@ -29,13 +29,13 @@ export function WeekAndBody({ clientId, hasCoach }: { clientId: Id<'users'>; has
           title={t('report.title')}
           badge={isDue && <Badge icon={CircleAlert} word={t('report.due')} isDark />}
           isUrgent={isDue}
-          onOpen={() => openPart(REPORT)}
+          onOpen={() => goTo(REPORT)}
         />
         <WayIn
           icon={MessageCircle}
           title={t('remarks.title')}
           badge={current > 0 && <Badge icon={MessageCircle} count={remarks} label={t('remarks.currentCount', { number: remarks })} />}
-          onOpen={() => openPart(REMARKS)}
+          onOpen={() => goTo(REMARKS)}
         />
       </WaysIn>
     </section>

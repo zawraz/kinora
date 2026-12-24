@@ -11,7 +11,6 @@ import {
   earlierComments,
   isNew,
   MAX_COMMENTS_SHOWN,
-  MAX_EARLIER_COUNTED,
   MAX_REPLIES,
   newComments,
   newRemarks,
@@ -20,11 +19,14 @@ import {
 } from './model/comments'
 import { whatIs } from './model/ownExercises'
 import {
+  clientOf,
+  clientOfCoach,
   may,
   requireExercise,
   requireTraining,
   requireTrainingClient,
   trainingClient,
+  type ClientAccess,
   type TrainingAction,
 } from './model/trainings'
 import { firstNameOf, requireUser } from './model/users'
@@ -60,10 +62,8 @@ const vRemark = vMessage.extend({
 /** Clients write comments, coaches write replies. */
 const actionFor = ({ replyTo }: Pick<Doc<'comments'>, 'replyTo'>): TrainingAction => (replyTo ? 'reply' : 'comment')
 
-type Access = NonNullable<Awaited<ReturnType<typeof trainingClient>>>
-
 /** A comment or a reply as the signed-in user, who may see this client's trainings, reads it. */
-async function show(ctx: QueryCtx, { client, viewer }: Access, userId: Id<'users'>, comment: Doc<'comments'>) {
+async function show(ctx: QueryCtx, { client, viewer }: ClientAccess, userId: Id<'users'>, comment: Doc<'comments'>) {
   return {
     id: comment._id,
     text: comment.text,
@@ -73,18 +73,6 @@ async function show(ctx: QueryCtx, { client, viewer }: Access, userId: Id<'users
     isMine: comment.authorId === userId && may(viewer, actionFor(comment)),
     at: comment._creationTime,
   }
-}
-
-/** The client, when the signed-in user is that client or their current coach; null for anyone else. */
-async function clientOf(ctx: QueryCtx, id: string): Promise<Access | null> {
-  const clientId = ctx.db.normalizeId('users', id)
-  return clientId && (await trainingClient(ctx, clientId))
-}
-
-/** The same, for the coach only. */
-async function clientOfCoach(ctx: QueryCtx, id: string): Promise<Access | null> {
-  const access = await clientOf(ctx, id)
-  return access?.viewer === 'coach' ? access : null
 }
 
 /** What a comment is about, and whether that is still in the plan, where the client would see an answer. */
@@ -151,12 +139,23 @@ export const fresh = query({
     if (!access) return []
     const { _id: coachId } = await requireUser(ctx)
     return await Promise.all(
-      (await newComments(ctx, access.client._id)).map(async (comment) => {
+      (await newComments(ctx, access.client._id).take(MAX_COMMENTS_SHOWN)).map(async (comment) => {
         const { isMine: _, ...message } = await show(ctx, access, coachId, comment)
         const { subject, isInPlan } = await subjectOf(ctx, comment, coachId)
         return { ...message, ...subject, canReply: isInPlan }
       }),
     )
+  },
+})
+
+/** How many of those there are, for the navigation: up to one past the `MAX_COMMENTS_SHOWN` that `fresh` gives. */
+export const freshCount = query({
+  args: { clientId: v.string() },
+  returns: v.number(),
+  handler: async (ctx, { clientId }) => {
+    const access = await clientOfCoach(ctx, clientId)
+    if (!access) return 0
+    return await countRemarks(newComments(ctx, access.client._id), MAX_COMMENTS_SHOWN)
   },
 })
 
@@ -197,19 +196,19 @@ export const earlier = query({
   },
 })
 
-/** How many of those there are, up to `MAX_EARLIER_COUNTED`. None for anyone but the coach. */
+/** How many of those there are, up to one past `MAX_REMARKS_COUNTED`. None for anyone but the coach. */
 export const earlierCount = query({
   args: { clientId: v.string() },
   returns: v.number(),
   handler: async (ctx, { clientId }) => {
     const access = await clientOfCoach(ctx, clientId)
     if (!access) return 0
-    return (await earlierComments(ctx, access.client._id).take(MAX_EARLIER_COUNTED)).length
+    return await countRemarks(earlierComments(ctx, access.client._id))
   },
 })
 
 /** A client's remarks with what they are about and the replies, as the signed-in user reads them. */
-async function showRemarks(ctx: QueryCtx, access: Access, remarks: Doc<'comments'>[]) {
+async function showRemarks(ctx: QueryCtx, access: ClientAccess, remarks: Doc<'comments'>[]) {
   const { _id: userId } = await requireUser(ctx)
   const coachId = (await activeCoaching(ctx, access.client._id))?.coachId
   return await Promise.all(

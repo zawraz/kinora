@@ -82,13 +82,15 @@ export function changesOf(now: ReportAnswers, before: ReportAnswers): AnswerChan
   )
 }
 
+/** The answers that got worse, in the order of the report. */
+export const worseOf = (changes: AnswerChanges) => ANSWER_NAMES.filter((name) => changes[name] === 'worse')
+
 /**
  * The two answers a client's card shows: those that got worse first, in the order of the report, and
  * what is left goes to fitness.
  */
 export function cardAnswers(changes: AnswerChanges): AnswerName[] {
-  const worse = ANSWER_NAMES.filter((name) => changes[name] === 'worse')
-  return [...new Set([...worse, ...REPORT_TOPICS[0].answers])].slice(0, 2)
+  return [...new Set([...worseOf(changes), ...REPORT_TOPICS[0].answers])].slice(0, 2)
 }
 
 /**
@@ -120,18 +122,22 @@ export async function reportOf(ctx: QueryCtx, clientId: Id<'users'>, week: strin
     .unique()
 }
 
+/** A report counts until two weeks after its week ended: this many days from its Monday to the last week that shows it. */
+const REPORT_SHOWN_DAYS = 14
+
 /**
- * The client's newest report, of the week `since` or later, with what changed in it since the week
- * directly before; nothing changed when that week has no report. Null without one.
+ * The client's newest report that still counts in the week that began on `week`, with what changed in
+ * it since the week directly before; nothing changed when that week has no report. Null when there is
+ * none, or only an old one.
  */
 export async function newestReport(
   ctx: QueryCtx,
   clientId: Id<'users'>,
-  since = '',
+  week: string,
 ): Promise<{ report: Doc<'reports'>; changes: AnswerChanges } | null> {
   const report = await ctx.db
     .query('reports')
-    .withIndex('by_clientId_and_weekStart', (q) => q.eq('clientId', clientId).gte('weekStart', since))
+    .withIndex('by_clientId_and_weekStart', (q) => q.eq('clientId', clientId).gte('weekStart', addDays(week, -REPORT_SHOWN_DAYS)))
     .order('desc')
     .first()
   if (!report) return null

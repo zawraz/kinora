@@ -35,7 +35,7 @@ import { Choice } from '../components/Choice'
 import { currentLanguage } from '../i18n'
 import { formatWeek } from '../lib/dates'
 import { upAndDownInOneColumn } from '../lib/dragging'
-import { clientPath, openPart, type ClientPageName } from '../lib/path'
+import { clientPath, goTo, type ClientPageName } from '../lib/path'
 import { remarkCount } from '../lib/remarks'
 import { answerText } from '../lib/report'
 import { REPORT_ICONS } from '../lib/reportIcons'
@@ -148,7 +148,7 @@ function ClientCard({
   const name = client.name ?? t('home.noName')
   const [isSetting, setIsSetting] = useState(false)
   const isOver = hasPlan && step === null
-  const open = () => openPart(clientPath(id))
+  const open = () => goTo(clientPath(id))
 
   const newCount = remarkCount(remarks.new, undefined, MAX_CARD_REMARKS)
   const currentCount = remarkCount(remarks.current, undefined, MAX_CARD_REMARKS)
@@ -282,7 +282,7 @@ function ClientCard({
           look={isUrgent ? 'dark' : 'quiet'}
           className={`relative z-10 mt-auto min-h-12! py-2 ${isUrgent ? '' : 'bg-signal!'}`}
           aria-label={t('home.actionOf', { action: t(action.label, { count: remarks.new }), name })}
-          onClick={() => openPart(clientPath(id, action.page))}
+          onClick={() => goTo(clientPath(id, action.page))}
         >
           {t(action.label, { count: remarks.new })}
         </Button>

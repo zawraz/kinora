@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
 import { Button } from '../components/Button'
+import { Page } from '../components/Page'
 import { Title } from '../components/Title'
 import { goTo, planPath } from '../lib/path'
 import { lengthOf } from '../lib/plan'
@@ -16,7 +17,7 @@ export function Plans() {
   const [isAdding, setIsAdding] = useState(false)
 
   return (
-    <main className="mx-auto flex w-full max-w-[100rem] flex-1 flex-col gap-6 p-6 md:gap-8 md:px-12 min-[150rem]:max-w-[132rem]">
+    <Page>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <Title>{t('plans.title')}</Title>
         <Button look="action" onClick={() => setIsAdding(true)}>
@@ -51,6 +52,6 @@ export function Plans() {
           onClose={() => setIsAdding(false)}
         />
       )}
-    </main>
+    </Page>
   )
 }

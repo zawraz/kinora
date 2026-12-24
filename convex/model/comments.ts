@@ -3,13 +3,11 @@ import type { Doc, Id } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
 import { checkText } from './trainings'
 
-/** The newest comments on one exercise or training that a screen shows. */
+/** The newest comments on one exercise or training that a screen shows, and the oldest new ones of a client. */
 export const MAX_COMMENTS_SHOWN = 50
-/** How far a client's earlier comments are counted. */
-export const MAX_EARLIER_COUNTED = 200
 /**
- * How far a client's current remarks, new remarks and settled remarks are counted, each on their own.
- * Each is read one further, which tells that there are more.
+ * How far a client's current remarks, new remarks, settled remarks and earlier comments are counted,
+ * each on their own. Each is read one further, which tells that there are more.
  */
 export const MAX_REMARKS_COUNTED = 200
 /** How far a client's card counts their new and their current remarks: it is read for every client at once. */
@@ -51,9 +49,14 @@ export const settledRemarks = (ctx: QueryCtx, clientId: Id<'users'>) =>
 export const newRemarks = (ctx: QueryCtx, clientId: Id<'users'>) =>
   ctx.db.query('comments').withIndex('by_newFrom', (q) => q.eq('newFrom', clientId))
 
-/** How many remarks there are, up to one past `MAX_REMARKS_COUNTED`. */
-export const countRemarks = async (remarks: ReturnType<typeof newRemarks | typeof currentRemarks>) =>
-  (await remarks.take(MAX_REMARKS_COUNTED + 1)).length
+/**
+ * How many remarks or comments there are, up to one past `max`, which tells that there are more.
+ * `remarkCount` in `src/lib/remarks.ts` writes it.
+ */
+export const countRemarks = async (
+  remarks: ReturnType<typeof newRemarks | typeof currentRemarks>,
+  max = MAX_REMARKS_COUNTED,
+) => (await remarks.take(max + 1)).length
 
 /**
  * What a client's card says of their remarks: how many are new and current, each up to one past
@@ -61,8 +64,8 @@ export const countRemarks = async (remarks: ReturnType<typeof newRemarks | typeo
  */
 export async function cardRemarks(ctx: QueryCtx, clientId: Id<'users'>) {
   const fresh = await newRemarks(ctx, clientId).order('desc').take(MAX_CARD_REMARKS + 1)
-  const current = await currentRemarks(ctx, clientId).take(MAX_CARD_REMARKS + 1)
-  return { new: fresh.length, current: current.length, newest: fresh[0] ? startOf(fresh[0].text) : null }
+  const current = await countRemarks(currentRemarks(ctx, clientId), MAX_CARD_REMARKS)
+  return { new: fresh.length, current, newest: fresh[0] ? startOf(fresh[0].text) : null }
 }
 
 function startOf(text: string): string {
@@ -96,12 +99,10 @@ export async function repliesTo(ctx: QueryCtx, comment: Doc<'comments'>): Promis
 }
 
 /** What a client wrote about their trainings and exercises that is still new, oldest first. */
-export async function newComments(ctx: QueryCtx, clientId: Id<'users'>): Promise<Doc<'comments'>[]> {
-  return await ctx.db
+export const newComments = (ctx: QueryCtx, clientId: Id<'users'>) =>
+  ctx.db
     .query('comments')
     .withIndex('by_newFrom_and_clientId', (q) => q.eq('newFrom', clientId).eq('clientId', undefined))
-    .take(MAX_COMMENTS_SHOWN)
-}
 
 /** What a client wrote about their trainings and exercises that is no longer new, newest first. */
 export const earlierComments = (ctx: QueryCtx, clientId: Id<'users'>) =>

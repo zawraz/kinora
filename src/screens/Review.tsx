@@ -11,17 +11,18 @@ import { BodyMap } from '../components/BodyMap'
 import { Button } from '../components/Button'
 import { Choice } from '../components/Choice'
 import { Message } from '../components/Message'
+import { Page, PageHeader } from '../components/Page'
 import { ProgressChart } from '../components/ProgressChart'
 import { QuantityName } from '../components/Quantity'
-import { Title } from '../components/Title'
 import { currentLanguage } from '../i18n'
 import { formatDay, formatFullDay, today, weekStart } from '../lib/dates'
-import { clientPath, goBack, goTo, HOME, openPart } from '../lib/path'
+import { clientPath, goBack, goTo, HOME } from '../lib/path'
 import { hasTrainings } from '../lib/plan'
 import { changeOf, nameOf, pointsOf, quantitiesOf } from '../lib/progress'
 import { useIsPhone } from '../lib/useIsPhone'
 import { useSaving } from '../lib/useSaving'
 import { ChangeList } from './ChangeList'
+import { ClientNotFound } from './client/ClientNotFound'
 import { NewComments } from './client/Comments'
 import { PreparedNotice } from './client/PreparedNotice'
 import { NewPlan } from './NewPlan'
@@ -43,40 +44,26 @@ export function Review({ clientId, onDone = () => goTo(HOME) }: { clientId: stri
   const client = useQuery(api.trainings.ofClient, { clientId, weekStart: weekStart(today()) })
 
   if (pending === undefined || client === undefined) return <Message>{t('backend.connecting')}</Message>
-  if (pending === null || client === null) {
-    return (
-      <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-4 p-6 text-lg md:max-w-xl md:text-2xl">
-        <p>{t('client.notFound')}</p>
-        <Button look="quiet" onClick={goBack}>
-          {t('client.back')}
-        </Button>
-      </main>
-    )
-  }
+  if (pending === null || client === null) return <ClientNotFound onBack={goBack} />
   const [step] = pending.steps
   const name = pending.name ?? t('home.noName')
   const hasPlan = hasTrainings(client)
   const isPreparing = client.draft !== null || client.next !== null
 
   return (
-    <main className="mx-auto flex w-full max-w-[100rem] flex-1 flex-col gap-8 p-6 md:gap-10 md:px-12 min-[150rem]:max-w-[132rem]">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <Title>{name}</Title>
-          <p className="pt-1 text-lg md:text-2xl">
-            {step
-              ? t(step.place.mesocycle === null ? 'review.step' : 'review.week', {
-                  ...step.place,
-                  day: formatFullDay(step.finishedOn, currentLanguage()),
-                })
-              : t('review.soFar')}
-          </p>
-          {pending.steps.length > 1 && <p className="text-lg">{t('review.more', { number: pending.steps.length - 1 })}</p>}
-        </div>
-        <Button look="quiet" onClick={goBack}>
-          {t('client.back')}
-        </Button>
-      </div>
+    <Page className="gap-8! md:gap-10!">
+      <PageHeader
+        title={name}
+        text={
+          step
+            ? t(step.place.mesocycle === null ? 'review.step' : 'review.week', {
+                ...step.place,
+                day: formatFullDay(step.finishedOn, currentLanguage()),
+              })
+            : t('review.soFar')
+        }
+        more={pending.steps.length > 1 ? t('review.more', { number: pending.steps.length - 1 }) : undefined}
+      />
       {step && <Decisions step={step} />}
       <NewComments clientId={pending.id} />
       <Progress pending={pending} />
@@ -88,13 +75,13 @@ export function Review({ clientId, onDone = () => goTo(HOME) }: { clientId: stri
         <PreparedNotice client={client} />
         {client.draft === null && <NewPlan clientId={pending.id} hasPlan={hasPlan} />}
         {hasPlan && (
-          <Button look="quiet" className="md:self-start" onClick={() => openPart(clientPath(pending.id, 'plan'))}>
+          <Button look="quiet" className="md:self-start" onClick={() => goTo(clientPath(pending.id, 'plan'))}>
             {t('review.changePlan')}
           </Button>
         )}
       </section>
       <Finish key={step?.id} pending={pending} onDone={onDone} />
-    </main>
+    </Page>
   )
 }
 
