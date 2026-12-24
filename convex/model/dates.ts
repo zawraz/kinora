@@ -17,3 +17,8 @@ export function checkDate(date: string): string {
 export function addDays(date: string, days: number): string {
   return new Date(Date.parse(`${checkDate(date)}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10)
 }
+
+/** The Monday of a day's week. */
+export function weekStart(date: string): string {
+  return addDays(date, -((new Date(`${checkDate(date)}T00:00:00Z`).getUTCDay() + 6) % 7))
+}

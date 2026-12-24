@@ -1,0 +1,199 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { api } from './_generated/api'
+import { changesOf, dayAt, openWeek, type ReportAnswers } from './model/reports'
+import { setupTest, signInAs } from './test.setup'
+
+const ANSWERS: ReportAnswers = {
+  wellbeing: 'good',
+  recovery: 'mostly',
+  sleepDuration: 7,
+  sleepQuality: 'wokeUp',
+  diet: 'smallDeviations',
+  water: 2.5,
+  digestion: 'fine',
+}
+/** 4 to 10 January 2027, Monday to Sunday. */
+const WEEK = '2027-01-04'
+/** Warsaw in winter. */
+const WARSAW = 60
+
+/** What time it is on the server, given as local time in Warsaw. */
+const at = (local: string) => vi.setSystemTime(new Date(`${local}+01:00`))
+
+/** The coach and the client met before that Sunday, because the test server's time never goes back. */
+async function setup() {
+  at('2027-01-08T12:00')
+  const t = setupTest()
+  const coach = await signInAs(t, { name: 'Ola', role: 'coach' })
+  const client = await signInAs(t, { name: 'Marek', role: 'client' })
+  await t.run((ctx) => ctx.db.insert('coachings', { coachId: coach.userId, clientId: client.userId, name: 'Marek Z.' }))
+  const send = (changes: Partial<ReportAnswers> = {}, weekStart = WEEK, rest: { digestionDetails?: string; remark?: string } = {}) =>
+    client.as.mutation(api.reports.save, { weekStart, utcOffset: WARSAW, answers: { ...ANSWERS, ...changes }, ...rest })
+  at('2027-01-10T19:15')
+  return { t, coach, client, send }
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+})
+afterEach(() => vi.useRealTimers())
+
+describe('the week a report is open for', () => {
+  it.each([
+    ['Saturday', '2027-01-09', null],
+    ['Sunday', '2027-01-10', WEEK],
+    ['Monday', '2027-01-11', WEEK],
+    ['Wednesday', '2027-01-13', WEEK],
+    ['Thursday', '2027-01-14', null],
+    ['Friday', '2027-01-15', null],
+    ['a Sunday at the turn of the year', '2027-01-03', '2026-12-28'],
+  ])('on %s', (_, day, week) => expect(openWeek(day)).toBe(week))
+
+  it('goes by the day where the person is', () => {
+    const time = Date.parse('2027-01-10T00:30:00Z')
+    expect(dayAt(time, 0)).toBe('2027-01-10')
+    expect(dayAt(time, -300)).toBe('2027-01-09')
+    expect(() => dayAt(time, 15 * 60)).toThrow('INVALID_UTC_OFFSET')
+  })
+})
+
+describe('sending a report', () => {
+  it.each([
+    ['2027-01-09T23:59', false],
+    ['2027-01-10T00:00', true],
+    ['2027-01-13T23:59', true],
+    ['2027-01-14T00:00', false],
+  ])('at %s: open is %s', async (time, isOpen) => {
+    const { client, send } = await setup()
+    at(time)
+    if (isOpen) await send()
+    else await expect(send()).rejects.toThrow('REPORT_CLOSED')
+    const page = await client.as.query(api.reports.ofClient, { clientId: client.userId })
+    expect(page!.reports).toHaveLength(isOpen ? 1 : 0)
+  })
+
+  it('is refused for any other week, whatever the screen says', async () => {
+    const { send } = await setup()
+    for (const week of ['2026-12-28', '2027-01-11', '2027-01-05']) {
+      await expect(send({}, week)).rejects.toThrow('REPORT_CLOSED')
+    }
+  })
+
+  it('keeps one report a week, corrected as often as needed, with the day it was first sent', async () => {
+    const { client, send } = await setup()
+    await send({ digestion: 'someTrouble' }, WEEK, { digestionDetails: ' Wzdęcia ', remark: ' Mało snu ' })
+    const page = () => client.as.query(api.reports.ofClient, { clientId: client.userId })
+    expect((await page())!.reports).toEqual([
+      {
+        weekStart: WEEK,
+        sentOn: '2027-01-10',
+        sentAt: expect.closeTo(Date.parse('2027-01-10T18:15:00Z'), -2),
+        answers: { ...ANSWERS, digestion: 'someTrouble' },
+        digestionDetails: 'Wzdęcia',
+        remark: 'Mało snu',
+      },
+    ])
+    at('2027-01-12T08:00')
+    // The details go away with the trouble they were about.
+    await send({ wellbeing: 'bad' }, WEEK, { digestionDetails: 'Wzdęcia', remark: '' })
+    expect((await page())!.reports).toMatchObject([
+      { sentOn: '2027-01-10', answers: { wellbeing: 'bad', digestion: 'fine' }, digestionDetails: null, remark: null },
+    ])
+  })
+
+  it('refuses numbers that can’t be', async () => {
+    const { send } = await setup()
+    for (const changes of [{ sleepDuration: 17 }, { sleepDuration: -1 }, { water: 11 }, { water: NaN }]) {
+      await expect(send(changes)).rejects.toThrow('INVALID_ANSWER')
+    }
+    await expect(send({}, WEEK, { remark: 'a'.repeat(1001) })).rejects.toThrow('TOO_LONG')
+  })
+
+  it('is only for a client', async () => {
+    const { t, coach } = await setup()
+    const args = { weekStart: WEEK, utcOffset: WARSAW, answers: ANSWERS }
+    await expect(coach.as.mutation(api.reports.save, args)).rejects.toThrow('NOT_YOUR_CLIENT')
+    await expect(t.mutation(api.reports.save, args)).rejects.toThrow('NOT_SIGNED_IN')
+  })
+})
+
+describe('what a client is to fill in', () => {
+  it('starts the rulers at the numbers of the last report, however long ago', async () => {
+    const { client, send } = await setup()
+    const mine = (weekStart: string) => client.as.query(api.reports.mine, { weekStart })
+    expect(await mine(WEEK)).toEqual({ report: null, last: null })
+    await send({ sleepDuration: 6.5, water: 3 })
+    expect(await mine(WEEK)).toMatchObject({ report: { answers: { sleepDuration: 6.5 } }, last: null })
+    expect(await mine('2027-01-25')).toEqual({ report: null, last: { sleepDuration: 6.5, water: 3 } })
+  })
+
+  it('is nothing for a coach or someone signed out', async () => {
+    const { t, coach } = await setup()
+    expect(await coach.as.query(api.reports.mine, { weekStart: WEEK })).toBeNull()
+    expect(await t.query(api.reports.mine, { weekStart: WEEK })).toBeNull()
+  })
+})
+
+describe('reading reports', () => {
+  it('is for the client and their current coach only', async () => {
+    const { t, coach, client, send } = await setup()
+    await send()
+    const args = { clientId: client.userId }
+    expect(await coach.as.query(api.reports.ofClient, args)).toMatchObject({ name: 'Marek Z.', reports: [{ weekStart: WEEK }] })
+    expect(await client.as.query(api.reports.ofClient, args)).toMatchObject({ name: 'Marek', reports: [{ weekStart: WEEK }] })
+
+    const stranger = await signInAs(t, { role: 'coach' })
+    const other = await signInAs(t, { role: 'client' })
+    await coach.as.mutation(api.coachings.end, args)
+    for (const who of [stranger.as, other.as, coach.as, t]) {
+      expect(await who.query(api.reports.ofClient, args)).toBeNull()
+      expect(await who.query(api.reports.newest, args)).toBeNull()
+    }
+    expect(await coach.as.query(api.reports.ofClient, { clientId: 'nope' })).toBeNull()
+    // The client keeps them, and a new coach reads them all.
+    expect((await client.as.query(api.reports.ofClient, args))!.reports).toHaveLength(1)
+    await t.run((ctx) => ctx.db.insert('coachings', { coachId: stranger.userId, clientId: client.userId }))
+    expect((await stranger.as.query(api.reports.ofClient, args))!.reports).toHaveLength(1)
+  })
+
+  it('gives them oldest first', async () => {
+    const { coach, client, send } = await setup()
+    await send()
+    at('2027-01-17T10:00')
+    await send({}, '2027-01-11')
+    const page = await coach.as.query(api.reports.ofClient, { clientId: client.userId })
+    expect(page!.reports.map(({ weekStart }) => weekStart)).toEqual([WEEK, '2027-01-11'])
+  })
+
+  it('tells the coach what got worse in the newest one, and never the client', async () => {
+    const { coach, client, send } = await setup()
+    const newest = () => coach.as.query(api.reports.newest, { clientId: client.userId })
+    expect(await newest()).toBeNull()
+    await send()
+    expect(await newest()).toEqual({ weekStart: WEEK, worse: [] })
+    at('2027-01-17T10:00')
+    await send({ wellbeing: 'soSo', sleepDuration: 6.5, water: 3 }, '2027-01-11')
+    expect(await newest()).toEqual({ weekStart: '2027-01-11', worse: ['wellbeing', 'sleepDuration'] })
+    expect(await client.as.query(api.reports.newest, { clientId: client.userId })).toBeNull()
+    // Compared only with the week directly before.
+    at('2027-01-31T10:00')
+    await send({ wellbeing: 'bad' }, '2027-01-25')
+    expect(await newest()).toEqual({ weekStart: '2027-01-25', worse: [] })
+  })
+})
+
+it('compares every answer, more sleep and more water being better', () => {
+  const worse: ReportAnswers = {
+    wellbeing: 'soSo',
+    recovery: 'partly',
+    sleepDuration: 6.5,
+    sleepQuality: 'insomnia',
+    diet: 'largeDeviations',
+    water: 2,
+    digestion: 'someTrouble',
+  }
+  expect(new Set(Object.values(changesOf(worse, ANSWERS)))).toEqual(new Set(['worse']))
+  expect(Object.keys(changesOf(worse, ANSWERS))).toHaveLength(7)
+  expect(new Set(Object.values(changesOf(ANSWERS, worse)))).toEqual(new Set(['better']))
+  expect(changesOf(ANSWERS, ANSWERS)).toEqual({})
+})

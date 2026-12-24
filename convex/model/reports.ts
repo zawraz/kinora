@@ -1,0 +1,122 @@
+import { ConvexError, v, type Infer } from 'convex/values'
+import type { Doc, Id } from '../_generated/dataModel'
+import type { QueryCtx } from '../_generated/server'
+import { MAX_COMMENT } from './comments'
+import { addDays, weekStart } from './dates'
+import { checkText } from './trainings'
+
+/**
+ * The answers of a weekly report. The choices go from the worst to the best, which is also how they
+ * are compared and drawn. Sleep is in hours a night, water in litres a day.
+ */
+export const vReportAnswers = v.object({
+  wellbeing: v.union(v.literal('bad'), v.literal('soSo'), v.literal('good'), v.literal('great')),
+  recovery: v.union(v.literal('notAtAll'), v.literal('partly'), v.literal('mostly'), v.literal('fully')),
+  sleepDuration: v.number(),
+  sleepQuality: v.union(v.literal('insomnia'), v.literal('wokeUp'), v.literal('deep')),
+  diet: v.union(v.literal('largeDeviations'), v.literal('smallDeviations'), v.literal('fullDiet')),
+  water: v.number(),
+  digestion: v.union(v.literal('muchTrouble'), v.literal('someTrouble'), v.literal('fine')),
+})
+export type ReportAnswers = Infer<typeof vReportAnswers>
+export type AnswerName = keyof ReportAnswers
+
+/** The answers that are numbers set on a ruler, and those that are chosen. */
+export type MeasuredAnswer = 'sleepDuration' | 'water'
+export type ChosenAnswer = Exclude<AnswerName, MeasuredAnswer>
+export type Choice = ReportAnswers[ChosenAnswer]
+
+export const vAnswerName = v.union(
+  v.literal('wellbeing'),
+  v.literal('recovery'),
+  v.literal('sleepDuration'),
+  v.literal('sleepQuality'),
+  v.literal('diet'),
+  v.literal('water'),
+  v.literal('digestion'),
+)
+
+/** The answers by topic, in the order they are asked and read. */
+export const REPORT_TOPICS = [
+  { topic: 'fitness', answers: ['wellbeing', 'recovery'] },
+  { topic: 'sleep', answers: ['sleepDuration', 'sleepQuality'] },
+  { topic: 'diet', answers: ['diet', 'water', 'digestion'] },
+] as const satisfies { topic: string; answers: AnswerName[] }[]
+export type ReportTopic = (typeof REPORT_TOPICS)[number]['topic']
+export const ANSWER_NAMES: readonly AnswerName[] = REPORT_TOPICS.flatMap(({ answers }): readonly AnswerName[] => answers)
+
+const { fields } = vReportAnswers
+/** What can be chosen, from the worst to the best. */
+export const CHOICES = {
+  wellbeing: fields.wellbeing.members.map(({ value }) => value),
+  recovery: fields.recovery.members.map(({ value }) => value),
+  sleepQuality: fields.sleepQuality.members.map(({ value }) => value),
+  diet: fields.diet.members.map(({ value }) => value),
+  digestion: fields.digestion.members.map(({ value }) => value),
+} satisfies Record<ChosenAnswer, Choice[]>
+
+/** The most that can be entered; nobody sleeps or drinks less than nothing. */
+export const MAX_MEASURED: Record<MeasuredAnswer, number> = { sleepDuration: 16, water: 10 }
+export const MAX_DETAILS = 200
+/** Ten years of reports: far more than a screen will have to show. */
+export const MAX_REPORTS = 520
+
+export const isMeasured = (name: AnswerName): name is MeasuredAnswer => Object.hasOwn(MAX_MEASURED, name)
+
+/** How good an answer is, to compare it with another one of the same question: more is better. */
+export function scoreOf(name: AnswerName, answers: ReportAnswers): number {
+  const answer = answers[name]
+  return isMeasured(name) ? (answer as number) : (CHOICES[name] as Choice[]).indexOf(answer as Choice)
+}
+
+/** Which answers got worse or better since the report of the week before; those that stayed are left out. */
+export function changesOf(now: ReportAnswers, before: ReportAnswers): Partial<Record<AnswerName, 'worse' | 'better'>> {
+  return Object.fromEntries(
+    ANSWER_NAMES.flatMap((name) => {
+      const by = scoreOf(name, now) - scoreOf(name, before)
+      return by === 0 ? [] : [[name, by < 0 ? 'worse' : 'better']]
+    }),
+  )
+}
+
+/**
+ * The week, by its Monday, whose report is open on a day: from that week's Sunday to the end of the
+ * Wednesday after it. Null on the other days.
+ */
+export function openWeek(day: string): string | null {
+  const monday = weekStart(day)
+  if (day === addDays(monday, 6)) return monday
+  return day <= addDays(monday, 2) ? addDays(monday, -7) : null
+}
+
+/** The furthest that clocks are from UTC, in minutes. */
+const MAX_UTC_OFFSET = { behind: -12 * 60, ahead: 14 * 60 }
+
+/** The day it is at a moment for someone whose clock is so many minutes ahead of UTC. */
+export function dayAt(time: number, utcOffset: number): string {
+  if (!Number.isInteger(utcOffset) || utcOffset < MAX_UTC_OFFSET.behind || utcOffset > MAX_UTC_OFFSET.ahead) {
+    throw new ConvexError({ code: 'INVALID_UTC_OFFSET' })
+  }
+  return new Date(time + utcOffset * 60_000).toISOString().slice(0, 10)
+}
+
+/** The client's report of a week, by its Monday. */
+export async function reportOf(ctx: QueryCtx, clientId: Id<'users'>, week: string): Promise<Doc<'reports'> | null> {
+  return await ctx.db
+    .query('reports')
+    .withIndex('by_clientId_and_weekStart', (q) => q.eq('clientId', clientId).eq('weekStart', week))
+    .unique()
+}
+
+export function checkAnswers(answers: ReportAnswers): ReportAnswers {
+  const checked = (name: MeasuredAnswer) => {
+    const value = answers[name]
+    if (!Number.isFinite(value) || value < 0 || value > MAX_MEASURED[name]) throw new ConvexError({ code: 'INVALID_ANSWER' })
+    return Number(value.toFixed(2))
+  }
+  return { ...answers, sleepDuration: checked('sleepDuration'), water: checked('water') }
+}
+
+/** A comment as it is stored: missing when nothing was written. */
+export const checkRemark = (text: string) => checkText(text, MAX_COMMENT) || undefined
+export const checkDetails = (text: string) => checkText(text, MAX_DETAILS) || undefined

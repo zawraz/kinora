@@ -5,6 +5,7 @@ import { vStoredBodyPart } from './model/bodyParts'
 import { vCycle } from './model/cycles'
 import { vLibraryFields } from './model/library'
 import { vOwnFields } from './model/ownExercises'
+import { vReportAnswers } from './model/reports'
 import { vRole } from './model/roles'
 import { vPlanChange } from './model/planChanges'
 import { vExerciseFields, vOwnInPlan, vSet, vTrainingColor } from './model/trainings'
@@ -214,4 +215,18 @@ export default defineSchema({
     .index('by_trainingId_and_exerciseId_and_replyTo', ['trainingId', 'exerciseId', 'replyTo'])
     .index('by_newFrom', ['newFrom'])
     .index('by_authorId_and_replyTo_and_newFrom', ['authorId', 'replyTo', 'newFrom']),
+
+  // What a client said about their week, one for each. `weekStart` is its Monday, `YYYY-MM-DD`.
+  reports: defineTable({
+    clientId: v.id('users'),
+    weekStart: v.string(),
+    /** The day and the moment it was first sent; correcting it doesn't move them. */
+    sentOn: v.string(),
+    sentAt: v.number(),
+    answers: vReportAnswers,
+    /** What was wrong with the digestion; only when it wasn't fine. */
+    digestionDetails: v.optional(v.string()),
+    /** Anything else about the week. */
+    remark: v.optional(v.string()),
+  }).index('by_clientId_and_weekStart', ['clientId', 'weekStart']),
 })
