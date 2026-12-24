@@ -22,6 +22,7 @@ export function WeekAndBody({ clientId, hasCoach }: { clientId: Id<'users'>; has
   const isDue = hasCoach && mine?.report === null
   const current = useQuery(api.comments.currentCount, { clientId })?.current ?? 0
   const remarks = remarkCount(current)
+  const points = useQuery(api.bodyPoints.currentCount, { clientId }) ?? 0
 
   return (
     <div className="flex flex-col gap-6 max-lg:pb-6 md:gap-8">
@@ -41,7 +42,12 @@ export function WeekAndBody({ clientId, hasCoach }: { clientId: Id<'users'>; has
             badge={current > 0 && <Badge icon={MessageCircle} count={remarks} label={t('remarks.currentCount', { number: remarks })} />}
             onOpen={() => goTo(REMARKS)}
           />
-          <WayIn icon={PersonStanding} title={t('body.title')} onOpen={() => goTo(BODY)} />
+          <WayIn
+            icon={PersonStanding}
+            title={t('body.title')}
+            fact={points > 0 ? t('points.count', { count: points }) : undefined}
+            onOpen={() => goTo(BODY)}
+          />
         </WaysIn>
       </section>
       <Blocks>

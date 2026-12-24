@@ -1,0 +1,225 @@
+import { useId, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { SIDES, type Side } from '../../../convex/model/bodyFigure'
+import { isArrow, isOnFigure, movedPlace, roundedPlace, type BodyPlace } from '../../../convex/model/bodyPlaces'
+import { MAX_POINT_NOTE } from '../../../convex/model/bodyPoints'
+import { Alert } from '../../components/Alert'
+import { Button } from '../../components/Button'
+import { INPUT } from '../../components/classes'
+import { PointFigure, SideChoice } from '../../components/PointFigure'
+import { Remove } from '../../components/Remove'
+import { Said } from '../../components/Said'
+import { SaveButtons } from '../../components/SaveButtons'
+import { Sheet } from '../../components/Sheet'
+import { newPointTitle, placeName, placeUnder, pointProblem } from '../../lib/points'
+import { useIsPhone } from '../../lib/useIsPhone'
+import { useSaving } from '../../lib/useSaving'
+import { useWhileHere } from '../../lib/useWhileHere'
+
+/** What someone enters about a point. */
+export type PointFields = { place: BodyPlace; note: string }
+
+/** The figure beside what is about it on a computer, above it on a phone. */
+function FigureAndText({ figure, children }: { figure: ReactNode; children: ReactNode }) {
+  return (
+    <div className="grid gap-5 lg:grid-cols-[auto_1fr] lg:items-center lg:gap-10">
+      <div className="flex min-w-0 flex-col gap-2">{figure}</div>
+      {children}
+    </div>
+  )
+}
+
+/** Both sides of the figure beside each other; on a phone one of them, with the switch between them. */
+function useSides(first: Side) {
+  const isPhone = useIsPhone()
+  const [side, setSide] = useState(first)
+  return {
+    isPhone,
+    sides: isPhone ? [side] : SIDES,
+    setSide,
+    choice: isPhone && <SideChoice side={side} onChange={setSide} />,
+  }
+}
+
+const FIGURES = 'mx-auto flex w-fit gap-4 py-2'
+const HEIGHT = 'h-88'
+
+/** The form for a new point, or for changing one, which can also be deleted there (`onRemove`). */
+export function PointSheet({
+  point,
+  number,
+  startsOnFigure = false,
+  onSave,
+  onRemove,
+  onClose,
+}: {
+  /** As it is now: it may change while the form is open. */
+  point: PointFields
+  /** The one it has on the map, or will have. */
+  number: number
+  /** For a point that was not put where it should be yet. */
+  startsOnFigure?: boolean
+  /** Gets only what was changed here, so that a change made elsewhere meanwhile stays. */
+  onSave: (changes: Partial<PointFields>) => Promise<unknown>
+  onRemove?: () => Promise<unknown>
+  onClose: () => void
+}) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [changes, setChanges] = useState<Partial<PointFields>>({})
+  const { place, note } = { ...point, ...changes }
+  const { isPhone, sides, setSide, choice } = useSides(place.side)
+  const [said, setSaid] = useState('')
+  const [isMissing, setIsMissing] = useState(false)
+  const close = useWhileHere(onClose)
+  const { save, state, problem } = useSaving(
+    async () => {
+      await onSave(changes)
+      close()
+    },
+    (error) => pointProblem(error, t),
+  )
+  const failure = isMissing ? t('points.empty') : problem
+  // On a phone the note would bring up the keyboard, over the figure.
+  const isFigureFirst = startsOnFigure || isPhone
+
+  const move = (to: BodyPlace) => {
+    // What would be changed while it is being saved would be lost once it is.
+    if (state === 'saving') return
+    setChanges((before) => ({ ...before, place: to }))
+    setSide(to.side)
+    setSaid(placeName(to, t))
+  }
+  const onTap = (event: MouseEvent, side: Side) => {
+    const tapped = roundedPlace(placeUnder(event, event.currentTarget.getBoundingClientRect(), side))
+    if (isOnFigure(tapped)) move(tapped)
+  }
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (!isArrow(event.key)) return
+    event.preventDefault()
+    move(movedPlace(place, event.key))
+  }
+
+  return (
+    <Sheet title={onRemove ? placeName(place, t) : newPointTitle(place, t)} keepOpen onClose={onClose}>
+      <Said text={said} />
+      <FigureAndText
+        figure={
+          <>
+            {choice}
+            {/* An application, so that a screen reader leaves the arrow keys to it. */}
+            <div
+              role="application"
+              tabIndex={0}
+              aria-label={`${t('points.where')}: ${placeName(place, t)}`}
+              aria-describedby={`${id}-keys`}
+              data-autofocus={isFigureFirst || undefined}
+              onKeyDown={onKeyDown}
+              className={`${FIGURES} focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action`}
+            >
+              {sides.map((side) => (
+                <div key={side} data-side={side} className="cursor-pointer" onClick={(event) => onTap(event, side)}>
+                  <PointFigure side={side} dots={[{ id: 'open', place, number, isOpen: true }]} className={HEIGHT} />
+                </div>
+              ))}
+            </div>
+            <p id={`${id}-keys`} className="sr-only">
+              {t('points.keys')}
+            </p>
+          </>
+        }
+      >
+        <div className="flex min-w-0 flex-col gap-6">
+          <form
+            onSubmit={(event) => {
+              event.preventDefault()
+              // `required` lets spaces through.
+              const isEmpty = note.trim() === ''
+              setIsMissing(isEmpty)
+              if (!isEmpty) void save()
+            }}
+            className="flex flex-col gap-5"
+          >
+            <div className="flex flex-col gap-2">
+              <label htmlFor={`${id}-note`} className="font-semibold md:text-xl">
+                {t('points.note')}
+              </label>
+              <textarea
+                id={`${id}-note`}
+                rows={3}
+                required
+                maxLength={MAX_POINT_NOTE}
+                // `disabled` would lose the focus.
+                readOnly={state === 'saving'}
+                value={note}
+                onChange={(event) => {
+                  const { value } = event.target
+                  setIsMissing(false)
+                  setChanges((before) => ({ ...before, note: value }))
+                }}
+                className={`${INPUT} py-3`}
+                data-autofocus={!isFigureFirst || undefined}
+              />
+            </div>
+            <p>{t('points.move')}</p>
+            {failure && <Alert>{failure}</Alert>}
+            <SaveButtons state={state} onCancel={onClose} />
+          </form>
+          {onRemove && (
+            <Remove
+              label={t('points.remove')}
+              warning={t('points.removeWarning')}
+              onRemove={async () => {
+                await onRemove()
+                close()
+              }}
+            />
+          )}
+        </div>
+      </FigureAndText>
+    </Sheet>
+  )
+}
+
+/** A point that is no longer current: where it was, its note and its dates, and the way to mark it again. */
+export function EarlierPointSheet({
+  point: { place, note },
+  dates,
+  onAgain,
+  onClose,
+}: {
+  point: PointFields
+  /** When it was current, and who added it. */
+  dates: string
+  onAgain: () => void
+  onClose: () => void
+}) {
+  const { t } = useTranslation()
+  const { sides, choice } = useSides(place.side)
+  const name = placeName(place, t)
+  return (
+    <Sheet title={name} onClose={onClose}>
+      <FigureAndText
+        figure={
+          <>
+            {choice}
+            <div role="img" aria-label={`${t('points.where')}: ${name}`} className={FIGURES}>
+              {sides.map((side) => (
+                <PointFigure key={side} side={side} dots={[{ id: 'earlier', place, isOpen: true }]} className={HEIGHT} />
+              ))}
+            </div>
+          </>
+        }
+      >
+        <div className="flex min-w-0 flex-col gap-4">
+          <p className="text-lg whitespace-pre-wrap wrap-anywhere md:text-xl">{note}</p>
+          <p>{dates}</p>
+          <Button className="lg:self-start" onClick={onAgain}>
+            {t('points.again')}
+          </Button>
+          <p>{t('points.againHint')}</p>
+        </div>
+      </FigureAndText>
+    </Sheet>
+  )
+}

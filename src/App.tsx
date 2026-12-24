@@ -14,6 +14,7 @@ import {
   openedClient,
   planId,
   PLANS,
+  POINTS,
   REMARKS,
   REPORT,
   REVIEWS,
@@ -74,7 +75,7 @@ function SignedIn() {
   if (path === REMARKS) return <Remarks clientId={me.id} />
   if (path === GOALS) return <Goals clientId={me.id} />
   if (path === VISITS) return <Visits />
-  if (path === BODY) return <Body clientId={me.id} />
+  if (path === BODY || path === BODY + POINTS) return <Body clientId={me.id} />
   return <ClientHome id={me.id} firstName={me.firstName} />
 }
 

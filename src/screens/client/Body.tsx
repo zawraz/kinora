@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
 import type { BodyPart } from '../../../convex/model/bodyParts'
+import type { Role } from '../../../convex/model/roles'
 import { Block } from '../../components/Block'
 import { BodyMap, BodyMapLegend } from '../../components/BodyMap'
 import { Choice } from '../../components/Choice'
@@ -13,9 +14,10 @@ import { Page, PageHeader } from '../../components/Page'
 import { Said } from '../../components/Said'
 import { levelOf, setsInWords } from '../../lib/bodyMap'
 import { weekStart } from '../../lib/dates'
-import { goBack } from '../../lib/path'
+import { BODY, clientPath, goBack, goTo, POINTS, showsPoints, usePath } from '../../lib/path'
 import { useKept } from '../../lib/useKept'
 import { useToday } from '../../lib/useToday'
+import { BodyPoints } from './BodyPoints'
 import { ClientHeader } from './ClientHeader'
 import { ClientNotFound } from './ClientNotFound'
 
@@ -23,16 +25,16 @@ type Sets = NonNullable<FunctionReturnType<typeof api.body.sets>>
 type Time = Sets['time']
 type PartSets = NonNullable<Sets['bodyParts']>[number]
 
-/** A client's body map for their coach, with what is behind its colours. */
+/** A client's body map for their coach, with what is behind its colours, and the points marked on it. */
 export function ClientBody({ clientId }: { clientId: string }) {
   const { t } = useTranslation()
-  const { sets, setTime } = useSets(clientId)
-  if (sets === undefined) return <Message>{t('backend.connecting')}</Message>
-  if (sets === null) return <ClientNotFound onBack={goBack} />
+  const { about, content } = useBody(clientId, 'coach', clientPath(clientId, 'body'))
+  if (about === undefined) return <Message>{t('backend.connecting')}</Message>
+  if (about === null) return <ClientNotFound onBack={goBack} />
   return (
     <Page>
-      <ClientHeader name={t('body.title')} text={sets.name ?? t('home.noName')} onBack={goBack} />
-      <BodySets sets={sets} onTime={setTime} />
+      <ClientHeader name={t('body.title')} text={about.name ?? t('home.noName')} onBack={goBack} />
+      {content}
     </Page>
   )
 }
@@ -40,21 +42,52 @@ export function ClientBody({ clientId }: { clientId: string }) {
 /** The client's own. */
 export function Body({ clientId }: { clientId: Id<'users'> }) {
   const { t } = useTranslation()
-  const { sets, setTime } = useSets(clientId)
-  if (!sets) return <Message>{t('backend.connecting')}</Message>
+  const { about, content } = useBody(clientId, 'client', BODY)
+  if (!about) return <Message>{t('backend.connecting')}</Message>
   return (
     <Page>
       <PageHeader title={t('body.title')} />
-      <BodySets sets={sets} onTime={setTime} />
+      {content}
     </Page>
   )
 }
 
+const VIEWS = ['sets', 'points'] as const
+
+/**
+ * What is below the header: the switch, and the sets or the points, whichever the address says, so
+ * that going back and reloading return to it. `about` is whose they are; null for no client of the viewer.
+ */
+function useBody(clientId: string, viewer: Role, address: string) {
+  const { t } = useTranslation()
+  const shown = showsPoints(usePath()) ? 'points' : 'sets'
+  const { sets, setTime } = useSets(clientId, shown === 'sets')
+  const points = useKept(useQuery(api.bodyPoints.ofClient, shown === 'points' ? { clientId } : 'skip'))
+  const answer = shown === 'points' ? points : sets
+  const content = (
+    <>
+      <Choice
+        label={t('points.shown')}
+        options={VIEWS.map((value) => ({ value, label: t(`points.views.${value}`) }))}
+        value={shown}
+        // Not a step of its own for "Back", which leaves the page.
+        onChange={(view) => goTo(view === 'points' ? address + POINTS : address, { replace: true })}
+      />
+      {!answer && <p role="status">{t('backend.connecting')}</p>}
+      {shown === 'sets' && sets && <BodySets sets={sets} onTime={setTime} />}
+      {shown === 'points' && points && <BodyPoints points={points} viewer={viewer} />}
+    </>
+  )
+  // The header stays while what was switched to loads.
+  return { about: answer === undefined ? (sets ?? points ?? undefined) : answer, content }
+}
+
 /** The sets over the time chosen last. Until they come, those shown stay, with their own time marked. */
-function useSets(clientId: string) {
+function useSets(clientId: string, isShown: boolean) {
   const week = weekStart(useToday())
   const [time, setTime] = useState<Time>('week')
-  return { sets: useKept(useQuery(api.body.sets, { clientId, weekStart: week, time })), setTime }
+  const args = { clientId, weekStart: week, time }
+  return { sets: useKept(useQuery(api.body.sets, isShown ? args : 'skip')), setTime }
 }
 
 /** The map, the part chosen on it, and every part as buttons, which is also the keyboard's way to them. */

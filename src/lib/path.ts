@@ -54,6 +54,8 @@ export const GOALS = '/goals'
 export const VISITS = '/visits'
 /** The client's own body map. */
 export const BODY = '/body'
+/** After the address of a body map, the client's own or for their coach: its points instead of the sets. */
+export const POINTS = '/points'
 const CLIENT = '/clients/'
 const JOIN = '/join/'
 const TRAINING = '/trainings/'
@@ -88,6 +90,9 @@ export function openedClient(path: string): { id: string; page: ClientPageName }
   const [id, page = ''] = path.slice(CLIENT.length).split('/')
   return id ? { id, page: Object.hasOwn(CLIENT_PAGES, page) ? (page as ClientPageName) : 'about' } : null
 }
+
+/** Whether the body map at this address shows its points. */
+export const showsPoints = (path: string) => path.endsWith(`${BODY}${POINTS}`)
 
 /** The part of the client's navigation a page belongs to. */
 export const partOf = (page: ClientPageName): ClientPart => CLIENT_PAGES[page]
