@@ -123,7 +123,6 @@ export const pl = {
     notFound: 'Nie ma takiej osoby wśród Twoich podopiecznych.',
     week: 'Tydzień {{week}}',
     parts: { about: 'Informacje', plan: 'Obecny plan', comments: 'Komentarze' },
-    aboutEmpty: 'Na razie nic tu nie ma.',
     thisWeek: 'Ten tydzień',
     setsDone: 'Zrobione serie',
     partsWorked: 'Partie ciała',

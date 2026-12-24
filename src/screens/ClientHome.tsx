@@ -10,6 +10,7 @@ import { hasTrainings } from '../lib/plan'
 import { useKept } from '../lib/useKept'
 import { Plan } from './client/Plan'
 import { ReviewToast } from './ReviewToast'
+import { WeekAndBody } from './WeekAndBody'
 
 /** Where a client lands: their trainings, or how to get them. */
 export function ClientHome({ id, firstName }: { id: Id<'users'>; firstName: string | null }) {
@@ -36,6 +37,7 @@ export function ClientHome({ id, firstName }: { id: Id<'users'>; firstName: stri
           </section>
         )}
         <ReviewToast />
+        {coach && <WeekAndBody hasCoach />}
       </main>
     )
   }
@@ -57,6 +59,7 @@ export function ClientHome({ id, firstName }: { id: Id<'users'>; firstName: stri
       )}
       <ReviewToast />
       {page && <Plan client={page} onShow={setStep} />}
+      {page && <WeekAndBody hasCoach={!!coach} />}
     </main>
   )
 }

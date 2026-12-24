@@ -13,6 +13,9 @@ export function today(now = new Date()): string {
 
 export { weekStart }
 
+/** How many minutes the person's clock is ahead of UTC, for the server to know what day it is for them. */
+export const utcOffset = (now = new Date()) => 0 - now.getTimezoneOffset()
+
 /** The position of a day on a time axis. */
 export const dayTime = (day: string) => toDate(day).getTime()
 

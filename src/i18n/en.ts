@@ -125,7 +125,6 @@ export const en: Messages = {
     notFound: 'There is no such person among your clients.',
     week: 'Week of {{week}}',
     parts: { about: 'About', plan: 'Current plan', comments: 'Comments' },
-    aboutEmpty: 'There is nothing here yet.',
     thisWeek: 'This week',
     setsDone: 'Sets done',
     partsWorked: 'Body parts',

@@ -1,4 +1,4 @@
-import type { ComponentProps, ComponentType } from 'react'
+import { useId, type ComponentProps, type ComponentType } from 'react'
 import { Ruler } from './Ruler'
 
 /** A question on a `QuestionCard`, answered with one tap. No answer is chosen until there is a `value`. */
@@ -24,8 +24,9 @@ export function ChoiceQuestion<T extends string>({
   /** For a white card, where white answers wouldn't show. */
   isOnWhite?: boolean
 }) {
+  const hintId = useId()
   return (
-    <div role="group" aria-label={label} className="flex flex-col gap-2">
+    <div role="group" aria-label={label} aria-describedby={hint && hintId} className="flex flex-col gap-2">
       <span aria-hidden className="flex items-center gap-2 font-semibold md:text-xl">
         <Icon className="size-5 flex-none md:size-6" />
         {label}
@@ -43,7 +44,7 @@ export function ChoiceQuestion<T extends string>({
           </button>
         ))}
       </div>
-      {hint && <p className="text-sm md:text-base">{hint}</p>}
+      {hint && <p id={hintId} className="text-sm md:text-base">{hint}</p>}
     </div>
   )
 }

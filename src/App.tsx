@@ -5,7 +5,19 @@ import { CoachNav } from './components/CoachNav'
 import { Header } from './components/Header'
 import { Message } from './components/Message'
 import { RoleSwitch } from './components/RoleSwitch'
-import { INVITE, invitationCode, openedClient, planId, PLANS, REVIEWS, SETTINGS, trainingId, usePath } from './lib/path'
+import {
+  EARLIER_REPORTS,
+  INVITE,
+  invitationCode,
+  openedClient,
+  planId,
+  PLANS,
+  REPORT,
+  REVIEWS,
+  SETTINGS,
+  trainingId,
+  usePath,
+} from './lib/path'
 import { Client } from './screens/client/Client'
 import { ChooseRole } from './screens/ChooseRole'
 import { ClientHome } from './screens/ClientHome'
@@ -14,6 +26,9 @@ import { Invite } from './screens/Invite'
 import { Join } from './screens/Join'
 import { Plans } from './screens/Plans'
 import { PreparedPlan } from './screens/PreparedPlan'
+import { ClientReport } from './screens/report/ClientReport'
+import { EarlierReports } from './screens/report/EarlierReports'
+import { Report } from './screens/report/Report'
 import { Review } from './screens/Review'
 import { Reviews } from './screens/Reviews'
 import { Settings } from './screens/Settings'
@@ -31,7 +46,9 @@ function SignedIn() {
   const client = openedClient(path)
   if (client && me.role === 'coach') {
     const { id, page } = client
-    return page === 'review' ? <Review key={id} clientId={id} /> : <Client key={id} id={id} part={page} />
+    if (page === 'review') return <Review key={id} clientId={id} />
+    if (page === 'report') return <ClientReport key={id} clientId={id} />
+    return <Client key={id} id={id} part={page} />
   }
   const plan = planId(path)
   if (plan && me.role === 'coach') return <PreparedPlan key={plan} id={plan} />
@@ -40,6 +57,8 @@ function SignedIn() {
   if (me.role === 'coach') return <Home />
   const training = trainingId(path)
   if (training) return <Workout key={training} id={training} clientId={me.id} />
+  if (path === REPORT) return <Report clientId={me.id} />
+  if (path === EARLIER_REPORTS) return <EarlierReports clientId={me.id} />
   return <ClientHome id={me.id} firstName={me.firstName} />
 }
 

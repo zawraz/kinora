@@ -15,6 +15,7 @@ const backend = vi.hoisted(() => ({
   ownInFull: undefined as unknown,
   favorites: [] as string[],
   comments: undefined as unknown,
+  newest: null as unknown,
   fresh: [] as unknown[],
   earlier: [] as unknown[],
   earlierCount: 0,
@@ -32,6 +33,7 @@ vi.mock('convex/react', () => ({
     if (name === 'favorites:list') return backend.favorites
     if (name === 'comments:fresh') return backend.fresh
     if (name === 'comments:earlierCount') return backend.earlierCount
+    if (name === 'reports:newest') return backend.newest
     if (name === 'coachings:clients') return [{ id: 'u2', name: 'Marek' }, { id: 'u3', name: 'Ewa' }]
     return name === 'comments:list' ? backend.comments : backend.page
   },
@@ -109,6 +111,7 @@ beforeEach(() => {
   backend.favorites = []
   backend.library = [BENCH_PRESS, { ...BENCH_PRESS, id: 'l2', name: 'Plank', primary: ['abs'], equipment: 'body only' }]
   backend.comments = []
+  backend.newest = null
   backend.fresh = []
   backend.earlier = []
   backend.earlierCount = 0
@@ -134,7 +137,7 @@ describe('a client’s page', () => {
     const headings = () => screen.getAllByRole('heading', { level: 2 }).map(({ textContent }) => textContent)
     showPage(undefined, 'about')
     expect(headings()).toEqual([t('client.parts.about')])
-    expect(screen.getByText(t('client.aboutEmpty'))).toBeInTheDocument()
+    expect(button(t('report.title'))).toHaveClass('bg-card-a')
     cleanup()
     showPage(undefined, 'plan')
     expect(headings()).toEqual([t('client.thisWeek'), t('client.parts.plan')])
@@ -142,6 +145,15 @@ describe('a client’s page', () => {
     cleanup()
     showPage(undefined, 'comments')
     expect(headings()).toEqual([t('comments.new')])
+  })
+
+  it('marks the weekly report when answers got worse, and opens it', async () => {
+    backend.newest = { weekStart: '2027-01-04', worse: ['wellbeing', 'water'] }
+    showPage(undefined, 'about')
+    const report = button(new RegExp(`^${t('report.title')}.*${t('report.worseCount', { number: 2 })}`))
+    expect(report).toHaveClass('bg-signal')
+    await userEvent.click(report)
+    expect(window.location.pathname).toBe('/clients/u2/report')
   })
 
   it('shows the plan’s name and its copying above the deck of a phone too', () => {

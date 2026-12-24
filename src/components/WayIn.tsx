@@ -33,7 +33,7 @@ export function WayIn({
       <strong className="min-w-0 flex-1 text-lg leading-tight wrap-anywhere md:order-1 md:col-span-2">{title}</strong>
       {fact && <span className="flex-none md:order-2 md:col-span-2">{fact}</span>}
       {/* Keeps the name on the line below the icon. */}
-      {badge ?? <span className="max-md:hidden" />}
+      {badge || <span className="max-md:hidden" />}
     </button>
   )
 }

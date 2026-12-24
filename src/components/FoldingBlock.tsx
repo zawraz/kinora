@@ -34,11 +34,14 @@ export function FoldingBlock({
   const line = (
     <>
       <Icon className="size-6 flex-none" />
-      <span className="min-w-0 flex-1">
-        <strong className="block text-lg leading-snug font-bold wrap-anywhere md:text-xl">{title}</strong>
-        {folds && summary && <span className="block leading-snug">{summary}</span>}
+      {/* On the narrowest phones the badge goes below the title rather than break its words. */}
+      <span className="flex min-w-0 flex-1 items-center gap-x-3 gap-y-1 max-[23rem]:flex-wrap">
+        <span className="min-w-0 flex-1 max-[23rem]:flex-auto">
+          <strong className="block text-lg leading-snug font-bold wrap-anywhere md:text-xl">{title}</strong>
+          {folds && summary && <span className="block leading-snug">{summary}</span>}
+        </span>
+        {badge}
       </span>
-      {badge}
     </>
   )
   const look = `flex w-full items-center gap-3 border-ink px-4 py-2 text-left font-sans min-h-14 md:min-h-13 md:px-5 ${isShown ? 'border-b-3' : ''} ${isUrgent ? 'bg-signal' : 'bg-quiet'}`
