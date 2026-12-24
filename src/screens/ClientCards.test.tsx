@@ -1,6 +1,9 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { describe, expect, it, vi } from 'vitest'
+import { currentLanguage } from '../i18n'
+import { formatWeek } from '../lib/dates'
+import { formatNumber } from '../lib/progress'
 import { t } from '../test/t'
 import { drag, layOut } from '../test/drag'
 import { ClientCards } from './ClientCards'
@@ -24,6 +27,7 @@ const client = (id: string, name: string) => ({
   completedThisWeek: 0,
   toReview: 0,
   newComments: 0,
+  report: null,
 })
 
 const show = (columns: number) => {
@@ -153,5 +157,60 @@ describe('a client’s card', () => {
     expect(screen.getByText('3')).toHaveAttribute('aria-hidden')
     expect(screen.queryByText(t('home.skipped', { number: 1 }))).toBeNull()
     expect(card.querySelector('.bg-action')).toBeNull()
+  })
+})
+
+describe('the weekly report on a client’s card', () => {
+  const answers = {
+    wellbeing: 'soSo',
+    recovery: 'mostly',
+    sleepDuration: 6.5,
+    sleepQuality: 'wokeUp',
+    diet: 'largeDeviations',
+    water: 2,
+    digestion: 'fine',
+  }
+  const report = (...shown: [string, 'worse' | 'better' | null][]) =>
+    ({ weekStart: '2027-01-04', answers, shown: shown.map(([name, change]) => ({ name, change })) }) as Client['report']
+  const place = (name: 'wellbeing' | 'sleepDuration' | 'diet') =>
+    screen.getByText(t(`report.shortNames.${name}`)).closest('dl > div') as HTMLElement
+
+  it('says which week it is from, with two answers by name, icon and value in the order given', () => {
+    showOne({ report: report(['sleepDuration', null], ['diet', null]) })
+    expect(screen.getByText(t('home.reportFor', { week: formatWeek('2027-01-04', currentLanguage()) }))).toBeInTheDocument()
+    expect(screen.getAllByRole('term').map((term) => term.textContent)).toEqual([
+      t('report.shortNames.sleepDuration'),
+      t('report.shortNames.diet'),
+    ])
+    expect(screen.getAllByRole('definition').map((value) => value.textContent)).toEqual([
+      `${formatNumber(6.5, currentLanguage())} ${t('report.units.sleepDuration')}`,
+      t('report.choices.largeDeviations'),
+    ])
+    expect(place('diet').querySelector('svg[aria-hidden]')).not.toBeNull()
+    expect(screen.queryByText(t('home.noReport'))).toBeNull()
+  })
+
+  it('marks a worse answer yellow with an arrow down, and a better one with an arrow up and no color', () => {
+    showOne({ report: report(['wellbeing', 'worse'], ['diet', 'better']) })
+    expect(place('wellbeing')).toHaveClass('bg-signal')
+    expect(within(place('wellbeing')).getByText(t('report.worse'))).toHaveClass('sr-only')
+    expect(place('wellbeing').querySelector('.lucide-arrow-down')).not.toBeNull()
+    expect(place('diet')).not.toHaveClass('bg-signal')
+    expect(within(place('diet')).getByText(t('report.better'))).toHaveClass('sr-only')
+    expect(place('diet').querySelector('.lucide-arrow-up')).not.toBeNull()
+  })
+
+  it('has no arrow and no color without a change, and changes neither the badges nor the button', () => {
+    showOne({ report: report(['wellbeing', 'worse'], ['diet', null]) })
+    expect(place('diet').querySelector('.lucide-arrow-up, .lucide-arrow-down')).toBeNull()
+    expect(place('diet')).not.toHaveClass('bg-signal')
+    // Only the grip and the settings are beside the name.
+    expect(screen.getAllByRole('button')).toHaveLength(2)
+  })
+
+  it('says there is none when there is no report, or only an old one', () => {
+    showOne()
+    expect(screen.getByText(t('home.noReport'))).toBeInTheDocument()
+    expect(screen.queryByRole('term')).toBeNull()
   })
 })

@@ -69,14 +69,26 @@ export function scoreOf(name: AnswerName, answers: ReportAnswers): number {
   return isMeasured(name) ? (answer as number) : (CHOICES[name] as Choice[]).indexOf(answer as Choice)
 }
 
+export const vAnswerChange = v.union(v.literal('worse'), v.literal('better'))
+export type AnswerChanges = Partial<Record<AnswerName, Infer<typeof vAnswerChange>>>
+
 /** Which answers got worse or better since the report of the week before; those that stayed are left out. */
-export function changesOf(now: ReportAnswers, before: ReportAnswers): Partial<Record<AnswerName, 'worse' | 'better'>> {
+export function changesOf(now: ReportAnswers, before: ReportAnswers): AnswerChanges {
   return Object.fromEntries(
     ANSWER_NAMES.flatMap((name) => {
       const by = scoreOf(name, now) - scoreOf(name, before)
       return by === 0 ? [] : [[name, by < 0 ? 'worse' : 'better']]
     }),
   )
+}
+
+/**
+ * The two answers a client's card shows: those that got worse first, in the order of the report, and
+ * what is left goes to fitness.
+ */
+export function cardAnswers(changes: AnswerChanges): AnswerName[] {
+  const worse = ANSWER_NAMES.filter((name) => changes[name] === 'worse')
+  return [...new Set([...worse, ...REPORT_TOPICS[0].answers])].slice(0, 2)
 }
 
 /**
@@ -106,6 +118,25 @@ export async function reportOf(ctx: QueryCtx, clientId: Id<'users'>, week: strin
     .query('reports')
     .withIndex('by_clientId_and_weekStart', (q) => q.eq('clientId', clientId).eq('weekStart', week))
     .unique()
+}
+
+/**
+ * The client's newest report, of the week `since` or later, with what changed in it since the week
+ * directly before; nothing changed when that week has no report. Null without one.
+ */
+export async function newestReport(
+  ctx: QueryCtx,
+  clientId: Id<'users'>,
+  since = '',
+): Promise<{ report: Doc<'reports'>; changes: AnswerChanges } | null> {
+  const report = await ctx.db
+    .query('reports')
+    .withIndex('by_clientId_and_weekStart', (q) => q.eq('clientId', clientId).gte('weekStart', since))
+    .order('desc')
+    .first()
+  if (!report) return null
+  const before = await reportOf(ctx, clientId, addDays(report.weekStart, -7))
+  return { report, changes: before ? changesOf(report.answers, before.answers) : {} }
 }
 
 export function checkAnswers(answers: ReportAnswers): ReportAnswers {

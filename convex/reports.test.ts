@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from './_generated/api'
-import { changesOf, dayAt, openWeek, type ReportAnswers } from './model/reports'
+import { cardAnswers, changesOf, dayAt, openWeek, type ReportAnswers } from './model/reports'
 import { setupTest, signInAs } from './test.setup'
 
 const ANSWERS: ReportAnswers = {
@@ -215,4 +215,88 @@ it('compares every answer, more sleep and more water being better', () => {
   expect(Object.keys(changesOf(worse, ANSWERS))).toHaveLength(7)
   expect(new Set(Object.values(changesOf(ANSWERS, worse)))).toEqual(new Set(['better']))
   expect(changesOf(ANSWERS, ANSWERS)).toEqual({})
+})
+
+describe('the two answers on a client’s card', () => {
+  it.each([
+    ['nothing changed', {}, ['wellbeing', 'recovery']],
+    ['some only got better', { sleepDuration: 'better', diet: 'better' }, ['wellbeing', 'recovery']],
+    ['one got worse', { diet: 'worse' }, ['diet', 'wellbeing']],
+    ['wellbeing got worse', { wellbeing: 'worse' }, ['wellbeing', 'recovery']],
+    ['recovery got worse', { recovery: 'worse' }, ['recovery', 'wellbeing']],
+    ['exactly two got worse', { sleepQuality: 'worse', water: 'worse' }, ['sleepQuality', 'water']],
+    ['recovery and a later one got worse', { diet: 'worse', recovery: 'worse' }, ['recovery', 'diet']],
+    ['three got worse', { digestion: 'worse', water: 'worse', sleepDuration: 'worse' }, ['sleepDuration', 'water']],
+  ] as const)('when %s', (_, changes, names) => expect(cardAnswers(changes)).toEqual(names))
+})
+
+describe('the report on the coach’s cards', () => {
+  /** What the coach's card says of the report, with the week that began on `monday` being this one. */
+  async function cards(monday = WEEK) {
+    const { t, coach, client } = await setup()
+    const add = (weekStart: string, changes: Partial<ReportAnswers> = {}) =>
+      t.run(async (ctx) => {
+        const answers = { ...ANSWERS, ...changes }
+        await ctx.db.insert('reports', { clientId: client.userId, weekStart, sentOn: weekStart, sentAt: 0, answers })
+      })
+    const report = async () => (await coach.as.query(api.coachings.board, { weekStart: monday }))[0]!.report
+    return { t, coach, client, add, report }
+  }
+
+  it('is nothing before the first one', async () => {
+    const { report } = await cards()
+    expect(await report()).toBeNull()
+  })
+
+  it('has the newest answers, the worse ones first, beside the week before', async () => {
+    const { add, report } = await cards()
+    await add('2026-12-28')
+    await add(WEEK, { wellbeing: 'great', diet: 'largeDeviations' })
+    expect(await report()).toEqual({
+      weekStart: WEEK,
+      answers: { ...ANSWERS, wellbeing: 'great', diet: 'largeDeviations' },
+      shown: [
+        { name: 'diet', change: 'worse' },
+        { name: 'wellbeing', change: 'better' },
+      ],
+    })
+  })
+
+  it('compares only with the week directly before', async () => {
+    const { add, report } = await cards()
+    await add('2026-12-21', { wellbeing: 'great' })
+    await add(WEEK, { wellbeing: 'bad' })
+    expect((await report())!.shown).toEqual([
+      { name: 'wellbeing', change: null },
+      { name: 'recovery', change: null },
+    ])
+  })
+
+  // The board counts the week of Monday 18 January: a report's week may have ended 14 days before at most.
+  it.each([
+    ['2027-01-04', true],
+    ['2026-12-28', false],
+    ['2027-01-18', true],
+  ])('shows the report of the week of %s: %s', async (week, isShown) => {
+    const { add, report } = await cards('2027-01-18')
+    await add(week)
+    expect((await report())?.weekStart ?? null).toBe(isShown ? week : null)
+  })
+
+  it('has this week’s report already on its Sunday', async () => {
+    const { coach, send } = await setup()
+    await send()
+    const [card] = await coach.as.query(api.coachings.board, { weekStart: WEEK })
+    expect(card!.report!.weekStart).toBe(WEEK)
+  })
+
+  it('is only for the client’s coach: not for the client, a stranger or a former coach', async () => {
+    const { t, coach, client, add, report } = await cards()
+    await add(WEEK)
+    expect(await report()).not.toBeNull()
+    const other = await signInAs(t, { role: 'coach' })
+    for (const as of [client.as, other.as]) expect(await as.query(api.coachings.board, { weekStart: WEEK })).toEqual([])
+    await coach.as.mutation(api.coachings.end, { clientId: client.userId })
+    expect(await coach.as.query(api.coachings.board, { weekStart: WEEK })).toEqual([])
+  })
 })

@@ -1,12 +1,12 @@
 import { useQuery } from 'convex/react'
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, CircleAlert, History, type LucideIcon } from 'lucide-react'
+import { ChevronLeft, ChevronRight, CircleAlert, History, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import { addDays } from '../../../convex/model/dates'
 import { ANSWER_NAMES, changesOf, type AnswerName } from '../../../convex/model/reports'
-import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
+import { ChangeBadge } from '../../components/ChangeBadge'
 import { FoldingBlock } from '../../components/FoldingBlock'
 import { Message } from '../../components/Message'
 import { currentLanguage } from '../../i18n'
@@ -155,15 +155,7 @@ function Week({
               title={t(`report.names.${name}`)}
               // An open block has the answer below, in large.
               summary={open === name ? undefined : text}
-              badge={
-                change && (
-                  <Badge
-                    icon={change === 'worse' ? ArrowDown : ArrowUp}
-                    word={t(`report.${change}`)}
-                    isDark={change === 'worse'}
-                  />
-                )
-              }
+              badge={change && <ChangeBadge change={change} isWritten />}
               isUrgent={change === 'worse'}
               isOpen={open === name}
               onToggle={() => onOpen(open === name ? null : name)}
