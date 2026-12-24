@@ -1,0 +1,215 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { ConvexError } from 'convex/values'
+import { getFunctionName, type FunctionReference } from 'convex/server'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MAX_OPEN_ITEMS } from '../../convex/model/notebook'
+import { setLanguage } from '../i18n'
+import { ARMED_FOR } from '../lib/armed'
+import { t } from '../test/t'
+import { Notebook } from './Notebook'
+
+const backend = vi.hoisted(() => ({ notebook: undefined as unknown, mutate: vi.fn() }))
+vi.mock('convex/react', () => ({
+  useQuery: () => backend.notebook,
+  useMutation: (mutation: FunctionReference<'mutation'>) => (args: unknown) => backend.mutate(getFunctionName(mutation), args),
+}))
+
+const item = (id: string, isTicked = false) => ({ id, text: `Rzecz ${id}`, isTicked, at: Number(id) })
+const have = (items: ReturnType<typeof item>[], hasMoreTicked = false) => {
+  backend.notebook = { items, hasMoreTicked }
+}
+const button = (name: string) => screen.getByRole('button', { name })
+const box = (id: string) => screen.getByRole('checkbox', { name: `Rzecz ${id}` })
+const words = (id: string) => button(t('notebook.change', { name: `Rzecz ${id}` }))
+const field = () => screen.getByLabelText(t('notebook.new'))
+const said = (text: string) => expect(screen.getByText(text)).toHaveAttribute('role', 'status')
+/** Clicks a box, each time elsewhere: rows close to each other in time and place are one double click. */
+let y = 0
+const click = (target: HTMLElement) =>
+  userEvent.pointer({ keys: '[MouseLeft]', target, coords: { clientX: 0, clientY: (y += 60) } })
+/** A change that is answered only when the test says so. */
+const answerLater = () => {
+  const { promise, resolve } = Promise.withResolvers<null>()
+  backend.mutate.mockReturnValueOnce(promise)
+  return () => act(async () => resolve(null))
+}
+
+beforeEach(() => {
+  have([item('1'), item('2'), item('3', true), item('4', true)])
+  backend.mutate.mockReset().mockResolvedValue(null)
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+})
+afterEach(async () => {
+  vi.useRealTimers()
+  await setLanguage('pl')
+})
+
+describe('the notebook', () => {
+  it('lists the items with a box and words for each, and says who sees them', async () => {
+    render(<Notebook />)
+    expect(screen.getByRole('heading', { level: 2, name: 'Notatnik' })).toBeInTheDocument()
+    expect(screen.getAllByRole('checkbox').map((each) => each.getAttribute('aria-checked'))).toEqual(['false', 'false', 'true', 'true'])
+    expect(screen.getByText('Rzecz 3')).toHaveClass('line-through')
+    expect(screen.getByText('Rzecz 1')).not.toHaveClass('line-through')
+    expect(screen.getByText('Te notatki widzisz tylko Ty.')).toBeInTheDocument()
+    expect(button('Usuń odhaczone (2)')).toBeInTheDocument()
+
+    act(() => void setLanguage('en'))
+    expect(await screen.findByRole('heading', { name: 'Notebook' })).toBeInTheDocument()
+    expect(button('Clear 2 ticked')).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('What to remember')).toBe(screen.getByLabelText('New note'))
+  })
+
+  it('shows nothing until it is loaded', () => {
+    backend.notebook = undefined
+    const { container } = render(<Notebook />)
+    expect(container).toBeEmptyDOMElement()
+  })
+
+  it('has only the form when there is nothing in it', () => {
+    have([])
+    render(<Notebook />)
+    expect(screen.queryByRole('list')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /odhaczone/ })).not.toBeInTheDocument()
+    expect(field()).toBeInTheDocument()
+  })
+
+  it('ticks and unticks with the box, and the focus follows the item to its new place', async () => {
+    const { rerender } = render(<Notebook />)
+    await click(box('1'))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('notebook:setTicked', { id: '1', isTicked: true })
+    have([item('2'), item('3', true), item('4', true), item('1', true)])
+    rerender(<Notebook />)
+    expect(box('1')).toHaveFocus()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    await userEvent.keyboard(' ')
+    expect(backend.mutate).toHaveBeenLastCalledWith('notebook:setTicked', { id: '1', isTicked: false })
+  })
+
+  it('says why one can’t be unticked', async () => {
+    backend.mutate.mockRejectedValueOnce(new ConvexError({ code: 'TOO_MANY_ITEMS' }))
+    render(<Notebook />)
+    await click(box('3'))
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('notebook.tooMany', { number: MAX_OPEN_ITEMS }))
+  })
+
+  it('adds with Enter, and empties the field only once saved, keeping the focus', async () => {
+    render(<Notebook />)
+    const answer = answerLater()
+    await userEvent.type(field(), 'Kupić liny{Enter}')
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('notebook:create', { text: 'Kupić liny' })
+    expect(field()).toHaveValue('Kupić liny')
+    // Once more while it is being saved adds nothing.
+    await userEvent.keyboard('{Enter}')
+    expect(backend.mutate).toHaveBeenCalledOnce()
+    await answer()
+    expect(field()).toHaveValue('')
+    expect(field()).toHaveFocus()
+    said(t('notebook.added', { name: 'Kupić liny' }))
+  })
+
+  it('adds with the plus, but nothing empty', async () => {
+    render(<Notebook />)
+    await userEvent.click(button('Dodaj'))
+    await userEvent.type(field(), '   ')
+    await userEvent.click(button('Dodaj'))
+    expect(backend.mutate).not.toHaveBeenCalled()
+    await userEvent.clear(field())
+    await userEvent.type(field(), 'A')
+    await userEvent.click(button('Dodaj'))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('notebook:create', { text: 'A' })
+    await waitFor(() => expect(field()).toHaveFocus())
+  })
+
+  it('keeps the text when it wasn’t saved, and says so', async () => {
+    backend.mutate.mockRejectedValueOnce(new Error('offline'))
+    render(<Notebook />)
+    await userEvent.type(field(), 'A{Enter}')
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('client.failed'))
+    expect(field()).toHaveValue('A')
+
+    backend.mutate.mockRejectedValueOnce(new ConvexError({ code: 'TOO_MANY_ITEMS' }))
+    await userEvent.type(field(), '{Enter}')
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('notebook.tooMany', { number: MAX_OPEN_ITEMS }))
+    expect(field()).toHaveValue('A')
+  })
+
+  it('changes an item in a form opened by its words', async () => {
+    render(<Notebook />)
+    await userEvent.click(words('1'))
+    expect(backend.mutate).not.toHaveBeenCalled()
+    const sheet = screen.getByRole('dialog', { name: t('notebook.changeTitle') })
+    const input = within(sheet).getByLabelText(t('notebook.text'))
+    expect(input).toHaveValue('Rzecz 1')
+    await userEvent.clear(input)
+    await userEvent.type(input, 'Nowa{Enter}')
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('notebook:update', { id: '1', text: 'Nowa' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('keeps what is typed when the item is deleted elsewhere, and says it is gone', async () => {
+    backend.mutate.mockRejectedValueOnce(new ConvexError({ code: 'ITEM_NOT_FOUND' }))
+    const { rerender } = render(<Notebook />)
+    await userEvent.click(words('1'))
+    have([item('2')])
+    rerender(<Notebook />)
+    fireEvent.submit(screen.getByLabelText(t('notebook.text')).closest('form')!)
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('notebook.gone'))
+  })
+
+  it('deletes an item only after a second press, and moves the focus to the next one', async () => {
+    const { rerender } = render(<Notebook />)
+    await userEvent.click(words('1'))
+    await userEvent.click(button(t('notebook.remove')))
+    expect(screen.getByRole('alert')).toHaveTextContent(t('notebook.removeWarning'))
+    expect(backend.mutate).not.toHaveBeenCalled()
+    await userEvent.click(button(t('notebook.remove')))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('notebook:remove', { id: '1' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    have([item('2'), item('3', true), item('4', true)])
+    rerender(<Notebook />)
+    expect(box('2').closest('li')).toHaveFocus()
+    said(t('notebook.wasRemoved'))
+  })
+
+  it('keeps the focus in its place after the only item is deleted', async () => {
+    have([item('1')])
+    const { rerender } = render(<Notebook />)
+    const place = screen.getByRole('list').parentElement!
+    await userEvent.click(words('1'))
+    await userEvent.click(button(t('notebook.remove')))
+    await userEvent.click(button(t('notebook.remove')))
+    have([])
+    rerender(<Notebook />)
+    expect(place).toHaveFocus()
+    // jsdom focuses what isn't shown too, which a browser doesn't.
+    expect(place.className).not.toContain('hidden')
+  })
+
+  it('clears the ticked ones together after a second press in time', async () => {
+    vi.useFakeTimers()
+    const { rerender } = render(<Notebook />)
+    const clear = () => button('Usuń odhaczone (2)')
+    fireEvent.click(clear())
+    expect(backend.mutate).not.toHaveBeenCalled()
+    act(() => vi.advanceTimersByTime(ARMED_FOR))
+    // Too late: this only arms it again.
+    fireEvent.click(clear())
+    expect(backend.mutate).not.toHaveBeenCalled()
+    await act(async () => fireEvent.click(button(t('notebook.clearArmed'))))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('notebook:clearTicked', {})
+    document.body.focus()
+    have([item('1'), item('2')])
+    rerender(<Notebook />)
+    expect(box('2').closest('li')).toHaveFocus()
+    said(t('notebook.wasCleared'))
+  })
+
+  it('writes a plus when there are more ticked ones than it shows', () => {
+    have([item('3', true)], true)
+    render(<Notebook />)
+    expect(button('Usuń odhaczone (1+)')).toBeInTheDocument()
+  })
+})

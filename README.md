@@ -76,6 +76,8 @@ Everything a client writes to their coach, about an exercise, a training or noth
 
 A client's **goals** are what matters now, in the coach's words. The coach keeps them; the client reads them on their start screen and at `/goals`. One that is reached is ticked off and kept with its date, and one that no longer matters is deleted.
 
+A coach also has a **notebook** on their home screen, below the client cards: things to do, about nobody in particular. Items are ticked off, which moves them to the bottom, and the ticked ones are cleared together, for good. Only the coach who wrote them ever gets them (`convex/notebook.ts`, table `notebookItems`).
+
 A **visit** is what a coach did with a client at one consultation or massage: its day, its kind, what was done and, for themselves, what to do next time. It is private until the coach makes it public. The client has the last public one on their start screen and all of them at `/visits`, to read.
 
 Only the client and their current coach can see any of it, and private visits only the coach who wrote them. `trainingClient` in `convex/model/trainings.ts` is the one place that decides, and `MAY` next to it says who may do what:

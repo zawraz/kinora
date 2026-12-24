@@ -43,6 +43,7 @@ const signedInAs = (role: 'coach' | 'client' | null, isAdmin = false) => {
     'billing:current': role && { id: 'free' },
     'coachings:clients': [],
     'coachings:board': [],
+    'notebook:mine': role === 'coach' ? { items: [], hasMoreTicked: false } : null,
     'coachings:coach': null,
     'invitations:mine': 'abc123',
     'trainings:ofClient': { id: 'u1', name: 'Ola', viewer: 'client', cycle: { kind: 'simple', repeats: 1 }, steps: [], trainings: [], week: { sets: 0, bodyParts: [] } },
@@ -136,9 +137,11 @@ it('lets them try again when saving the role fails', async () => {
 it.each(['coach', 'client'] as const)('greets a %s, shows their plan and signs them out from the menu', async (role) => {
   signedInAs(role)
   render(<App online />)
-  if (role === 'client') expect(screen.getByRole('heading')).toHaveTextContent('Cześć, Ola!')
-  else expect(screen.getByRole('heading')).toHaveTextContent(t('home.clients'))
+  if (role === 'client') expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Cześć, Ola!')
+  else expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(t('home.clients'))
   expect(screen.getByText(t(role === 'coach' ? 'home.noClients' : 'home.noCoach'))).toBeInTheDocument()
+  // The notebook is the coach's alone, also before they have clients.
+  expect(screen.queryByRole('heading', { name: t('notebook.title') }) !== null).toBe(role === 'coach')
   // The billing plan is only in the menu.
   expect(screen.queryByText(t('billing.plans.free'))).not.toBeInTheDocument()
   expect(screen.queryByText(t('userMenu.signOut'))).not.toBeInTheDocument()
@@ -320,7 +323,7 @@ describe('inviting', () => {
     expect(await navigator.clipboard.readText()).toBe(LINK)
 
     await user.click(screen.getByRole('button', { name: t('invite.back') }))
-    expect(screen.getByRole('heading')).toHaveTextContent(t('home.clients'))
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(t('home.clients'))
   })
 
   it('says when the link could not be copied', async () => {
@@ -374,7 +377,7 @@ describe('an invitation', () => {
   it('says who invites and offers Google to someone signed out', async () => {
     invitedBy('Jan Nowak', 'open')
     render(<App online />)
-    expect(screen.getByRole('heading')).toHaveTextContent('Jan Nowak zaprasza Cię do treningów')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Jan Nowak zaprasza Cię do treningów')
     await userEvent.click(screen.getByRole('button', { name: t('signIn.google') }))
     expect(backend.signIn).toHaveBeenCalledOnce()
   })
@@ -401,7 +404,7 @@ describe('an invitation', () => {
     signedInAs('client')
     invitedBy('Jan Nowak', 'joined')
     render(<App online />)
-    expect(screen.getByRole('heading')).toHaveTextContent('Cześć, Ola!')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Cześć, Ola!')
     expect(window.location.pathname).toBe('/')
   })
 
@@ -409,18 +412,18 @@ describe('an invitation', () => {
     signedInAs('client')
     invitedBy(null, status)
     render(<App online />)
-    expect(screen.getByRole('heading')).toHaveTextContent(t('join.titleNoName'))
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(t('join.titleNoName'))
     expect(screen.getByText(t(`join.${status}`))).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: t('join.accept') })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: t('join.home') }))
-    expect(screen.getByRole('heading')).toHaveTextContent('Cześć, Ola!')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Cześć, Ola!')
   })
 
   it('says when the link no longer works', () => {
     window.history.replaceState(null, '', '/join/old')
     backend.queries['invitations:open'] = null
     render(<App online />)
-    expect(screen.getByRole('heading')).toHaveTextContent(t('join.invalidTitle'))
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(t('join.invalidTitle'))
   })
 })
 
@@ -472,7 +475,7 @@ describe('the user’s menu', () => {
     signedInAs('coach')
     render(<App online />)
     await openMenu()
-    await userEvent.click(screen.getByRole('heading'))
+    await userEvent.click(screen.getByRole('heading', { level: 1 }))
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
   })
 
@@ -504,14 +507,14 @@ describe('settings', () => {
 
     await userEvent.click(screen.getByRole('radio', { name: 'English' }))
     expect(screen.getByRole('radio', { name: 'English' })).toBeChecked()
-    expect(screen.getByRole('heading')).toHaveTextContent('Settings')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Settings')
     expect(document.documentElement).toHaveAttribute('lang', 'en')
     expect(loadLanguage()).toBe('en')
     unmount()
 
     window.history.replaceState(null, '', '/')
     render(<App online />)
-    expect(screen.getByRole('heading')).toHaveTextContent('My clients')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('My clients')
   })
 
   it('returns to the screen it was opened from, also for someone signed out', async () => {
@@ -528,7 +531,7 @@ describe('settings', () => {
     window.history.replaceState(null, '', '/settings')
     render(<App online />)
     await userEvent.click(screen.getByRole('button', { name: t('settings.back') }))
-    expect(screen.getByRole('heading')).toHaveTextContent('Cześć, Ola!')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Cześć, Ola!')
   })
 
   it('keeps the admin’s switch', () => {

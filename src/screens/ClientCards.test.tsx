@@ -170,6 +170,12 @@ describe('remarks on a client’s card', () => {
   const currentBadge = (number: number | string) => t('remarks.currentCount', { number })
   const action = (label: string) => screen.queryByRole('button', { name: t('home.actionOf', { action: label, name: 'Marek' }) })
 
+  it('counts the current ones with the speech bubble: the notebook icon is only the notebook’s', () => {
+    showOne(remarks(0, 2))
+    const badge = screen.getByRole('button', { name: currentBadge(2) })
+    expect(badge.querySelector('.lucide-message-circle')).not.toBeNull()
+  })
+
   it('quotes the newest new one in a yellow box above a dark button, on a white card', () => {
     const card = showOne(remarks(1, 1))
     expect(card).toHaveClass('bg-card-a')

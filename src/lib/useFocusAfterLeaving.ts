@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 
 /** The item the focus was on, and its place in the list. */
-type Watched = { id: string; place: number; isLeaving: boolean }
+type Watched = { id: string; place: number; isLeaving: boolean; on: string }
 
 /**
  * For a list whose items leave it, or move in it, with the button that has the keyboard focus, which
@@ -10,7 +10,8 @@ type Watched = { id: string; place: number; isLeaving: boolean }
  * - `leave` is for a change after which the item is gone: the focus goes to the item that takes the
  *   place, else to the last one, else to what is shown without any (`rest`).
  * - `keep` is for closing the form of an item: a change may move the item, now or a moment later, and
- *   the focus stays on its button with `data-opener`. When the item is gone, it is as with `leave`.
+ *   the focus stays on its button with `data-opener`, or on what else `on` selects in it, such as a
+ *   box that moved the item. When the item is gone, it is as with `leave`.
  *
  * Neither takes the focus from where it has moved on to.
  */
@@ -19,9 +20,9 @@ export function useFocusAfterLeaving<Rest extends HTMLElement>() {
   const rest = useRef<Rest>(null)
   const watched = useRef<Watched | null>(null)
   const itemOf = (id: string) => list.current?.querySelector<HTMLElement>(`:scope > [data-id="${id}"]`)
-  const watch = (id: string, isLeaving: boolean) => {
+  const watch = (id: string, isLeaving: boolean, on = '[data-opener]') => {
     const item = itemOf(id)
-    watched.current = { id, place: item ? [...list.current!.children].indexOf(item) : 0, isLeaving }
+    watched.current = { id, place: item ? [...list.current!.children].indexOf(item) : 0, isLeaving, on }
   }
 
   /** Runs the change after which the item will be gone. */
@@ -34,23 +35,23 @@ export function useFocusAfterLeaving<Rest extends HTMLElement>() {
       throw error
     }
   }
-  /** Call it when the item's form closes. */
-  const keep = (id: string) => {
+  /** Call it when the item's form closes, or before a change that moves it. */
+  const keep = (id: string, on?: string) => {
     // One that is being deleted is watched already.
-    if (watched.current?.id !== id || !watched.current.isLeaving) watch(id, false)
+    if (watched.current?.id !== id || !watched.current.isLeaving) watch(id, false, on)
   }
 
   // The answer to the change may come before the list with it, so this waits for that.
   useLayoutEffect(() => {
     if (!watched.current) return
-    const { id, place, isLeaving } = watched.current
+    const { id, place, isLeaving, on } = watched.current
     const item = itemOf(id)
     if (item && isLeaving) return
     if (!item) watched.current = null
     if (document.activeElement !== document.body) return
     const items = list.current?.children
     const near = item
-      ? (item.querySelector('[data-opener]') ?? item)
+      ? (item.querySelector(on) ?? item)
       : (items?.[place] ?? items?.[items.length - 1] ?? rest.current)
     ;(near as HTMLElement | null)?.focus({ preventScroll: true })
   })
