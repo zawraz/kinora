@@ -53,7 +53,8 @@ function AddClient() {
           title={t('plans.new')}
           text={t('home.addClientText')}
           label={t('plans.name')}
-          onSave={async (name) => goTo(planPath(await create({ name })))}
+          onSave={(name) => create({ name })}
+          onSaved={(id) => goTo(planPath(id))}
           onClose={() => setIsNaming(false)}
         />
       )}

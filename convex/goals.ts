@@ -104,11 +104,12 @@ export const unreach = mutation({
   },
 })
 
-/** Deletes a goal for good: one that no longer matters, not one that is reached. */
+/** Deletes a goal for good: one that no longer matters, not one that is reached. Nothing when it is gone already. */
 export const remove = mutation({
   args: { id: v.id('goals') },
   returns: v.null(),
   handler: async (ctx, { id }) => {
+    if (!(await ctx.db.get('goals', id))) return null
     await requireGoal(ctx, id)
     await ctx.db.delete('goals', id)
     return null

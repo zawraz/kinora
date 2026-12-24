@@ -1,11 +1,10 @@
 import { useMutation, usePaginatedQuery, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import { CircleCheck, Flag, Pencil, Plus } from 'lucide-react'
-import { useState, type ComponentType, type ReactNode } from 'react'
+import { useRef, useState, type ComponentType, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
-import { MAX_GOALS } from '../../../convex/model/goals'
 import { Alert } from '../../components/Alert'
 import { Block, Blocks } from '../../components/Block'
 import { Button } from '../../components/Button'
@@ -14,9 +13,10 @@ import { Page, PageHeader } from '../../components/Page'
 import { TickRow } from '../../components/TickRow'
 import { currentLanguage } from '../../i18n'
 import { formatPastDay, today } from '../../lib/dates'
-import { isTooManyGoals } from '../../lib/goals'
+import { goalProblem } from '../../lib/goals'
 import { clientPath, goBack, GOALS, goTo } from '../../lib/path'
 import { useFocusAfterLeaving } from '../../lib/useFocusAfterLeaving'
+import { useFocusOnMore } from '../../lib/useFocusOnMore'
 import { useOpenItem, withOpen } from '../../lib/useOpenItem'
 import { useSaving } from '../../lib/useSaving'
 import { useToday } from '../../lib/useToday'
@@ -152,6 +152,34 @@ function NewGoal({ clientId, onClose }: { clientId: Id<'users'>; onClose: () => 
 }
 
 /**
+ * Ticks a goal off or back on, after which it leaves its list, and tells how it went: `alert` on the
+ * screen when it failed, `onSay` for a screen reader when it is done.
+ */
+function useTicking<Ticked extends { id: Id<'goals'>; text: string }>(
+  change: (goal: Ticked) => Promise<unknown>,
+  done: 'goals.wasReached' | 'goals.isCurrentAgain',
+  onSay: (text: string) => void,
+) {
+  const { t } = useTranslation()
+  const [problem, setProblem] = useState<string | null>(null)
+  const { save, state } = useSaving(async (goal: Ticked) => {
+    onSay('')
+    setProblem(null)
+    try {
+      await change(goal)
+    } catch (error) {
+      const known = goalProblem(error, t)
+      if (!known) throw error
+      setProblem(known)
+      return
+    }
+    onSay(t(done, { name: goal.text }))
+  })
+  const failure = problem ?? (state === 'failed' ? t('client.failed') : null)
+  return { tick: (goal: Ticked) => void save(goal), alert: failure && <Alert>{failure}</Alert> }
+}
+
+/**
  * The current goals, for the coach to tick off, and to change or delete with `canChange`. One whose
  * form is open stays until it is closed.
  */
@@ -173,15 +201,15 @@ function GoalsToTick({
   const reach = useMutation(api.goals.reach)
   const update = useMutation(api.goals.update)
   const remove = useMutation(api.goals.remove)
-  const { save: tick, state } = useSaving(async ({ id, text }: Goal) => {
-    onSay('')
-    await leave(id, () => reach({ id, date: today() }))
-    onSay(t('goals.wasReached', { name: text }))
-  })
+  const { tick, alert } = useTicking(
+    ({ id }: Goal) => leave(id, () => reach({ id, date: today() })),
+    'goals.wasReached',
+    onSay,
+  )
 
   return (
     <div ref={rest} tabIndex={-1} className="flex flex-col gap-4 outline-none">
-      {state === 'failed' && <Alert>{t('client.failed')}</Alert>}
+      {alert}
       {shown.length === 0 && <p className="text-lg">{t('goals.none')}</p>}
       {shown.length > 0 && (
         <ul ref={list} className="flex flex-col gap-2">
@@ -191,7 +219,7 @@ function GoalsToTick({
                 text={goal.text}
                 note={t('goals.since', { date: formatPastDay(goal.addedOn, now, currentLanguage()) })}
                 isTicked={false}
-                onTick={() => void tick(goal)}
+                onTick={() => tick(goal)}
               />
               {canChange && (
                 <button
@@ -224,14 +252,23 @@ function GoalsToTick({
   )
 }
 
-/** The goals a client has reached, a few at a time. `after` goes below them. */
-function useReached(clientId: Id<'users'>) {
+/** The goals a client has reached, a few at a time, for `list`. `after` goes below it. */
+function useReached(clientId: Id<'users'>, list: RefObject<HTMLUListElement | null>) {
   const { t } = useTranslation()
   const { results, status, loadMore } = usePaginatedQuery(api.goals.reached, { clientId }, { initialNumItems: REACHED_AT_ONCE })
+  const focusOnMore = useFocusOnMore(list, status === 'Exhausted')
   // Those shown may all be gone while there are older ones to load.
   const isEmpty = results.length === 0 && status === 'Exhausted'
   const more = (status === 'CanLoadMore' || status === 'LoadingMore') && (
-    <Button look="quiet" className="min-h-12! self-start py-2" disabled={status === 'LoadingMore'} onClick={() => loadMore(REACHED_AT_ONCE)}>
+    <Button
+      look="quiet"
+      className="min-h-12! self-start py-2"
+      disabled={status === 'LoadingMore'}
+      onClick={(event) => {
+        focusOnMore(event.currentTarget)
+        loadMore(REACHED_AT_ONCE)
+      }}
+    >
       {t('comments.more')}
     </Button>
   )
@@ -240,29 +277,19 @@ function useReached(clientId: Id<'users'>) {
 
 /** The reached goals for the coach: unticking one makes it current again. */
 function ReachedToUntick({ clientId, onSay }: { clientId: Id<'users'>; onSay: (text: string) => void }) {
-  const { t } = useTranslation()
   const now = useToday()
-  const { reached, after } = useReached(clientId)
   const { list, rest, leave } = useFocusAfterLeaving<HTMLDivElement>()
-  const [isFull, setIsFull] = useState(false)
+  const { reached, after } = useReached(clientId, list)
   const unreach = useMutation(api.goals.unreach)
-  const { save: untick, state } = useSaving(async ({ id, text }: (typeof reached)[number]) => {
-    onSay('')
-    setIsFull(false)
-    try {
-      await leave(id, () => unreach({ id }))
-    } catch (error) {
-      if (!isTooManyGoals(error)) throw error
-      setIsFull(true)
-      return
-    }
-    onSay(t('goals.isCurrentAgain', { name: text }))
-  })
+  const { tick: untick, alert } = useTicking(
+    ({ id }: (typeof reached)[number]) => leave(id, () => unreach({ id })),
+    'goals.isCurrentAgain',
+    onSay,
+  )
 
   return (
     <div ref={rest} tabIndex={-1} className="flex flex-col gap-4 outline-none">
-      {isFull && <Alert>{t('goals.tooMany', { number: MAX_GOALS })}</Alert>}
-      {state === 'failed' && <Alert>{t('client.failed')}</Alert>}
+      {alert}
       {reached.length > 0 && (
         <ul ref={list} className="flex flex-col gap-2">
           {reached.map((goal) => (
@@ -271,7 +298,7 @@ function ReachedToUntick({ clientId, onSay }: { clientId: Id<'users'>; onSay: (t
                 text={goal.text}
                 note={formatPastDay(goal.reachedOn, now, currentLanguage())}
                 isTicked
-                onTick={() => void untick(goal)}
+                onTick={() => untick(goal)}
               />
             </li>
           ))}
@@ -284,13 +311,14 @@ function ReachedToUntick({ clientId, onSay }: { clientId: Id<'users'>; onSay: (t
 
 function ReachedToRead({ clientId }: { clientId: Id<'users'> }) {
   const now = useToday()
-  const { reached, after } = useReached(clientId)
+  const list = useRef<HTMLUListElement>(null)
+  const { reached, after } = useReached(clientId, list)
   return (
     <>
       {reached.length > 0 && (
-        <ul className="flex flex-col gap-2">
+        <ul ref={list} className="flex flex-col gap-2">
           {reached.map(({ id, text, reachedOn }) => (
-            <GoalRow key={id} icon={CircleCheck} text={text} look="bg-white/60">
+            <GoalRow key={id} id={id} icon={CircleCheck} text={text} look="bg-white/60">
               {formatPastDay(reachedOn, now, currentLanguage())}
             </GoalRow>
           ))}
@@ -307,7 +335,7 @@ function GoalsToRead({ goals, isSmall }: { goals: Goal[]; isSmall?: boolean }) {
   return (
     <ul className="flex flex-col gap-2">
       {goals.map(({ id, text, addedOn }) => (
-        <GoalRow key={id} icon={Flag} text={text} look="bg-quiet" isSmall={isSmall}>
+        <GoalRow key={id} id={id} icon={Flag} text={text} look="bg-quiet" isSmall={isSmall}>
           {t('goals.since', { date: formatPastDay(addedOn, now, currentLanguage()) })}
         </GoalRow>
       ))}
@@ -317,12 +345,14 @@ function GoalsToRead({ goals, isSmall }: { goals: Goal[]; isSmall?: boolean }) {
 
 /** A goal to read, with its date (`children`) under it. */
 function GoalRow({
+  id,
   icon: Icon,
   text,
   look,
   isSmall = false,
   children,
 }: {
+  id: Id<'goals'>
   icon: ComponentType<{ className?: string }>
   text: string
   /** Its colour. */
@@ -332,7 +362,7 @@ function GoalRow({
   children: ReactNode
 }) {
   return (
-    <li className={`flex items-center gap-3 px-4 py-2 ${look}`}>
+    <li data-id={id} tabIndex={-1} className={`flex items-center gap-3 px-4 py-2 outline-none ${look}`}>
       <Icon aria-hidden className={`flex-none ${isSmall ? 'size-5' : 'size-6'}`} />
       <span className="min-w-0">
         <strong className="block text-lg leading-snug wrap-anywhere">{text}</strong> {children}

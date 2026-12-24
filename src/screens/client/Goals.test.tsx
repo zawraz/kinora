@@ -31,6 +31,16 @@ const have = (current: Goal[], hasReached = false) => {
 }
 const button = (name: string) => screen.getByRole('button', { name })
 const box = (text: string) => screen.getByRole('checkbox', { name: new RegExp(`^${text}`) })
+/** Clicks a goal, each time elsewhere unless `y` says where, as rows close to each other in time and place are one double click. */
+let y = 0
+const click = (target: HTMLElement, at = (y += 60)) =>
+  userEvent.pointer({ keys: '[MouseLeft]', target, coords: { clientX: 0, clientY: at } })
+/** A change that is answered only when the test says so. */
+const answerLater = () => {
+  const { promise, resolve } = Promise.withResolvers<null>()
+  backend.mutate.mockReturnValueOnce(promise)
+  return () => act(async () => resolve(null))
+}
 const field = () => screen.getByLabelText(t('goals.text'))
 const texts = () => screen.getAllByRole('checkbox').map(({ textContent }) => /^Cel \S/.exec(textContent!)![0])
 
@@ -65,7 +75,7 @@ describe('all goals, for the coach', () => {
 
   it('ticks off with today’s date, says so, and moves the focus to the next goal once it is gone', async () => {
     const { rerender } = render(<ClientGoals clientId={id} />)
-    await userEvent.click(box('Cel 2'))
+    await click(box('Cel 2'))
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('goals:reach', { id: '2', date: today() })
     expect(screen.getByText(t('goals.wasReached', { name: 'Cel 2' }))).toHaveAttribute('role', 'status')
     expect(box('Cel 2')).toHaveFocus()
@@ -74,7 +84,7 @@ describe('all goals, for the coach', () => {
     expect(box('Cel 1').closest('li')).toHaveFocus()
 
     // After the last one, the line in its place.
-    await userEvent.click(box('Cel 3'))
+    await click(box('Cel 3'))
     have([])
     rerender(<ClientGoals clientId={id} />)
     expect(screen.getByText(t('goals.none')).parentElement).toHaveFocus()
@@ -84,9 +94,9 @@ describe('all goals, for the coach', () => {
   it('unticks a reached one, and says when there is no room for it', async () => {
     const { rerender } = render(<ClientGoals clientId={id} />)
     backend.mutate.mockRejectedValueOnce(new ConvexError({ code: 'TOO_MANY_GOALS' }))
-    await userEvent.click(box('Cel 0'))
+    await click(box('Cel 0'))
     expect(screen.getByRole('alert')).toHaveTextContent(t('goals.tooMany', { number: MAX_GOALS }))
-    await userEvent.click(box('Cel 0'))
+    await click(box('Cel 0'))
     expect(backend.mutate).toHaveBeenLastCalledWith('goals:unreach', { id: '0' })
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.getByText(t('goals.isCurrentAgain', { name: 'Cel 0' }))).toHaveAttribute('role', 'status')
@@ -98,7 +108,7 @@ describe('all goals, for the coach', () => {
   it('says when ticking failed', async () => {
     backend.mutate.mockRejectedValue(new Error('offline'))
     render(<ClientGoals clientId={id} />)
-    await userEvent.click(box('Cel 2'))
+    await click(box('Cel 2'))
     expect(screen.getByRole('alert')).toHaveTextContent(t('client.failed'))
     expect(screen.queryByText(t('goals.wasReached', { name: 'Cel 2' }))).not.toBeInTheDocument()
   })
@@ -153,11 +163,24 @@ describe('all goals, for the coach', () => {
     expect(box('Cel 1').closest('li')).toHaveFocus()
   })
 
-  it('loads the older reached ones', async () => {
-    backend.status = 'CanLoadMore'
-    render(<ClientGoals clientId={id} />)
-    await userEvent.click(button(t('comments.more')))
-    expect(backend.loadMore).toHaveBeenCalledExactlyOnceWith(10)
+  it('loads the older reached ones and moves the focus to the first of them, for both', async () => {
+    const more = (id: string) => ({ id, text: `Cel ${id}`, reachedOn: '2020-01-10' })
+    for (const show of [() => <ClientGoals clientId={id} />, () => <Goals clientId={id} />]) {
+      backend.reached = [more('a')]
+      backend.status = 'CanLoadMore'
+      const { rerender, unmount } = render(show())
+      await userEvent.click(button(t('comments.more')))
+      expect(backend.loadMore).toHaveBeenLastCalledWith(10)
+      backend.status = 'LoadingMore'
+      rerender(show())
+      backend.status = 'Exhausted'
+      // One reached meanwhile comes to the top.
+      backend.reached = [more('new'), more('a'), more('b'), more('c')]
+      rerender(show())
+      expect(screen.queryByRole('button', { name: t('comments.more') })).not.toBeInTheDocument()
+      expect(screen.getByText('Cel b').closest('li')).toHaveFocus()
+      unmount()
+    }
   })
 
   it('says when the person is not their client', () => {
@@ -167,6 +190,75 @@ describe('all goals, for the coach', () => {
   })
 })
 
+describe('a form closed before its answer', () => {
+  it('doesn’t close the form of another goal, or lose its text, whether it was saving or deleting', async () => {
+    render(<ClientGoals clientId={id} />)
+    for (const presses of [[t('client.save')], [t('goals.remove'), t('goals.remove')]]) {
+      const answer = answerLater()
+      await userEvent.click(button(t('goals.change', { name: 'Cel 3' })))
+      for (const press of presses) await userEvent.click(button(press))
+      await userEvent.click(button(t('client.cancel')))
+      await userEvent.click(button(t('goals.change', { name: 'Cel 2' })))
+      await userEvent.type(field(), '!')
+      await answer()
+      expect(field()).toHaveValue('Cel 2!')
+      await userEvent.click(button(t('client.cancel')))
+    }
+  })
+
+  it('doesn’t close the form of the next new goal', async () => {
+    render(<ClientGoals clientId={id} />)
+    const answer = answerLater()
+    await userEvent.click(button(t('goals.add')))
+    await userEvent.type(field(), 'Bieg')
+    await userEvent.click(button(t('client.save')))
+    await userEvent.click(button(t('client.cancel')))
+    await userEvent.click(button(t('goals.add')))
+    await userEvent.type(field(), 'Skok')
+    await answer()
+    expect(field()).toHaveValue('Skok')
+  })
+})
+
+describe('a goal deleted elsewhere', () => {
+  const gone = () => backend.mutate.mockRejectedValueOnce(new ConvexError({ code: 'GOAL_NOT_FOUND' }))
+
+  it('is said to be gone when it is saved, and the text stays', async () => {
+    render(<ClientGoals clientId={id} />)
+    await userEvent.click(button(t('goals.change', { name: 'Cel 2' })))
+    await userEvent.type(field(), '!')
+    gone()
+    await userEvent.click(button(t('client.save')))
+    expect(screen.getByRole('alert')).toHaveTextContent('Ten cel został w międzyczasie usunięty.')
+    expect(field()).toHaveValue('Cel 2!')
+  })
+
+  it('is said to be gone when it is ticked off or unticked', async () => {
+    render(<ClientGoals clientId={id} />)
+    for (const name of ['Cel 2', 'Cel 0']) {
+      gone()
+      await click(box(name))
+    }
+    expect(screen.getAllByRole('alert').map(({ textContent }) => textContent)).toEqual([t('goals.gone'), t('goals.gone')])
+  })
+})
+
+it('a double click ticks one goal, though the next one has moved under the pointer; two clicks apart tick two', async () => {
+  const { rerender } = render(<ClientGoalsNow clientId={id} />)
+  const ticked = () => backend.mutate.mock.calls.map(([, args]) => (args as { id: string }).id)
+  await click(box('Cel 3'), 5000)
+  have([goal('2', 2), goal('1', 1)])
+  rerender(<ClientGoalsNow clientId={id} />)
+  await click(box('Cel 2'), 5003)
+  expect(ticked()).toEqual(['3'])
+  await click(box('Cel 1'), 5080)
+  expect(ticked()).toEqual(['3', '1'])
+  // The keyboard has no such trouble.
+  box('Cel 2').focus()
+  await userEvent.keyboard(' ')
+  expect(ticked()).toEqual(['3', '1', '2'])
+})
+
 describe('“Goals now” in About', () => {
   it('ticks off, adds and leads to all goals, without the pencils', async () => {
     render(<ClientGoalsNow clientId={id} />)
@@ -174,7 +266,7 @@ describe('“Goals now” in About', () => {
     expect(screen.getAllByRole('button').map((each) => each.getAttribute('aria-label') ?? each.textContent)).toEqual([
       t('goals.add'), t('goals.all'),
     ])
-    await userEvent.click(box('Cel 1'))
+    await click(box('Cel 1'))
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('goals:reach', { id: '1', date: today() })
     await userEvent.click(button(t('goals.add')))
     await userEvent.type(field(), 'Bieg{Enter}')

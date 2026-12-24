@@ -48,7 +48,8 @@ export function Plans() {
         <NameSheet
           title={t('plans.new')}
           label={t('plans.name')}
-          onSave={async (name) => goTo(planPath(await create({ name })))}
+          onSave={(name) => create({ name })}
+          onSaved={(id) => goTo(planPath(id))}
           onClose={() => setIsAdding(false)}
         />
       )}

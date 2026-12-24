@@ -195,7 +195,7 @@ describe('for the client', () => {
 it('has the settled ones on the same page, without settling them again, and loads the older ones', async () => {
   backend.settled = [remark('9')]
   backend.status = 'CanLoadMore'
-  asCoach()
+  const { rerender } = asCoach()
   await userEvent.click(button('Załatwione: 11'))
   expect(button('Załatwione: 11')).toHaveAttribute('aria-pressed', 'true')
   expect(screen.getByText('Uwaga 9')).toBeInTheDocument()
@@ -203,6 +203,11 @@ it('has the settled ones on the same page, without settling them again, and load
   expect(screen.queryByRole('button', { name: t('remarks.settle') })).not.toBeInTheDocument()
   await userEvent.click(button('Pokaż więcej (10)'))
   expect(backend.loadMore).toHaveBeenCalledExactlyOnceWith(10)
+  // The button goes with the last ones, and the focus to the first of them.
+  backend.settled = [remark('9'), remark('8'), remark('7')]
+  backend.status = 'Exhausted'
+  rerender(<ClientRemarks clientId="u2" />)
+  expect(screen.getByText('Uwaga 8').closest('li')).toHaveFocus()
 })
 
 it('reaches all current ones on a computer too, and has a plus where the counting stopped', async () => {

@@ -544,6 +544,7 @@ export const pl = {
     remove: 'Usuń cel',
     removeWarning: 'Usuń cel, który nie jest już ważny, a osiągnięty odhacz. Usuniętego celu nie da się przywrócić.',
     tooMany: 'Naraz może być najwyżej {{number}} celów. Najpierw odhacz lub usuń któryś z nich.',
+    gone: 'Ten cel został w międzyczasie usunięty.',
     wasReached: 'Osiągnięty: {{name}}',
     isCurrentAgain: 'Znowu aktualny: {{name}}',
     wasRemoved: 'Cel usunięty',

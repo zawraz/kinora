@@ -75,7 +75,10 @@ describe('a client’s goals', () => {
     const id = await add('A')
     await coach.as.mutation(api.goals.remove, { id })
     expect(await current()).toEqual([])
+    // Once more, such as from another device, is as good as done.
+    await coach.as.mutation(api.goals.remove, { id })
     await expect(coach.as.mutation(api.goals.update, { id, text: 'B' })).rejects.toThrow('GOAL_NOT_FOUND')
+    await expect(coach.as.mutation(api.goals.reach, { id, date: '2027-01-10' })).rejects.toThrow('GOAL_NOT_FOUND')
   })
 
   it('need a text that isn’t too long, and a real day', async () => {

@@ -17,6 +17,7 @@ import { Page, PageHeader } from '../../components/Page'
 import { goBack } from '../../lib/path'
 import { remarkCount } from '../../lib/remarks'
 import { useFocusAfterLeaving } from '../../lib/useFocusAfterLeaving'
+import { useFocusOnMore } from '../../lib/useFocusOnMore'
 import { useIsPhone } from '../../lib/useIsPhone'
 import { useOpenItem, withOpen } from '../../lib/useOpenItem'
 import { useSaving } from '../../lib/useSaving'
@@ -128,6 +129,7 @@ function RemarkList({
   const [isUnfolded, setIsUnfolded] = useState(false)
   const [isSettled, setIsSettled] = useState(false)
   const { list: items, rest: box, itemOf, leave } = useFocusAfterLeaving<HTMLDivElement>()
+  const focusOnMore = useFocusOnMore(items, status === 'Exhausted')
   const settle = useMutation(api.comments.settle)
   const markRead = useMutation(api.comments.markRead)
   const { save: settleOne, state: settling } = useSaving(async (id: Id<'comments'>) => {
@@ -152,8 +154,11 @@ function RemarkList({
 
   const hidden = results.filter((remark) => !remarks.includes(remark))
   const left = Math.min(about[list], MAX_REMARKS_COUNTED) - (results.length - hidden.length)
-  const showMore = () => {
-    if (!hidden[0]) return loadMore(AT_ONCE[list])
+  const showMore = (button: HTMLElement) => {
+    if (!hidden[0]) {
+      focusOnMore(button)
+      return loadMore(AT_ONCE[list])
+    }
     flushSync(() => setIsUnfolded(true))
     itemOf(hidden[0].id)?.focus({ preventScroll: true })
   }
@@ -185,7 +190,7 @@ function RemarkList({
         </ul>
       )}
       {(hidden.length > 0 || status !== 'Exhausted') && (
-        <Button look="quiet" className="md:self-start" disabled={status === 'LoadingMore' && hidden.length === 0} onClick={showMore}>
+        <Button look="quiet" className="md:self-start" disabled={status === 'LoadingMore' && hidden.length === 0} onClick={(event) => showMore(event.currentTarget)}>
           {left > 0 ? t('comments.moreLeft', { number: remarkCount(about[list], left) }) : t('comments.more')}
         </Button>
       )}

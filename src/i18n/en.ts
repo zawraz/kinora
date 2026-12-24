@@ -550,6 +550,7 @@ export const en: Messages = {
     remove: 'Delete the goal',
     removeWarning: 'Delete a goal that no longer matters; tick off one that is reached. A deleted goal can’t be brought back.',
     tooMany: 'There can be up to {{number}} goals at once. Tick one off or delete one first.',
+    gone: 'This goal has been deleted in the meantime.',
     wasReached: 'Reached: {{name}}',
     isCurrentAgain: 'Current again: {{name}}',
     wasRemoved: 'Goal deleted',
