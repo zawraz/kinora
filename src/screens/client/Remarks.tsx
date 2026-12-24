@@ -1,7 +1,7 @@
 import { useMutation, usePaginatedQuery, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import { Check, MessageCircle } from 'lucide-react'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
@@ -16,7 +16,9 @@ import { Message } from '../../components/Message'
 import { Title } from '../../components/Title'
 import { goBack } from '../../lib/path'
 import { remarkCount } from '../../lib/remarks'
+import { useFocusAfterLeaving } from '../../lib/useFocusAfterLeaving'
 import { useIsPhone } from '../../lib/useIsPhone'
+import { useOpenItem, withOpen } from '../../lib/useOpenItem'
 import { useSaving } from '../../lib/useSaving'
 import { ClientHeader } from './ClientHeader'
 import { ClientNotFound } from './ClientNotFound'
@@ -104,14 +106,7 @@ const FIRST_ON_PHONE = 3
 const AT_ONCE: Record<Shown, number> = { current: 50, settled: 10 }
 
 /** The one form that is open: a reply to a remark, or a change to one's own message. `remark` is the one it is in. */
-type Writing = { kind: 'reply' | 'change'; id: Id<'comments'>; remark: Remark }
-
-/** The remarks with the one being written in, which may have left them: its text would go with it. */
-function withOpen(remarks: Remark[], open: Remark | undefined): Remark[] {
-  if (!open || remarks.some(({ id }) => id === open.id)) return remarks
-  const older = remarks.findIndex(({ at }) => at < open.at)
-  return older === -1 ? [...remarks, open] : remarks.toSpliced(older, 0, open)
-}
+type Writing = { kind: 'reply' | 'change'; id: Id<'comments'>; remark: Id<'comments'> }
 
 /**
  * The current remarks, the latest at the top, or the settled ones, and what can be done with them. One
@@ -142,22 +137,12 @@ function RemarkList({
   )
   const [isUnfolded, setIsUnfolded] = useState(false)
   const [isSettled, setIsSettled] = useState(false)
-  const box = useRef<HTMLDivElement>(null)
-  const items = useRef<HTMLUListElement>(null)
-  /** The remark being settled, and its place in the list. */
-  const leaving = useRef<{ id: Id<'comments'>; place: number } | null>(null)
+  const { list: items, rest: box, itemOf, leave } = useFocusAfterLeaving<HTMLDivElement>()
   const settle = useMutation(api.comments.settle)
   const markRead = useMutation(api.comments.markRead)
-  const itemOf = (id: Id<'comments'>) => items.current?.querySelector<HTMLElement>(`:scope > [data-id="${id}"]`)
   const { save: settleOne, state: settling } = useSaving(async (id: Id<'comments'>) => {
     setIsSettled(false)
-    leaving.current = { id, place: remarks.findIndex((remark) => remark.id === id) }
-    try {
-      await settle({ id })
-    } catch (error) {
-      leaving.current = null
-      throw error
-    }
+    await leave(id, () => settle({ id }))
     setIsSettled(true)
   })
   const { save: read, state: reading } = useSaving(async (id: Id<'comments'>, button: HTMLElement) => {
@@ -167,24 +152,12 @@ function RemarkList({
       itemOf(id)?.focus({ preventScroll: true })
     }
   })
-  // A settled remark takes the focus with it, unless that has moved on. It then goes to the remark in
-  // its place. The answer to settling comes before the list without the remark, so this waits for that.
-  useLayoutEffect(() => {
-    if (!leaving.current || itemOf(leaving.current.id)) return
-    const rest = items.current?.children
-    const near = rest?.[leaving.current.place] ?? rest?.[rest.length - 1] ?? box.current
-    leaving.current = null
-    if (document.activeElement === document.body) (near as HTMLElement | null)?.focus({ preventScroll: true })
-  })
-
-  // The remark being written in as it was last seen in the list.
-  const seen = writing && results.find(({ id }) => id === writing.remark.id)
-  if (writing && seen && seen !== writing.remark) setWriting({ ...writing, remark: seen })
+  const open = useOpenItem(results, writing?.remark ?? null)
   // A list starts folded each time it is opened.
   if (!isNeeded && isUnfolded) setIsUnfolded(false)
 
   const isFolded = isCurrent && isPhone && !isUnfolded
-  const remarks = withOpen(isFolded ? results.slice(0, FIRST_ON_PHONE) : results, writing?.remark)
+  const remarks = withOpen(isFolded ? results.slice(0, FIRST_ON_PHONE) : results, open, 'newest')
   if (!isNeeded || (status === 'LoadingFirstPage' && !writing)) return null
 
   const hidden = results.filter((remark) => !remarks.includes(remark))
@@ -215,7 +188,7 @@ function RemarkList({
                 writing={writing}
                 onWrite={setWriting}
                 onRead={(button) => void read(remark.id, button)}
-                onSettle={isCurrent && writing?.remark.id !== remark.id ? () => void settleOne(remark.id) : undefined}
+                onSettle={isCurrent && writing?.remark !== remark.id ? () => void settleOne(remark.id) : undefined}
               />
             </li>
           ))}
@@ -280,10 +253,10 @@ function RemarkThread({
       ) : (
         <MessageText message={message} isUrgent={isUrgent}>
           {message.isMine && canWrite && (
-            <TextButton onClick={() => onWrite({ kind: 'change', id, remark })}>{t('comments.change')}</TextButton>
+            <TextButton onClick={() => onWrite({ kind: 'change', id, remark: id })}>{t('comments.change')}</TextButton>
           )}
           {viewer === 'coach' && canWrite && replies.length < MAX_REPLIES && (
-            <TextButton onClick={() => onWrite({ kind: 'reply', id, remark })}>{t('comments.reply')}</TextButton>
+            <TextButton onClick={() => onWrite({ kind: 'reply', id, remark: id })}>{t('comments.reply')}</TextButton>
           )}
           {isUrgent && (
             <TextButton onClick={(event) => onRead(event.currentTarget)}>{t('remarks.markRead')}</TextButton>
@@ -307,7 +280,7 @@ function RemarkThread({
                   onDone={close}
                 />
               ) : (
-                <MessageText message={each} onChange={canWrite ? () => onWrite({ kind: 'change', id: each.id, remark }) : undefined} />
+                <MessageText message={each} onChange={canWrite ? () => onWrite({ kind: 'change', id: each.id, remark: id }) : undefined} />
               )}
             </li>
           ))}

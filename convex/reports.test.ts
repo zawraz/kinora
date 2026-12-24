@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from './_generated/api'
+import { addDays } from './model/dates'
 import { cardAnswers, changesOf, dayAt, openWeek, type ReportAnswers } from './model/reports'
 import { setupTest, signInAs } from './test.setup'
 
@@ -166,7 +167,7 @@ describe('reading reports', () => {
     await coach.as.mutation(api.coachings.end, args)
     for (const who of [stranger.as, other.as, coach.as, t]) {
       expect(await who.query(api.reports.ofClient, args)).toBeNull()
-      expect(await who.query(api.reports.newest, args)).toBeNull()
+      expect(await who.query(api.reports.newest, { ...args, weekStart: WEEK })).toBeNull()
     }
     expect(await coach.as.query(api.reports.ofClient, { clientId: 'nope' })).toBeNull()
     // The client keeps them, and a new coach reads them all.
@@ -186,14 +187,14 @@ describe('reading reports', () => {
 
   it('tells the coach what got worse in the newest one, and never the client', async () => {
     const { coach, client, send } = await setup()
-    const newest = () => coach.as.query(api.reports.newest, { clientId: client.userId })
+    const newest = (weekStart = WEEK) => coach.as.query(api.reports.newest, { clientId: client.userId, weekStart })
     expect(await newest()).toBeNull()
     await send()
     expect(await newest()).toEqual({ weekStart: WEEK, worse: [] })
     at('2027-01-17T10:00')
     await send({ wellbeing: 'soSo', sleepDuration: 6.5, water: 3 }, '2027-01-11')
     expect(await newest()).toEqual({ weekStart: '2027-01-11', worse: ['wellbeing', 'sleepDuration'] })
-    expect(await client.as.query(api.reports.newest, { clientId: client.userId })).toBeNull()
+    expect(await client.as.query(api.reports.newest, { clientId: client.userId, weekStart: WEEK })).toBeNull()
     // Compared only with the week directly before.
     at('2027-01-31T10:00')
     await send({ wellbeing: 'bad' }, '2027-01-25')
@@ -239,8 +240,9 @@ describe('the report on the coach’s cards', () => {
         const answers = { ...ANSWERS, ...changes }
         await ctx.db.insert('reports', { clientId: client.userId, weekStart, sentOn: weekStart, sentAt: 0, answers })
       })
+    const worse = async () => await coach.as.query(api.reports.newest, { clientId: client.userId, weekStart: monday })
     const report = async () => (await coach.as.query(api.coachings.board, { weekStart: monday }))[0]!.report
-    return { t, coach, client, add, report }
+    return { t, coach, client, add, report, worse }
   }
 
   it('is nothing before the first one', async () => {
@@ -277,10 +279,14 @@ describe('the report on the coach’s cards', () => {
     ['2027-01-04', true],
     ['2026-12-28', false],
     ['2027-01-18', true],
-  ])('shows the report of the week of %s: %s', async (week, isShown) => {
-    const { add, report } = await cards('2027-01-18')
+  ])('shows the report of the week of %s: %s, and About counts it the same', async (week, isShown) => {
+    const { coach, client, add, report, worse } = await cards('2027-01-18')
+    await add(addDays(week, -7), { water: 9 })
     await add(week)
     expect((await report())?.weekStart ?? null).toBe(isShown ? week : null)
+    expect(await worse()).toEqual(isShown ? { weekStart: week, worse: ['water'] } : null)
+    // Its own page has it either way.
+    expect((await coach.as.query(api.reports.ofClient, { clientId: client.userId }))!.reports.at(-1)!.weekStart).toBe(week)
   })
 
   it('has this week’s report already on its Sunday', async () => {

@@ -46,7 +46,7 @@ export function Client({ id, part }: { id: string; part: ClientPart }) {
         text={t('client.week', { week: formatWeek(week, currentLanguage()) })}
         onBack={() => goTo(HOME)}
       />
-      {part === 'about' && <About clientId={client.id} />}
+      {part === 'about' && <About clientId={client.id} week={week} />}
       {part === 'plan' && <CurrentPlan client={client} onShow={setStep} />}
       {part === 'comments' && <ClientComments clientId={client.id} />}
     </main>
@@ -54,9 +54,9 @@ export function Client({ id, part }: { id: string; part: ClientPart }) {
 }
 
 /** The ways in to what the client tells their coach besides the trainings. */
-function About({ clientId }: { clientId: string }) {
+function About({ clientId, week }: { clientId: string; week: string }) {
   const { t } = useTranslation()
-  const worse = useQuery(api.reports.newest, { clientId })?.worse.length ?? 0
+  const worse = useQuery(api.reports.newest, { clientId, weekStart: week })?.worse.length ?? 0
   const remarks = useQuery(api.comments.currentCount, { clientId }) ?? { new: 0, current: 0 }
   const remarksBadge =
     remarks.new > 0 ? (

@@ -489,6 +489,7 @@ export const en: Messages = {
     new: 'New comments',
     earlier: 'Earlier comments',
     none: 'There are no comments yet.',
+    noneNew: 'There are no new comments left.',
     more: 'Show more',
     moreLeft: 'Show more ({{number}})',
     markRead: 'Mark as read',

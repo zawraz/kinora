@@ -27,12 +27,15 @@ const STEP = {
     { name: 'Trening B', date: '2026-01-05', isSkipped: true },
   ],
 }
+/** Shows what has changed in the backend since. */
+let refresh: () => void
 const show = (pending: object = {}, client: object = {}, onDone = vi.fn()) => {
   backend.queries['reviews:pending'] = {
     id: 'u2', name: 'Marek', steps: [STEP], changes: [], cycleFrom: '2026-01-01', programFrom: '', ...pending,
   }
   backend.queries['trainings:ofClient'] = { id: 'u2', steps: [{ key: '1', trainings: 1 }], trainings: [{ id: 't1' }], current: '2', draft: null, next: null, ...client }
-  render(<Review clientId="u2" onDone={onDone} />)
+  const { rerender } = render(<Review clientId="u2" onDone={onDone} />)
+  refresh = () => rerender(<Review clientId="u2" onDone={onDone} />)
   return onDone
 }
 const button = (name: string) => screen.getByRole('button', { name })
@@ -130,6 +133,21 @@ it('finishes with nothing to add, or with remarks', async () => {
   await userEvent.type(screen.getByLabelText(t('review.remarks')), 'Więcej snu')
   await userEvent.click(button(t('review.finish')))
   expect(backend.mutate).toHaveBeenLastCalledWith('reviews:finish', { clientId: 'u2', stepId: 's1', text: 'Więcej snu' })
+})
+
+it('keeps a half-typed reply to a comment that the client settles meanwhile', async () => {
+  backend.queries['comments:fresh'] = [
+    { id: 'c1', text: 'Boli kolano', authorName: 'Marek', at: 0, training: 'Trening A', exercise: 'RDL', canReply: true },
+  ]
+  show()
+  await userEvent.click(button(t('comments.reply')))
+  await userEvent.type(screen.getByLabelText(t('comments.yourReply')), 'Mniej')
+  backend.queries['comments:fresh'] = []
+  refresh()
+  await userEvent.type(screen.getByLabelText(t('comments.yourReply')), ' kg')
+  await userEvent.click(button(t('client.save')))
+  expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('comments:reply', { to: 'c1', text: 'Mniej kg' })
+  expect(screen.queryByText('Boli kolano')).not.toBeInTheDocument()
 })
 
 it('stays for the next round of the same client, and keeps the remarks when saving fails', async () => {

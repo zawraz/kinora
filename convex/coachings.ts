@@ -27,9 +27,6 @@ export const clients = query({
 /** Far more trainings than one person does in a week. */
 const MAX_WEEK_COMPLETIONS = 50
 
-/** A card drops a report whose week began more than this many days before the week it counts. */
-const REPORT_SHOWN_DAYS = 14
-
 /** What a client's card says of their newest report: the two answers it shows, and whether each changed. */
 const vCardReport = v.object({
   weekStart: v.string(),
@@ -80,7 +77,7 @@ export const board = query({
           .query('completions')
           .withIndex('by_clientId_and_date', (q) => q.eq('clientId', clientId).gte('date', from).lt('date', addDays(from, 7)))
           .take(MAX_WEEK_COMPLETIONS)
-        const newest = await newestReport(ctx, clientId, addDays(from, -REPORT_SHOWN_DAYS))
+        const newest = await newestReport(ctx, clientId, from)
         return {
           id: clientId,
           name: await clientNameFor(ctx, coaching),

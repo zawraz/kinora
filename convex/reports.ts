@@ -60,15 +60,19 @@ export const ofClient = query({
   },
 })
 
-/** For the client's coach: the week of the newest report, and which answers got worse in it. Null without any. */
+/**
+ * For the client's coach: the week of the newest report, and which answers got worse in it. Null when
+ * there is none, or only one too old for the client's card. `weekStart` is the first day of the week
+ * it is now.
+ */
 export const newest = query({
-  args: { clientId: v.string() },
+  args: { clientId: v.string(), weekStart: v.string() },
   returns: v.union(v.null(), v.object({ weekStart: v.string(), worse: v.array(vAnswerName) })),
   handler: async (ctx, args) => {
     const clientId = ctx.db.normalizeId('users', args.clientId)
     const access = clientId && (await trainingClient(ctx, clientId))
     if (!access || access.viewer !== 'coach') return null
-    const newest = await newestReport(ctx, access.client._id)
+    const newest = await newestReport(ctx, access.client._id, args.weekStart)
     if (!newest) return null
     const { report, changes } = newest
     return { weekStart: report.weekStart, worse: ANSWER_NAMES.filter((name) => changes[name] === 'worse') }

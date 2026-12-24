@@ -12,6 +12,8 @@ import { Remove } from '../../components/Remove'
 import { SaveButtons } from '../../components/SaveButtons'
 import { currentLanguage } from '../../i18n'
 import { formatMoment } from '../../lib/dates'
+import { useFocusAfterLeaving } from '../../lib/useFocusAfterLeaving'
+import { useOpenItem, withOpen } from '../../lib/useOpenItem'
 import { useSaving } from '../../lib/useSaving'
 import { INPUT } from '../../components/classes'
 
@@ -207,33 +209,47 @@ export function Subject({ training, exercise }: { training: string | null; exerc
 
 /**
  * What the client wrote that the coach hasn't answered or marked as read, from anywhere in their
- * trainings. Nothing when there is none.
+ * trainings. Nothing when there is none. One being answered stays until the form is closed, also when
+ * the client settles it meanwhile.
  */
 export function NewComments({ clientId }: { clientId: string }) {
   const { t } = useTranslation()
-  const comments = useQuery(api.comments.fresh, { clientId })
+  const fresh = useQuery(api.comments.fresh, { clientId })
   const reply = useMutation(api.comments.reply)
   const markRead = useMutation(api.comments.markRead)
   const [replyTo, setReplyTo] = useState<Id<'comments'> | null>(null)
-  const { save: read, state } = useSaving((id: Id<'comments'>) => markRead({ id }))
-  if (!comments || comments.length === 0) return null
+  const { list, rest, leave } = useFocusAfterLeaving<HTMLParagraphElement>()
+  const [hadSome, setHadSome] = useState(false)
+  const { save: read, state } = useSaving((id: Id<'comments'>) => leave(id, () => markRead({ id })))
+  const open = useOpenItem(fresh ?? [], replyTo)
+  if (!fresh) return null
+  const comments = withOpen(fresh, open, 'oldest')
+  if (comments.length > 0 && !hadSome) setHadSome(true)
+  if (comments.length === 0) {
+    // For the focus of the last one's button, and a screen reader.
+    return hadSome && (
+      <p ref={rest} tabIndex={-1} className="sr-only">
+        {t('comments.noneNew')}
+      </p>
+    )
+  }
 
   return (
     <section className="flex flex-col gap-4">
       <h2 className="text-2xl font-bold md:text-3xl">{t('comments.new')}</h2>
       {state === 'failed' && <Alert>{t('client.failed')}</Alert>}
-      <ul className="flex max-w-3xl flex-col gap-3">
+      <ul ref={list} className="flex max-w-3xl flex-col gap-3">
         {comments.map(({ id, training, exercise, canReply, ...comment }) => (
-          <li key={id} className="flex flex-col gap-3">
+          <li key={id} data-id={id} tabIndex={-1} className="flex flex-col gap-3 outline-none">
             <Subject training={training} exercise={exercise} />
             <MessageText message={{ id, ...comment, isMine: false }}>
               {canReply && <TextButton onClick={() => setReplyTo(id)}>{t('comments.reply')}</TextButton>}
-              <TextButton onClick={() => void read(id)}>{t('comments.markRead')}</TextButton>
+              {replyTo !== id && <TextButton onClick={() => void read(id)}>{t('comments.markRead')}</TextButton>}
             </MessageText>
             {replyTo === id && (
               <CommentForm
                 label={t('comments.yourReply')}
-                onSave={(text) => reply({ to: id, text })}
+                onSave={(text) => leave(id, () => reply({ to: id, text }))}
                 onDone={() => setReplyTo(null)}
               />
             )}
