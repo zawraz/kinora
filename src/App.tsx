@@ -12,6 +12,7 @@ import {
   openedClient,
   planId,
   PLANS,
+  REMARKS,
   REPORT,
   REVIEWS,
   SETTINGS,
@@ -19,6 +20,7 @@ import {
   usePath,
 } from './lib/path'
 import { Client } from './screens/client/Client'
+import { ClientRemarks, Remarks } from './screens/client/Remarks'
 import { ChooseRole } from './screens/ChooseRole'
 import { ClientHome } from './screens/ClientHome'
 import { Home } from './screens/Home'
@@ -48,6 +50,7 @@ function SignedIn() {
     const { id, page } = client
     if (page === 'review') return <Review key={id} clientId={id} />
     if (page === 'report') return <ClientReport key={id} clientId={id} />
+    if (page === 'remarks') return <ClientRemarks key={id} clientId={id} />
     return <Client key={id} id={id} part={page} />
   }
   const plan = planId(path)
@@ -59,6 +62,7 @@ function SignedIn() {
   if (training) return <Workout key={training} id={training} clientId={me.id} />
   if (path === REPORT) return <Report clientId={me.id} />
   if (path === EARLIER_REPORTS) return <EarlierReports clientId={me.id} />
+  if (path === REMARKS) return <Remarks clientId={me.id} />
   return <ClientHome id={me.id} firstName={me.firstName} />
 }
 

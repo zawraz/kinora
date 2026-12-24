@@ -62,15 +62,17 @@ Coaches move around with a pane beside the page, which folds to icons, or a foot
 
 A coach opens a client from their list, one part at a time:
 
-- **About**, at `/clients/<id>`: the ways in to what the client tells the coach besides the trainings. Now it is the weekly report, at `/clients/<id>/report`.
+- **About**, at `/clients/<id>`: the ways in to what the client tells the coach besides the trainings. Now they are the weekly report, at `/clients/<id>/report`, and the remarks, at `/clients/<id>/remarks`.
 - **Current plan**, at `/clients/<id>/plan`: the client's trainings with the progress in every exercise, and the week on a body map. The coach changes the plan and enters results there.
-- **Comments**, at `/clients/<id>/comments`: the new ones, then the earlier ones with the coach's replies.
+- **Comments**, at `/clients/<id>/comments`: the new ones about trainings and exercises, then the earlier ones with the coach's replies.
 
 A page opened from About gets an address below the client's too: add it to `CLIENT_PAGES` in `src/lib/path.ts` and to `src/App.tsx`, and the navigation stays with About marked.
 
 A client sees the same trainings on their start screen, without the buttons that change the plan. Starting one opens it card by card, at `/trainings/<id>`: every set is saved as soon as it is entered, so a training can be left and picked up again the same day.
 
 Clients also fill in a **weekly report**, at `/report`: how they felt, recovered, slept and ate. A week goes from Monday to Sunday, and its report is open from that Sunday to the end of Wednesday, where the client is. Their earlier reports are at `/report/earlier`.
+
+Everything a client writes to their coach, about an exercise, a training or nothing in particular, is a **remark**. The client has them all at `/remarks`, where they can write a new one. A remark is current until the client or the coach marks it as settled; a reply doesn't settle it.
 
 Only the client and their current coach can see any of it. `trainingClient` in `convex/model/trainings.ts` is the one place that decides, and `MAY` next to it says who may do what:
 
@@ -79,10 +81,11 @@ Only the client and their current coach can see any of it. `trainingClient` in `
 | Change workouts and exercises | yes | no |
 | Enter, change and delete results | yes | yes |
 | Complete or skip a training | no | yes |
-| Comment on an exercise or a training | replies only | yes |
+| Write remarks, also about an exercise or a training | replies only | yes |
+| Mark a remark as settled | yes | yes |
 | Fill in the weekly report | no | yes |
 
-Everyone changes and deletes only their own `comments`. Deleting a comment deletes its replies too.
+Everyone changes and deletes only their own `comments`. Deleting a comment deletes its replies too. What is about a training or an exercise can be answered and changed only while that is in the plan; it can always be settled.
 
 - `reports` has one report per client and week. `openWeek` in `convex/model/reports.ts` says which week can be filled in, and the server checks it with its own clock and the client's distance from UTC. What got worse or better since the week before is worked out for the coach and never shown to the client. A client's card shows two answers of their newest report, chosen by `cardAnswers`, the worse ones first; a report whose week began more than two weeks before this one is left out.
 - `trainings` (A, B, C…) have `exercises`, which have `results`: the sets done on one day. Removed trainings and exercises stay in the database, because results point at them; a deleted result is gone.
@@ -94,7 +97,7 @@ Everyone changes and deletes only their own `comments`. Deleting a comment delet
 - Trainings get their `clientId` only when the plan becomes active. Until then only the coach who prepares it can reach them (`requirePrepared`).
 - In a copy for the same client, exercises keep a link to the ones they come from (`lineId`), so the graphs go on from one plan to the next.
 - A `periodized` cycle has mesocycles made of microcycles (weeks). Each week is a step with trainings of its own (`trainings.microcycle`), which the coach can copy from the week before. A week keeps its key when others are added or removed, and nothing can change before what the client has begun. The default template is a suggestion for coaches to change, and the app doesn't claim it works better than the simple one.
-- A client's comment is new to the coach (`newFrom`) until they reply or mark it as read. `coachings.board` has what the client cards show.
+- A client's comment is new to the coach (`newFrom`) until they reply, mark it as read or either of them settles it. It is settled only with `settledAt`, so all comments from before there were remarks are current. A general one has the client's id instead of a training's. `convex/model/comments.ts` has these rules. `coachings.board` has what the client cards show.
 - A coach reviews each finished round at `/clients/<id>/review`, or how things are going without one. `reviews` has their remarks. `planChanges` notes what they change in a plan the client has begun, and the next review tells the client. The client goes on without waiting.
 - `/reviews` leads the coach through every round waiting for a review, oldest first.
 - A review shows progress over this week, this cycle (since the plan's `startedOn`), the whole program (this plan and the ones it `continues`) or everything ever. It puts exercises of the same name together, whichever plan they were in.

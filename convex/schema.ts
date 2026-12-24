@@ -201,20 +201,28 @@ export default defineSchema({
     .index('by_programId_and_step', ['programId', 'step'])
     .index('by_clientId_and_date', ['clientId', 'date']),
 
-  // What a client writes about an exercise, or about the whole training when there is no
-  // `exerciseId`. The coach's answers have `replyTo`, the comment they are about.
+  // What a client writes about an exercise, about the whole training when there is no `exerciseId`,
+  // or about nothing in particular when there is no `trainingId` either. The coach's answers have
+  // `replyTo`, the comment they are about. `convex/model/comments.ts` says which are new, current
+  // and settled.
   comments: defineTable({
-    trainingId: v.id('trainings'),
+    trainingId: v.optional(v.id('trainings')),
     exerciseId: v.optional(v.id('exercises')),
+    /** Whose it is, only on a general one and its replies; the others are the training's client's. */
+    clientId: v.optional(v.id('users')),
     replyTo: v.optional(v.id('comments')),
     authorId: v.id('users'),
     text: v.string(),
-    /** Whose training it is, on a client's comment until the coach replies or marks it as read. */
+    /** The client, on what they wrote until the coach replies or marks it as read. */
     newFrom: v.optional(v.id('users')),
+    /** When the coach or the client marked a client's comment as settled, in milliseconds; missing until then. */
+    settledAt: v.optional(v.number()),
   })
     .index('by_trainingId_and_exerciseId_and_replyTo', ['trainingId', 'exerciseId', 'replyTo'])
     .index('by_newFrom', ['newFrom'])
-    .index('by_authorId_and_replyTo_and_newFrom', ['authorId', 'replyTo', 'newFrom']),
+    .index('by_newFrom_and_clientId', ['newFrom', 'clientId'])
+    .index('by_authorId_and_replyTo_and_newFrom_and_clientId', ['authorId', 'replyTo', 'newFrom', 'clientId'])
+    .index('by_authorId_and_replyTo_and_settledAt', ['authorId', 'replyTo', 'settledAt']),
 
   // What a client said about their week, one for each. `weekStart` is its Monday, `YYYY-MM-DD`.
   reports: defineTable({

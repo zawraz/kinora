@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import { addDays } from '../../../convex/model/dates'
 import { ANSWER_NAMES, changesOf, type AnswerName } from '../../../convex/model/reports'
-import { Button } from '../../components/Button'
 import { ChangeBadge } from '../../components/ChangeBadge'
 import { FoldingBlock } from '../../components/FoldingBlock'
 import { Message } from '../../components/Message'
@@ -15,6 +14,7 @@ import { goBack } from '../../lib/path'
 import { answerText, type Report } from '../../lib/report'
 import { REPORT_ICONS } from '../../lib/reportIcons'
 import { ClientHeader } from '../client/ClientHeader'
+import { ClientNotFound } from '../client/ClientNotFound'
 import { AnswerBlocks } from './AnswerBlocks'
 import { AnswerGraph } from './AnswerGraph'
 
@@ -31,16 +31,7 @@ export function ClientReport({ clientId }: { clientId: string }) {
   const [open, setOpen] = useState<AnswerName | null>(null)
 
   if (page === undefined) return <Message>{t('backend.connecting')}</Message>
-  if (page === null) {
-    return (
-      <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-4 p-6 text-lg md:max-w-xl md:text-2xl">
-        <p>{t('client.notFound')}</p>
-        <Button look="quiet" onClick={goBack}>
-          {t('client.back')}
-        </Button>
-      </main>
-    )
-  }
+  if (page === null) return <ClientNotFound onBack={goBack} />
   const { reports } = page
   const name = page.name ?? t('home.noName')
   const [first, last] = [reports[0], reports.at(-1)]

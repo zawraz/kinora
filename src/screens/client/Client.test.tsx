@@ -16,6 +16,7 @@ const backend = vi.hoisted(() => ({
   favorites: [] as string[],
   comments: undefined as unknown,
   newest: null as unknown,
+  remarks: undefined as unknown,
   fresh: [] as unknown[],
   earlier: [] as unknown[],
   earlierCount: 0,
@@ -33,6 +34,7 @@ vi.mock('convex/react', () => ({
     if (name === 'favorites:list') return backend.favorites
     if (name === 'comments:fresh') return backend.fresh
     if (name === 'comments:earlierCount') return backend.earlierCount
+    if (name === 'comments:currentCount') return backend.remarks
     if (name === 'reports:newest') return backend.newest
     if (name === 'coachings:clients') return [{ id: 'u2', name: 'Marek' }, { id: 'u3', name: 'Ewa' }]
     return name === 'comments:list' ? backend.comments : backend.page
@@ -112,6 +114,7 @@ beforeEach(() => {
   backend.library = [BENCH_PRESS, { ...BENCH_PRESS, id: 'l2', name: 'Plank', primary: ['abs'], equipment: 'body only' }]
   backend.comments = []
   backend.newest = null
+  backend.remarks = { new: 0, current: 0 }
   backend.fresh = []
   backend.earlier = []
   backend.earlierCount = 0
@@ -154,6 +157,23 @@ describe('a client’s page', () => {
     expect(report).toHaveClass('bg-signal')
     await userEvent.click(report)
     expect(window.location.pathname).toBe('/clients/u2/report')
+  })
+
+  it('marks the remarks while some are new, else counts the current ones, and opens them', async () => {
+    backend.remarks = { new: 2, current: 5 }
+    showPage(undefined, 'about')
+    const remarks = button(new RegExp(`^${t('remarks.title')}.*${t('remarks.newCount', { number: 2 })}`))
+    expect(remarks).toHaveClass('bg-signal')
+    await userEvent.click(remarks)
+    expect(window.location.pathname).toBe('/clients/u2/remarks')
+    cleanup()
+    backend.remarks = { new: 0, current: 5 }
+    showPage(undefined, 'about')
+    expect(button(new RegExp(t('remarks.currentCount', { number: 5 })))).toHaveClass('bg-card-a')
+    cleanup()
+    backend.remarks = { new: 0, current: 0 }
+    showPage(undefined, 'about')
+    expect(button(t('remarks.title'))).toHaveClass('bg-card-a')
   })
 
   it('shows the plan’s name and its copying above the deck of a phone too', () => {

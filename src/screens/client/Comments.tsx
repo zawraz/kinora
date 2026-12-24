@@ -1,6 +1,6 @@
 import { useMutation, usePaginatedQuery, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
-import { useState, type ReactNode } from 'react'
+import { useState, type ComponentType, type MouseEventHandler, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { api } from '../../../convex/_generated/api'
@@ -198,8 +198,10 @@ function EarlierComments({ clientId, count }: { clientId: string; count: number 
   )
 }
 
-/** Where a comment was written: the training, and the exercise if it was about one. */
-function Subject({ training, exercise }: { training: string; exercise: string | null }) {
+/** What a comment is about: the training, and the exercise if it was about one. General ones have neither. */
+export function Subject({ training, exercise }: { training: string | null; exercise: string | null }) {
+  const { t } = useTranslation()
+  if (training === null) return <p className="font-semibold">{t('remarks.kinds.general')}</p>
   return <p className="font-semibold wrap-anywhere">{exercise ? `${training}, ${exercise}` : training}</p>
 }
 
@@ -242,11 +244,23 @@ export function NewComments({ clientId }: { clientId: string }) {
   )
 }
 
-function MessageText({ message, onChange, children }: { message: Message; onChange?: () => void; children?: ReactNode }) {
+/** One message in its box. `children` are what can be done with it, besides `onChange` for one's own. */
+export function MessageText({
+  message,
+  isUrgent = false,
+  onChange,
+  children,
+}: {
+  message: Message
+  /** Yellow: it waits for whoever is looking. */
+  isUrgent?: boolean
+  onChange?: () => void
+  children?: ReactNode
+}) {
   const { t } = useTranslation()
   const { authorName, isMine, text, at } = message
   return (
-    <div className={`flex flex-col gap-1 rounded-2xl px-4 py-3 ${isMine ? 'bg-panel' : 'bg-quiet'}`}>
+    <div className={`flex flex-col gap-1 rounded-2xl px-4 py-3 ${isUrgent ? 'border-3 border-ink bg-signal' : isMine ? 'bg-panel' : 'bg-quiet'}`}>
       <p className="flex flex-wrap items-baseline gap-x-3">
         <strong className="wrap-anywhere">{isMine ? t('comments.you') : (authorName ?? t('home.noName'))}</strong>
         <time dateTime={new Date(at).toISOString()} className="text-sm">
@@ -264,20 +278,29 @@ function MessageText({ message, onChange, children }: { message: Message; onChan
   )
 }
 
-function TextButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+export function TextButton({
+  icon: Icon,
+  onClick,
+  children,
+}: {
+  icon?: ComponentType<{ className?: string }>
+  onClick: MouseEventHandler<HTMLButtonElement>
+  children: ReactNode
+}) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="min-h-11 cursor-pointer rounded-lg font-semibold underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-action"
+      className={`min-h-11 cursor-pointer rounded-lg font-semibold underline-offset-4 focus-visible:outline-3 focus-visible:outline-action ${Icon ? 'flex items-center gap-1.5' : 'underline'}`}
     >
-      {children}
+      {Icon && <Icon aria-hidden className="size-5 flex-none" />}
+      {Icon ? <span className="underline underline-offset-4">{children}</span> : children}
     </button>
   )
 }
 
 /** Changes or deletes one's own message. */
-function ChangeForm({
+export function ChangeForm({
   message: { id, text },
   label,
   warning,
@@ -306,7 +329,7 @@ function ChangeForm({
   )
 }
 
-function CommentForm({
+export function CommentForm({
   label,
   initial = '',
   onSave,

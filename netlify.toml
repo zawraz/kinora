@@ -67,6 +67,11 @@
   status = 200
 
 [[redirects]]
+  from = "/remarks"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
   from = "/join/*"
   to = "/index.html"
   status = 200
