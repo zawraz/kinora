@@ -29,6 +29,13 @@ describe('the name of a place', () => {
     [front(130, 386), 'ankle', 'left'],
     [back(68, 310), 'knee', 'left'],
     [front(110, 212), 'groin', 'left'],
+    // In the middle, where the two halves meet.
+    [front(100, 75), 'collarbone', 'middle'],
+    [front(97, 210), 'groin', 'middle'],
+    [back(103, 215), 'buttock', 'middle'],
+    // But between the legs it is one or the other.
+    [front(102, 222), 'innerThigh', 'left'],
+    [back(101, 240), 'thigh', 'right'],
     [front(100, 160), 'abdomen', 'middle'],
     [back(131, 176), 'lowerBack', 'right'],
   ] as const)('%o is %s, %s', (place, region, half) => {
@@ -44,6 +51,16 @@ describe('the name of a place', () => {
       expect(spotOf(back(200 - x, y)).half).toBe('right')
     }
   })
+})
+
+it('doesn’t give a side to anything in the middle above the legs', () => {
+  const regionsWithSide = (side: 'front' | 'back') => {
+    const places = Array.from({ length: 402 }, (_, y): BodyPlace => ({ side, x: 100, y: y + 4 }))
+    const sided = places.filter(isOnFigure).map(spotOf).filter(({ half }) => half !== 'middle')
+    return [...new Set(sided.map(({ region }) => region))]
+  }
+  expect(regionsWithSide('front')).toEqual(['innerThigh'])
+  expect(regionsWithSide('back')).toEqual(['thigh'])
 })
 
 describe('the figure', () => {

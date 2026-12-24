@@ -55,6 +55,10 @@ export function BodyPoints({ points, viewer }: { points: Points; viewer: 'coach'
   const open = useOpenItem(current, opened?.id ?? null)
   const shown = withOpen(current, open, 'newest')
   const dots: Dot[] = shown.map(({ id, place }, index) => ({ id, place, number: index + 1, isOpen: id === open?.id }))
+  /** Whether the open point was closed or deleted elsewhere while it is open here. */
+  const isGone = open !== undefined && !leaving.includes(open.id) && !current.some(({ id }) => id === open.id)
+  // On a computer the open point is in its card instead of the list, which may leave nothing to show there.
+  const isListShown = isPhone || !open || shown.length > 1
   const numberOf = (id: PointId) => shown.findIndex((point) => point.id === id) + 1
 
   const openPoint = ({ id, place }: Point) => {
@@ -90,7 +94,7 @@ export function BodyPoints({ points, viewer }: { points: Points; viewer: 'coach'
   const details = open && (
     <PointDetails
       point={open}
-      isGone={!leaving.includes(open.id) && !current.some(({ id }) => id === open.id)}
+      isGone={isGone}
       isLeaving={leaving.includes(open.id)}
       failure={failureAt(open.id)}
       onChange={() => setOpened({ id: open.id, isChanging: true })}
@@ -130,7 +134,12 @@ export function BodyPoints({ points, viewer }: { points: Points; viewer: 'coach'
             {details}
           </PointCard>
         )}
-        <section ref={rest} tabIndex={-1} className="flex flex-col gap-3 outline-none">
+        <section
+          ref={rest}
+          tabIndex={-1}
+          hidden={!isListShown}
+          className="flex flex-col gap-3 outline-none [&[hidden]]:hidden"
+        >
           <h2 className="text-xl font-extrabold md:text-2xl">{t('points.now')}</h2>
           {shown.length === 0 && <p className="text-lg">{t('points.none')}</p>}
           {shown.length > 0 && (
@@ -169,12 +178,24 @@ export function BodyPoints({ points, viewer }: { points: Points; viewer: 'coach'
           key={`change-${open.id}`}
           point={open}
           number={numberOf(open.id)}
-          onSave={(changes) => attempt({ about: open.id }, () => update({ id: open.id, ...changes }))}
+          isGone={isGone}
+          onSave={(changes) =>
+            attempt({ about: open.id }, async () => {
+              setSaid('')
+              await update({ id: open.id, ...changes })
+              if (isGone) setSaid(t('points.savedEarlier', { place: placeName(changes.place ?? open.place, t) }))
+            })
+          }
           onRemove={() =>
             attempt({ about: open.id }, () => takeAway(open.id, () => remove({ id: open.id }), t('points.wasRemoved')))
           }
           // The card is still there beside the figure; on a phone there is only the map to go back to.
-          onClose={() => (isPhone ? closePoint(open.id) : setOpened({ id: open.id, isChanging: false }))}
+          // Deleting closes the card before this runs, and it has to stay closed.
+          onClose={() =>
+            isPhone
+              ? closePoint(open.id)
+              : setOpened((now) => (now?.id === open.id ? { id: open.id, isChanging: false } : now))
+          }
         />
       )}
       {added && (

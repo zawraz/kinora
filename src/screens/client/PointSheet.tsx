@@ -44,10 +44,19 @@ function useSides(first: Side) {
 const FIGURES = 'mx-auto flex w-fit gap-4 py-2'
 const HEIGHT = 'h-88'
 
+/** What differs from the point as it was when the form opened: something put back is not a change. */
+function withoutUnchanged({ place, note }: Partial<PointFields>, original: PointFields): Partial<PointFields> {
+  const isMoved =
+    place && (place.side !== original.place.side || place.x !== original.place.x || place.y !== original.place.y)
+  const isRewritten = note !== undefined && note.trim() !== original.note.trim()
+  return { ...(isMoved && { place }), ...(isRewritten && { note }) }
+}
+
 /** The form for a new point, or for changing one, which can also be deleted there (`onRemove`). */
 export function PointSheet({
   point,
   number,
+  isGone = false,
   startsOnFigure = false,
   onSave,
   onRemove,
@@ -57,6 +66,8 @@ export function PointSheet({
   point: PointFields
   /** The one it has on the map, or will have. */
   number: number
+  /** Whether it was closed or deleted elsewhere while the form is open. */
+  isGone?: boolean
   /** For a point that was not put where it should be yet. */
   startsOnFigure?: boolean
   /** Gets only what was changed here, so that a change made elsewhere meanwhile stays. */
@@ -66,6 +77,7 @@ export function PointSheet({
 }) {
   const { t } = useTranslation()
   const id = useId()
+  const [original] = useState(point)
   const [changes, setChanges] = useState<Partial<PointFields>>({})
   const { place, note } = { ...point, ...changes }
   const { isPhone, sides, setSide, choice } = useSides(place.side)
@@ -74,12 +86,12 @@ export function PointSheet({
   const close = useWhileHere(onClose)
   const { save, state, problem } = useSaving(
     async () => {
-      await onSave(changes)
+      await onSave(withoutUnchanged(changes, original))
       close()
     },
     (error) => pointProblem(error, t),
   )
-  const failure = isMissing ? t('points.empty') : problem
+  const failure = (isMissing ? t('points.empty') : problem) ?? (isGone ? t('points.left') : null)
   // On a phone the note would bring up the keyboard, over the figure.
   const isFigureFirst = startsOnFigure || isPhone
 

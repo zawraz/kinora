@@ -12,9 +12,13 @@ export type Spot = { half: 'left' | 'right'; region: Region } | { half: 'middle'
 const MARGIN = 6
 /** How far from the middle of the body a place is still in the middle, not at the left or the right. */
 const MIDDLE_WIDTH = 4
-/** The regions that go across the body. All the others there are two of. */
+/**
+ * The regions with a name for the middle of the body: they go across it, or meet there, as the buttocks
+ * do at the tailbone. The thighs reach it too, but between them there is only one leg or the other.
+ */
 const ACROSS = [
-  'head', 'backOfHead', 'neck', 'nape', 'chest', 'upperBack', 'middleBack', 'lowerBack', 'abdomen',
+  'head', 'backOfHead', 'neck', 'nape', 'collarbone', 'chest', 'upperBack', 'middleBack', 'lowerBack', 'abdomen',
+  'groin', 'buttock',
 ] as const satisfies readonly Region[]
 type Across = (typeof ACROSS)[number]
 const isAcross = (region: Region): region is Across => (ACROSS as readonly Region[]).includes(region)

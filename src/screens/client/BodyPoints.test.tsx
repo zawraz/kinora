@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { getFunctionName, type FunctionReference } from 'convex/server'
 import { ConvexError } from 'convex/values'
@@ -172,6 +172,27 @@ describe('the points', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  it('leave out the heading of the list while the only one is open beside the figure', async () => {
+    backend.points = answer(CURRENT.slice(0, 1))
+    const { rerender } = render(page())
+    const heading = () => screen.queryByRole('heading', { name: t('points.now') })
+    await userEvent.click(within(row('Rwie')).getByRole('button'))
+    expect(screen.getByRole('region')).toHaveFocus()
+    expect(heading()).not.toBeInTheDocument()
+    await userEvent.click(button(t('sheet.close')))
+    expect(heading()).toBeInTheDocument()
+    expect(within(row('Rwie')).getByRole('button')).toHaveFocus()
+
+    await userEvent.click(within(row('Rwie')).getByRole('button'))
+    const { done } = answerLater()
+    await userEvent.click(button(t('points.close')))
+    backend.points = answer([])
+    rerender(page())
+    await done()
+    expect(now()).toHaveTextContent(t('points.none'))
+    expect(now()).toHaveFocus()
+  })
+
   it('close together: the nearest to the tap opens', () => {
     backend.points = answer([CURRENT[0]!, { ...CURRENT[1]!, place: { ...SHOULDER, x: 66 } }])
     render(page())
@@ -325,6 +346,34 @@ describe('changing a point', () => {
     expect(screen.queryByText('Rwie')).not.toBeInTheDocument()
   })
 
+  it('says that the point is among the earlier ones by now, before and after saving, also on a phone', async () => {
+    setPhone()
+    const { rerender } = render(page())
+    await openForm()
+    await userEvent.type(note(), '!')
+    expect(within(dialog()).queryByRole('alert')).not.toBeInTheDocument()
+    backend.points = answer(CURRENT.slice(1), { hasEarlier: true })
+    rerender(page())
+    expect(within(dialog()).getByRole('alert')).toHaveTextContent(t('points.left'))
+    await save()
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('bodyPoints:update', { id: 'p3', note: 'Rwie!' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Punkt jest teraz wśród wcześniejszych: Prawy bark')
+  })
+
+  it('leaves out what was put back as it was, so that it doesn’t undo a change of the other one', async () => {
+    const { rerender } = render(page())
+    await openForm()
+    await userEvent.type(note(), '!{Backspace} ')
+    tapModel('front', KNEE)
+    tapModel('front', SHOULDER)
+    backend.points = answer(CURRENT.map((each) => (each.id === 'p3' ? { ...each, note: 'Lepiej', place: KNEE } : each)))
+    rerender(page())
+    await save()
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('bodyPoints:update', { id: 'p3' })
+    expect(screen.getByRole('region', { name: /Lewe kolano/ })).toHaveTextContent('Lepiej')
+  })
+
   it('deletes it after a question, and moves the focus to the next one', async () => {
     const { rerender } = render(page())
     await openForm()
@@ -341,6 +390,31 @@ describe('changing a point', () => {
     expect(screen.queryByRole('region')).not.toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent(t('points.wasRemoved'))
     expect(row('Sztywne')).toHaveFocus()
+  })
+
+  it('closes the card of a deleted one also when React renders only after everything is done, as in a browser', async () => {
+    for (const isPhone of [false, true]) {
+      backend.points = answer()
+      if (isPhone) setPhone()
+      const { rerender, unmount } = render(page())
+      await openForm()
+      await userEvent.click(button(t('points.remove')))
+      const { promise, resolve } = Promise.withResolvers<null>()
+      backend.mutate.mockReturnValueOnce(promise)
+      await userEvent.click(button(t('points.remove')))
+      backend.points = answer(CURRENT.slice(1))
+      rerender(page())
+      // `act` would render between the steps that follow the answer.
+      vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false)
+      resolve(null)
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(t('points.wasRemoved')))
+      vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(screen.queryByRole('region')).not.toBeInTheDocument()
+      expect(dots(figure('front')).map(([number]) => number)).toEqual(['1'])
+      expect(row('Sztywne')).toHaveFocus()
+      unmount()
+    }
   })
 })
 
