@@ -21,7 +21,7 @@ const WARSAW = 60
 const at = (local: string) => vi.setSystemTime(new Date(`${local}+01:00`))
 
 /** The coach and the client met before that Sunday, because the test server's time never goes back. */
-async function setup() {
+async function setup(now = '2027-01-10T19:15') {
   at('2027-01-08T12:00')
   const t = setupTest()
   const coach = await signInAs(t, { name: 'Ola', role: 'coach' })
@@ -29,7 +29,7 @@ async function setup() {
   await t.run((ctx) => ctx.db.insert('coachings', { coachId: coach.userId, clientId: client.userId, name: 'Marek Z.' }))
   const send = (changes: Partial<ReportAnswers> = {}, weekStart = WEEK, rest: { digestionDetails?: string; remark?: string } = {}) =>
     client.as.mutation(api.reports.save, { weekStart, utcOffset: WARSAW, answers: { ...ANSWERS, ...changes }, ...rest })
-  at('2027-01-10T19:15')
+  at(now)
   return { t, coach, client, send }
 }
 
@@ -70,6 +70,25 @@ describe('sending a report', () => {
     else await expect(send()).rejects.toThrow('REPORT_CLOSED')
     const page = await client.as.query(api.reports.ofClient, { clientId: client.userId })
     expect(page!.reports).toHaveLength(isOpen ? 1 : 0)
+  })
+
+  it.each([
+    // New York, five hours behind UTC, where Sunday begins when it is already morning in UTC.
+    ['before Sunday in New York', '2027-01-10T04:59Z', -300, WEEK, false],
+    ['as Sunday begins in New York', '2027-01-10T05:00Z', -300, WEEK, true],
+    ['at the end of Wednesday in New York', '2027-01-14T04:59Z', -300, WEEK, true],
+    ['as Thursday begins in New York', '2027-01-14T05:00Z', -300, WEEK, false],
+    // Warsaw goes over to summer time on Sunday 28 March, so that report is open an hour less.
+    ['before the Sunday of the change', '2027-03-27T22:59Z', 60, '2027-03-22', false],
+    ['as the Sunday of the change begins', '2027-03-27T23:00Z', 60, '2027-03-22', true],
+    ['at the end of Wednesday in summer time', '2027-03-31T21:59Z', 120, '2027-03-22', true],
+    ['as Thursday begins in summer time', '2027-03-31T22:00Z', 120, '2027-03-22', false],
+  ])('%s', async (_, time, utcOffset, weekStart, isOpen) => {
+    const { client } = await setup('2027-01-09T12:00')
+    vi.setSystemTime(new Date(time))
+    const sent = client.as.mutation(api.reports.save, { weekStart, utcOffset, answers: ANSWERS })
+    if (isOpen) await sent
+    else await expect(sent).rejects.toThrow('REPORT_CLOSED')
   })
 
   it('is refused for any other week, whatever the screen says', async () => {

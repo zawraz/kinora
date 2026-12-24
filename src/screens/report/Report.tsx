@@ -2,7 +2,7 @@ import { useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import { ConvexError } from 'convex/values'
 import { ChevronLeft } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
@@ -39,8 +39,8 @@ import { useToday } from '../../lib/useToday'
 const FOCUS = 'focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action'
 
 type Mine = NonNullable<FunctionReturnType<typeof api.reports.mine>>
-/** A report being filled in, and the card it is at. */
-type Draft = { step: number; answers: Partial<ReportAnswers>; digestionDetails: string; remark: string }
+/** A report being filled in, the card it is at, and which sent version it began from. */
+type Draft = { version: string; step: number; answers: Partial<ReportAnswers>; digestionDetails: string; remark: string }
 
 /** Half-filled reports by client and week, so that a look at the earlier ones doesn't lose the answers. */
 const drafts = new Map<string, Draft>()
@@ -108,22 +108,39 @@ const isAnswered = (names: readonly AnswerName[], answers: Partial<ReportAnswers
 const isComplete = (answers: Partial<ReportAnswers>): answers is ReportAnswers =>
   REPORT_TOPICS.every((topic) => isAnswered(topic.answers, answers))
 
+/** What was sent already, to tell when a newer version came from another device. */
+const versionOf = ({ report }: Mine) => JSON.stringify(report)
+
+/** The report as it was sent, or a new one. Only the rulers start at the last numbers; the choices are made anew every week. */
+const freshDraft = (mine: Mine): Draft => ({
+  version: versionOf(mine),
+  step: 0,
+  answers: mine.report?.answers ?? { ...mine.last },
+  digestionDetails: mine.report?.digestionDetails ?? '',
+  remark: mine.report?.remark ?? '',
+})
+
+/** The questions whose answers are offered from the best to the worst; the others go up from the worst, like `CHOICES`. */
+const BEST_FIRST: AnswerName[] = ['sleepQuality', 'diet', 'digestion']
+
 /** The deck: a card for each topic, then the comment. Each opens once everything before it is answered. */
-function Filling({ id, week, mine: { report, last } }: { id: string; week: string; mine: Mine }) {
+function Filling({ id, week, mine }: { id: string; week: string; mine: Mine }) {
   const { t } = useTranslation()
   const coach = useQuery(api.coachings.coach)
-  const [draft, setDraft] = useState<Draft>(
-    () =>
-      drafts.get(id) ?? {
-        step: 0,
-        // Only the rulers start at the last numbers; the choices are made anew every week.
-        answers: report?.answers ?? { ...last },
-        digestionDetails: report?.digestionDetails ?? '',
-        remark: report?.remark ?? '',
-      },
-  )
+  const version = versionOf(mine)
+  const [draft, setDraft] = useState<Draft>(() => {
+    const kept = drafts.get(id)
+    return kept?.version === version ? kept : freshDraft(mine)
+  })
   const [hasMoved, setHasMoved] = useState(false)
   const [isClosed, setIsClosed] = useState(false)
+  const isHere = useRef(false)
+  useEffect(() => {
+    isHere.current = true
+    return () => {
+      isHere.current = false
+    }
+  }, [])
   const send = useMutation(api.reports.save)
   const { step, answers, digestionDetails, remark } = draft
 
@@ -150,9 +167,13 @@ function Filling({ id, week, mine: { report, last } }: { id: string; week: strin
       setIsClosed(true)
       return
     }
-    drafts.delete(id)
-    openPart(HOME)
+    if (drafts.get(id) === draft) drafts.delete(id)
+    // Whoever left while it was being sent stays where they went.
+    if (isHere.current) openPart(HOME)
   })
+  const isSending = state === 'saving'
+  // A newer version came from another device. One's own comes too, just before the page closes.
+  if (draft.version !== version && !isSending) setDraft(freshDraft(mine))
 
   const cards = [
     ...REPORT_TOPICS.map(({ topic, answers: names }) => ({
@@ -166,7 +187,7 @@ function Filling({ id, week, mine: { report, last } }: { id: string; week: strin
   const firstOpen = cards.findIndex(({ isDone }) => !isDone)
   const topic = REPORT_TOPICS[step]
   const options = <T extends Exclude<AnswerName, MeasuredAnswer>>(name: T) =>
-    CHOICES[name].map((value) => ({ value, label: t(`report.choices.${value}`) }))
+    (BEST_FIRST.includes(name) ? CHOICES[name].toReversed() : CHOICES[name]).map((value) => ({ value, label: t(`report.choices.${value}`) }))
 
   return (
     <Page week={week} progress={<ProgressBar label={t('report.progress')} done={step} all={cards.length} />}>
@@ -180,7 +201,7 @@ function Filling({ id, week, mine: { report, last } }: { id: string; week: strin
               key={name}
               type="button"
               aria-current={index === step ? 'step' : undefined}
-              disabled={firstOpen !== -1 && index > firstOpen}
+              disabled={isSending || (firstOpen !== -1 && index > firstOpen)}
               onClick={() => index !== step && go(index)}
               className={`min-h-16 rounded-2xl px-4 py-3 text-left enabled:cursor-pointer ${FOCUS} ${index === step ? look : isDone && index < COMMENT ? 'bg-panel' : 'bg-quiet'}`}
             >
@@ -243,6 +264,7 @@ function Filling({ id, week, mine: { report, last } }: { id: string; week: strin
                   <textarea
                     rows={6}
                     maxLength={MAX_COMMENT}
+                    disabled={isSending}
                     value={remark}
                     onChange={(event) => change(() => ({ remark: event.target.value }))}
                     className={`${INPUT} py-3 font-normal`}
@@ -256,7 +278,7 @@ function Filling({ id, week, mine: { report, last } }: { id: string; week: strin
           {state === 'failed' && <Alert>{t('client.failed')}</Alert>}
           <div className="flex flex-none gap-3 pt-2">
             {step > 0 && (
-              <Button look="quiet" aria-label={t('report.previous')} className="flex-none px-4!" onClick={() => go(step - 1)}>
+              <Button look="quiet" aria-label={t('report.previous')} className="flex-none px-4!" disabled={isSending} onClick={() => go(step - 1)}>
                 <ChevronLeft aria-hidden className="size-6" />
               </Button>
             )}
@@ -268,7 +290,7 @@ function Filling({ id, week, mine: { report, last } }: { id: string; week: strin
               <Button
                 look="action"
                 className="flex-1"
-                disabled={state === 'saving' || !isComplete(answers)}
+                disabled={isSending || !isComplete(answers)}
                 onClick={() => void save()}
               >
                 {/* There may be nobody to send it to. */}

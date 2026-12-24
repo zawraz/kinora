@@ -9,6 +9,10 @@ describe('the lines of a graph', () => {
     expect(levelsAround([0, 1.7], 0.5)).toEqual([0, 0.5, 1, 1.5, 2])
   })
 
+  it('are none without values', () => {
+    expect(levelsAround([], 1)).toEqual([])
+  })
+
   it('get further apart when there would be too many', () => {
     expect(levelsAround([1, 9.5], 0.5)).toEqual([0, 4, 8, 12])
     expect(levelsAround([5, 11], 1)).toEqual([4, 6, 8, 10, 12])

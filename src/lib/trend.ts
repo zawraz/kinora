@@ -8,8 +8,9 @@ export type TrendLevel = { value: number; label: string }
 /** The most lines that have room for their names. */
 const MAX_LEVELS = 5
 
-/** The round numbers for a graph's lines, lowest first: at least three, `step` apart or a multiple of it. */
+/** The round numbers for a graph's lines, lowest first: at least three, `step` apart or a multiple of it. None without values. */
 export function levelsAround(values: number[], step: number): number[] {
+  if (values.length === 0) return []
   for (let size = step; ; size *= 2) {
     const first = Math.floor(Math.min(...values) / size)
     const last = Math.max(Math.ceil(Math.max(...values) / size), first + 2)

@@ -1,8 +1,8 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { getFunctionName, type FunctionReference } from 'convex/server'
 import { ConvexError } from 'convex/values'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { t } from '../../test/t'
 import { WeekAndBody } from '../WeekAndBody'
@@ -135,4 +135,80 @@ it('is due on the main screen until it is sent or its time is over, and only wit
   // The app was open over midnight.
   fireEvent(document, new Event('visibilitychange'))
   expect(due()).not.toBeInTheDocument()
+})
+
+it('offers the answers in the order of the ticket', async () => {
+  backend.mine = { report: { answers: ANSWERS, digestionDetails: null, remark: null }, last: null }
+  show()
+  const offered = (name: 'wellbeing' | 'recovery' | 'sleepQuality' | 'diet' | 'digestion') =>
+    within(screen.getByRole('group', { name: t(`report.questions.${name}`) }))
+      .getAllByRole('button')
+      .map(({ textContent }) => textContent)
+  expect(offered('wellbeing')).toEqual(['Złe', 'Takie sobie', 'Dobre', 'Świetne'])
+  expect(offered('recovery')).toEqual(['Wcale', 'Częściowo', 'W większości', 'W pełni'])
+  await press(next)
+  expect(offered('sleepQuality')).toEqual(['Głęboki sen', 'Kilka pobudek w nocy', 'Bezsenność'])
+  await press(next)
+  expect(offered('diet')).toEqual(['100%', 'Małe odstępstwa', 'Duże odstępstwa'])
+  expect(offered('digestion')).toEqual(['W porządku', 'Drobne problemy', 'Duże problemy'])
+})
+
+describe('while a report is being sent', () => {
+  let finish: (failed?: Error) => void
+  const startSending = async () => {
+    backend.mine = { report: { answers: ANSWERS, digestionDetails: null, remark: null }, last: null }
+    backend.save.mockReturnValue(
+      new Promise((resolve, reject) => {
+        finish = (failed) => (failed ? reject(failed) : resolve(null))
+      }),
+    )
+    const screens = show()
+    await press(next, next, next)
+    await userEvent.type(screen.getByLabelText(t('report.remark')), 'Mało snu')
+    await press(t('report.send'))
+    return screens
+  }
+
+  it('nothing in it can change, until it fails', async () => {
+    await startSending()
+    expect(screen.getByLabelText(t('report.remark'))).toBeDisabled()
+    expect(button(t('report.previous'))).toBeDisabled()
+    for (const step of within(screen.getByRole('navigation')).getAllByRole('button')) expect(step).toBeDisabled()
+    await act(async () => finish(new Error('offline')))
+    expect(screen.getByRole('alert')).toHaveTextContent(t('client.failed'))
+    expect(screen.getByLabelText(t('report.remark'))).toBeEnabled()
+    expect(screen.getByLabelText(t('report.remark'))).toHaveValue('Mało snu')
+  })
+
+  it('goes home also when its own news comes before the answer', async () => {
+    const { rerender } = await startSending()
+    backend.mine = { report: { answers: ANSWERS, digestionDetails: null, remark: 'Mało snu' }, last: null }
+    rerender(<Report clientId={`client${person}` as Id<'users'>} />)
+    expect(screen.getByLabelText(t('report.remark'))).toBeDisabled()
+    await act(async () => finish())
+    expect(window.location.pathname).toBe('/')
+  })
+
+  it('doesn’t pull anyone home who has left', async () => {
+    const { unmount } = await startSending()
+    unmount()
+    window.history.replaceState(null, '', '/report/earlier')
+    await act(async () => finish())
+    expect(window.location.pathname).toBe('/report/earlier')
+  })
+})
+
+it('drops what was not sent when a newer report came from another device', async () => {
+  const { unmount } = show()
+  await press(good, mostly, next)
+  unmount()
+  backend.mine = { report: { answers: { ...ANSWERS, wellbeing: 'bad' }, digestionDetails: null, remark: null }, last: null }
+  const { rerender } = show()
+  const chosen = () => screen.getAllByRole('button', { pressed: true }).map(({ textContent }) => textContent)
+  expect(chosen()).toEqual(['Złe', mostly])
+  // Also while it is open here.
+  await press(good)
+  backend.mine = { report: { answers: { ...ANSWERS, wellbeing: 'great' }, digestionDetails: null, remark: null }, last: null }
+  rerender(<Report clientId={`client${person}` as Id<'users'>} />)
+  expect(chosen()).toEqual(['Świetne', mostly])
 })
