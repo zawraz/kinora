@@ -1,0 +1,34 @@
+import type { ReactNode } from 'react'
+
+/** Blocks beside each other on a computer, the first one wider; one alone takes the whole width. */
+export function Blocks({ children }: { children: ReactNode }) {
+  return (
+    <div className="grid gap-6 empty:hidden md:gap-8 lg:items-start lg:has-[>:nth-child(2)]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      {children}
+    </div>
+  )
+}
+
+/** A card with a title, and something small beside it, such as a count or a button. */
+export function Block({
+  title,
+  aside,
+  look = 'bg-card-a',
+  children,
+}: {
+  title: string
+  aside?: ReactNode
+  /** Its colour. */
+  look?: string
+  children: ReactNode
+}) {
+  return (
+    <section className={`flex min-w-0 flex-col gap-4 slab p-4 md:p-5 ${look}`}>
+      <header className="flex items-center justify-between gap-3">
+        <h2 className="min-w-0 text-xl font-extrabold wrap-anywhere md:text-2xl">{title}</h2>
+        {aside}
+      </header>
+      {children}
+    </section>
+  )
+}

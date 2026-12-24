@@ -749,3 +749,33 @@ describe('the remarks', () => {
     vi.unstubAllGlobals()
   })
 })
+
+describe('the goals', () => {
+  const GOALS = { id: 'u1', name: 'Ola', current: [{ id: 'g1', text: 'Bieg', addedOn: '2027-01-05', at: 0 }], hasReached: false }
+
+  it('are on the client’s main screen, with a coach, without one and without trainings, and on their own page', async () => {
+    for (const coach of [{ name: 'Jan' }, null]) {
+      signedInAs('client')
+      backend.queries['coachings:coach'] = coach
+      backend.queries['goals:ofClient'] = GOALS
+      window.history.replaceState(null, '', '/')
+      const { unmount } = render(<App online />)
+      expect(screen.getAllByText('Bieg')).toHaveLength(1)
+      await userEvent.click(screen.getByRole('button', { name: t('goals.all') }))
+      expect(window.location.pathname).toBe('/goals')
+      expect(screen.getByRole('heading', { level: 1, name: t('goals.yours') })).toBeInTheDocument()
+      unmount()
+    }
+  })
+
+  it('are below the client for the coach, with About marked', () => {
+    signedInAs('coach')
+    backend.queries['coachings:clients'] = [{ id: 'u2', name: 'Marek' }]
+    backend.queries['goals:ofClient'] = { ...GOALS, id: 'u2', name: 'Marek' }
+    window.history.replaceState(null, '', '/clients/u2/goals')
+    render(<App online />)
+    expect(screen.getByRole('heading', { level: 1, name: t('goals.title') })).toBeInTheDocument()
+    const marked = screen.getAllByRole('button', { name: t('client.parts.about') })
+    expect(marked.some((each) => each.hasAttribute('aria-current'))).toBe(true)
+  })
+})

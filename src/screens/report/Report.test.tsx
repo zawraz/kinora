@@ -10,8 +10,11 @@ import { Report } from './Report'
 
 const backend = vi.hoisted(() => ({ mine: undefined as unknown, coach: null as unknown, save: vi.fn() }))
 vi.mock('convex/react', () => ({
-  useQuery: (query: FunctionReference<'query'>, args: unknown) =>
-    args === 'skip' ? undefined : getFunctionName(query) === 'reports:mine' ? backend.mine : backend.coach,
+  useQuery: (query: FunctionReference<'query'>, args: unknown) => {
+    const name = getFunctionName(query)
+    if (args === 'skip' || name === 'goals:ofClient') return undefined
+    return name === 'reports:mine' ? backend.mine : backend.coach
+  },
   useMutation: () => backend.save,
 }))
 
