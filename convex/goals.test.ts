@@ -106,17 +106,26 @@ describe('a client’s goals', () => {
 
 describe('who may change and see goals', () => {
   /** Every change, tried by someone who may not. */
-  const refuses = async ({ clientId, add, coach, current, reached }: Awaited<ReturnType<typeof setup>>, as: Caller, error: string, check = coach.as) => {
+  const refuses = async (
+    { clientId, add, coach, current, reached }: Awaited<ReturnType<typeof setup>>,
+    as: Caller,
+    errors: { add: string; change: string; remove: string | null },
+    check = coach.as,
+  ) => {
     const [id] = (await check.query(api.goals.ofClient, { clientId }))!.current.map(({ id }) => id)
     const [done] = (await reached(check)).map(({ id }) => id)
-    await expect(add('X', undefined, as)).rejects.toThrow(error)
-    await expect(as.mutation(api.goals.update, { id: id!, text: 'X' })).rejects.toThrow(error)
-    await expect(as.mutation(api.goals.reach, { id: id!, date: '2027-01-10' })).rejects.toThrow(error)
-    await expect(as.mutation(api.goals.unreach, { id: done! })).rejects.toThrow(error)
-    await expect(as.mutation(api.goals.remove, { id: id! })).rejects.toThrow(error)
+    await expect(add('X', undefined, as)).rejects.toThrow(errors.add)
+    await expect(as.mutation(api.goals.update, { id: id!, text: 'X' })).rejects.toThrow(errors.change)
+    await expect(as.mutation(api.goals.reach, { id: id!, date: '2027-01-10' })).rejects.toThrow(errors.change)
+    await expect(as.mutation(api.goals.unreach, { id: done! })).rejects.toThrow(errors.change)
+    const removing = as.mutation(api.goals.remove, { id: id! })
+    if (errors.remove) await expect(removing).rejects.toThrow(errors.remove)
+    else expect(await removing).toBeNull()
     expect(await current(check)).toEqual(['Teraz'])
     expect(await reached(check)).toMatchObject([{ text: 'Osiągnięty' }])
   }
+  /** As if the goal weren't there. */
+  const NOT_THERE = { add: 'NOT_YOUR_CLIENT', change: 'GOAL_NOT_FOUND', remove: null }
   const withGoals = async () => {
     const all = await setup()
     const done = await all.add('Osiągnięty')
@@ -127,7 +136,7 @@ describe('who may change and see goals', () => {
 
   it('is not the client for changing: they only read', async () => {
     const all = await withGoals()
-    await refuses(all, all.client.as, 'NOT_ALLOWED')
+    await refuses(all, all.client.as, { add: 'NOT_ALLOWED', change: 'NOT_ALLOWED', remove: 'NOT_ALLOWED' })
     expect(await all.current(all.client.as)).toEqual(['Teraz'])
     expect(await all.reached(all.client.as)).toHaveLength(1)
   })
@@ -137,11 +146,15 @@ describe('who may change and see goals', () => {
     const { t, clientId, goals, reached } = all
     const others = [await signInAs(t, { role: 'coach' }), await signInAs(t, { role: 'client' })]
     for (const { as } of others) {
-      await refuses(all, as, 'NOT_YOUR_CLIENT')
+      await refuses(all, as, NOT_THERE)
       expect(await goals(as)).toBeNull()
       expect(await reached(as)).toEqual([])
     }
     expect(await t.query(api.goals.ofClient, { clientId })).toBeNull()
+    const { id } = (await goals())!.current[0]!
+    await expect(t.mutation(api.goals.update, { id, text: 'X' })).rejects.toThrow('GOAL_NOT_FOUND')
+    await expect(t.mutation(api.goals.remove, { id })).rejects.toThrow('NOT_SIGNED_IN')
+    expect(await all.current()).toEqual(['Teraz'])
     expect(await all.coach.as.query(api.goals.ofClient, { clientId: 'nobody' })).toBeNull()
   })
 
@@ -149,7 +162,7 @@ describe('who may change and see goals', () => {
     const all = await withGoals()
     const { coach, goals, reached, add, current } = all
     const next = await all.changeCoach()
-    await refuses(all, coach.as, 'NOT_YOUR_CLIENT', next.as)
+    await refuses(all, coach.as, NOT_THERE, next.as)
     expect(await goals(coach.as)).toBeNull()
     expect(await reached(coach.as)).toEqual([])
 

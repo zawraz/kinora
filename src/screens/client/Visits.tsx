@@ -22,7 +22,7 @@ import { useFailure, type Failures } from '../../lib/useFailure'
 import { useFocusAfterLeaving } from '../../lib/useFocusAfterLeaving'
 import { useOpenItem, withOpen } from '../../lib/useOpenItem'
 import { useToday } from '../../lib/useToday'
-import { isVisitGone, visitProblem } from '../../lib/visits'
+import { visitProblem } from '../../lib/visits'
 import { ClientHeader } from './ClientHeader'
 import { ClientNotFound } from './ClientNotFound'
 import { DoneHeadline, VisitSheet } from './VisitSheet'
@@ -235,14 +235,7 @@ function VisitsToChange({
           onRemove={() =>
             attempt({ about: open.id }, async () => {
               setSaid('')
-              await leave(open.id, async () => {
-                try {
-                  await remove({ id: open.id })
-                } catch (error) {
-                  // Deleted elsewhere already, which is as good.
-                  if (!isVisitGone(error)) throw error
-                }
-              })
+              await leave(open.id, () => remove({ id: open.id }))
               setSaid(t('visits.wasRemoved'))
             })
           }

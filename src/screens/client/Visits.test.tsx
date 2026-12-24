@@ -369,12 +369,9 @@ describe('changing a visit', () => {
     expect(done()).toHaveValue('Opis 1?')
   })
 
-  it('deletes after a second press, says so and moves the focus, also when it was deleted elsewhere', async () => {
+  it('deletes after a second press, says so and moves the focus', async () => {
     const { rerender } = render(show())
-    for (const [day, id, answer] of [
-      ['3 marca 2020', '3', null],
-      ['2 lutego 2020', '1', new ConvexError({ code: 'VISIT_NOT_FOUND' })],
-    ] as const) {
+    for (const [day, id] of [['3 marca 2020', '3'], ['2 lutego 2020', '1']] as const) {
       backend.mutate.mockClear()
       await userEvent.click(pencil(day))
       await userEvent.click(button(t('visits.remove')))
@@ -384,7 +381,6 @@ describe('changing a visit', () => {
       backend.mutate.mockImplementationOnce(async () => {
         backend.visits = (backend.visits as Visit[]).filter((each) => each.id !== id)
         rerender(show())
-        if (answer) throw answer
       })
       await userEvent.click(button(t('visits.remove')))
       expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('visits:remove', { id })

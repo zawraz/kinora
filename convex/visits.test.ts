@@ -72,7 +72,8 @@ describe('a client’s visits', () => {
 
     await coach.as.mutation(api.visits.remove, { id })
     expect((await list()).page).toEqual([])
-    await expect(coach.as.mutation(api.visits.remove, { id })).rejects.toThrow('VISIT_NOT_FOUND')
+    // Once more, such as from another device, is as good as done.
+    expect(await coach.as.mutation(api.visits.remove, { id })).toBeNull()
     await expect(coach.as.mutation(api.visits.update, { id, done: 'X' })).rejects.toThrow('VISIT_NOT_FOUND')
   })
 
@@ -139,17 +140,17 @@ describe('what the client gets', () => {
 
 describe('who may read and change visits', () => {
   /** Nothing to read in the coach's lists, and no change goes through. */
-  const refuses = async (all: Awaited<ReturnType<typeof setup>>, as: Caller, ids: Id<'visits'>[], errors: { add: string; change: string }) => {
+  const refuses = async (all: Awaited<ReturnType<typeof setup>>, as: Caller, ids: Id<'visits'>[], addError: string) => {
     const { t, clientId, add, list } = all
     const stored = () => t.run((ctx) => ctx.db.query('visits').collect())
     const before = await stored()
     expect((await list(as)).page).toEqual([])
     expect(await as.query(api.visits.last, { clientId })).toBeNull()
-    await expect(add({}, as)).rejects.toThrow(errors.add)
+    await expect(add({}, as)).rejects.toThrow(addError)
     for (const id of ids) {
-      await expect(as.mutation(api.visits.update, { id, done: 'X' })).rejects.toThrow(errors.change)
-      await expect(as.mutation(api.visits.update, { id, isPublic: true })).rejects.toThrow(errors.change)
-      await expect(as.mutation(api.visits.remove, { id })).rejects.toThrow(errors.change)
+      await expect(as.mutation(api.visits.update, { id, done: 'X' })).rejects.toThrow('VISIT_NOT_FOUND')
+      await expect(as.mutation(api.visits.update, { id, isPublic: true })).rejects.toThrow('VISIT_NOT_FOUND')
+      expect(await as.mutation(api.visits.remove, { id })).toBeNull()
     }
     expect(await stored()).toEqual(before)
   }
@@ -162,10 +163,10 @@ describe('who may read and change visits', () => {
   it('is not the client, who can’t tell a private visit from one that isn’t there', async () => {
     const all = await withVisits()
     const { coach, client, ids, clientId } = all
-    await refuses(all, client.as, ids, { add: 'NOT_ALLOWED', change: 'VISIT_NOT_FOUND' })
+    await refuses(all, client.as, ids, 'NOT_ALLOWED')
     expect(await client.as.query(api.visits.about, { clientId })).toBeNull()
 
-    const answer = (id: Id<'visits'>) => client.as.mutation(api.visits.remove, { id }).catch((error: unknown) => String(error))
+    const answer = (id: Id<'visits'>) => client.as.mutation(api.visits.update, { id, done: 'X' }).catch((error: unknown) => String(error))
     const whenPrivate = await answer(ids[1]!)
     await coach.as.mutation(api.visits.remove, { id: ids[1]! })
     expect(await answer(ids[1]!)).toBe(whenPrivate)
@@ -176,7 +177,7 @@ describe('who may read and change visits', () => {
     const { t, clientId, ids, listShared } = all
     for (const role of ['coach', 'client'] as const) {
       const { as } = await signInAs(t, { role })
-      await refuses(all, as, ids, { add: 'NOT_YOUR_CLIENT', change: 'VISIT_NOT_FOUND' })
+      await refuses(all, as, ids, 'NOT_YOUR_CLIENT')
       expect((await listShared(as)).page).toEqual([])
       expect(await as.query(api.visits.myLast, {})).toBeNull()
       expect(await as.query(api.visits.about, { clientId })).toBeNull()
@@ -191,7 +192,7 @@ describe('who may read and change visits', () => {
     await expect(t.mutation(api.visits.create, fields)).rejects.toThrow('NOT_YOUR_CLIENT')
     for (const id of ids) {
       await expect(t.mutation(api.visits.update, { id, isPublic: true })).rejects.toThrow('VISIT_NOT_FOUND')
-      await expect(t.mutation(api.visits.remove, { id })).rejects.toThrow('VISIT_NOT_FOUND')
+      await expect(t.mutation(api.visits.remove, { id })).rejects.toThrow('NOT_SIGNED_IN')
     }
     expect(texts(await all.list())).toEqual(['Prywatna', 'Publiczna'])
     expect(await all.coach.as.query(api.visits.about, { clientId: 'nobody' })).toBeNull()
@@ -201,13 +202,14 @@ describe('who may read and change visits', () => {
     const all = await withVisits()
     const { t, coach, client, clientId, ids, add, list, listShared } = all
     const next = await all.changeCoach()
-    await refuses(all, coach.as, ids, { add: 'NOT_YOUR_CLIENT', change: 'NOT_YOUR_CLIENT' })
+    await refuses(all, coach.as, ids, 'NOT_YOUR_CLIENT')
     expect((await list(next.as)).page).toEqual([])
     expect(await next.as.query(api.visits.last, { clientId })).toBeNull()
     for (const id of ids) {
       await expect(next.as.mutation(api.visits.update, { id, isPublic: true })).rejects.toThrow('VISIT_NOT_FOUND')
-      await expect(next.as.mutation(api.visits.remove, { id })).rejects.toThrow('VISIT_NOT_FOUND')
+      expect(await next.as.mutation(api.visits.remove, { id })).toBeNull()
     }
+    expect(await t.run((ctx) => ctx.db.query('visits').collect())).toHaveLength(2)
 
     await add({ date: '2026-12-20', done: 'Nowa', isPublic: true }, next.as)
     expect(texts(await list(next.as))).toEqual(['Nowa'])
