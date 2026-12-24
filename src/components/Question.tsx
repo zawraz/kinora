@@ -12,7 +12,7 @@ export function ChoiceQuestion<T extends string>({
   isEven = false,
   isOnWhite = false,
 }: {
-  icon: ComponentType<{ className?: string }>
+  icon?: ComponentType<{ className?: string }>
   label: string
   /** A line under the answers. */
   hint?: string
@@ -28,7 +28,7 @@ export function ChoiceQuestion<T extends string>({
   return (
     <div role="group" aria-label={label} aria-describedby={hint && hintId} className="flex flex-col gap-2">
       <span aria-hidden className="flex items-center gap-2 font-semibold md:text-xl">
-        <Icon className="size-5 flex-none md:size-6" />
+        {Icon && <Icon className="size-5 flex-none md:size-6" />}
         {label}
       </span>
       <div className={isEven ? 'grid grid-cols-2 gap-2 sm:grid-cols-4' : 'flex flex-wrap gap-2'}>

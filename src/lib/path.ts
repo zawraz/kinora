@@ -40,6 +40,8 @@ export const REVIEWS = '/reviews'
 /** The client's own weekly report, and all they have sent. */
 export const REPORT = '/report'
 export const EARLIER_REPORTS = '/report/earlier'
+/** All the client's own remarks, current and settled. */
+export const REMARKS = '/remarks'
 const CLIENT = '/clients/'
 const JOIN = '/join/'
 const TRAINING = '/trainings/'
@@ -56,6 +58,7 @@ const CLIENT_PAGES = {
   // About the rounds of the plan, and what comes after them.
   review: 'plan',
   report: 'about',
+  remarks: 'about',
 } as const satisfies Record<string, 'about' | 'plan' | 'comments'>
 export type ClientPageName = keyof typeof CLIENT_PAGES
 export type ClientPart = (typeof CLIENT_PAGES)[ClientPageName]

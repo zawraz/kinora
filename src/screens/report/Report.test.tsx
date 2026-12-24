@@ -18,6 +18,7 @@ vi.mock('convex/react', () => ({
 const ANSWERS = {
   wellbeing: 'good', recovery: 'mostly', sleepDuration: 7, sleepQuality: 'deep', diet: 'fullDiet', water: 2, digestion: 'fine',
 }
+const CLIENT = 'u2' as Id<'users'>
 let person = 0
 /** Each test has a client of its own, as an unsent report is kept. */
 const show = () => render(<Report clientId={`client${person}` as Id<'users'>} />)
@@ -120,15 +121,15 @@ it('is closed from Thursday to Saturday, also when only the server knows', async
 
 it('is due on the main screen until it is sent or its time is over, and only with a coach', async () => {
   const due = () => screen.queryByText(t('report.due'))
-  const { rerender } = render(<WeekAndBody hasCoach />)
+  const { rerender } = render(<WeekAndBody clientId={CLIENT} hasCoach />)
   expect(due()).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: new RegExp(t('report.title')) }))
   expect(window.location.pathname).toBe('/report')
 
-  rerender(<WeekAndBody hasCoach={false} />)
+  rerender(<WeekAndBody clientId={CLIENT} hasCoach={false} />)
   expect(due()).not.toBeInTheDocument()
   backend.mine = { report: { answers: ANSWERS, digestionDetails: null, remark: null }, last: null }
-  rerender(<WeekAndBody hasCoach />)
+  rerender(<WeekAndBody clientId={CLIENT} hasCoach />)
   expect(due()).not.toBeInTheDocument()
   backend.mine = { report: null, last: null }
   at('2027-01-14T00:00')

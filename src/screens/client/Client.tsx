@@ -1,5 +1,5 @@
 import { useQuery } from 'convex/react'
-import { CircleAlert, ClipboardList } from 'lucide-react'
+import { CircleAlert, ClipboardList, MessageCircle } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
@@ -12,10 +12,12 @@ import { formatWeek, today, weekStart } from '../../lib/dates'
 import { clientPath, goTo, HOME, openPart, type ClientPart } from '../../lib/path'
 import { hasTrainings } from '../../lib/plan'
 import type { ClientPage } from '../../lib/progress'
+import { remarkCount } from '../../lib/remarks'
 import { useKept } from '../../lib/useKept'
 import { NewPlan } from '../NewPlan'
 import { ClientPicker } from '../PreparedPlan'
 import { ClientHeader } from './ClientHeader'
+import { ClientNotFound } from './ClientNotFound'
 import { ClientComments } from './Comments'
 import { Plan } from './Plan'
 import { PreparedNotice } from './PreparedNotice'
@@ -28,16 +30,7 @@ export function Client({ id, part }: { id: string; part: ClientPart }) {
   const client = useKept(useQuery(api.trainings.ofClient, { clientId: id, weekStart: week, step }))
 
   if (client === undefined) return <Message>{t('backend.connecting')}</Message>
-  if (client === null) {
-    return (
-      <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-4 p-6 text-lg md:max-w-xl md:text-2xl">
-        <p>{t('client.notFound')}</p>
-        <Button look="quiet" onClick={() => goTo(HOME)}>
-          {t('client.back')}
-        </Button>
-      </main>
-    )
-  }
+  if (client === null) return <ClientNotFound onBack={() => goTo(HOME)} />
 
   return (
     <main
@@ -64,6 +57,24 @@ export function Client({ id, part }: { id: string; part: ClientPart }) {
 function About({ clientId }: { clientId: string }) {
   const { t } = useTranslation()
   const worse = useQuery(api.reports.newest, { clientId })?.worse.length ?? 0
+  const remarks = useQuery(api.comments.currentCount, { clientId }) ?? { new: 0, current: 0 }
+  const remarksBadge =
+    remarks.new > 0 ? (
+      <Badge
+        icon={MessageCircle}
+        count={remarkCount(remarks.new)}
+        label={t('remarks.newCount', { number: remarkCount(remarks.new) })}
+        isDark
+      />
+    ) : (
+      remarks.current > 0 && (
+        <Badge
+          icon={MessageCircle}
+          count={remarkCount(remarks.current)}
+          label={t('remarks.currentCount', { number: remarkCount(remarks.current) })}
+        />
+      )
+    )
 
   return (
     <section className="flex flex-col gap-4">
@@ -75,6 +86,13 @@ function About({ clientId }: { clientId: string }) {
           badge={worse > 0 && <Badge icon={CircleAlert} count={worse} label={t('report.worseCount', { number: worse })} isDark />}
           isUrgent={worse > 0}
           onOpen={() => openPart(clientPath(clientId, 'report'))}
+        />
+        <WayIn
+          icon={MessageCircle}
+          title={t('remarks.title')}
+          badge={remarksBadge}
+          isUrgent={remarks.new > 0}
+          onOpen={() => openPart(clientPath(clientId, 'remarks'))}
         />
       </WaysIn>
     </section>

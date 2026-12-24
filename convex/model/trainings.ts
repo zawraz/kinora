@@ -64,6 +64,7 @@ const MAY = {
   complete: ['client'],
   comment: ['client'],
   reply: ['coach'],
+  settle: ['coach', 'client'],
   fillReport: ['client'],
 } satisfies Record<string, readonly Role[]>
 export type TrainingAction = keyof typeof MAY

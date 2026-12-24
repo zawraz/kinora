@@ -40,7 +40,7 @@ export function ClientHome({ id, firstName }: { id: Id<'users'>; firstName: stri
           )}
           <ReviewToast />
         </div>
-        {coach && <WeekAndBody hasCoach />}
+        {coach && <WeekAndBody clientId={id} hasCoach />}
       </main>
     )
   }
@@ -65,7 +65,7 @@ export function ClientHome({ id, firstName }: { id: Id<'users'>; firstName: stri
         <ReviewToast />
         {page && <Plan client={page} onShow={setStep} />}
       </div>
-      {page && <WeekAndBody hasCoach={!!coach} />}
+      {page && <WeekAndBody clientId={id} hasCoach={!!coach} />}
     </main>
   )
 }

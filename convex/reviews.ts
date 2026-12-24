@@ -215,7 +215,7 @@ export const progress = query({
 
 /**
  * The coach is done reviewing: a step, or how things are going so far without one. The client gets
- * the remarks along with what was changed, and nothing they wrote is new any more.
+ * the remarks along with what was changed, and nothing they wrote about the trainings is new any more.
  */
 export const finish = mutation({
   args: { clientId: v.id('users'), stepId: v.optional(v.id('finishedSteps')), text: v.string() },

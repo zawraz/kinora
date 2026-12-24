@@ -670,3 +670,33 @@ describe('the weekly report', () => {
     expect(screen.getByText('Marek')).toBeInTheDocument()
   })
 })
+
+describe('the remarks', () => {
+  it('are opened from the client’s main screen, and are below the client for the coach', async () => {
+    vi.stubGlobal('scrollTo', () => {})
+    signedInAs('client')
+    backend.queries['coachings:coach'] = { name: 'Jan' }
+    backend.queries['comments:currentCount'] = { new: 1, current: 2 }
+    backend.queries['comments:remarksOf'] = { name: 'Ola', firstName: 'Ola', current: 0, settled: 0 }
+    window.history.replaceState(null, '', '/')
+    const { unmount, rerender } = render(<App online />)
+    // Whether they are new is only for the coach.
+    const way = screen.getByRole('button', { name: new RegExp(`^${t('remarks.title')}.*${t('remarks.currentCount', { number: 2 })}`) })
+    expect(way).toHaveClass('bg-card-a')
+    backend.queries['comments:currentCount'] = { new: 1, current: 200 }
+    rerender(<App online />)
+    expect(way).toHaveTextContent(/200\+$/)
+    await userEvent.click(way)
+    expect(window.location.pathname).toBe('/remarks')
+    expect(screen.getByRole('heading', { level: 1, name: t('remarks.title') })).toBeInTheDocument()
+    unmount()
+
+    signedInAs('coach')
+    backend.queries['comments:remarksOf'] = { name: 'Marek', firstName: 'Marek', current: 0, settled: 0 }
+    window.history.replaceState(null, '', '/clients/u2/remarks')
+    render(<App online />)
+    expect(screen.getByRole('heading', { level: 1, name: t('remarks.title') })).toBeInTheDocument()
+    expect(screen.getByText('Marek')).toBeInTheDocument()
+    vi.unstubAllGlobals()
+  })
+})
