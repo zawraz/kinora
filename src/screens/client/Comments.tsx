@@ -46,6 +46,7 @@ export function Comments({
   const create = useMutation(api.comments.create)
   const reply = useMutation(api.comments.reply)
   const markRead = useMutation(api.comments.markRead)
+  const { save: read, state: reading } = useSaving((id: Id<'comments'>) => markRead({ id }))
   const write = (next: Writing | null) => {
     setWriting(next)
     onWriting?.(next !== null)
@@ -67,6 +68,7 @@ export function Comments({
   return (
     <section className="flex max-w-3xl flex-col gap-4">
       <h3 className="text-xl font-bold md:text-2xl">{t('comments.title')}</h3>
+      {reading === 'failed' && <Alert>{t('client.failed')}</Alert>}
       {threads.length > 0 && (
         <ul className="flex flex-col gap-4">
           {threads.map((thread) => (
@@ -81,7 +83,7 @@ export function Comments({
                       <TextButton onClick={() => write({ kind: 'reply', id: thread.id })}>{t('comments.reply')}</TextButton>
                     )}
                     {thread.isNew && (
-                      <TextButton onClick={() => void markRead({ id: thread.id })}>{t('comments.markRead')}</TextButton>
+                      <TextButton onClick={() => void read(thread.id)}>{t('comments.markRead')}</TextButton>
                     )}
                   </>
                 ),

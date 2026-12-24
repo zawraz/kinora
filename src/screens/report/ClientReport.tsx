@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import { addDays } from '../../../convex/model/dates'
-import { ANSWER_NAMES, changesOf, type AnswerName } from '../../../convex/model/reports'
+import { changesOf, worseOf, type AnswerName } from '../../../convex/model/reports'
 import { ChangeBadge } from '../../components/ChangeBadge'
 import { FoldingBlock } from '../../components/FoldingBlock'
 import { Message } from '../../components/Message'
@@ -116,7 +116,7 @@ function Week({
 
   const before = reportOf(addDays(week, -7))
   const changes = before ? changesOf(report.answers, before.answers) : {}
-  const worse = ANSWER_NAMES.filter((name) => changes[name] === 'worse')
+  const worse = worseOf(changes)
   const from = addDays(week, -7 * (WEEKS_SHOWN - 1))
   const shown = reports.filter(({ weekStart }) => weekStart >= from && weekStart <= week)
 

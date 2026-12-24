@@ -82,13 +82,15 @@ export function changesOf(now: ReportAnswers, before: ReportAnswers): AnswerChan
   )
 }
 
+/** The answers that got worse, in the order of the report. */
+export const worseOf = (changes: AnswerChanges) => ANSWER_NAMES.filter((name) => changes[name] === 'worse')
+
 /**
  * The two answers a client's card shows: those that got worse first, in the order of the report, and
  * what is left goes to fitness.
  */
 export function cardAnswers(changes: AnswerChanges): AnswerName[] {
-  const worse = ANSWER_NAMES.filter((name) => changes[name] === 'worse')
-  return [...new Set([...worse, ...REPORT_TOPICS[0].answers])].slice(0, 2)
+  return [...new Set([...worseOf(changes), ...REPORT_TOPICS[0].answers])].slice(0, 2)
 }
 
 /**

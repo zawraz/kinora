@@ -2,7 +2,6 @@ import { ConvexError, v } from 'convex/values'
 import { mutation, query } from './_generated/server'
 import { checkDate } from './model/dates'
 import {
-  ANSWER_NAMES,
   checkAnswers,
   checkDetails,
   checkRemark,
@@ -13,6 +12,7 @@ import {
   reportOf,
   vAnswerName,
   vReportAnswers,
+  worseOf,
 } from './model/reports'
 import { clientOf, clientOfCoach, requireTrainingClient } from './model/trainings'
 import { currentUser, requireUser } from './model/users'
@@ -73,7 +73,7 @@ export const newest = query({
     const newest = await newestReport(ctx, access.client._id, args.weekStart)
     if (!newest) return null
     const { report, changes } = newest
-    return { weekStart: report.weekStart, worse: ANSWER_NAMES.filter((name) => changes[name] === 'worse') }
+    return { weekStart: report.weekStart, worse: worseOf(changes) }
   },
 })
 

@@ -707,6 +707,16 @@ describe('comments', () => {
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('comments:reply', { to: 'c1', text: 'Mniej kg' })
   })
 
+  it('says when one under an exercise could not be marked as read', async () => {
+    backend.comments = [{ ...MESSAGE, id: 'c1', isNew: true, replies: [] }]
+    backend.mutate.mockRejectedValue(new Error('offline'))
+    showPage([{ id: 't1', name: 'A', color: 'a', hasComments: true, exercises: [{ ...RDL, hasComments: true }] }])
+    await userEvent.click(button(/^RDL.*Są komentarze/))
+    await userEvent.click(button(t('comments.markRead')))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('comments:markRead', { id: 'c1' })
+    expect(await sheet().findByRole('alert')).toHaveTextContent(t('client.failed'))
+  })
+
   it('changes and deletes one’s own message', async () => {
     backend.comments = [{ ...MESSAGE, id: 'c1', replies: [REPLY] }]
     showPage([{ id: 't1', name: 'A', color: 'a', hasComments: true, exercises: [] }])
