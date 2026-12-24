@@ -25,6 +25,7 @@ import { ClientComments } from './Comments'
 import { ClientGoalsNow } from './Goals'
 import { Plan } from './Plan'
 import { PreparedNotice } from './PreparedNotice'
+import { ClientLastVisit } from './Visits'
 
 /** A client as their coach sees them, one part of the navigation at a time. */
 export function Client({ id, part }: { id: string; part: ClientPart }) {
@@ -55,6 +56,7 @@ export function Client({ id, part }: { id: string; part: ClientPart }) {
           <About clientId={client.id} week={week} />
           <Blocks>
             <ClientGoalsNow clientId={client.id} />
+            <ClientLastVisit clientId={client.id} />
           </Blocks>
         </>
       )}

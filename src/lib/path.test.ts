@@ -5,7 +5,7 @@ describe('the addresses of a client', () => {
   it('open About without a page, and each page by its own', () => {
     expect(clientPath('u2')).toBe('/clients/u2')
     expect(openedClient('/clients/u2')).toEqual({ id: 'u2', page: 'about' })
-    for (const page of ['plan', 'comments', 'review', 'report', 'remarks', 'goals'] as const) {
+    for (const page of ['plan', 'comments', 'review', 'report', 'remarks', 'goals', 'visits'] as const) {
       expect(clientPath('u2', page)).toBe(`/clients/u2/${page}`)
       expect(openedClient(`/clients/u2/${page}`)).toEqual({ id: 'u2', page })
     }

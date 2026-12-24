@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Id } from '../../convex/_generated/dataModel'
 import { api } from '../../convex/_generated/api'
+import { Blocks } from '../components/Block'
 import { Page } from '../components/Page'
 import { Title } from '../components/Title'
 import { currentLanguage } from '../i18n'
@@ -12,6 +13,7 @@ import { useKept } from '../lib/useKept'
 import { useToday } from '../lib/useToday'
 import { GoalsNow } from './client/Goals'
 import { Plan } from './client/Plan'
+import { LastVisit } from './client/Visits'
 import { ReviewToast } from './ReviewToast'
 import { WeekAndBody } from './WeekAndBody'
 
@@ -44,8 +46,13 @@ export function ClientHome({ id, firstName }: { id: Id<'users'>; firstName: stri
           <ReviewToast />
         </div>
         {coach && <WeekAndBody clientId={id} hasCoach />}
-        {/* Without a coach there is no one to tell anything, but the goals are still theirs. */}
-        {coach === null && <GoalsNow clientId={id} />}
+        {/* Without a coach there is no one to tell anything, but the goals and the visits are still theirs. */}
+        {coach === null && (
+          <Blocks>
+            <GoalsNow clientId={id} />
+            <LastVisit />
+          </Blocks>
+        )}
       </main>
     )
   }

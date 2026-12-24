@@ -1,36 +1,72 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
+
+/** The item the focus was on, and its place in the list. */
+type Watched = { id: string; place: number; isLeaving: boolean }
 
 /**
- * For a list whose items leave it with the button that was pressed: the keyboard focus then goes to
- * the item that takes the place, else to the last one, else to what is shown without any (`rest`),
- * unless it has moved on. Each `<li>` needs `data-id` and, like `rest`, `tabIndex={-1}`.
+ * For a list whose items leave it, or move in it, with the button that has the keyboard focus, which
+ * is then lost. Each `<li>` needs `data-id` and, like `rest`, `tabIndex={-1}`.
+ *
+ * - `leave` is for a change after which the item is gone: the focus goes to the item that takes the
+ *   place, else to the last one, else to what is shown without any (`rest`).
+ * - `keep` is for closing the form of an item: a change may move the item, now or a moment later, and
+ *   the focus stays on its button with `data-opener`. When the item is gone, it is as with `leave`.
+ *
+ * Neither takes the focus from where it has moved on to.
  */
 export function useFocusAfterLeaving<Rest extends HTMLElement>() {
   const list = useRef<HTMLUListElement>(null)
   const rest = useRef<Rest>(null)
-  /** The item about to leave, and its place in the list. */
-  const leaving = useRef<{ id: string; place: number } | null>(null)
+  const watched = useRef<Watched | null>(null)
   const itemOf = (id: string) => list.current?.querySelector<HTMLElement>(`:scope > [data-id="${id}"]`)
+  const watch = (id: string, isLeaving: boolean) => {
+    const item = itemOf(id)
+    watched.current = { id, place: item ? [...list.current!.children].indexOf(item) : 0, isLeaving }
+  }
 
   /** Runs the change after which the item will be gone. */
   const leave = async (id: string, change: () => Promise<unknown>) => {
-    const item = itemOf(id)
-    leaving.current = { id, place: item ? [...list.current!.children].indexOf(item) : 0 }
+    watch(id, true)
     try {
       await change()
     } catch (error) {
-      leaving.current = null
+      watched.current = null
       throw error
     }
   }
-  // The answer to the change comes before the list without the item, so this waits for that.
+  /** Call it when the item's form closes. */
+  const keep = (id: string) => {
+    // One that is being deleted is watched already.
+    if (watched.current?.id !== id || !watched.current.isLeaving) watch(id, false)
+  }
+
+  // The answer to the change may come before the list with it, so this waits for that.
   useLayoutEffect(() => {
-    if (!leaving.current || itemOf(leaving.current.id)) return
+    if (!watched.current) return
+    const { id, place, isLeaving } = watched.current
+    const item = itemOf(id)
+    if (item && isLeaving) return
+    if (!item) watched.current = null
+    if (document.activeElement !== document.body) return
     const items = list.current?.children
-    const near = items?.[leaving.current.place] ?? items?.[items.length - 1] ?? rest.current
-    leaving.current = null
-    if (document.activeElement === document.body) (near as HTMLElement | null)?.focus({ preventScroll: true })
+    const near = item
+      ? (item.querySelector('[data-opener]') ?? item)
+      : (items?.[place] ?? items?.[items.length - 1] ?? rest.current)
+    ;(near as HTMLElement | null)?.focus({ preventScroll: true })
   })
 
-  return { list, rest, itemOf, leave }
+  // Whatever the person does next, the focus is where they want it.
+  useEffect(() => {
+    const release = () => {
+      if (!watched.current?.isLeaving) watched.current = null
+    }
+    document.addEventListener('pointerdown', release, true)
+    document.addEventListener('keydown', release, true)
+    return () => {
+      document.removeEventListener('pointerdown', release, true)
+      document.removeEventListener('keydown', release, true)
+    }
+  }, [])
+
+  return { list, rest, itemOf, leave, keep }
 }

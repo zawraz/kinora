@@ -233,6 +233,15 @@ describe('a goal deleted elsewhere', () => {
     expect(field()).toHaveValue('Cel 2!')
   })
 
+  it('leaves the focus on the next one when its form is closed', async () => {
+    const { rerender } = render(<ClientGoals clientId={id} />)
+    await userEvent.click(button(t('goals.change', { name: 'Cel 2' })))
+    have([goal('3', 3), goal('1', 1)])
+    rerender(<ClientGoals clientId={id} />)
+    await userEvent.click(button(t('client.cancel')))
+    expect(box('Cel 1').closest('li')).toHaveFocus()
+  })
+
   it('is said to be gone when it is ticked off or unticked', async () => {
     render(<ClientGoals clientId={id} />)
     for (const name of ['Cel 2', 'Cel 0']) {

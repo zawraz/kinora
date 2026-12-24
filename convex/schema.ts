@@ -9,6 +9,7 @@ import { vReportAnswers } from './model/reports'
 import { vRole } from './model/roles'
 import { vPlanChange } from './model/planChanges'
 import { vExerciseFields, vOwnInPlan, vSet, vTrainingColor } from './model/trainings'
+import { vVisitKind } from './model/visits'
 
 const inTraining = {
   trainingId: v.id('trainings'),
@@ -248,4 +249,23 @@ export default defineSchema({
     reachedOn: v.optional(v.string()),
     reachedAt: v.optional(v.number()),
   }).index('by_clientId_and_reachedAt', ['clientId', 'reachedAt']),
+
+  // What a coach did with a client at one consultation or massage. A private one, and `next` of any,
+  // are only for the coach who wrote them: `convex/visits.ts` never sends the client either.
+  visits: defineTable({
+    clientId: v.id('users'),
+    /** Who wrote it. */
+    coachId: v.id('users'),
+    /** The day it took place, `YYYY-MM-DD`. */
+    date: v.string(),
+    kind: vVisitKind,
+    /** What was done. */
+    done: v.string(),
+    /** For next time; missing when there is nothing. */
+    next: v.optional(v.string()),
+    /** Whether the client sees it. */
+    isPublic: v.boolean(),
+  })
+    .index('by_coachId_and_clientId_and_date', ['coachId', 'clientId', 'date'])
+    .index('by_clientId_and_isPublic_and_date', ['clientId', 'isPublic', 'date']),
 })

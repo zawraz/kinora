@@ -779,3 +779,42 @@ describe('the goals', () => {
     expect(marked.some((each) => each.hasAttribute('aria-current'))).toBe(true)
   })
 })
+
+describe('the visits', () => {
+  const VISIT = { date: '2026-12-01', kind: 'massage', done: 'Rozluźnione plecy' }
+
+  it('have the last public one on the client’s main screen, with a coach and without one, and a page', async () => {
+    for (const coach of [{ name: 'Jan' }, null]) {
+      signedInAs('client')
+      backend.queries['coachings:coach'] = coach
+      backend.queries['visits:myLast'] = VISIT
+      window.history.replaceState(null, '', '/')
+      const { unmount } = render(<App online />)
+      expect(screen.getByText(/Rozluźnione plecy/)).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: t('visits.all') }))
+      expect(window.location.pathname).toBe('/visits')
+      expect(screen.getByRole('heading', { level: 1, name: t('visits.yours') })).toBeInTheDocument()
+      unmount()
+    }
+  })
+
+  it('leave no trace on the client’s main screen without a public one', () => {
+    signedInAs('client')
+    backend.queries['coachings:coach'] = { name: 'Jan' }
+    backend.queries['visits:myLast'] = null
+    render(<App online />)
+    expect(screen.queryByText(t('visits.last'))).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: t('visits.all') })).not.toBeInTheDocument()
+  })
+
+  it('are below the client for the coach, with About marked', () => {
+    signedInAs('coach')
+    backend.queries['coachings:clients'] = [{ id: 'u2', name: 'Marek' }]
+    backend.queries['visits:about'] = { id: 'u2', name: 'Marek', firstName: 'Marek' }
+    window.history.replaceState(null, '', '/clients/u2/visits')
+    render(<App online />)
+    expect(screen.getByRole('heading', { level: 1, name: t('visits.title') })).toBeInTheDocument()
+    const marked = screen.getAllByRole('button', { name: t('client.parts.about') })
+    expect(marked.some((each) => each.hasAttribute('aria-current'))).toBe(true)
+  })
+})

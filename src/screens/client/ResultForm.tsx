@@ -3,6 +3,7 @@ import { X } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
+import { EARLIEST_DATE } from '../../../convex/model/dates'
 import { MAX_AMOUNT, MAX_KG, MAX_SETS } from '../../../convex/model/trainings'
 import { Button } from '../../components/Button'
 import { Field, WithUnit } from '../../components/Field'
@@ -67,6 +68,7 @@ export function ResultForm({ exercise, result, onDone }: { exercise: Exercise; r
           label={t('client.date')}
           type="date"
           value={date}
+          min={result && result.date < EARLIEST_DATE ? result.date : EARLIEST_DATE}
           max={today()}
           onChange={(event) => setDate(event.target.value)}
           required
