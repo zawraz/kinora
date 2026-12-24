@@ -16,7 +16,7 @@ import { QuantityName } from '../components/Quantity'
 import { Title } from '../components/Title'
 import { currentLanguage } from '../i18n'
 import { formatDay, formatFullDay, today, weekStart } from '../lib/dates'
-import { clientPath, goBack, goTo, HOME } from '../lib/path'
+import { clientPath, goBack, goTo, HOME, openPart } from '../lib/path'
 import { hasTrainings } from '../lib/plan'
 import { changeOf, nameOf, pointsOf, quantitiesOf } from '../lib/progress'
 import { useIsPhone } from '../lib/useIsPhone'
@@ -88,7 +88,7 @@ export function Review({ clientId, onDone = () => goTo(HOME) }: { clientId: stri
         <PreparedNotice client={client} />
         {client.draft === null && <NewPlan clientId={pending.id} hasPlan={hasPlan} />}
         {hasPlan && (
-          <Button look="quiet" className="md:self-start" onClick={() => goTo(clientPath(pending.id))}>
+          <Button look="quiet" className="md:self-start" onClick={() => openPart(clientPath(pending.id, 'plan'))}>
             {t('review.changePlan')}
           </Button>
         )}

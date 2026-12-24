@@ -24,12 +24,15 @@ export function Deck({
   label,
   cards,
   start,
+  isLow = false,
   footer,
 }: {
   label: string
   cards: DeckCard[]
   /** The card to open on. When it changes to another card, the deck goes there. */
   start: number
+  /** For a screen with more around the deck: the cards can get lower before the page scrolls. */
+  isLow?: boolean
   footer?: (place: number) => ReactNode
 }) {
   const scroller = useRef<HTMLDivElement>(null)
@@ -85,7 +88,7 @@ export function Deck({
 
   return (
     // The deck reaches the window's edges: `--edge` is the page's own padding, which it undoes.
-    <div className="flex min-h-0 flex-1 flex-col gap-4 [--edge:1.5rem] md:[--edge:3rem]">
+    <div className="flex flex-1 flex-col gap-4 [--edge:1.5rem] md:[--edge:3rem]">
       <div role="group" aria-label={label} className="flex gap-1.5">
         {cards.map(({ key, short, name, isDone }, index) => {
           const isHere = index === shown
@@ -122,7 +125,8 @@ export function Deck({
       <div
         ref={scroller}
         onScroll={onScroll}
-        className="-mx-(--edge) flex min-h-[24rem] flex-1 snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        // Its own height counts for nothing, so a long training scrolls instead of making the page taller.
+        className={`-mx-(--edge) flex flex-[1_1_0px] snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${isLow ? 'min-h-[17rem]' : 'min-h-[24rem]'}`}
       >
         <div aria-hidden className="w-[calc(var(--edge)-0.75rem)] flex-none" />
         {cards.map(({ key, name, content }, index) => (

@@ -4,23 +4,23 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import { Button } from '../../components/Button'
 import { Message } from '../../components/Message'
-import { Title } from '../../components/Title'
 import { currentLanguage } from '../../i18n'
 import { formatWeek, today, weekStart } from '../../lib/dates'
-import { goBack } from '../../lib/path'
+import { goTo, HOME, type ClientPart } from '../../lib/path'
 import { hasTrainings } from '../../lib/plan'
+import type { ClientPage } from '../../lib/progress'
 import { useKept } from '../../lib/useKept'
 import { NewPlan } from '../NewPlan'
 import { ClientPicker } from '../PreparedPlan'
-import { NewComments } from './Comments'
+import { ClientHeader } from './ClientHeader'
+import { ClientComments } from './Comments'
 import { Plan } from './Plan'
 import { PreparedNotice } from './PreparedNotice'
 
-/** A client as their coach sees them: the week on the body map, and every training with its progress. */
-export function Client({ id }: { id: string }) {
+/** A client as their coach sees them, one part of the navigation at a time. */
+export function Client({ id, part }: { id: string; part: ClientPart }) {
   const { t } = useTranslation()
   const week = weekStart(today())
-  const [isCopying, setIsCopying] = useState(false)
   const [step, setStep] = useState<string>()
   const client = useKept(useQuery(api.trainings.ofClient, { clientId: id, weekStart: week, step }))
 
@@ -29,40 +29,68 @@ export function Client({ id }: { id: string }) {
     return (
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-4 p-6 text-lg md:max-w-xl md:text-2xl">
         <p>{t('client.notFound')}</p>
-        <Button look="quiet" onClick={goBack}>
+        <Button look="quiet" onClick={() => goTo(HOME)}>
           {t('client.back')}
         </Button>
       </main>
     )
   }
 
+  return (
+    <main
+      className={`mx-auto flex w-full max-w-[100rem] flex-1 flex-col gap-6 p-6 md:gap-8 md:px-12 min-[150rem]:max-w-[132rem] ${
+        // On a phone the plan is as tall as the room for it, so that only the training scrolls.
+        part === 'plan'
+          ? 'max-lg:h-[calc(100dvh-var(--spacing-header)-var(--footer))] max-lg:flex-none max-lg:gap-3 max-lg:overflow-y-auto max-lg:py-3'
+          : ''
+      }`}
+    >
+      <ClientHeader
+        name={client.name}
+        text={t('client.week', { week: formatWeek(week, currentLanguage()) })}
+        onBack={() => goTo(HOME)}
+      />
+      {part === 'about' && (
+        <section className="flex flex-col gap-4">
+          <h2 className="text-2xl font-bold md:text-3xl">{t('client.parts.about')}</h2>
+          <p className="text-lg">{t('client.aboutEmpty')}</p>
+        </section>
+      )}
+      {part === 'plan' && <CurrentPlan client={client} onShow={setStep} />}
+      {part === 'comments' && <ClientComments clientId={client.id} />}
+    </main>
+  )
+}
+
+/** What the client trains now, and what is prepared for them or still has to be. */
+function CurrentPlan({ client, onShow }: { client: ClientPage; onShow: (step: string) => void }) {
+  const { t } = useTranslation()
+  const [isCopying, setIsCopying] = useState(false)
   // Nothing repeats by itself: after the last step the client waits for the coach.
   const needsPlan = !hasTrainings(client) || client.current === null
 
   return (
-    <main className="mx-auto flex w-full max-w-[100rem] flex-1 min-[150rem]:max-w-[132rem] flex-col gap-6 p-6 md:gap-8 md:px-12">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <Title>{client.name ?? t('home.noName')}</Title>
-          <p className="pt-1 text-lg md:text-2xl">{t('client.week', { week: formatWeek(week, currentLanguage()) })}</p>
-        </div>
-        <div className="flex flex-wrap gap-3">
-          {hasTrainings(client) && (
-            <Button look="quiet" onClick={() => setIsCopying(true)}>
-              {t('plans.copy')}
-            </Button>
-          )}
-          <Button look="quiet" onClick={goBack}>
-            {t('client.back')}
-          </Button>
-        </div>
-      </div>
+    <>
       <PreparedNotice client={client} />
       {needsPlan && client.draft === null && client.next === null && (
         <NewPlan clientId={client.id} hasPlan={hasTrainings(client)} />
       )}
-      <NewComments clientId={client.id} />
-      <Plan client={client} onShow={setStep} />
+      <Plan
+        client={client}
+        onShow={onShow}
+        heading={{
+          title: t('client.parts.plan'),
+          action: hasTrainings(client) && (
+            <Button
+              look="quiet"
+              className="flex-none max-md:min-h-11 max-md:px-3 max-md:text-base md:min-h-12! md:text-lg!"
+              onClick={() => setIsCopying(true)}
+            >
+              {t('plans.copy')}
+            </Button>
+          ),
+        }}
+      />
       {isCopying && (
         <ClientPicker
           title={t('plans.copy')}
@@ -70,6 +98,6 @@ export function Client({ id }: { id: string }) {
           onClose={() => setIsCopying(false)}
         />
       )}
-    </main>
+    </>
   )
 }

@@ -1,10 +1,10 @@
-import { useMutation, useQuery } from 'convex/react'
+import { useMutation, usePaginatedQuery, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { api } from '../../../convex/_generated/api'
-import { MAX_COMMENT, MAX_REPLIES } from '../../../convex/model/comments'
+import { MAX_COMMENT, MAX_EARLIER_COUNTED, MAX_REPLIES } from '../../../convex/model/comments'
 import type { Role } from '../../../convex/model/roles'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
@@ -42,8 +42,6 @@ export function Comments({
   const [writing, setWriting] = useState<Writing | null>(null)
   const create = useMutation(api.comments.create)
   const reply = useMutation(api.comments.reply)
-  const update = useMutation(api.comments.update)
-  const remove = useMutation(api.comments.remove)
   const markRead = useMutation(api.comments.markRead)
   const write = (next: Writing | null) => {
     setWriting(next)
@@ -56,22 +54,7 @@ export function Comments({
 
   const show = (message: Message, label: string, warning: string, answer?: ReactNode) =>
     isOpen('change', message.id) ? (
-      <div className="flex flex-col gap-4">
-        <CommentForm
-          label={label}
-          initial={message.text}
-          onSave={(text) => update({ id: message.id, text })}
-          onDone={close}
-        />
-        <Remove
-          label={t('comments.remove')}
-          warning={warning}
-          onRemove={async () => {
-            await remove({ id: message.id })
-            close()
-          }}
-        />
-      </div>
+      <ChangeForm message={message} label={label} warning={warning} onDone={close} />
     ) : (
       <MessageText message={message} onChange={() => write({ kind: 'change', id: message.id })}>
         {answer}
@@ -136,6 +119,90 @@ export function Comments({
   )
 }
 
+/** Everything the client wrote, for their coach: what is new first, then the rest with the replies. */
+export function ClientComments({ clientId }: { clientId: string }) {
+  const { t } = useTranslation()
+  const fresh = useQuery(api.comments.fresh, { clientId })
+  const count = useQuery(api.comments.earlierCount, { clientId })
+  return (
+    <>
+      <NewComments clientId={clientId} />
+      <EarlierComments clientId={clientId} count={count ?? 0} />
+      {fresh?.length === 0 && count === 0 && (
+        <section className="flex flex-col gap-4">
+          <h2 className="text-2xl font-bold md:text-3xl">{t('comments.title')}</h2>
+          <p className="text-lg">{t('comments.none')}</p>
+        </section>
+      )}
+    </>
+  )
+}
+
+/** How many earlier comments come at a time. */
+const EARLIER_AT_ONCE = 10
+
+/** What the coach has answered or marked as read, newest first. They can still change their replies. */
+function EarlierComments({ clientId, count }: { clientId: string; count: number }) {
+  const { t } = useTranslation()
+  const { results, status, loadMore } = usePaginatedQuery(
+    api.comments.earlier,
+    { clientId },
+    { initialNumItems: EARLIER_AT_ONCE },
+  )
+  const [changed, setChanged] = useState<Id<'comments'> | null>(null)
+  // Those shown may all be gone while there are older ones to load.
+  if (status === 'LoadingFirstPage' || (results.length === 0 && status === 'Exhausted')) return null
+  // They are counted only so far; past that the button has no number.
+  const left = count < MAX_EARLIER_COUNTED ? count - results.length : 0
+
+  return (
+    <section className="flex flex-col gap-4">
+      <h2 className="text-2xl font-bold md:text-3xl">{t('comments.earlier')}</h2>
+      <ul className="flex max-w-3xl flex-col gap-5">
+        {results.map(({ training, exercise, replies, canChange, ...comment }) => (
+          <li key={comment.id} className="flex flex-col gap-2">
+            <Subject training={training} exercise={exercise} />
+            <MessageText message={comment} />
+            {replies.length > 0 && (
+              <ul aria-label={t('comments.replies')} className="flex flex-col gap-2 pl-6 md:pl-10">
+                {replies.map((reply) => (
+                  <li key={reply.id}>
+                    {changed === reply.id ? (
+                      <ChangeForm
+                        message={reply}
+                        label={t('comments.yourReply')}
+                        warning={t('comments.removeWarning')}
+                        onDone={() => setChanged(null)}
+                      />
+                    ) : (
+                      <MessageText message={reply} onChange={canChange ? () => setChanged(reply.id) : undefined} />
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
+        ))}
+      </ul>
+      {status !== 'Exhausted' && (
+        <Button
+          look="quiet"
+          className="md:self-start"
+          disabled={status !== 'CanLoadMore'}
+          onClick={() => loadMore(EARLIER_AT_ONCE)}
+        >
+          {left > 0 ? t('comments.moreLeft', { number: left }) : t('comments.more')}
+        </Button>
+      )}
+    </section>
+  )
+}
+
+/** Where a comment was written: the training, and the exercise if it was about one. */
+function Subject({ training, exercise }: { training: string; exercise: string | null }) {
+  return <p className="font-semibold wrap-anywhere">{exercise ? `${training}, ${exercise}` : training}</p>
+}
+
 /**
  * What the client wrote that the coach hasn't answered or marked as read, from anywhere in their
  * trainings. Nothing when there is none.
@@ -156,7 +223,7 @@ export function NewComments({ clientId }: { clientId: string }) {
       <ul className="flex max-w-3xl flex-col gap-3">
         {comments.map(({ id, training, exercise, canReply, ...comment }) => (
           <li key={id} className="flex flex-col gap-3">
-            <p className="font-semibold wrap-anywhere">{exercise ? `${training}, ${exercise}` : training}</p>
+            <Subject training={training} exercise={exercise} />
             <MessageText message={{ id, ...comment, isMine: false }}>
               {canReply && <TextButton onClick={() => setReplyTo(id)}>{t('comments.reply')}</TextButton>}
               <TextButton onClick={() => void read(id)}>{t('comments.markRead')}</TextButton>
@@ -187,7 +254,7 @@ function MessageText({ message, onChange, children }: { message: Message; onChan
         </time>
       </p>
       <p className="text-lg whitespace-pre-wrap wrap-anywhere">{text}</p>
-      {(isMine || children) && (
+      {((isMine && onChange) || children) && (
         <div className="flex flex-wrap gap-x-4">
           {children}
           {isMine && onChange && <TextButton onClick={onChange}>{t('comments.change')}</TextButton>}
@@ -206,6 +273,36 @@ function TextButton({ onClick, children }: { onClick: () => void; children: Reac
     >
       {children}
     </button>
+  )
+}
+
+/** Changes or deletes one's own message. */
+function ChangeForm({
+  message: { id, text },
+  label,
+  warning,
+  onDone,
+}: {
+  message: Message
+  label: string
+  warning: string
+  onDone: () => void
+}) {
+  const { t } = useTranslation()
+  const update = useMutation(api.comments.update)
+  const remove = useMutation(api.comments.remove)
+  return (
+    <div className="flex flex-col gap-4">
+      <CommentForm label={label} initial={text} onSave={(text) => update({ id, text })} onDone={onDone} />
+      <Remove
+        label={t('comments.remove')}
+        warning={warning}
+        onRemove={async () => {
+          await remove({ id })
+          onDone()
+        }}
+      />
+    </div>
   )
 }
 

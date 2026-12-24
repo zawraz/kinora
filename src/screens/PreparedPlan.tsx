@@ -105,7 +105,7 @@ function Preparing({
                   onLeave(false)
                   throw error
                 }
-                goTo(client ? clientPath(client.id) : PLANS, { replace: true })
+                goTo(client ? clientPath(client.id, 'plan') : PLANS, { replace: true })
               }}
             />
           </ActionBar>
@@ -145,7 +145,7 @@ function Confirm({
       onLeave(false)
       throw error
     }
-    goTo(clientPath(clientId), { replace: true })
+    goTo(clientPath(clientId, 'plan'), { replace: true })
   })
   // Only one week of a periodized plan is here, and it may be an empty one.
   const isEmpty =

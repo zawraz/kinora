@@ -212,5 +212,6 @@ export default defineSchema({
     newFrom: v.optional(v.id('users')),
   })
     .index('by_trainingId_and_exerciseId_and_replyTo', ['trainingId', 'exerciseId', 'replyTo'])
-    .index('by_newFrom', ['newFrom']),
+    .index('by_newFrom', ['newFrom'])
+    .index('by_authorId_and_replyTo_and_newFrom', ['authorId', 'replyTo', 'newFrom']),
 })

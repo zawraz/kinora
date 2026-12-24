@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { api } from './_generated/api'
+import type { Id } from './_generated/dataModel'
+import { MAX_EARLIER_COUNTED } from './model/comments'
 import { setupTest, signInAs } from './test.setup'
 
 const FIELDS = { name: 'RDL', sets: 3, measure: 'reps', target: '', note: '', bodyParts: [] } as const
@@ -113,5 +115,98 @@ describe('comments', () => {
     ).rejects.toThrow('EXERCISE_NOT_FOUND')
     const replyId = await coach.as.mutation(api.comments.reply, { to: await comment('A'), text: 'B' })
     await expect(coach.as.mutation(api.comments.reply, { to: replyId, text: 'C' })).rejects.toThrow('NOT_A_COMMENT')
+  })
+})
+
+describe('a client’s earlier comments', () => {
+  const page = (numItems: number, cursor: string | null = null) => ({ numItems, cursor })
+
+  it('are what the coach has answered or read, newest first, with the replies', async () => {
+    const { coach, client, trainingId, exerciseId } = await setup()
+    const clientId = client.userId
+    const write = (text: string, on: object = {}) =>
+      client.as.mutation(api.comments.create, { trainingId, text, ...on })
+    const answered = await write('A', { exerciseId })
+    const read = await write('B')
+    await write('C')
+    await coach.as.mutation(api.comments.reply, { to: answered, text: 'D' })
+    await coach.as.mutation(api.comments.markRead, { id: read })
+
+    const first = await coach.as.query(api.comments.earlier, { clientId, paginationOpts: page(1) })
+    expect(first.page).toMatchObject([{ id: read, text: 'B', training: 'A', exercise: null, replies: [], canChange: true }])
+    const second = await coach.as.query(api.comments.earlier, { clientId, paginationOpts: page(5, first.continueCursor) })
+    expect(second).toMatchObject({
+      isDone: true,
+      page: [{ id: answered, authorName: 'Marek', exercise: 'RDL', replies: [{ text: 'D', isMine: true }] }],
+    })
+    expect(await coach.as.query(api.comments.earlierCount, { clientId })).toBe(2)
+
+    // Still there to read once the training is out of the plan, but closed to changes.
+    await coach.as.mutation(api.trainings.remove, { id: trainingId })
+    const { page: left } = await coach.as.query(api.comments.earlier, { clientId, paginationOpts: page(5) })
+    expect(left).toMatchObject([{ canChange: false }, { canChange: false, replies: [{ isMine: true }] }])
+  })
+
+  it('come once each, also when one is read between two pages', async () => {
+    const { coach, client, trainingId } = await setup()
+    const clientId = client.userId
+    const ids: Id<'comments'>[] = []
+    for (const text of ['1', '2', '3', '4', '5', '6']) {
+      ids.push(await client.as.mutation(api.comments.create, { trainingId, text }))
+    }
+    const read = (text: string) => coach.as.mutation(api.comments.markRead, { id: ids[Number(text) - 1]! })
+    for (const text of ['1', '3', '4', '6']) await read(text)
+    const load = async (paginationOpts: ReturnType<typeof page> & { endCursor?: string }) => {
+      const loaded = await coach.as.query(api.comments.earlier, { clientId, paginationOpts })
+      return { texts: loaded.page.map(({ text }) => text), next: loaded.continueCursor }
+    }
+    const first = await load(page(2))
+    expect(first.texts).toEqual(['6', '4'])
+    // One belongs among those already loaded, the other among those to come.
+    await read('5')
+    await read('2')
+    expect((await load(page(5, first.next))).texts).toEqual(['3', '2', '1'])
+    // The app keeps the first page up to where the second one starts.
+    expect((await load({ ...page(2), endCursor: first.next })).texts).toEqual(['6', '5', '4'])
+  })
+
+  it('are counted only so far', async () => {
+    const { t, coach, client, trainingId } = await setup()
+    await t.run(async (ctx) => {
+      for (let index = 0; index <= MAX_EARLIER_COUNTED; index++) {
+        await ctx.db.insert('comments', { trainingId, authorId: client.userId, text: String(index) })
+      }
+    })
+    expect(await coach.as.query(api.comments.earlierCount, { clientId: client.userId })).toBe(MAX_EARLIER_COUNTED)
+  })
+
+  it('are for the current coach only', async () => {
+    const { t, coach, client, trainingId } = await setup()
+    const clientId = client.userId
+    const id = await client.as.mutation(api.comments.create, { trainingId, text: 'A' })
+    await coach.as.mutation(api.comments.reply, { to: id, text: 'B' })
+    const next = await signInAs(t, { role: 'coach' })
+    const stranger = await signInAs(t, { role: 'client' })
+    const seen = async (who: Pick<typeof t, 'query'>) => [
+      (await who.query(api.comments.earlier, { clientId, paginationOpts: page(5) })).page.length,
+      await who.query(api.comments.earlierCount, { clientId }),
+    ]
+    expect(await seen(coach.as)).toEqual([1, 1])
+    for (const who of [next.as, stranger.as, client.as, t]) expect(await seen(who)).toEqual([0, 0])
+
+    await t.run(async (ctx) => {
+      await ctx.db.patch('coachings', (await ctx.db.query('coachings').unique())!._id, { endedAt: 1 })
+      await ctx.db.insert('coachings', { coachId: next.userId, clientId })
+    })
+    expect(await seen(coach.as)).toEqual([0, 0])
+    const { page: shown } = await next.as.query(api.comments.earlier, { clientId, paginationOpts: page(5) })
+    // The former coach's reply stays theirs.
+    expect(shown).toMatchObject([{ replies: [{ authorName: 'Ola', isMine: false }] }])
+  })
+
+  it('are none for an address that is no client', async () => {
+    const { coach } = await setup()
+    expect(await coach.as.query(api.comments.earlier, { clientId: 'nope', paginationOpts: page(5) })).toMatchObject({ page: [], isDone: true })
+    expect(await coach.as.query(api.comments.earlierCount, { clientId: 'nope' })).toBe(0)
   })
 })
