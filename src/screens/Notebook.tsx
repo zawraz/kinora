@@ -9,7 +9,6 @@ import { MAX_ITEM } from '../../convex/model/notebook'
 import { Alert } from '../components/Alert'
 import { Block } from '../components/Block'
 import { Field } from '../components/Field'
-import { Remove } from '../components/Remove'
 import { Said } from '../components/Said'
 import { TickRow } from '../components/TickRow'
 import { useArmed } from '../lib/armed'
@@ -18,7 +17,6 @@ import { useFailure, type Failures } from '../lib/useFailure'
 import { useFocusAfterLeaving } from '../lib/useFocusAfterLeaving'
 import { useOpenItem } from '../lib/useOpenItem'
 import { useSaving } from '../lib/useSaving'
-import { useWhileHere } from '../lib/useWhileHere'
 import { NameSheet } from './NameSheet'
 
 type Item = NonNullable<FunctionReturnType<typeof api.notebook.mine>>['items'][number]
@@ -107,17 +105,24 @@ function Items({
         />
       )}
       {open && (
-        <ItemSheet
+        <NameSheet
           key={open.id}
+          title={t('notebook.changeTitle')}
+          label={t('notebook.text')}
           initial={open.text}
+          maxLength={MAX_ITEM}
+          problemOf={(error) => notebookProblem(error, t)}
           onSave={(text) => attempt({ about: open.id }, () => update({ id: open.id, text }))}
-          onRemove={() =>
-            attempt({ about: open.id }, async () => {
-              onSay('')
-              await leave(open.id, () => remove({ id: open.id }))
-              onSay(t('notebook.wasRemoved'))
-            })
-          }
+          remove={{
+            label: t('notebook.remove'),
+            warning: t('notebook.removeWarning'),
+            onRemove: () =>
+              attempt({ about: open.id }, async () => {
+                onSay('')
+                await leave(open.id, () => remove({ id: open.id }))
+                onSay(t('notebook.wasRemoved'))
+              }),
+          }}
           onClose={() => {
             keep(open.id)
             setChanged(null)
@@ -220,41 +225,5 @@ function NewItem({ attempt, failureAt, onSay }: { onSay: (text: string) => void 
       </form>
       {failure && <Alert>{failure}</Alert>}
     </>
-  )
-}
-
-/** The form for changing an item, which can also be deleted there. */
-function ItemSheet({
-  initial,
-  onSave,
-  onRemove,
-  onClose,
-}: {
-  initial: string
-  onSave: (text: string) => Promise<unknown>
-  onRemove: () => Promise<unknown>
-  onClose: () => void
-}) {
-  const { t } = useTranslation()
-  const close = useWhileHere(onClose)
-  return (
-    <NameSheet
-      title={t('notebook.changeTitle')}
-      label={t('notebook.text')}
-      initial={initial}
-      maxLength={MAX_ITEM}
-      problemOf={(error) => notebookProblem(error, t)}
-      onSave={onSave}
-      onClose={onClose}
-    >
-      <Remove
-        label={t('notebook.remove')}
-        warning={t('notebook.removeWarning')}
-        onRemove={async () => {
-          await onRemove()
-          close()
-        }}
-      />
-    </NameSheet>
   )
 }

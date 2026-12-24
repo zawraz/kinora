@@ -61,7 +61,7 @@ export function ClientGoals({ clientId }: { clientId: string }) {
           <ReachedToUntick clientId={id} {...failures} onSay={setSaid} />
         </Block>
       </Blocks>
-      {isAdding && <NewGoal clientId={id} {...failures} onClose={() => setIsAdding(false)} />}
+      {isAdding && <NewGoal clientId={id} {...failures} onSay={setSaid} onClose={() => setIsAdding(false)} />}
     </Page>
   )
 }
@@ -107,7 +107,7 @@ export function ClientGoalsNow({ clientId }: { clientId: Id<'users'> }) {
       <Said text={said} />
       <GoalsToTick goals={goals.current} {...failures} onSay={setSaid} />
       <AllGoals path={clientPath(clientId, 'goals')} />
-      {isAdding && <NewGoal clientId={clientId} {...failures} onClose={() => setIsAdding(false)} />}
+      {isAdding && <NewGoal clientId={clientId} {...failures} onSay={setSaid} onClose={() => setIsAdding(false)} />}
     </Block>
   )
 }
@@ -141,11 +141,27 @@ function AllGoals({ path }: { path: string }) {
 const Count = ({ number }: { number: number }) =>
   number > 0 && <strong className="flex-none text-xl font-extrabold">{number}</strong>
 
-function NewGoal({ clientId, attempt, onClose }: { clientId: Id<'users'>; onClose: () => void } & Failures) {
+function NewGoal({
+  clientId,
+  attempt,
+  onSay,
+  onClose,
+}: {
+  clientId: Id<'users'>
+  onSay: (text: string) => void
+  onClose: () => void
+} & Failures) {
+  const { t } = useTranslation()
   const create = useMutation(api.goals.create)
   return (
     <GoalSheet
-      onSave={(text) => attempt({ about: 'new' }, () => create({ clientId, text, date: today() }))}
+      onSave={(text) =>
+        attempt({ about: 'new' }, async () => {
+          onSay('')
+          await create({ clientId, text, date: today() })
+          onSay(t('notebook.added', { name: text.trim() }))
+        })
+      }
       onClose={onClose}
     />
   )

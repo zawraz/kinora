@@ -48,6 +48,19 @@ it('closed before the answer, it neither passes it on nor closes the one opened 
   expect(screen.getByLabelText('Nazwa')).toHaveValue('B')
 })
 
+it('takes no typing while it is saving, which would be lost, and keeps the focus', async () => {
+  const { promise, reject } = Promise.withResolvers<string>()
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  render(<NameSheet title="Plan" label="Nazwa" onSave={() => promise} onClose={() => {}} />)
+  const field = screen.getByLabelText('Nazwa')
+  await userEvent.type(field, 'A{Enter}B')
+  expect(field).toHaveValue('A')
+  expect(field).toHaveFocus()
+  await act(async () => reject(new Error('offline')))
+  await userEvent.type(field, 'C')
+  expect(field).toHaveValue('AC')
+})
+
 it('is the same for a training, saved, added or removed', async () => {
   const remove = t('client.removeTraining')
   for (const [training, name, presses] of [

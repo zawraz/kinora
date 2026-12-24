@@ -37,7 +37,8 @@ export function useFocusAfterLeaving<Rest extends HTMLElement>() {
     try {
       await change()
     } catch (error) {
-      watched.current = null
+      // Another item may be watched by now.
+      if (watched.current?.id === id) watched.current = null
       throw error
     }
     if (mayStay && watched.current?.id === id) {
