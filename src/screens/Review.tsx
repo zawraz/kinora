@@ -88,7 +88,7 @@ export function Review({ clientId, onDone = () => goTo(HOME) }: { clientId: stri
         <PreparedNotice client={client} />
         {client.draft === null && <NewPlan clientId={pending.id} hasPlan={hasPlan} />}
         {hasPlan && (
-          <Button look="quiet" className="md:self-start" onClick={() => goTo(clientPath(pending.id))}>
+          <Button look="quiet" className="md:self-start" onClick={() => goTo(clientPath(pending.id, 'plan'))}>
             {t('review.changePlan')}
           </Button>
         )}

@@ -49,7 +49,7 @@ it('gives a draft to its client, now or after the plan they have', async () => {
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Plan dla: Marek')
   await userEvent.click(button(t('plans.confirm')))
   expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('programs:confirm', { id: 'p1', start: 'now', today: today() })
-  expect(window.location.pathname).toBe('/clients/u2')
+  expect(window.location.pathname).toBe('/clients/u2/plan')
   unmount()
   open({ isClientBusy: true })
   await userEvent.click(button(t('plans.startAfter')))

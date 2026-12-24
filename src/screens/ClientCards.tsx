@@ -30,7 +30,7 @@ import { BadgeLine, TipBadge } from '../components/Badge'
 import { Button } from '../components/Button'
 import { Choice } from '../components/Choice'
 import { upAndDownInOneColumn } from '../lib/dragging'
-import { clientPath, goTo, reviewPath } from '../lib/path'
+import { clientPath, goTo, type ClientPageName } from '../lib/path'
 import { useOpenTip } from '../lib/useOpenTip'
 import { useSaving } from '../lib/useSaving'
 import { ClientSettings } from './ClientSettings'
@@ -256,7 +256,7 @@ function ClientCard({
           look={isUrgent ? 'dark' : 'quiet'}
           className={`relative z-10 mt-auto min-h-12! py-2 ${isUrgent ? '' : 'bg-signal!'}`}
           aria-label={t('home.actionOf', { action: t(action.label), name })}
-          onClick={() => goTo(action.path(id))}
+          onClick={() => goTo(clientPath(id, action.page))}
         >
           {t(action.label)}
         </Button>
@@ -268,12 +268,12 @@ function ClientCard({
 
 /** The button for a card's most important badge, and where it leads. */
 const ACTIONS = {
-  plan: { label: 'home.actions.plan', path: clientPath },
-  noPlan: { label: 'home.actions.plan', path: clientPath },
-  week: { label: 'home.actions.week', path: clientPath },
-  review: { label: 'home.actions.review', path: reviewPath },
-  comments: { label: 'home.actions.comments', path: clientPath },
-} as const satisfies Record<Kind, { label: string; path: (id: string) => string }>
+  plan: { label: 'home.actions.plan', page: 'plan' },
+  noPlan: { label: 'home.actions.plan', page: 'plan' },
+  week: { label: 'home.actions.week', page: 'plan' },
+  review: { label: 'home.actions.review', page: 'review' },
+  comments: { label: 'home.actions.comments', page: 'comments' },
+} as const satisfies Record<Kind, { label: string; page: ClientPageName }>
 
 /** An icon with a figure beside it. A screen reader says `says`, which has the word for the icon. */
 function Figure({ icon: Icon, says, shows }: { icon: LucideIcon; says: string; shows: ReactNode }) {

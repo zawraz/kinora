@@ -5,6 +5,8 @@ import { checkText } from './trainings'
 
 /** The newest comments on one exercise or training that a screen shows. */
 export const MAX_COMMENTS_SHOWN = 50
+/** How far a client's earlier comments are counted. */
+export const MAX_EARLIER_COUNTED = 200
 export const MAX_REPLIES = 20
 export const MAX_COMMENT = 1000
 
@@ -38,6 +40,16 @@ export async function newComments(ctx: QueryCtx, clientId: Id<'users'>): Promise
     .withIndex('by_newFrom', (q) => q.eq('newFrom', clientId))
     .take(MAX_COMMENTS_SHOWN)
 }
+
+/** What a client wrote that their coach has replied to or marked as read, newest first. */
+export const earlierComments = (ctx: QueryCtx, clientId: Id<'users'>) =>
+  ctx.db
+    .query('comments')
+    // Only clients write comments, and only about their own trainings.
+    .withIndex('by_authorId_and_replyTo_and_newFrom', (q) =>
+      q.eq('authorId', clientId).eq('replyTo', undefined).eq('newFrom', undefined),
+    )
+    .order('desc')
 
 export function checkComment(text: string): string {
   const trimmed = checkText(text, MAX_COMMENT)

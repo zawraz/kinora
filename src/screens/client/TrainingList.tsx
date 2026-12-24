@@ -34,16 +34,21 @@ export type Open =
   | { kind: 'newTraining' }
   | { kind: 'comments'; id: Id<'trainings'> }
 
+export type Heading = { title: string; action?: ReactNode }
+
 /** A plan's cycle and trainings. The coach changes them here, the client starts one. */
 export function TrainingList({
   plan,
   onShow,
+  heading,
   deck,
   bar,
 }: {
   plan: PlanView
   /** Shows another step of the plan. */
   onShow: (step: string) => void
+  /** What the list is called, with a button beside it. Without one it is only "Trainings", hidden above a deck. */
+  heading?: Heading
   /** On a phone: the trainings as a deck to swipe through, ending with the week's card. */
   deck?: { week: ReactNode; summary: Summary | null }
   /** The screen's bar of buttons, given the button that adds a training (if one can be added), to put among them. */
@@ -79,8 +84,15 @@ export function TrainingList({
   )
 
   return (
-    <section className={`flex min-w-0 flex-1 flex-col gap-4 ${deck ? 'min-h-0' : ''}`}>
-      <h2 className={deck ? 'sr-only' : 'text-2xl font-bold md:text-3xl'}>{t('client.trainings')}</h2>
+    <section className="flex min-w-0 flex-1 flex-col gap-4">
+      {heading ? (
+        <div className="flex items-center justify-between gap-4">
+          <h2 className="min-w-0 text-2xl font-bold md:text-3xl">{heading.title}</h2>
+          {heading.action}
+        </div>
+      ) : (
+        <h2 className={deck ? 'sr-only' : 'text-2xl font-bold md:text-3xl'}>{t('client.trainings')}</h2>
+      )}
       {(hasTrainings(plan) || isPrepared(plan)) && <CycleBar plan={plan} isCompact={!!deck} />}
       <StepPicker plan={plan} onShow={onShow} />
       {trainings.length === 0 && (
@@ -147,7 +159,7 @@ function TrainingDeck({
     const coming = trainings[next]
     return coming && hasActions(coming, step) && <TrainingActions training={coming} step={step} isNamed />
   }
-  return <Deck label={t('client.trainings')} cards={cards} start={start} footer={isClient ? footer : undefined} />
+  return <Deck label={t('client.trainings')} cards={cards} start={start} isLow={!isClient} footer={isClient ? footer : undefined} />
 }
 
 /** Whether the footer has anything to say about a training. */

@@ -38,23 +38,37 @@ export const SETTINGS = '/settings'
 export const PLANS = '/plans'
 export const REVIEWS = '/reviews'
 const CLIENT = '/clients/'
-const REVIEW = '/review'
 const JOIN = '/join/'
 const TRAINING = '/trainings/'
 
-/** A client's page, for their coach. */
-export const clientPath = (id: string) => `${CLIENT}${id}`
+/**
+ * A client's pages, for their coach, by the last part of the address (none for `about`), each with
+ * the part of the navigation it belongs to. A page opened from About is added here with `about`, and
+ * in `App`; the address and the navigation then work by themselves.
+ */
+const CLIENT_PAGES = {
+  about: 'about',
+  plan: 'plan',
+  comments: 'comments',
+  // About the rounds of the plan, and what comes after them.
+  review: 'plan',
+} as const satisfies Record<string, 'about' | 'plan' | 'comments'>
+export type ClientPageName = keyof typeof CLIENT_PAGES
+export type ClientPart = (typeof CLIENT_PAGES)[ClientPageName]
 
-/** The client whose page an address is; null on any other screen. */
-export const clientId = (path: string) =>
-  (path.startsWith(CLIENT) && !path.endsWith(REVIEW) && path.slice(CLIENT.length)) || null
+/** One of a client's pages, for their coach. */
+export const clientPath = (id: string, page: ClientPageName = 'about') =>
+  page === 'about' ? `${CLIENT}${id}` : `${CLIENT}${id}/${page}`
 
-/** A review of a client's progress, for their coach. */
-export const reviewPath = (id: string) => `${CLIENT}${id}${REVIEW}`
+/** The client and the page an address is of; null on any other screen. An unknown page is About. */
+export function openedClient(path: string): { id: string; page: ClientPageName } | null {
+  if (!path.startsWith(CLIENT)) return null
+  const [id, page = ''] = path.slice(CLIENT.length).split('/')
+  return id ? { id, page: Object.hasOwn(CLIENT_PAGES, page) ? (page as ClientPageName) : 'about' } : null
+}
 
-/** The client whose review an address is; null on any other screen. */
-export const reviewedClientId = (path: string) =>
-  (path.startsWith(CLIENT) && path.endsWith(REVIEW) && path.slice(CLIENT.length, -REVIEW.length)) || null
+/** The part of the client's navigation a page belongs to. */
+export const partOf = (page: ClientPageName): ClientPart => CLIENT_PAGES[page]
 
 /** A plan the coach is preparing: a template, or one for a client. */
 export const planPath = (id: string) => `${PLANS}/${id}`

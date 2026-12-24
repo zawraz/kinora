@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { getFunctionName, type FunctionReference } from 'convex/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -19,6 +19,7 @@ const backend = vi.hoisted(() => ({
 vi.mock('convex/react', () => ({
   useConvexAuth: () => backend.auth,
   useQuery: (query: FunctionReference<'query'>) => backend.queries[getFunctionName(query)],
+  usePaginatedQuery: () => ({ results: [], status: 'Exhausted', loadMore: () => {} }),
   useMutation: (mutation: FunctionReference<'mutation'>) => {
     const name = getFunctionName(mutation)
     return name === 'users:chooseRole' ? backend.chooseRole : (args: unknown) => backend.mutate(name, args)
@@ -74,6 +75,7 @@ beforeEach(() => {
   backend.signIn.mockReset().mockResolvedValue({ status: 'redirect' })
   backend.signOut.mockReset()
   vi.spyOn(console, 'error').mockImplementation(() => {})
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   window.history.replaceState(null, '', '/')
 })
 
@@ -233,7 +235,7 @@ it('ranks the badges on a card and gives a button only to the most important one
   expect(badge).toHaveAttribute('aria-expanded', 'false')
 
   await userEvent.click(cardOf('Ola').getByRole('button', { name: `${t('home.actions.comments')}: Ola` }))
-  expect(window.location.pathname).toBe('/clients/u5')
+  expect(window.location.pathname).toBe('/clients/u5/comments')
 })
 
 it('prepares a plan for someone who hasn’t joined yet', async () => {
@@ -249,14 +251,16 @@ it('prepares a plan for someone who hasn’t joined yet', async () => {
 
 it('has a pane for coaches with a list of clients, which folds away and can be only icons', async () => {
   signedInAs('coach')
-  backend.queries['coachings:clients'] = [{ id: 'u2', name: 'Marek' }]
+  backend.queries['coachings:clients'] = [{ id: 'u2', name: 'Marek' }, { id: 'u3', name: 'Ewa' }]
   const { unmount } = render(<App online />)
   const pane = () => within(screen.getAllByRole('navigation', { name: t('nav.title') })[0]!)
   await userEvent.click(pane().getByRole('button', { name: t('nav.open') }))
   await userEvent.click(pane().getByRole('button', { name: 'Marek' }))
   expect(window.location.pathname).toBe('/clients/u2')
   await userEvent.click(pane().getByRole('button', { name: t('nav.clientList') }))
-  expect(pane().queryByRole('button', { name: 'Marek' })).not.toBeInTheDocument()
+  // The open client stays, with their parts.
+  expect(pane().getByRole('button', { name: 'Marek' })).toBeInTheDocument()
+  expect(pane().queryByRole('button', { name: 'Ewa' })).not.toBeInTheDocument()
   await userEvent.click(pane().getByRole('button', { name: t('home.invite') }))
   expect(window.location.pathname).toBe('/invite')
   // Open or closed, it stays as it was left.
@@ -542,6 +546,79 @@ describe('a coach’s clients', () => {
     expect(screen.getByText(t('client.notFound'))).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: t('client.back') }))
     expect(await screen.findByRole('button', { name: 'Marek' })).toBeInTheDocument()
+  })
+
+  it('leads from a card’s button to the part it is about', async () => {
+    backend.queries['coachings:board'] = [
+      card('u2', 'Marek', { step: null }),
+      card('u3', 'Ewa', { hasPlan: false }),
+      card('u4', 'Jan', { isStepEmpty: true }),
+    ]
+    for (const [name, action, id] of [['Marek', 'plan', 'u2'], ['Ewa', 'plan', 'u3'], ['Jan', 'week', 'u4']] as const) {
+      const { unmount } = render(<App online />)
+      await userEvent.click(screen.getByRole('button', { name: `${t(`home.actions.${action}`)}: ${name}` }))
+      expect(window.location.pathname).toBe(`/clients/${id}/plan`)
+      unmount()
+      window.history.replaceState(null, '', '/')
+    }
+  })
+
+  describe('has a navigation of its own', () => {
+    const pane = () => within(screen.getAllByRole('navigation')[0]!)
+    const footer = () => within(screen.getAllByRole('navigation')[1]!)
+    const COUNTED = 'Komentarze, czeka: 2'
+    beforeEach(() => {
+      localStorage.setItem('kinora:pane', 'open')
+      backend.queries['coachings:clients'] = [{ id: 'u2', name: 'Marek' }, { id: 'u3', name: 'Ewa' }]
+      backend.queries['comments:fresh'] = [{ id: 'c1' }, { id: 'c2' }]
+      window.history.replaceState(null, '', '/clients/u2')
+    })
+
+    it('in the pane, under their name, among the usual items', async () => {
+      render(<App online />)
+      const parts = () => within(pane().getByRole('list', { name: 'Marek' }))
+      const names = () => parts().getAllByRole('button').map((each) => each.getAttribute('aria-label') ?? each.textContent)
+      expect(names()).toEqual([t('client.parts.about'), t('client.parts.plan'), COUNTED])
+      expect(parts().getByRole('button', { name: t('client.parts.about') })).toHaveAttribute('aria-current', 'page')
+      for (const name of ['Marek', 'Ewa', t('plans.title')]) expect(pane().getByRole('button', { name })).toBeInTheDocument()
+
+      await userEvent.click(parts().getByRole('button', { name: COUNTED }))
+      expect(window.location.pathname).toBe('/clients/u2/comments')
+      expect(parts().getByRole('button', { name: COUNTED })).toHaveAttribute('aria-current', 'page')
+      window.history.back()
+      await waitFor(() => expect(window.location.pathname).toBe('/clients/u2'))
+      expect(parts().getByRole('button', { name: t('client.parts.about') })).toHaveAttribute('aria-current', 'page')
+    })
+
+    it('as icons with names when the pane is folded', async () => {
+      render(<App online />)
+      await userEvent.click(pane().getByRole('button', { name: t('nav.close') }))
+      const plan = within(pane().getByRole('list', { name: 'Marek' })).getByRole('button', { name: t('client.parts.plan') })
+      expect(plan).toHaveAttribute('title', t('client.parts.plan'))
+      expect(plan).toHaveTextContent('')
+      await userEvent.click(plan)
+      expect(window.location.pathname).toBe('/clients/u2/plan')
+    })
+
+    it('alone in the footer of a phone, until going back to all clients', async () => {
+      render(<App online />)
+      const names = () => footer().getAllByRole('button').map((each) => each.getAttribute('aria-label') ?? each.textContent)
+      expect(names()).toEqual([t('client.parts.about'), t('nav.plan'), COUNTED])
+      await userEvent.click(footer().getByRole('button', { name: t('nav.plan') }))
+      expect(window.location.pathname).toBe('/clients/u2/plan')
+      // Not to About, where the browser's own button leads.
+      await userEvent.click(screen.getByRole('button', { name: t('client.back') }))
+      expect(window.location.pathname).toBe('/')
+      expect(names()).toContain(t('nav.clients'))
+    })
+
+    it('also during a review, which is about the plan', () => {
+      backend.queries['reviews:pending'] = null
+      window.history.replaceState(null, '', '/clients/u2/review')
+      render(<App online />)
+      expect(footer().getByRole('button', { name: t('nav.plan') })).toHaveAttribute('aria-current', 'true')
+      expect(footer().getByRole('button', { name: t('client.parts.about') })).not.toHaveAttribute('aria-current')
+    })
   })
 
   it('is not for clients', () => {

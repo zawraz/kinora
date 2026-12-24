@@ -58,9 +58,15 @@ A coach's **invitation** is a link (`/join/<code>`) shown as text and as a QR co
 
 ## Training
 
-Coaches move around with a pane beside the page, which folds to icons, or a footer on a phone (`src/components/CoachNav.tsx`). `.app-frame` in `src/index.css` leaves room for it.
+Coaches move around with a pane beside the page, which folds to icons, or a footer on a phone (`src/components/CoachNav.tsx`). `.app-frame` in `src/index.css` leaves room for it. While a client is open, their three parts are in it too; on a phone they replace the usual items.
 
-A coach opens a client from their list, at `/clients/<id>`: the week on a body map, and the client's trainings with the progress in every exercise. They change the plan and enter results there.
+A coach opens a client from their list, one part at a time:
+
+- **About**, at `/clients/<id>`.
+- **Current plan**, at `/clients/<id>/plan`: the client's trainings with the progress in every exercise, and the week on a body map. The coach changes the plan and enters results there.
+- **Comments**, at `/clients/<id>/comments`: the new ones, then the earlier ones with the coach's replies.
+
+A page opened from About gets an address below the client's too: add it to `CLIENT_PAGES` in `src/lib/path.ts` and to `src/App.tsx`, and the navigation stays with About marked.
 
 A client sees the same trainings on their start screen, without the buttons that change the plan. Starting one opens it card by card, at `/trainings/<id>`: every set is saved as soon as it is entered, so a training can be left and picked up again the same day.
 

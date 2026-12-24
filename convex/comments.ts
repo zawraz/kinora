@@ -1,7 +1,17 @@
+import { paginationOptsValidator, paginationResultValidator } from 'convex/server'
 import { ConvexError, v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
 import { mutation, query, type QueryCtx } from './_generated/server'
-import { checkComment, commentsOn, MAX_COMMENTS_SHOWN, MAX_REPLIES, newComments, repliesTo } from './model/comments'
+import {
+  checkComment,
+  commentsOn,
+  earlierComments,
+  MAX_COMMENTS_SHOWN,
+  MAX_EARLIER_COUNTED,
+  MAX_REPLIES,
+  newComments,
+  repliesTo,
+} from './model/comments'
 import { whatIs } from './model/ownExercises'
 import {
   may,
@@ -23,8 +33,52 @@ const vMessage = v.object({
   at: v.number(),
 })
 
+/** What a comment is about, for a list of comments from anywhere in a client's trainings. */
+const vSubject = v.object({
+  training: v.string(),
+  /** Null when it is about the whole training, or the exercise can't be named any more. */
+  exercise: v.union(v.string(), v.null()),
+})
+
 /** Clients write comments, coaches write replies. */
 const actionFor = ({ replyTo }: Pick<Doc<'comments'>, 'replyTo'>): TrainingAction => (replyTo ? 'reply' : 'comment')
+
+type Access = NonNullable<Awaited<ReturnType<typeof trainingClient>>>
+
+/** A comment or a reply as the signed-in user, who may see this client's trainings, reads it. */
+async function show(ctx: QueryCtx, { client, viewer }: Access, userId: Id<'users'>, comment: Doc<'comments'>) {
+  return {
+    id: comment._id,
+    text: comment.text,
+    // The coach sees the name they gave the client.
+    authorName:
+      comment.authorId === client._id ? (client.name ?? null) : ((await ctx.db.get('users', comment.authorId))?.name ?? null),
+    isMine: comment.authorId === userId && may(viewer, actionFor(comment)),
+    at: comment._creationTime,
+  }
+}
+
+/** The client, when the signed-in user is their current coach; null for anyone else, the client too. */
+async function clientOfCoach(ctx: QueryCtx, id: string): Promise<Access | null> {
+  const clientId = ctx.db.normalizeId('users', id)
+  const access = clientId && (await trainingClient(ctx, clientId))
+  return access?.viewer === 'coach' ? access : null
+}
+
+/** What a comment is about, and whether that is still in the plan, where the client would see an answer. */
+async function subjectOf(ctx: QueryCtx, { trainingId, exerciseId }: Doc<'comments'>, coachId: Id<'users'>) {
+  const training = await ctx.db.get('trainings', trainingId)
+  const program = training?.programId && (await ctx.db.get('programs', training.programId))
+  const exercise = exerciseId ? await ctx.db.get('exercises', exerciseId) : null
+  return {
+    subject: {
+      training: training?.name ?? '',
+      exercise: (exercise && (await whatIs(ctx, exercise, coachId)).name) || null,
+    },
+    isInPlan:
+      training?.endedAt === undefined && exercise?.endedAt === undefined && (!program || program.state === 'active'),
+  }
+}
 
 /**
  * The comments on an exercise, or on the training itself without one, oldest first, each with its
@@ -43,23 +97,14 @@ export const list = query({
     const training = await ctx.db.get('trainings', trainingId)
     const access = training?.clientId && (await trainingClient(ctx, training.clientId))
     if (!access) return []
-    const user = await requireUser(ctx)
-
-    const show = async (comment: Doc<'comments'>) => ({
-      id: comment._id,
-      text: comment.text,
-      // The coach sees the name they gave the client.
-      authorName:
-        comment.authorId === access.client._id ? (access.client.name ?? null) : ((await ctx.db.get('users', comment.authorId))?.name ?? null),
-      isMine: comment.authorId === user._id && may(access.viewer, actionFor(comment)),
-      at: comment._creationTime,
-    })
+    const { _id: userId } = await requireUser(ctx)
+    const message = (comment: Doc<'comments'>) => show(ctx, access, userId, comment)
     const newest = await commentsOn(ctx, trainingId, exerciseId).order('desc').take(MAX_COMMENTS_SHOWN)
     return await Promise.all(
       newest.reverse().map(async (comment) => ({
-        ...(await show(comment)),
+        ...(await message(comment)),
         isNew: comment.newFrom !== undefined,
-        replies: await Promise.all((await repliesTo(ctx, comment)).map(show)),
+        replies: await Promise.all((await repliesTo(ctx, comment)).map(message)),
       })),
     )
   },
@@ -72,42 +117,71 @@ export const list = query({
 export const fresh = query({
   args: { clientId: v.string() },
   returns: v.array(
-    v.object({
-      id: v.id('comments'),
-      text: v.string(),
-      authorName: v.union(v.string(), v.null()),
-      at: v.number(),
-      training: v.string(),
-      /** Null when it is about the whole training, or the exercise can't be named any more. */
-      exercise: v.union(v.string(), v.null()),
+    vMessage.omit('isMine').extend({
+      ...vSubject.fields,
       /** Only while what it is about is still in the plan, where the client would see it. */
       canReply: v.boolean(),
     }),
   ),
   handler: async (ctx, args) => {
-    const clientId = ctx.db.normalizeId('users', args.clientId)
-    const access = clientId && (await trainingClient(ctx, clientId))
-    if (!access || access.viewer !== 'coach') return []
+    const access = await clientOfCoach(ctx, args.clientId)
+    if (!access) return []
     const { _id: coachId } = await requireUser(ctx)
     return await Promise.all(
-      (await newComments(ctx, access.client._id)).map(async ({ _id, _creationTime, text, trainingId, exerciseId }) => {
-        const training = await ctx.db.get('trainings', trainingId)
-        const program = training?.programId && (await ctx.db.get('programs', training.programId))
-        const exercise = exerciseId ? await ctx.db.get('exercises', exerciseId) : null
-        return {
-          id: _id,
-          text,
-          authorName: access.client.name ?? null,
-          at: _creationTime,
-          training: training?.name ?? '',
-          exercise: (exercise && (await whatIs(ctx, exercise, coachId)).name) || null,
-          canReply:
-            training?.endedAt === undefined &&
-            exercise?.endedAt === undefined &&
-            (!program || program.state === 'active'),
-        }
+      (await newComments(ctx, access.client._id)).map(async (comment) => {
+        const { isMine: _, ...message } = await show(ctx, access, coachId, comment)
+        const { subject, isInPlan } = await subjectOf(ctx, comment, coachId)
+        return { ...message, ...subject, canReply: isInPlan }
       }),
     )
+  },
+})
+
+/**
+ * A client's comments their coach has answered or marked as read, newest first, with the replies,
+ * wherever they are. Empty for anyone but the coach.
+ */
+export const earlier = query({
+  args: { clientId: v.string(), paginationOpts: paginationOptsValidator },
+  returns: paginationResultValidator(
+    vMessage.extend({
+      ...vSubject.fields,
+      replies: v.array(vMessage),
+      /** Whether the coach may still change their replies: only while what it is about is in the plan. */
+      canChange: v.boolean(),
+    }),
+  ),
+  handler: async (ctx, { clientId, paginationOpts }) => {
+    const access = await clientOfCoach(ctx, clientId)
+    if (!access) return { page: [], isDone: true, continueCursor: '' }
+    const { _id: coachId } = await requireUser(ctx)
+    const { page, ...rest } = await earlierComments(ctx, access.client._id).paginate(paginationOpts)
+    return {
+      ...rest,
+      page: await Promise.all(
+        page.map(async (comment) => {
+          const { subject, isInPlan } = await subjectOf(ctx, comment, coachId)
+          const replies = await repliesTo(ctx, comment)
+          return {
+            ...(await show(ctx, access, coachId, comment)),
+            ...subject,
+            canChange: isInPlan,
+            replies: await Promise.all(replies.map((reply) => show(ctx, access, coachId, reply))),
+          }
+        }),
+      ),
+    }
+  },
+})
+
+/** How many of those there are, up to `MAX_EARLIER_COUNTED`. None for anyone but the coach. */
+export const earlierCount = query({
+  args: { clientId: v.string() },
+  returns: v.number(),
+  handler: async (ctx, { clientId }) => {
+    const access = await clientOfCoach(ctx, clientId)
+    if (!access) return 0
+    return (await earlierComments(ctx, access.client._id).take(MAX_EARLIER_COUNTED)).length
   },
 })
 
