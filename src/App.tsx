@@ -19,10 +19,12 @@ import {
   SETTINGS,
   trainingId,
   usePath,
+  VISITS,
 } from './lib/path'
 import { Client } from './screens/client/Client'
 import { ClientGoals, Goals } from './screens/client/Goals'
 import { ClientRemarks, Remarks } from './screens/client/Remarks'
+import { ClientVisits, Visits } from './screens/client/Visits'
 import { ChooseRole } from './screens/ChooseRole'
 import { ClientHome } from './screens/ClientHome'
 import { Home } from './screens/Home'
@@ -54,6 +56,7 @@ function SignedIn() {
     if (page === 'report') return <ClientReport key={id} clientId={id} />
     if (page === 'remarks') return <ClientRemarks key={id} clientId={id} />
     if (page === 'goals') return <ClientGoals key={id} clientId={id} />
+    if (page === 'visits') return <ClientVisits key={id} clientId={id} />
     return <Client key={id} id={id} part={page} />
   }
   const plan = planId(path)
@@ -67,6 +70,7 @@ function SignedIn() {
   if (path === EARLIER_REPORTS) return <EarlierReports clientId={me.id} />
   if (path === REMARKS) return <Remarks clientId={me.id} />
   if (path === GOALS) return <Goals clientId={me.id} />
+  if (path === VISITS) return <Visits />
   return <ClientHome id={me.id} firstName={me.firstName} />
 }
 

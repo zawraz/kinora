@@ -12,7 +12,7 @@ const backend = vi.hoisted(() => ({ mine: undefined as unknown, coach: null as u
 vi.mock('convex/react', () => ({
   useQuery: (query: FunctionReference<'query'>, args: unknown) => {
     const name = getFunctionName(query)
-    if (args === 'skip' || name === 'goals:ofClient') return undefined
+    if (args === 'skip' || name === 'goals:ofClient' || name === 'visits:myLast') return undefined
     return name === 'reports:mine' ? backend.mine : backend.coach
   },
   useMutation: () => backend.save,

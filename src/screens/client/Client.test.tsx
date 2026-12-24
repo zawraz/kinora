@@ -38,6 +38,7 @@ vi.mock('convex/react', () => ({
     if (name === 'comments:earlierCount') return backend.earlierCount
     if (name === 'comments:currentCount') return backend.remarks
     if (name === 'goals:ofClient') return { id: 'u2', name: 'Marek', current: [], hasReached: false }
+    if (name === 'visits:last') return null
     if (name === 'reports:newest') return backend.newest
     if (name === 'coachings:clients') return [{ id: 'u2', name: 'Marek' }, { id: 'u3', name: 'Ewa' }]
     return name === 'comments:list' ? backend.comments : backend.page
@@ -142,7 +143,7 @@ describe('a client’s page', () => {
     backend.fresh = [{ id: 'c1', text: 'Boli kolano', authorName: 'Marek', at: 0, training: 'Trening A', exercise: 'RDL', canReply: true }]
     const headings = () => screen.getAllByRole('heading', { level: 2 }).map(({ textContent }) => textContent)
     showPage(undefined, 'about')
-    expect(headings()).toEqual([t('client.parts.about'), t('goals.now')])
+    expect(headings()).toEqual([t('client.parts.about'), t('goals.now'), t('visits.last')])
     expect(button(t('report.title'))).toHaveClass('bg-card-a')
     cleanup()
     showPage(undefined, 'plan')

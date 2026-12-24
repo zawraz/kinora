@@ -50,6 +50,8 @@ export const EARLIER_REPORTS = '/report/earlier'
 export const REMARKS = '/remarks'
 /** The client's own goals, current and reached. */
 export const GOALS = '/goals'
+/** The client's visits their coaches made public. */
+export const VISITS = '/visits'
 const CLIENT = '/clients/'
 const JOIN = '/join/'
 const TRAINING = '/trainings/'
@@ -68,6 +70,7 @@ const CLIENT_PAGES = {
   report: 'about',
   remarks: 'about',
   goals: 'about',
+  visits: 'about',
 } as const satisfies Record<string, 'about' | 'plan' | 'comments'>
 export type ClientPageName = keyof typeof CLIENT_PAGES
 export type ClientPart = (typeof CLIENT_PAGES)[ClientPageName]

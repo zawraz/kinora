@@ -35,24 +35,11 @@ export function NameSheet<Saved>({
   children?: ReactNode
 }) {
   const [name, setName] = useState(initial)
-  const [problem, setProblem] = useState<string | null>(null)
   const finish = useWhileHere((saved: Saved) => {
     onSaved?.(saved)
     onClose()
   })
-  const { save, state } = useSaving(async () => {
-    setProblem(null)
-    let saved: Saved
-    try {
-      saved = await onSave(name)
-    } catch (error) {
-      const known = problemOf?.(error)
-      if (!known) throw error
-      setProblem(known)
-      return
-    }
-    finish(saved)
-  })
+  const { save, state, problem } = useSaving(async () => finish(await onSave(name)), problemOf)
   return (
     <Sheet title={title} keepOpen onClose={onClose}>
       {text && <p className="max-w-3xl text-lg md:text-xl">{text}</p>}

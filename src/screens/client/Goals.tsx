@@ -8,15 +8,17 @@ import type { Id } from '../../../convex/_generated/dataModel'
 import { Alert } from '../../components/Alert'
 import { Block, Blocks } from '../../components/Block'
 import { Button } from '../../components/Button'
+import { ICON_BUTTON } from '../../components/classes'
 import { Message } from '../../components/Message'
 import { Page, PageHeader } from '../../components/Page'
+import { Said } from '../../components/Said'
+import { ShowMore } from '../../components/ShowMore'
 import { TickRow } from '../../components/TickRow'
 import { currentLanguage } from '../../i18n'
 import { formatPastDay, today } from '../../lib/dates'
 import { goalProblem } from '../../lib/goals'
 import { clientPath, goBack, GOALS, goTo } from '../../lib/path'
 import { useFocusAfterLeaving } from '../../lib/useFocusAfterLeaving'
-import { useFocusOnMore } from '../../lib/useFocusOnMore'
 import { useOpenItem, withOpen } from '../../lib/useOpenItem'
 import { useSaving } from '../../lib/useSaving'
 import { useToday } from '../../lib/useToday'
@@ -30,8 +32,6 @@ type Goal = NonNullable<FunctionReturnType<typeof api.goals.ofClient>>['current'
 const REACHED_AT_ONCE = 10
 /** The colour of the block with the reached goals. */
 const REACHED_LOOK = 'bg-card-c'
-const SMALL_BUTTON =
-  'flex w-12 flex-none cursor-pointer items-center justify-center border-2 border-ink bg-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action'
 
 /** All of a client's goals for their coach, who keeps them. */
 export function ClientGoals({ clientId }: { clientId: string }) {
@@ -97,7 +97,7 @@ export function ClientGoalsNow({ clientId }: { clientId: Id<'users'> }) {
     <Block
       title={t('goals.now')}
       aside={
-        <button type="button" aria-label={t('goals.add')} className={`h-12 ${SMALL_BUTTON}`} onClick={() => setIsAdding(true)}>
+        <button type="button" aria-label={t('goals.add')} className={`h-12 ${ICON_BUTTON}`} onClick={() => setIsAdding(true)}>
           <Plus aria-hidden className="size-5" />
         </button>
       }
@@ -139,13 +139,6 @@ function AllGoals({ path }: { path: string }) {
 const Count = ({ number }: { number: number }) =>
   number > 0 && <strong className="flex-none text-xl font-extrabold">{number}</strong>
 
-/** What has just happened to a goal, for a screen reader. */
-const Said = ({ text }: { text: string }) => (
-  <p role="status" className="sr-only">
-    {text}
-  </p>
-)
-
 function NewGoal({ clientId, onClose }: { clientId: Id<'users'>; onClose: () => void }) {
   const create = useMutation(api.goals.create)
   return <GoalSheet onSave={(text) => create({ clientId, text, date: today() })} onClose={onClose} />
@@ -161,20 +154,14 @@ function useTicking<Ticked extends { id: Id<'goals'>; text: string }>(
   onSay: (text: string) => void,
 ) {
   const { t } = useTranslation()
-  const [problem, setProblem] = useState<string | null>(null)
-  const { save, state } = useSaving(async (goal: Ticked) => {
-    onSay('')
-    setProblem(null)
-    try {
+  const { save, state, problem } = useSaving(
+    async (goal: Ticked) => {
+      onSay('')
       await change(goal)
-    } catch (error) {
-      const known = goalProblem(error, t)
-      if (!known) throw error
-      setProblem(known)
-      return
-    }
-    onSay(t(done, { name: goal.text }))
-  })
+      onSay(t(done, { name: goal.text }))
+    },
+    (error) => goalProblem(error, t),
+  )
   const failure = problem ?? (state === 'failed' ? t('client.failed') : null)
   return { tick: (goal: Ticked) => void save(goal), alert: failure && <Alert>{failure}</Alert> }
 }
@@ -225,7 +212,7 @@ function GoalsToTick({
                 <button
                   type="button"
                   aria-label={t('goals.change', { name: goal.text })}
-                  className={SMALL_BUTTON}
+                  className={ICON_BUTTON}
                   onClick={() => setChanged(goal.id)}
                 >
                   <Pencil aria-hidden className="size-5" />
@@ -256,23 +243,15 @@ function GoalsToTick({
 function useReached(clientId: Id<'users'>, list: RefObject<HTMLUListElement | null>) {
   const { t } = useTranslation()
   const { results, status, loadMore } = usePaginatedQuery(api.goals.reached, { clientId }, { initialNumItems: REACHED_AT_ONCE })
-  const focusOnMore = useFocusOnMore(list, status === 'Exhausted')
   // Those shown may all be gone while there are older ones to load.
   const isEmpty = results.length === 0 && status === 'Exhausted'
-  const more = (status === 'CanLoadMore' || status === 'LoadingMore') && (
-    <Button
-      look="quiet"
-      className="min-h-12! self-start py-2"
-      disabled={status === 'LoadingMore'}
-      onClick={(event) => {
-        focusOnMore(event.currentTarget)
-        loadMore(REACHED_AT_ONCE)
-      }}
-    >
-      {t('comments.more')}
-    </Button>
+  const after = (
+    <>
+      {isEmpty && <p className="text-lg">{t('goals.noneReached')}</p>}
+      <ShowMore list={list} status={status} onMore={() => loadMore(REACHED_AT_ONCE)} />
+    </>
   )
-  return { reached: results, after: isEmpty ? <p className="text-lg">{t('goals.noneReached')}</p> : more }
+  return { reached: results, after }
 }
 
 /** The reached goals for the coach: unticking one makes it current again. */

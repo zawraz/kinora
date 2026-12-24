@@ -11,6 +11,7 @@ import { goTo, REMARKS, REPORT } from '../lib/path'
 import { remarkCount } from '../lib/remarks'
 import { useToday } from '../lib/useToday'
 import { GoalsNow } from './client/Goals'
+import { LastVisit } from './client/Visits'
 
 /** Under a client's trainings: the ways in to the rest of their pages, then what matters now. */
 export function WeekAndBody({ clientId, hasCoach }: { clientId: Id<'users'>; hasCoach: boolean }) {
@@ -44,6 +45,7 @@ export function WeekAndBody({ clientId, hasCoach }: { clientId: Id<'users'>; has
       </section>
       <Blocks>
         <GoalsNow clientId={clientId} />
+        <LastVisit />
       </Blocks>
     </div>
   )
