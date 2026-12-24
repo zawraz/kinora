@@ -224,6 +224,8 @@ describe('the two answers on a client’s card', () => {
     ['one got worse', { diet: 'worse' }, ['diet', 'wellbeing']],
     ['wellbeing got worse', { wellbeing: 'worse' }, ['wellbeing', 'recovery']],
     ['recovery got worse', { recovery: 'worse' }, ['recovery', 'wellbeing']],
+    ['exactly two got worse', { sleepQuality: 'worse', water: 'worse' }, ['sleepQuality', 'water']],
+    ['recovery and a later one got worse', { diet: 'worse', recovery: 'worse' }, ['recovery', 'diet']],
     ['three got worse', { digestion: 'worse', water: 'worse', sleepDuration: 'worse' }, ['sleepDuration', 'water']],
   ] as const)('when %s', (_, changes, names) => expect(cardAnswers(changes)).toEqual(names))
 })

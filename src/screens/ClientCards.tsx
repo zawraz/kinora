@@ -13,8 +13,6 @@ import { CSS } from '@dnd-kit/utilities'
 import { useMutation } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import {
-  ArrowDown,
-  ArrowUp,
   CircleAlert,
   CircleCheck,
   CircleSlash,
@@ -28,8 +26,9 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
 import { Alert } from '../components/Alert'
-import { Badge, BadgeLine, TipBadge } from '../components/Badge'
+import { BadgeLine, TipBadge } from '../components/Badge'
 import { Button } from '../components/Button'
+import { ChangeBadge } from '../components/ChangeBadge'
 import { Choice } from '../components/Choice'
 import { currentLanguage } from '../i18n'
 import { formatWeek } from '../lib/dates'
@@ -293,7 +292,8 @@ function CardReport({ report }: { report: ClientSummary['report'] }) {
   return (
     <div className="flex flex-col gap-1.5">
       <p className="px-1">{t('home.reportFor', { week: formatWeek(report.weekStart, language) })}</p>
-      <dl className="grid grid-cols-2 gap-2">
+      {/* Side by side only where the card has room for both, so that no word has to break inside. */}
+      <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2">
         {report.shown.map(({ name, change }) => {
           const Icon = REPORT_ICONS[name]
           return (
@@ -306,11 +306,7 @@ function CardReport({ report }: { report: ClientSummary['report'] }) {
                 <span className="min-w-0 flex-1 wrap-anywhere">{t(`report.shortNames.${name}`)}</span>
                 {change && (
                   <span className="pointer-events-none flex">
-                    <Badge
-                      icon={change === 'worse' ? ArrowDown : ArrowUp}
-                      label={t(`report.${change}`)}
-                      isDark={change === 'worse'}
-                    />
+                    <ChangeBadge change={change} />
                   </span>
                 )}
               </dt>
