@@ -13,6 +13,8 @@ import { CSS } from '@dnd-kit/utilities'
 import { useMutation } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import {
+  ArrowDown,
+  ArrowUp,
   CircleAlert,
   CircleCheck,
   CircleSlash,
@@ -26,11 +28,15 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
 import { Alert } from '../components/Alert'
-import { BadgeLine, TipBadge } from '../components/Badge'
+import { Badge, BadgeLine, TipBadge } from '../components/Badge'
 import { Button } from '../components/Button'
 import { Choice } from '../components/Choice'
+import { currentLanguage } from '../i18n'
+import { formatWeek } from '../lib/dates'
 import { upAndDownInOneColumn } from '../lib/dragging'
 import { clientPath, openPart, type ClientPageName } from '../lib/path'
+import { answerText } from '../lib/report'
+import { REPORT_ICONS } from '../lib/reportIcons'
 import { useOpenTip } from '../lib/useOpenTip'
 import { useSaving } from '../lib/useSaving'
 import { ClientSettings } from './ClientSettings'
@@ -251,6 +257,7 @@ function ClientCard({
       ) : (
         <p className={`text-lg font-semibold ${ATTENTION}`}>{t('home.noPlan')}</p>
       )}
+      <CardReport report={client.report} />
       {action && (
         <Button
           look={isUrgent ? 'dark' : 'quiet'}
@@ -274,6 +281,47 @@ const ACTIONS = {
   review: { label: 'home.actions.review', page: 'review' },
   comments: { label: 'home.actions.comments', page: 'comments' },
 } as const satisfies Record<Kind, { label: string; page: ClientPageName }>
+
+/**
+ * Two answers from the client's newest weekly report, with the week it is about. One that got worse
+ * than in the week before is yellow. A click on their arrows goes through to the card.
+ */
+function CardReport({ report }: { report: ClientSummary['report'] }) {
+  const { t } = useTranslation()
+  const language = currentLanguage()
+  if (!report) return <p className="px-1">{t('home.noReport')}</p>
+  return (
+    <div className="flex flex-col gap-1.5">
+      <p className="px-1">{t('home.reportFor', { week: formatWeek(report.weekStart, language) })}</p>
+      <dl className="grid grid-cols-2 gap-2">
+        {report.shown.map(({ name, change }) => {
+          const Icon = REPORT_ICONS[name]
+          return (
+            <div
+              key={name}
+              className={`flex min-w-0 flex-col gap-0.5 border-2 border-ink px-2.5 py-2 ${change === 'worse' ? 'bg-signal' : 'bg-quiet'}`}
+            >
+              <dt className="flex min-h-6.5 items-center gap-1.5 text-sm">
+                <Icon className="size-4.5 flex-none" />
+                <span className="min-w-0 flex-1 wrap-anywhere">{t(`report.shortNames.${name}`)}</span>
+                {change && (
+                  <span className="pointer-events-none flex">
+                    <Badge
+                      icon={change === 'worse' ? ArrowDown : ArrowUp}
+                      label={t(`report.${change}`)}
+                      isDark={change === 'worse'}
+                    />
+                  </span>
+                )}
+              </dt>
+              <dd className="text-lg leading-tight font-bold wrap-anywhere">{answerText(name, report.answers, t, language)}</dd>
+            </div>
+          )
+        })}
+      </dl>
+    </div>
+  )
+}
 
 /** An icon with a figure beside it. A screen reader says `says`, which has the word for the icon. */
 function Figure({ icon: Icon, says, shows }: { icon: LucideIcon; says: string; shows: ReactNode }) {

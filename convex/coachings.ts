@@ -5,6 +5,7 @@ import { newComments } from './model/comments'
 import { addDays, checkDate } from './model/dates'
 import { checkName } from './model/trainings'
 import { progressOf } from './model/programs'
+import { cardAnswers, newestReport, vAnswerChange, vAnswerName, vReportAnswers } from './model/reports'
 import { currentUser, requireCoach } from './model/users'
 
 const vName = v.union(v.string(), v.null())
@@ -25,6 +26,16 @@ export const clients = query({
 
 /** Far more trainings than one person does in a week. */
 const MAX_WEEK_COMPLETIONS = 50
+
+/** A card drops a report whose week began more than this many days before the week it counts. */
+const REPORT_SHOWN_DAYS = 14
+
+/** What a client's card says of their newest report: the two answers it shows, and whether each changed. */
+const vCardReport = v.object({
+  weekStart: v.string(),
+  answers: vReportAnswers,
+  shown: v.array(v.object({ name: vAnswerName, change: v.union(vAnswerChange, v.null()) })),
+})
 
 /**
  * The signed-in coach's clients like `clients`, each with how they are doing. `weekStart` is the
@@ -53,6 +64,8 @@ export const board = query({
       /** How many finished steps the coach hasn't reviewed. */
       toReview: v.number(),
       newComments: v.number(),
+      /** Null when there is no report, or only an old one. */
+      report: v.union(vCardReport, v.null()),
     }),
   ),
   handler: async (ctx, { weekStart }) => {
@@ -66,12 +79,18 @@ export const board = query({
           .query('completions')
           .withIndex('by_clientId_and_date', (q) => q.eq('clientId', clientId).gte('date', from).lt('date', addDays(from, 7)))
           .take(MAX_WEEK_COMPLETIONS)
+        const newest = await newestReport(ctx, clientId, addDays(from, -REPORT_SHOWN_DAYS))
         return {
           id: clientId,
           name: await clientNameFor(ctx, coaching),
           ...(await progressOf(ctx, clientId)),
           completedThisWeek: week.filter(({ isSkipped }) => !isSkipped).length,
           newComments: (await newComments(ctx, clientId)).length,
+          report: newest && {
+            weekStart: newest.report.weekStart,
+            answers: newest.report.answers,
+            shown: cardAnswers(newest.changes).map((name) => ({ name, change: newest.changes[name] ?? null })),
+          },
         }
       }),
     )

@@ -82,6 +82,8 @@ export const pl = {
     movedTo: '{{name}}: miejsce {{place}} z {{all}}.',
     dropped: 'Odłożono: {{name}}, miejsce {{place}} z {{all}}.',
     moveCancelled: 'Anulowano przenoszenie: {{name}}.',
+    reportFor: 'Raport za {{week}}',
+    noReport: 'Brak raportu',
   },
   invite: {
     title: 'Zaproś podopiecznych',
@@ -377,6 +379,15 @@ export const pl = {
       diet: 'Trzymanie diety',
       water: 'Woda dziennie',
       digestion: 'Trawienie',
+    },
+    shortNames: {
+      wellbeing: 'Samo\u00adpoczucie',
+      recovery: 'Rege\u00adneracja',
+      sleepDuration: 'Sen',
+      sleepQuality: 'Jakość snu',
+      diet: 'Dieta',
+      water: 'Woda',
+      digestion: 'Tra\u00adwienie',
     },
     questions: {
       wellbeing: 'Jakie było Twoje samopoczucie w tym tygodniu?',

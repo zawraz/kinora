@@ -1,14 +1,14 @@
 import { ConvexError, v } from 'convex/values'
 import { mutation, query } from './_generated/server'
-import { addDays, checkDate } from './model/dates'
+import { checkDate } from './model/dates'
 import {
   ANSWER_NAMES,
-  changesOf,
   checkAnswers,
   checkDetails,
   checkRemark,
   dayAt,
   MAX_REPORTS,
+  newestReport,
   openWeek,
   reportOf,
   vAnswerName,
@@ -68,14 +68,9 @@ export const newest = query({
     const clientId = ctx.db.normalizeId('users', args.clientId)
     const access = clientId && (await trainingClient(ctx, clientId))
     if (!access || access.viewer !== 'coach') return null
-    const report = await ctx.db
-      .query('reports')
-      .withIndex('by_clientId_and_weekStart', (q) => q.eq('clientId', access.client._id))
-      .order('desc')
-      .first()
-    if (!report) return null
-    const before = await reportOf(ctx, access.client._id, addDays(report.weekStart, -7))
-    const changes = before ? changesOf(report.answers, before.answers) : {}
+    const newest = await newestReport(ctx, access.client._id)
+    if (!newest) return null
+    const { report, changes } = newest
     return { weekStart: report.weekStart, worse: ANSWER_NAMES.filter((name) => changes[name] === 'worse') }
   },
 })

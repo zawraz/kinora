@@ -84,7 +84,7 @@ Only the client and their current coach can see any of it. `trainingClient` in `
 
 Everyone changes and deletes only their own `comments`. Deleting a comment deletes its replies too.
 
-- `reports` has one report per client and week. `openWeek` in `convex/model/reports.ts` says which week can be filled in, and the server checks it with its own clock and the client's distance from UTC. What got worse or better since the week before is worked out for the coach and never shown to the client.
+- `reports` has one report per client and week. `openWeek` in `convex/model/reports.ts` says which week can be filled in, and the server checks it with its own clock and the client's distance from UTC. What got worse or better since the week before is worked out for the coach and never shown to the client. A client's card shows two answers of their newest report, chosen by `cardAnswers`, the worse ones first; a report whose week began more than two weeks before this one is left out.
 - `trainings` (A, B, C…) have `exercises`, which have `results`: the sets done on one day. Removed trainings and exercises stay in the database, because results point at them; a deleted result is gone.
 - `programs` says how a client's trainings are spread over time (`convex/model/cycles.ts`). In a simple cycle every training once is a round, repeated a number of times.
 - `completions` has which trainings the client completed or skipped in each round. Only they decide that, whatever they left out; results alone don't complete anything. Once every training is decided, the round goes to `finishedSteps` and the next one starts. After the last one nothing repeats by itself.

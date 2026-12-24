@@ -84,6 +84,8 @@ export const en: Messages = {
     movedTo: '{{name}}: place {{place}} of {{all}}.',
     dropped: 'Put down {{name}}, place {{place}} of {{all}}.',
     moveCancelled: 'Moving cancelled: {{name}}.',
+    reportFor: 'Report for {{week}}',
+    noReport: 'No report',
   },
   invite: {
     title: 'Invite clients',
@@ -379,6 +381,19 @@ export const en: Messages = {
       diet: 'Keeping to the diet',
       water: 'Water per day',
       digestion: 'Digestion',
+    },
+    /**
+     * On a client's card, where there is very little room: the soft hyphens (\u00ad) say where a
+     * long word may break.
+     */
+    shortNames: {
+      wellbeing: 'Well\u00adbeing',
+      recovery: 'Reco\u00advery',
+      sleepDuration: 'Sleep',
+      sleepQuality: 'Sleep quality',
+      diet: 'Diet',
+      water: 'Water',
+      digestion: 'Diges\u00adtion',
     },
     questions: {
       wellbeing: 'How did you feel this week?',
