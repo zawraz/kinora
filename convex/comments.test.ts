@@ -146,6 +146,29 @@ describe('a client’s earlier comments', () => {
     expect(left).toMatchObject([{ canChange: false }, { canChange: false, replies: [{ isMine: true }] }])
   })
 
+  it('come once each, also when one is read between two pages', async () => {
+    const { coach, client, trainingId } = await setup()
+    const clientId = client.userId
+    const ids = []
+    for (const text of ['1', '2', '3', '4', '5', '6']) {
+      ids.push(await client.as.mutation(api.comments.create, { trainingId, text }))
+    }
+    const read = (text: string) => coach.as.mutation(api.comments.markRead, { id: ids[Number(text) - 1]! })
+    for (const text of ['1', '3', '4', '6']) await read(text)
+    const load = async (paginationOpts: ReturnType<typeof page> & { endCursor?: string }) => {
+      const loaded = await coach.as.query(api.comments.earlier, { clientId, paginationOpts })
+      return { texts: loaded.page.map(({ text }) => text), next: loaded.continueCursor }
+    }
+    const first = await load(page(2))
+    expect(first.texts).toEqual(['6', '4'])
+    // One belongs among those already loaded, the other among those to come.
+    await read('5')
+    await read('2')
+    expect((await load(page(5, first.next))).texts).toEqual(['3', '2', '1'])
+    // The app keeps the first page up to where the second one starts.
+    expect((await load({ ...page(2), endCursor: first.next })).texts).toEqual(['6', '5', '4'])
+  })
+
   it('are counted only so far', async () => {
     const { t, coach, client, trainingId } = await setup()
     await t.run(async (ctx) => {

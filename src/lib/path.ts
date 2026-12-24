@@ -67,6 +67,12 @@ export function openedClient(path: string): { id: string; page: ClientPageName }
   return id ? { id, page: Object.hasOwn(CLIENT_PAGES, page) ? (page as ClientPageName) : 'about' } : null
 }
 
+/** Opens one of a client's pages from its top, however far the screen before was scrolled. */
+export function openPart(path: string): void {
+  goTo(path)
+  window.scrollTo(0, 0)
+}
+
 /** The part of the client's navigation a page belongs to. */
 export const partOf = (page: ClientPageName): ClientPart => CLIENT_PAGES[page]
 

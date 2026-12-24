@@ -558,6 +558,9 @@ describe('a coach’s clients', () => {
       const { unmount } = render(<App online />)
       await userEvent.click(screen.getByRole('button', { name: `${t(`home.actions.${action}`)}: ${name}` }))
       expect(window.location.pathname).toBe(`/clients/${id}/plan`)
+      // From its top, however far down the card was.
+      expect(window.scrollTo).toHaveBeenLastCalledWith(0, 0)
+      vi.mocked(window.scrollTo).mockClear()
       unmount()
       window.history.replaceState(null, '', '/')
     }
@@ -588,6 +591,21 @@ describe('a coach’s clients', () => {
       window.history.back()
       await waitFor(() => expect(window.location.pathname).toBe('/clients/u2'))
       expect(parts().getByRole('button', { name: t('client.parts.about') })).toHaveAttribute('aria-current', 'page')
+    })
+
+    it('leaves without a trace when the browser scrolls with a promise', async () => {
+      // As Chrome does now; an effect that returned it would break the whole app on leaving.
+      const scroll = vi.fn(() => Promise.resolve())
+      Element.prototype.scrollIntoView = scroll as unknown as typeof Element.prototype.scrollIntoView
+      try {
+        render(<App online />)
+        expect(scroll).toHaveBeenCalled()
+        await userEvent.click(screen.getByRole('button', { name: t('client.back') }))
+        expect(window.location.pathname).toBe('/')
+        expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(t('home.clients'))
+      } finally {
+        delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView
+      }
     })
 
     it('as icons with names when the pane is folded', async () => {

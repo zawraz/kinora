@@ -20,6 +20,7 @@ import {
   HOME,
   INVITE,
   openedClient,
+  openPart,
   partOf,
   PLANS,
   REVIEWS,
@@ -70,12 +71,6 @@ function useOpenClient() {
   }
 }
 type Part = NonNullable<ReturnType<typeof useOpenClient>>['parts'][number]
-
-/** Opens a part from its top, however far the one before was scrolled. */
-const openPart = (path: string) => {
-  goTo(path)
-  window.scrollTo(0, 0)
-}
 
 /** Whether the pane is only icons: as it was left on this device, or on small windows to start with. */
 function usePaneClosed() {
@@ -231,7 +226,10 @@ function Parts({ label, parts, isClosed }: { label: string | undefined; parts: P
   const { t } = useTranslation()
   const list = useRef<HTMLUListElement>(null)
   // In a list longer than the window, the open client may be out of sight.
-  useEffect(() => list.current?.scrollIntoView?.({ block: 'nearest' }), [])
+  useEffect(() => {
+    // In braces: browsers may return a promise here, which React would take for a cleanup.
+    list.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [])
   return (
     <ul
       ref={list}

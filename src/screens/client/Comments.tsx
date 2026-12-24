@@ -150,7 +150,8 @@ function EarlierComments({ clientId, count }: { clientId: string; count: number 
     { initialNumItems: EARLIER_AT_ONCE },
   )
   const [changed, setChanged] = useState<Id<'comments'> | null>(null)
-  if (results.length === 0) return null
+  // Those shown may all be gone while there are older ones to load.
+  if (status === 'LoadingFirstPage' || (results.length === 0 && status === 'Exhausted')) return null
   // They are counted only so far; past that the button has no number.
   const left = count < MAX_EARLIER_COUNTED ? count - results.length : 0
 

@@ -562,6 +562,14 @@ describe('comments', () => {
     expect(backend.loadMore).toHaveBeenCalledOnce()
   })
 
+  it('still offers the older ones when all of those shown are gone', async () => {
+    backend.earlierCount = 3
+    showPage(undefined, 'comments')
+    expect(screen.getByRole('heading', { level: 2, name: t('comments.earlier') })).toBeInTheDocument()
+    await userEvent.click(button('Pokaż więcej (3)'))
+    expect(backend.loadMore).toHaveBeenCalledOnce()
+  })
+
   it('says when there are none at all', () => {
     showPage(undefined, 'comments')
     expect(screen.getByRole('heading', { level: 2, name: t('comments.title') })).toBeInTheDocument()

@@ -30,7 +30,7 @@ import { BadgeLine, TipBadge } from '../components/Badge'
 import { Button } from '../components/Button'
 import { Choice } from '../components/Choice'
 import { upAndDownInOneColumn } from '../lib/dragging'
-import { clientPath, goTo, type ClientPageName } from '../lib/path'
+import { clientPath, openPart, type ClientPageName } from '../lib/path'
 import { useOpenTip } from '../lib/useOpenTip'
 import { useSaving } from '../lib/useSaving'
 import { ClientSettings } from './ClientSettings'
@@ -139,7 +139,7 @@ function ClientCard({
   const name = client.name ?? t('home.noName')
   const [isSetting, setIsSetting] = useState(false)
   const isOver = hasPlan && step === null
-  const open = () => goTo(clientPath(id))
+  const open = () => openPart(clientPath(id))
 
   const shown: Record<Kind, boolean> = {
     plan: isOver,
@@ -256,7 +256,7 @@ function ClientCard({
           look={isUrgent ? 'dark' : 'quiet'}
           className={`relative z-10 mt-auto min-h-12! py-2 ${isUrgent ? '' : 'bg-signal!'}`}
           aria-label={t('home.actionOf', { action: t(action.label), name })}
-          onClick={() => goTo(clientPath(id, action.page))}
+          onClick={() => openPart(clientPath(id, action.page))}
         >
           {t(action.label)}
         </Button>
