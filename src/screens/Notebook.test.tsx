@@ -5,7 +5,7 @@ import { getFunctionName, type FunctionReference } from 'convex/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MAX_OPEN_ITEMS } from '../../convex/model/notebook'
 import { setLanguage } from '../i18n'
-import { ARMED_FOR } from '../lib/armed'
+import { ARMED_AFTER, ARMED_FOR } from '../lib/armed'
 import { t } from '../test/t'
 import { Notebook } from './Notebook'
 
@@ -35,10 +35,13 @@ const answerLater = () => {
   return () => act(async () => resolve(null))
 }
 const clearButton = () => screen.getByRole('button', { name: /^(Usuń odhaczone|Naciśnij ponownie)/ })
-/** Both presses of "Clear N ticked". */
+/** Both presses of "Clear N ticked", the second as soon as it counts. */
 const clear = async () => {
+  vi.useFakeTimers()
   await act(async () => fireEvent.click(clearButton()))
+  act(() => vi.advanceTimersByTime(ARMED_AFTER))
   await act(async () => fireEvent.click(clearButton()))
+  vi.useRealTimers()
 }
 const fail = () => backend.mutate.mockRejectedValueOnce(new Error('offline'))
 const tooMany = () => backend.mutate.mockRejectedValueOnce(new ConvexError({ code: 'TOO_MANY_ITEMS' }))
@@ -206,6 +209,10 @@ describe('the notebook', () => {
     // Too late: this only arms it again.
     fireEvent.click(clear())
     expect(backend.mutate).not.toHaveBeenCalled()
+    // Too soon, as with a double press.
+    await act(async () => fireEvent.click(button(t('notebook.clearArmed'))))
+    expect(backend.mutate).not.toHaveBeenCalled()
+    act(() => vi.advanceTimersByTime(ARMED_AFTER))
     const answer = answerLater()
     await act(async () => fireEvent.click(button(t('notebook.clearArmed'))))
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('notebook:clearTicked', { upTo: 100 })
@@ -218,9 +225,24 @@ describe('the notebook', () => {
     said(t('notebook.wasCleared'))
   })
 
+  it('has a bar that runs down for as long as the clear button is armed, and takes a held Enter key for one press', () => {
+    vi.useFakeTimers()
+    render(<Notebook />)
+    fireEvent.click(clearButton())
+    const { animationDuration } = clearButton().querySelector<HTMLElement>('[aria-hidden]')!.style
+    expect(animationDuration).toBe('3000ms')
+    act(() => vi.advanceTimersByTime(parseInt(animationDuration) - 1))
+    expect(clearButton()).toHaveTextContent(t('notebook.clearArmed'))
+    act(() => vi.advanceTimersByTime(1))
+    expect(clearButton()).toHaveTextContent('Usuń odhaczone (2)')
+    expect(fireEvent.keyDown(clearButton(), { key: 'Enter', repeat: true })).toBe(false)
+  })
+
   it('clears only what was ticked when the button was armed', async () => {
+    vi.useFakeTimers()
     const { rerender } = render(<Notebook />)
     fireEvent.click(clearButton())
+    act(() => vi.advanceTimersByTime(ARMED_AFTER))
     have([item('1'), item('3', true), item('4', true), item('2', true)], false, 200)
     rerender(<Notebook />)
     await act(async () => fireEvent.click(clearButton()))
@@ -256,15 +278,16 @@ describe('the notebook', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
-  it('takes a failure away when something else succeeds after it', async () => {
+  it('keeps a failure when something else begun before it was known succeeds', async () => {
     render(<Notebook />)
-    const answer = answerLater()
-    await userEvent.type(field(), 'A{Enter}')
-    fail()
+    const first = Promise.withResolvers<null>()
+    backend.mutate.mockReturnValueOnce(first.promise)
     await click(box('1'))
-    expect(screen.getByRole('alert')).toBeInTheDocument()
+    const answer = answerLater()
+    await click(box('2'))
+    await act(async () => first.reject(new Error('offline')))
     await answer()
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent(t('client.failed'))
   })
 
   it('stops watching an item that stays after clearing, so the focus isn’t moved later', async () => {

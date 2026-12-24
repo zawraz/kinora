@@ -91,6 +91,18 @@ describe('all goals, for the coach', () => {
     expect(screen.queryByText(t('goals.hint'))).not.toBeInTheDocument()
   })
 
+  it('moves the focus from a goal that leaves though another one ticked before it couldn’t be saved', async () => {
+    const { rerender } = render(<ClientGoals clientId={id} />)
+    const first = Promise.withResolvers<null>()
+    backend.mutate.mockReturnValueOnce(first.promise)
+    await click(box('Cel 3'))
+    await click(box('Cel 2'))
+    await act(async () => first.reject(new Error('offline')))
+    have([goal('3', 3), goal('1', 1)])
+    rerender(<ClientGoals clientId={id} />)
+    expect(box('Cel 1').closest('li')).toHaveFocus()
+  })
+
   it('unticks a reached one, and says when there is no room for it', async () => {
     const { rerender } = render(<ClientGoals clientId={id} />)
     backend.mutate.mockRejectedValueOnce(new ConvexError({ code: 'TOO_MANY_GOALS' }))
@@ -130,6 +142,7 @@ describe('all goals, for the coach', () => {
     await userEvent.click(button(t('client.save')))
     expect(backend.mutate).toHaveBeenLastCalledWith('goals:create', { clientId: id, text: 'Bieg', date: today() })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByText('Dodano: Bieg')).toHaveAttribute('role', 'status')
   })
 
   it('changes one, whose form stays with the typing when the goal is ticked off elsewhere', async () => {
@@ -190,6 +203,50 @@ describe('all goals, for the coach', () => {
   })
 })
 
+describe('a failure', () => {
+  const fail = (error: Error = new Error('offline')) => backend.mutate.mockRejectedValueOnce(error)
+
+  it('goes when a goal is ticked off in the other block', async () => {
+    render(<ClientGoals clientId={id} />)
+    fail(new ConvexError({ code: 'TOO_MANY_GOALS' }))
+    await click(box('Cel 0'))
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    await click(box('Cel 2'))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('goes when a goal is deleted or saved in its form, or a new one is added', async () => {
+    render(<ClientGoals clientId={id} />)
+    for (const presses of [
+      [t('goals.change', { name: 'Cel 2' }), t('goals.remove'), t('goals.remove')],
+      [t('goals.change', { name: 'Cel 2' }), t('client.save')],
+      [t('goals.add'), t('client.save')],
+    ]) {
+      fail()
+      await click(box('Cel 2'))
+      expect(screen.getByRole('alert')).toHaveTextContent(t('client.failed'))
+      for (const press of presses) {
+        if (press === t('client.save')) await userEvent.type(field(), '!')
+        await userEvent.click(button(press))
+      }
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    }
+  })
+
+  it('stays when another goal ticked before it is known succeeds', async () => {
+    render(<ClientGoals clientId={id} />)
+    const first = Promise.withResolvers<null>()
+    backend.mutate.mockReturnValueOnce(first.promise)
+    await click(box('Cel 3'))
+    const answer = answerLater()
+    await click(box('Cel 2'))
+    await act(async () => first.reject(new Error('offline')))
+    await answer()
+    expect(screen.getByRole('alert')).toHaveTextContent(t('client.failed'))
+  })
+})
+
 describe('a form closed before its answer', () => {
   it('doesn’t close the form of another goal, or lose its text, whether it was saving or deleting', async () => {
     render(<ClientGoals clientId={id} />)
@@ -247,8 +304,10 @@ describe('a goal deleted elsewhere', () => {
     for (const name of ['Cel 2', 'Cel 0']) {
       gone()
       await click(box(name))
+      expect(screen.getByRole('alert')).toHaveTextContent(t('goals.gone'))
+      // In the block of the goal.
+      expect(screen.getByRole('alert').parentElement).toContainElement(box(name))
     }
-    expect(screen.getAllByRole('alert').map(({ textContent }) => textContent)).toEqual([t('goals.gone'), t('goals.gone')])
   })
 })
 
@@ -280,6 +339,7 @@ describe('“Goals now” in About', () => {
     await userEvent.click(button(t('goals.add')))
     await userEvent.type(field(), 'Bieg{Enter}')
     expect(backend.mutate).toHaveBeenLastCalledWith('goals:create', { clientId: id, text: 'Bieg', date: today() })
+    expect(screen.getByText('Dodano: Bieg')).toHaveAttribute('role', 'status')
     await userEvent.click(button(t('goals.all')))
     expect(window.location.pathname).toBe('/clients/u2/goals')
   })

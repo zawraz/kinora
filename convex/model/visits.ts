@@ -2,7 +2,7 @@ import { ConvexError, v, type Infer } from 'convex/values'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
 import { checkEnteredDate } from './dates'
-import { checkText, clientOfCoach, requireTrainingClient } from './trainings'
+import { checkText, clientOfCoach, may, trainingClient } from './trainings'
 import { currentUser } from './users'
 
 /** What a visit was, the first one chosen in a new entry. */
@@ -57,14 +57,20 @@ export async function sharedVisits(ctx: QueryCtx) {
 }
 
 /**
- * Throws unless the signed-in user wrote the visit and still coaches the client. For everyone else
- * it is the same as a visit that isn't there, so that no one learns of a private one.
+ * Whether the signed-in user wrote the visit and still coaches the client, so may change it. For
+ * everyone else it is the same as a visit that isn't there, so that no one learns of a private one.
  */
-export async function requireVisit(ctx: QueryCtx, id: Id<'visits'>): Promise<void> {
+export async function mayChangeVisit(ctx: QueryCtx, id: Id<'visits'>): Promise<boolean> {
   const user = await currentUser(ctx)
   const visit = await ctx.db.get('visits', id)
-  if (!visit || visit.coachId !== user?._id) throw new ConvexError({ code: 'VISIT_NOT_FOUND' })
-  await requireTrainingClient(ctx, visit.clientId, 'changeVisits')
+  if (!visit || visit.coachId !== user?._id) return false
+  const access = await trainingClient(ctx, visit.clientId)
+  return access !== null && may(access.viewer, 'changeVisits')
+}
+
+/** Throws unless `mayChangeVisit`. */
+export async function requireVisit(ctx: QueryCtx, id: Id<'visits'>): Promise<void> {
+  if (!(await mayChangeVisit(ctx, id))) throw new ConvexError({ code: 'VISIT_NOT_FOUND' })
 }
 
 export function checkDone(text: string): string {

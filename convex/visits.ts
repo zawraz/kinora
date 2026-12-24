@@ -7,6 +7,7 @@ import {
   checkDone,
   checkNext,
   checkVisitDate,
+  mayChangeVisit,
   publicPart,
   requireVisit,
   sharedVisits,
@@ -132,13 +133,13 @@ export const update = mutation({
   },
 })
 
-/** Deletes a visit for good. One that is gone already is refused like one of another coach, which tells no one it exists. */
+/** Deletes a visit for good. Nothing when it is gone already, or of another coach, which must look the same. */
 export const remove = mutation({
   args: { id: v.id('visits') },
   returns: v.null(),
   handler: async (ctx, { id }) => {
-    await requireVisit(ctx, id)
-    await ctx.db.delete('visits', id)
+    await requireUser(ctx)
+    if (await mayChangeVisit(ctx, id)) await ctx.db.delete('visits', id)
     return null
   },
 })

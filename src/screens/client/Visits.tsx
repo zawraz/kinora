@@ -18,11 +18,11 @@ import { ShowMore } from '../../components/ShowMore'
 import { currentLanguage } from '../../i18n'
 import { formatPastDay, today } from '../../lib/dates'
 import { clientPath, goBack, goTo, VISITS } from '../../lib/path'
+import { useFailure, type Failures } from '../../lib/useFailure'
 import { useFocusAfterLeaving } from '../../lib/useFocusAfterLeaving'
 import { useOpenItem, withOpen } from '../../lib/useOpenItem'
-import { useSaving } from '../../lib/useSaving'
 import { useToday } from '../../lib/useToday'
-import { isVisitGone, visitProblem } from '../../lib/visits'
+import { visitProblem } from '../../lib/visits'
 import { ClientHeader } from './ClientHeader'
 import { ClientNotFound } from './ClientNotFound'
 import { DoneHeadline, VisitSheet } from './VisitSheet'
@@ -44,6 +44,7 @@ export function ClientVisits({ clientId }: { clientId: string }) {
   const about = useQuery(api.visits.about, { clientId })
   const [isAdding, setIsAdding] = useState(false)
   const [saved, setSaved] = useState<Saved | null>(null)
+  const failures = useFailure(visitProblem)
   if (about === undefined) return <Message>{t('backend.connecting')}</Message>
   if (about === null) return <ClientNotFound onBack={goBack} />
   const { id, name, firstName } = about
@@ -59,9 +60,15 @@ export function ClientVisits({ clientId }: { clientId: string }) {
         action={<Button onClick={openNew}>{t('visits.add')}</Button>}
         onBack={goBack}
       />
-      <VisitsToChange clientId={id} firstName={firstName} saved={saved} onSaved={setSaved} />
+      <VisitsToChange clientId={id} firstName={firstName} saved={saved} onSaved={setSaved} {...failures} />
       {isAdding && (
-        <NewVisit clientId={id} firstName={firstName} onSaved={setSaved} onClose={() => setIsAdding(false)} />
+        <NewVisit
+          clientId={id}
+          firstName={firstName}
+          onSaved={setSaved}
+          {...failures}
+          onClose={() => setIsAdding(false)}
+        />
       )}
     </Page>
   )
@@ -127,23 +134,26 @@ function NewVisit({
   clientId,
   firstName,
   onSaved,
+  attempt,
   onClose,
 }: {
   clientId: Id<'users'>
   firstName: string | null
   onSaved: (saved: Saved) => void
   onClose: () => void
-}) {
+} & Failures) {
   const create = useMutation(api.visits.create)
   const [empty] = useState<VisitFields>(() => ({ date: today(), kind: VISIT_KINDS[0]!, done: '', next: '', isPublic: false }))
   return (
     <VisitSheet
       visit={empty}
       firstName={firstName}
-      onSave={async (changes) => {
-        const visit = { ...empty, ...changes }
-        onSaved({ id: await create({ clientId, ...visit }), date: visit.date })
-      }}
+      onSave={(changes) =>
+        attempt({ about: 'new' }, async () => {
+          const visit = { ...empty, ...changes }
+          onSaved({ id: await create({ clientId, ...visit }), date: visit.date })
+        })
+      }
       onClose={onClose}
     />
   )
@@ -155,12 +165,14 @@ function VisitsToChange({
   firstName,
   saved,
   onSaved,
+  attempt,
+  failureAt,
 }: {
   clientId: Id<'users'>
   firstName: string | null
   saved: Saved | null
   onSaved: (saved: Saved | null) => void
-}) {
+} & Failures) {
   const { t } = useTranslation()
   const now = useToday()
   const { results, status, loadMore } = usePaginatedQuery(api.visits.ofClient, { clientId }, { initialNumItems: AT_ONCE })
@@ -196,7 +208,14 @@ function VisitsToChange({
         <ul ref={list} className={LIST}>
           {shown.map((visit, index) => (
             <li key={visit.id} data-id={visit.id} tabIndex={-1} className="min-w-0 outline-none">
-              <VisitToChange clientId={clientId} visit={visit} isLatest={index === 0} onChange={() => change(visit.id)} />
+              <VisitToChange
+                clientId={clientId}
+                visit={visit}
+                isLatest={index === 0}
+                onChange={() => change(visit.id)}
+                attempt={attempt}
+                failureAt={failureAt}
+              />
             </li>
           ))}
         </ul>
@@ -207,22 +226,19 @@ function VisitsToChange({
           key={open.id}
           visit={open}
           firstName={firstName}
-          onSave={async (changes) => {
-            await update({ id: open.id, ...changes })
-            onSaved({ id: open.id, date: changes.date ?? open.date })
-          }}
-          onRemove={async () => {
-            setSaid('')
-            await leave(open.id, async () => {
-              try {
-                await remove({ id: open.id })
-              } catch (error) {
-                // Deleted elsewhere already, which is as good.
-                if (!isVisitGone(error)) throw error
-              }
+          onSave={(changes) =>
+            attempt({ about: open.id }, async () => {
+              await update({ id: open.id, ...changes })
+              onSaved({ id: open.id, date: changes.date ?? open.date })
             })
-            setSaid(t('visits.wasRemoved'))
-          }}
+          }
+          onRemove={() =>
+            attempt({ about: open.id }, async () => {
+              setSaid('')
+              await leave(open.id, () => remove({ id: open.id }))
+              setSaid(t('visits.wasRemoved'))
+            })
+          }
           onClose={() => {
             keep(open.id)
             setChanged(null)
@@ -239,12 +255,14 @@ function VisitToChange({
   visit,
   isLatest,
   onChange,
+  attempt,
+  failureAt,
 }: {
   clientId: Id<'users'>
   visit: Visit
   isLatest: boolean
   onChange: () => void
-}) {
+} & Failures) {
   const { t } = useTranslation()
   const now = useToday()
   // The switch moves at once, and goes back by itself when the change is refused.
@@ -254,11 +272,7 @@ function VisitToChange({
       each.id === id ? { ...each, isPublic } : each,
     )
   })
-  const { save, state, problem } = useSaving(
-    (isPublic: boolean) => update({ id: visit.id, isPublic }),
-    (error) => visitProblem(error, t),
-  )
-  const failure = problem ?? (state === 'failed' ? t('client.failed') : null)
+  const failure = failureAt(visit.id)
   /** For a screen reader; two visits may be on one day. */
   const name = `${formatPastDay(visit.date, now, currentLanguage())}, ${t(`visits.kinds.${visit.kind}`)}`
 
@@ -283,7 +297,8 @@ function VisitToChange({
           name={name}
           isPublic={visit.isPublic}
           onChange={(isPublic) => {
-            if (isPublic !== visit.isPublic) void save(isPublic)
+            if (isPublic === visit.isPublic) return
+            void attempt({ about: visit.id, at: visit.id }, () => update({ id: visit.id, isPublic }))
           }}
         >
           <strong className="md:text-lg">{t('visits.done')}</strong>

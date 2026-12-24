@@ -2,8 +2,9 @@ import { paginationOptsValidator, paginationResultValidator } from 'convex/serve
 import { v } from 'convex/values'
 import { mutation, query } from './_generated/server'
 import { checkDate } from './model/dates'
-import { checkGoal, currentGoals, MAX_GOALS, reachedGoals, requireGoal, requireRoomForGoal } from './model/goals'
+import { checkGoal, currentGoals, goalToChange, MAX_GOALS, reachedGoals, requireGoal, requireRoomForGoal } from './model/goals'
 import { clientOf, requireTrainingClient } from './model/trainings'
+import { requireUser } from './model/users'
 
 /**
  * Whose goals they are and the current ones, the newest first. Null for anyone but the client and
@@ -104,14 +105,16 @@ export const unreach = mutation({
   },
 })
 
-/** Deletes a goal for good: one that no longer matters, not one that is reached. Nothing when it is gone already. */
+/**
+ * Deletes a goal for good: one that no longer matters, not one that is reached. Nothing when it is
+ * gone already, or of someone else's client, which must look the same.
+ */
 export const remove = mutation({
   args: { id: v.id('goals') },
   returns: v.null(),
   handler: async (ctx, { id }) => {
-    if (!(await ctx.db.get('goals', id))) return null
-    await requireGoal(ctx, id)
-    await ctx.db.delete('goals', id)
+    await requireUser(ctx)
+    if (await goalToChange(ctx, id)) await ctx.db.delete('goals', id)
     return null
   },
 })

@@ -163,6 +163,42 @@ describe('the coach’s list', () => {
     }
   })
 
+  it('takes the failure away once the visit is saved in its form', async () => {
+    render(show())
+    backend.mutate.mockRejectedValueOnce(new Error('offline'))
+    await userEvent.click(within(card('Opis 1')).getByRole('button', { name: t('visits.public') }))
+    expect(within(card('Opis 1')).getByRole('alert')).toBeInTheDocument()
+    await userEvent.click(pencil('2 lutego 2020'))
+    await userEvent.click(within(dialog()).getByRole('button', { name: t('visits.public') }))
+    await userEvent.click(button(t('client.save')))
+    expect(backend.mutate).toHaveBeenLastCalledWith('visits:update', { id: '1', isPublic: true })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('says on each card that it failed, when two switches pressed at once do', async () => {
+    render(show())
+    const { promise, reject } = Promise.withResolvers<null>()
+    backend.mutate.mockReturnValueOnce(promise).mockReturnValueOnce(promise)
+    for (const text of ['Opis 1', 'Opis 2']) {
+      await userEvent.click(within(card(text)).getByRole('button', { name: t('visits.public') }))
+    }
+    await act(async () => reject(new Error('offline')))
+    for (const text of ['Opis 1', 'Opis 2']) expect(within(card(text)).getByRole('alert')).toBeInTheDocument()
+  })
+
+  it('keeps the failure of the last press when the answer to the one before it comes later', async () => {
+    // Convex passes on a success only with the new list, but a failure at once.
+    const { rerender } = render(show())
+    const answer = answerLater()
+    await userEvent.click(within(card('Opis 1')).getByRole('button', { name: t('visits.public') }))
+    rerender(show())
+    backend.mutate.mockRejectedValueOnce(new Error('offline'))
+    await userEvent.click(within(card('Opis 1')).getByRole('button', { name: t('visits.private') }))
+    await answer()
+    expect(within(card('Opis 1')).getByRole('alert')).toBeInTheDocument()
+  })
+
   it('tells the buttons of two visits on one day apart for a screen reader', () => {
     backend.visits = [visit('2', '2020-03-03', { kind: 'massage' }), visit('1', '2020-03-03')]
     render(show())
@@ -333,12 +369,9 @@ describe('changing a visit', () => {
     expect(done()).toHaveValue('Opis 1?')
   })
 
-  it('deletes after a second press, says so and moves the focus, also when it was deleted elsewhere', async () => {
+  it('deletes after a second press, says so and moves the focus', async () => {
     const { rerender } = render(show())
-    for (const [day, id, answer] of [
-      ['3 marca 2020', '3', null],
-      ['2 lutego 2020', '1', new ConvexError({ code: 'VISIT_NOT_FOUND' })],
-    ] as const) {
+    for (const [day, id] of [['3 marca 2020', '3'], ['2 lutego 2020', '1']] as const) {
       backend.mutate.mockClear()
       await userEvent.click(pencil(day))
       await userEvent.click(button(t('visits.remove')))
@@ -348,7 +381,6 @@ describe('changing a visit', () => {
       backend.mutate.mockImplementationOnce(async () => {
         backend.visits = (backend.visits as Visit[]).filter((each) => each.id !== id)
         rerender(show())
-        if (answer) throw answer
       })
       await userEvent.click(button(t('visits.remove')))
       expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('visits:remove', { id })

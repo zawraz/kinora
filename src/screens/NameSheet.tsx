@@ -1,13 +1,14 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { MAX_NAME } from '../../convex/model/trainings'
 import { Alert } from '../components/Alert'
 import { Field } from '../components/Field'
+import { Remove } from '../components/Remove'
 import { SaveButtons } from '../components/SaveButtons'
 import { Sheet } from '../components/Sheet'
 import { useSaving } from '../lib/useSaving'
 import { useWhileHere } from '../lib/useWhileHere'
 
-/** Asks for a name or another short text, and nothing else. */
+/** Asks for a name or another short text, and nothing else. What has it can also be deleted there (`remove`). */
 export function NameSheet<Saved>({
   title,
   text,
@@ -18,7 +19,7 @@ export function NameSheet<Saved>({
   onSave,
   onSaved,
   onClose,
-  children,
+  remove,
 }: {
   title: string
   text?: string
@@ -31,14 +32,15 @@ export function NameSheet<Saved>({
   /** What to do with the answer, such as opening what was made. Not called once the sheet is closed. */
   onSaved?: (saved: Saved) => void
   onClose: () => void
-  /** Below the form, such as `Remove`. */
-  children?: ReactNode
+  /** The button below the form that deletes what is named, after which the sheet closes. */
+  remove?: { label: string; warning: string; onRemove: () => Promise<unknown> }
 }) {
   const [name, setName] = useState(initial)
   const finish = useWhileHere((saved: Saved) => {
     onSaved?.(saved)
     onClose()
   })
+  const close = useWhileHere(onClose)
   const { save, state, problem } = useSaving(async () => finish(await onSave(name)), problemOf)
   return (
     <Sheet title={title} keepOpen onClose={onClose}>
@@ -57,12 +59,22 @@ export function NameSheet<Saved>({
           required
           pattern=".*\S.*"
           maxLength={maxLength}
+          // What would be typed meanwhile would be lost; `disabled` would lose the focus.
+          readOnly={state === 'saving'}
           data-autofocus
         />
         {problem && <Alert>{problem}</Alert>}
         <SaveButtons state={state} onCancel={onClose} />
       </form>
-      {children}
+      {remove && (
+        <Remove
+          {...remove}
+          onRemove={async () => {
+            await remove.onRemove()
+            close()
+          }}
+        />
+      )}
     </Sheet>
   )
 }
