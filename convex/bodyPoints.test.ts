@@ -109,6 +109,19 @@ describe('points on the body map', () => {
     await expect(client.as.mutation(api.bodyPoints.close, { id })).rejects.toThrow('POINT_NOT_FOUND')
   })
 
+  it('can be deleted by either of them also once they are no longer current, whoever added them', async () => {
+    const { coach, client, add, notes, points, earlier } = await setup()
+    const [a, b] = [await add('A'), await add('B', coach.as)]
+    await add('C')
+    for (const id of [a, b]) await client.as.mutation(api.bodyPoints.close, { id })
+    await coach.as.mutation(api.bodyPoints.remove, { id: a })
+    expect(await earlier()).toMatchObject([{ id: b }])
+    await client.as.mutation(api.bodyPoints.remove, { id: b })
+    expect(await earlier(client.as)).toEqual([])
+    expect(await points()).toMatchObject({ hasEarlier: false })
+    expect(await notes()).toEqual(['C'])
+  })
+
   it('need a note that isn’t too long, and a place on the body', async () => {
     const { client, add, notes, points } = await setup()
     await expect(add('  ')).rejects.toThrow('POINT_EMPTY')

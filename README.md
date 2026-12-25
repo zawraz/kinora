@@ -80,7 +80,7 @@ A coach also has a **notebook** on their home screen, below the client cards: th
 
 A **visit** is what a coach did with a client at one consultation or massage: its day, its kind, what was done and, for themselves, what to do next time. It is private until the coach makes it public. The client has the last public one on their start screen and all of them at `/visits`, to read.
 
-The **body map** has a page of its own, for the client at `/body`: tapping a part shows its sets this week, last week or in the whole cycle, and the exercises they are of. The switch above it shows **points** instead, at `/points` after the same address: places on the front or the back of the body, each with a note, such as where something hurts. The client and the coach both add, change, close and delete them, also each other's. One that is no longer current leaves the map and stays in the list of earlier points, from which it can be marked again.
+The **body map** has a page of its own, for the client at `/body`: tapping a part shows its sets this week, last week or in the whole cycle, and the exercises they are of. The switch above it shows **points** instead, at `/points` after the same address: places on the front or the back of the body, each with a note, such as where something hurts. The client and the coach both add, change, close and delete them, also each other's. One that is no longer current leaves the map and stays in the list of earlier points, from which it can be marked again or deleted.
 
 Only the client and their current coach can see any of it, and private visits only the coach who wrote them. `trainingClient` in `convex/model/trainings.ts` is the one place that decides, and `MAY` next to it says who may do what:
 

@@ -193,17 +193,23 @@ export function PointSheet({
   )
 }
 
-/** A point that is no longer current: where it was, its note and its dates, and the way to mark it again. */
+/** A point that is no longer current: where it was, its note and its dates, and the ways to mark it again or delete it. */
 export function EarlierPointSheet({
   point: { place, note },
   dates,
+  isGone,
   onAgain,
+  onRemove,
   onClose,
 }: {
   point: PointFields
   /** When it was current, and who added it. */
   dates: string
+  /** Whether it was deleted elsewhere while it is open here. It can still be marked again. */
+  isGone: boolean
   onAgain: () => void
+  /** Closes the sheet once it is done. */
+  onRemove: () => Promise<unknown>
   onClose: () => void
 }) {
   const { t } = useTranslation()
@@ -230,6 +236,11 @@ export function EarlierPointSheet({
             {t('points.again')}
           </Button>
           <p>{t('points.againHint')}</p>
+          {isGone ? (
+            <Alert>{t('points.gone')}</Alert>
+          ) : (
+            <Remove label={t('points.remove')} warning={t('points.removeWarning')} onRemove={onRemove} />
+          )}
         </div>
       </FigureAndText>
     </Sheet>

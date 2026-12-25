@@ -28,7 +28,10 @@ vi.mock('convex/react', () => ({
     if (args === 'skip') return undefined
     return getFunctionName(query) === 'body:sets' ? backend.sets : backend.points
   },
-  usePaginatedQuery: () => ({ results: backend.earlier, status: backend.status, loadMore: backend.loadMore }),
+  usePaginatedQuery: (_: unknown, args: unknown) =>
+    args === 'skip'
+      ? { results: [], status: 'LoadingFirstPage', loadMore: backend.loadMore }
+      : { results: backend.earlier, status: backend.status, loadMore: backend.loadMore },
   useMutation: (mutation: FunctionReference<'mutation'>) => (args: unknown) =>
     backend.mutate(getFunctionName(mutation), args),
 }))
@@ -477,6 +480,77 @@ describe('a point that is no longer current', () => {
       clientId: id, place: HIP.place, note: 'Po rowerze znowu',
     })
     expect(row('Po rowerze')).toBeInTheDocument()
+  })
+
+  it('can be deleted after a question, and the focus goes to the next one, or to the map’s points', async () => {
+    const NECK = { ...HIP, id: 'e2', note: 'Krzywo spałem', place: { side: 'front', x: 105, y: 58 }, closedAt: at(2019, 12, 1) }
+    for (const isPhone of [false, true]) {
+      if (isPhone) setPhone()
+      for (const last of [false, true]) {
+        backend.mutate.mockClear()
+        backend.points = answer(CURRENT, { hasEarlier: true })
+        backend.earlier = last ? [HIP] : [HIP, NECK]
+        const { rerender, unmount } = render(page())
+        // Its card may be all there is above the earlier ones.
+        if (last) await userEvent.click(within(row('Rwie')).getByRole('button'))
+        if (last && isPhone) await userEvent.click(button(t('sheet.close')))
+        await userEvent.click(within(row('Po rowerze')).getByRole('button'))
+        await userEvent.click(button(t('points.remove')))
+        expect(backend.mutate).not.toHaveBeenCalled()
+        expect(within(dialog()).getByRole('alert')).toHaveTextContent(t('points.removeWarning'))
+        const { promise, resolve } = Promise.withResolvers<null>()
+        backend.mutate.mockReturnValueOnce(promise)
+        await userEvent.click(button(t('points.remove')))
+        expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('bodyPoints:remove', { id: 'e1' })
+        const current = last ? CURRENT.slice(0, 1) : CURRENT
+        backend.points = answer(current, { hasEarlier: !last })
+        backend.earlier = last ? [] : [NECK]
+        rerender(page())
+        // On its way: not taken for a change made elsewhere.
+        expect(within(dialog()).queryByText(t('points.gone'))).not.toBeInTheDocument()
+        vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false)
+        resolve(null)
+        await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(t('points.wasRemoved')))
+        vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+        expect(screen.queryByText('Po rowerze')).not.toBeInTheDocument()
+        if (last) {
+          expect(screen.queryByRole('heading', { name: t('points.earlier') })).not.toBeInTheDocument()
+          expect(document.activeElement).toHaveTextContent('Rwie')
+          expect(document.activeElement).not.toBe(document.body)
+        } else expect(row('Krzywo spałem')).toHaveFocus()
+        unmount()
+      }
+    }
+  })
+
+  it('stays when it can’t be deleted, which is said', async () => {
+    backend.points = answer(CURRENT, { hasEarlier: true })
+    backend.earlier = [HIP]
+    render(page())
+    await userEvent.click(within(row('Po rowerze')).getByRole('button'))
+    backend.mutate.mockRejectedValueOnce(new Error('offline'))
+    await userEvent.click(button(t('points.remove')))
+    await userEvent.click(button(t('points.remove')))
+    expect(within(dialog()).getByRole('alert')).toHaveTextContent(t('client.failed'))
+    await userEvent.click(button(t('sheet.close')))
+    expect(within(row('Po rowerze')).getByRole('button')).toHaveFocus()
+  })
+
+  it('stays open when the other one deletes it, says so, and can still be marked again', async () => {
+    backend.points = answer(CURRENT, { hasEarlier: true })
+    backend.earlier = [HIP]
+    const { rerender } = render(page())
+    await userEvent.click(within(row('Po rowerze')).getByRole('button'))
+    backend.points = answer()
+    backend.earlier = []
+    rerender(page())
+    expect(within(dialog()).getByRole('alert')).toHaveTextContent(t('points.gone'))
+    expect(screen.queryByRole('button', { name: t('points.remove') })).not.toBeInTheDocument()
+    await userEvent.click(button(t('points.again')))
+    expect(note()).toHaveValue('Po rowerze')
+    await userEvent.click(button(t('client.cancel')))
+    expect(screen.queryByText(t('points.earlier'))).not.toBeInTheDocument()
   })
 
   it('comes a few at a time', async () => {

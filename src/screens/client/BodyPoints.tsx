@@ -1,7 +1,7 @@
 import { useMutation, usePaginatedQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import { ChevronRight, X } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
@@ -34,6 +34,22 @@ const EARLIER_AT_ONCE = 10
 /** How far from its middle a point takes a tap, in rem: 44 px across for a finger, for a mouse only what is drawn. */
 const REACH = { finger: 1.375, mouse: 1 }
 
+/** Runs what takes a point off its list, and says meanwhile which ones are on their way (`leaving`). */
+function useTakeAway(leave: ReturnType<typeof useFocusAfterLeaving>['leave']) {
+  const [leaving, setLeaving] = useState<readonly PointId[]>([])
+  /** Another point may be open by the time it is done (`onDone`). */
+  const takeAway = async (id: PointId, change: () => Promise<unknown>, onDone: () => void) => {
+    setLeaving((ids) => [...ids, id])
+    try {
+      await leave(id, change)
+      onDone()
+    } finally {
+      setLeaving((ids) => ids.filter((each) => each !== id))
+    }
+  }
+  return { leaving, takeAway }
+}
+
 /** The figure with a client's points, the list of them and the earlier ones, for the client and their coach alike. */
 export function BodyPoints({ points, viewer }: { points: Points; viewer: 'coach' | 'client' }) {
   const { t } = useTranslation()
@@ -43,11 +59,12 @@ export function BodyPoints({ points, viewer }: { points: Points; viewer: 'coach'
   /** The point whose card is open, or on top of it the form that changes it. */
   const [opened, setOpened] = useState<{ id: PointId; isChanging: boolean } | null>(null)
   const [added, setAdded] = useState<(PointFields & { startsOnFigure: boolean }) | null>(null)
-  /** Those being closed or deleted from here. */
-  const [leaving, setLeaving] = useState<readonly PointId[]>([])
   const [said, setSaid] = useState('')
   const { attempt, failureAt } = useFailure(pointProblem)
   const { list, rest, leave, keep } = useFocusAfterLeaving<HTMLElement>()
+  const { leaving, takeAway } = useTakeAway(leave)
+  /** The open card and the list of the current points; one of them is always shown. */
+  const marked = useRef<HTMLDivElement>(null)
   const create = useMutation(api.bodyPoints.create)
   const update = useMutation(api.bodyPoints.update)
   const close = useMutation(api.bodyPoints.close)
@@ -75,21 +92,17 @@ export function BodyPoints({ points, viewer }: { points: Points; viewer: 'coach'
     setSide(point.place.side)
     setAdded({ ...point, startsOnFigure })
   }
-  /** Runs a change that takes the point off the map. Another one may be open by the time it is done. */
-  const takeAway = async (id: PointId, change: () => Promise<unknown>, done: string) => {
+  /** Runs a change that takes the point off the map. */
+  const takeOffMap = (id: PointId, change: () => Promise<unknown>, done: string) => {
     setSaid('')
-    setLeaving((ids) => [...ids, id])
-    try {
-      await leave(id, change)
+    return takeAway(id, change, () => {
       setOpened((now) => (now?.id === id ? null : now))
       setSaid(done)
-    } finally {
-      setLeaving((ids) => ids.filter((each) => each !== id))
-    }
+    })
   }
   const closeForGood = ({ id, place }: Point) =>
     void attempt({ about: id, at: id }, () =>
-      takeAway(id, () => close({ id }), t('points.wasClosed', { place: placeName(place, t) })),
+      takeOffMap(id, () => close({ id }), t('points.wasClosed', { place: placeName(place, t) })),
     )
 
   const details = open && (
@@ -132,43 +145,45 @@ export function BodyPoints({ points, viewer }: { points: Points; viewer: 'coach'
           </>
         }
       >
-        {open && !isPhone && (
-          <PointCard key={open.id} name={placeName(open.place, t)} number={numberOf(open.id)} onClose={() => closePoint(open.id)}>
-            {details}
-          </PointCard>
-        )}
-        <section
-          ref={rest}
-          tabIndex={-1}
-          hidden={!isListShown}
-          className="flex flex-col gap-3 outline-none [&[hidden]]:hidden"
-        >
-          <h2 className="text-xl font-extrabold md:text-2xl">{t('points.now')}</h2>
-          {shown.length === 0 && <p className="text-lg">{t('points.none')}</p>}
-          {shown.length > 0 && (
-            <ul ref={list} className="flex flex-col gap-2">
-              {shown.map((point, index) => {
-                const failure = failureAt(point.id)
-                return (
-                  // On a computer the open one is in its card above instead.
-                  <li
-                    key={point.id}
-                    data-id={point.id}
-                    tabIndex={-1}
-                    hidden={!isPhone && point.id === open?.id}
-                    className="flex flex-col gap-2 outline-none [&[hidden]]:hidden"
-                  >
-                    <PointRow point={point} number={index + 1} onOpen={() => openPoint(point)}>
-                      <PointDate point={point} />
-                    </PointRow>
-                    {failure && point.id !== open?.id && <Alert>{failure}</Alert>}
-                  </li>
-                )
-              })}
-            </ul>
+        <div ref={marked} tabIndex={-1} className="flex min-w-0 flex-col gap-6 outline-none">
+          {open && !isPhone && (
+            <PointCard key={open.id} name={placeName(open.place, t)} number={numberOf(open.id)} onClose={() => closePoint(open.id)}>
+              {details}
+            </PointCard>
           )}
-        </section>
-        {hasEarlier && <EarlierPoints clientId={clientId} onAgain={openNew} />}
+          <section
+            ref={rest}
+            tabIndex={-1}
+            hidden={!isListShown}
+            className="flex flex-col gap-3 outline-none [&[hidden]]:hidden"
+          >
+            <h2 className="text-xl font-extrabold md:text-2xl">{t('points.now')}</h2>
+            {shown.length === 0 && <p className="text-lg">{t('points.none')}</p>}
+            {shown.length > 0 && (
+              <ul ref={list} className="flex flex-col gap-2">
+                {shown.map((point, index) => {
+                  const failure = failureAt(point.id)
+                  return (
+                    // On a computer the open one is in its card above instead.
+                    <li
+                      key={point.id}
+                      data-id={point.id}
+                      tabIndex={-1}
+                      hidden={!isPhone && point.id === open?.id}
+                      className="flex flex-col gap-2 outline-none [&[hidden]]:hidden"
+                    >
+                      <PointRow point={point} number={index + 1} onOpen={() => openPoint(point)}>
+                        <PointDate point={point} />
+                      </PointRow>
+                      {failure && point.id !== open?.id && <Alert>{failure}</Alert>}
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </section>
+        </div>
+        <EarlierPoints clientId={clientId} hasAny={hasEarlier} elsewhere={marked} onSaid={setSaid} onAgain={openNew} />
       </MapLayout>
 
       {open && isPhone && !opened?.isChanging && (
@@ -190,7 +205,7 @@ export function BodyPoints({ points, viewer }: { points: Points; viewer: 'coach'
             })
           }
           onRemove={() =>
-            attempt({ about: open.id }, () => takeAway(open.id, () => remove({ id: open.id }), t('points.wasRemoved')))
+            attempt({ about: open.id }, () => takeOffMap(open.id, () => remove({ id: open.id }), t('points.wasRemoved')))
           }
           // The card is still there beside the figure; on a phone there is only the map to go back to.
           // Deleting closes the card before this runs, and it has to stay closed.
@@ -377,26 +392,55 @@ function PointRow({
   )
 }
 
-/** The points that are no longer current, a few at a time. One of them can be marked again, as a new point. */
-function EarlierPoints({ clientId, onAgain }: { clientId: Id<'users'>; onAgain: (point: PointFields) => void }) {
+/**
+ * The points that are no longer current, a few at a time; nothing when there are none. One of them can
+ * be marked again, as a new point, or deleted.
+ */
+function EarlierPoints({
+  clientId,
+  hasAny,
+  elsewhere,
+  onSaid,
+  onAgain,
+}: {
+  clientId: Id<'users'>
+  hasAny: boolean
+  /** Gets the focus once the last one is deleted. */
+  elsewhere: RefObject<HTMLElement | null>
+  /** Gets what has just happened, for a screen reader. */
+  onSaid: (text: string) => void
+  onAgain: (point: PointFields) => void
+}) {
   const { t } = useTranslation()
   const now = useToday()
-  const list = useRef<HTMLUListElement>(null)
+  const { list, leave, keep } = useFocusAfterLeaving(elsewhere)
+  const { leaving, takeAway } = useTakeAway(leave)
+  const remove = useMutation(api.bodyPoints.remove)
   const { results, status, loadMore } = usePaginatedQuery(
     api.bodyPoints.earlier,
-    { clientId },
+    hasAny ? { clientId } : 'skip',
     { initialNumItems: EARLIER_AT_ONCE },
   )
   const [openId, setOpenId] = useState<PointId | null>(null)
   const open = useOpenItem(results, openId)
+  const isGone =
+    open !== undefined &&
+    !leaving.includes(open.id) &&
+    // Those loading again are not gone.
+    !(hasAny && status === 'LoadingFirstPage') &&
+    !results.some(({ id }) => id === open.id)
+  // They are sorted by when they were closed.
+  const dated = (point: (typeof results)[number]) => ({ ...point, date: new Date(point.closedAt).toISOString() })
+  const shown = withOpen(results.map(dated), open && dated(open), 'newest')
   const datesOf = ({ at, closedAt }: { at: number; closedAt: number }) =>
     formatPastDays(dayOf(at), dayOf(closedAt), now, currentLanguage())
 
+  if (!hasAny && !open) return null
   return (
     <section className="flex flex-col gap-3">
       <h2 className="text-xl font-extrabold md:text-2xl">{t('points.earlier')}</h2>
       <ul ref={list} className="flex flex-col gap-2">
-        {results.map((point) => (
+        {shown.map((point) => (
           <li key={point.id} data-id={point.id} tabIndex={-1} className="outline-none">
             <PointRow point={point} onOpen={() => setOpenId(point.id)}>
               {datesOf(point)}
@@ -414,11 +458,22 @@ function EarlierPoints({ clientId, onAgain }: { clientId: Id<'users'>; onAgain: 
               ? t('points.byMe', { date: datesOf(open) })
               : t('points.by', { date: datesOf(open), name: open.author ?? t('home.noName') })
           }
+          isGone={isGone}
           onAgain={() => {
             setOpenId(null)
             onAgain({ place: open.place, note: open.note })
           }}
-          onClose={() => setOpenId(null)}
+          onRemove={() => {
+            onSaid('')
+            return takeAway(open.id, () => remove({ id: open.id }), () => {
+              setOpenId((now) => (now === open.id ? null : now))
+              onSaid(t('points.wasRemoved'))
+            })
+          }}
+          onClose={() => {
+            keep(open.id)
+            setOpenId(null)
+          }}
         />
       )}
     </section>
