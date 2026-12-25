@@ -1,7 +1,7 @@
-import { useMutation, usePaginatedQuery } from 'convex/react'
+import { useMutation, usePaginatedQuery, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import { ChevronRight, X } from 'lucide-react'
-import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
@@ -21,6 +21,7 @@ import { middleOf, placeName, placeUnder, pointProblem, pointUnder } from '../..
 import { useFailure } from '../../lib/useFailure'
 import { useFocusAfterLeaving } from '../../lib/useFocusAfterLeaving'
 import { useIsPhone } from '../../lib/useIsPhone'
+import { useKept } from '../../lib/useKept'
 import { useOpenItem, withOpen } from '../../lib/useOpenItem'
 import { useToday } from '../../lib/useToday'
 import { EarlierPointSheet, PointSheet, type PointFields } from './PointSheet'
@@ -197,17 +198,18 @@ export function BodyPoints({ points, viewer }: { points: Points; viewer: 'coach'
         </Sheet>
       )}
       {open && opened?.isChanging && (
-        <PointSheet
+        <ChangeSheet
           key={`change-${open.id}`}
+          id={open.id}
           point={open}
           number={numberOf(open.id)}
           isGone={isGone}
-          onSave={(changes) =>
+          onSave={(changes, seen) =>
             attempt({ about: open.id }, async () => {
               setSaid('')
-              await update({ id: open.id, ...changes })
+              await update({ id: open.id, ...changes, seen })
               if (newest.current.some(({ id }) => id === open.id)) return
-              setSaid(t('points.savedEarlier', { place: placeName(changes.place ?? open.place, t) }))
+              setSaid(t('points.savedEarlier', { place: placeName(changes.place ?? seen.place, t) }))
             })
           }
           onRemove={() =>
@@ -241,6 +243,12 @@ export function BodyPoints({ points, viewer }: { points: Points; viewer: 'coach'
       )}
     </>
   )
+}
+
+/** The form for a point as it is stored now: once it has left the list, what else changes shows only there. */
+function ChangeSheet({ id, point, ...sheet }: { id: PointId } & ComponentProps<typeof PointSheet>) {
+  const stored = useKept(useQuery(api.bodyPoints.byId, { id }) ?? undefined)
+  return <PointSheet {...sheet} point={stored ?? point} />
 }
 
 /** A side of the body to tap: a point on it, or a place for a new one. From the keyboard, the middle. */

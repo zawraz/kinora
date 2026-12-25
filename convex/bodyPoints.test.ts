@@ -9,6 +9,8 @@ type Caller = Awaited<ReturnType<typeof signInAs>>['as']
 const SHOULDER: BodyPlace = { side: 'front', x: 58, y: 94 }
 const LOWER_BACK: BodyPlace = { side: 'back', x: 88, y: 176 }
 const BESIDE: BodyPlace = { side: 'front', x: 30, y: 30 }
+/** A point as someone saw it. */
+const at = (note: string, place = SHOULDER) => ({ place, note })
 
 async function setup() {
   const t = setupTest()
@@ -62,13 +64,38 @@ describe('points on the body map', () => {
   it('are changed by either of them, also those of the other, who stays the one who added them', async () => {
     const { coach, client, add, points } = await setup()
     const [mine, theirs] = [await add('A'), await add('B', coach.as)]
-    await coach.as.mutation(api.bodyPoints.update, { id: mine, note: ' A2 ' })
-    await client.as.mutation(api.bodyPoints.update, { id: theirs, place: LOWER_BACK })
+    await coach.as.mutation(api.bodyPoints.update, { id: mine, note: ' A2 ', seen: at('A') })
+    await client.as.mutation(api.bodyPoints.update, { id: theirs, place: LOWER_BACK, seen: at('B') })
     // Only what is given changes.
     expect((await points(client.as))!.current).toMatchObject([
       { note: 'B', place: LOWER_BACK, isMine: false },
       { note: 'A2', place: SHOULDER, isMine: true },
     ])
+  })
+
+  it('are not changed over what the other one wrote or moved unseen, but follow in the rest', async () => {
+    const { coach, client, add } = await setup()
+    const id = await add('A')
+    const change = (as: Caller, changes: { note?: string; place?: BodyPlace }, seen = at('A')) =>
+      as.mutation(api.bodyPoints.update, { id, ...changes, seen })
+    const stored = () => coach.as.query(api.bodyPoints.byId, { id })
+    await change(client.as, { note: 'Dłuższa notatka' })
+    await expect(change(coach.as, { note: 'B' })).rejects.toThrow('POINT_CHANGED')
+    await expect(change(coach.as, { note: 'B', place: LOWER_BACK })).rejects.toThrow('POINT_CHANGED')
+    expect(await stored()).toEqual(at('Dłuższa notatka'))
+    // Only moved here, so the note stays the other one's.
+    await change(coach.as, { place: LOWER_BACK })
+    expect(await stored()).toEqual(at('Dłuższa notatka', LOWER_BACK))
+    await expect(change(client.as, { place: { ...SHOULDER, x: 60 } })).rejects.toThrow('POINT_CHANGED')
+    await change(client.as, { note: 'C' }, at('Dłuższa notatka'))
+    expect(await stored()).toEqual(at('C', LOWER_BACK))
+    // Once it is seen, it can be replaced, also when the point has been closed since.
+    await coach.as.mutation(api.bodyPoints.close, { id })
+    await expect(change(client.as, { note: 'D' })).rejects.toThrow('POINT_CHANGED')
+    await change(client.as, { note: 'D', place: SHOULDER }, at('C', LOWER_BACK))
+    expect(await stored()).toEqual(at('D'))
+    await coach.as.mutation(api.bodyPoints.remove, { id })
+    expect(await stored()).toBeNull()
   })
 
   it('leave the map once closed, the last closed first, and stay among the earlier ones', async () => {
@@ -94,7 +121,7 @@ describe('points on the body map', () => {
     const page = { clientId: client.userId, paginationOpts: { numItems: 1, cursor: null } }
     expect(await client.as.query(api.bodyPoints.earlier, page)).toMatchObject({ page: [{ id: b }], isDone: false })
     // What was typed in a form open meanwhile is not lost.
-    await client.as.mutation(api.bodyPoints.update, { id: a, note: 'A2' })
+    await client.as.mutation(api.bodyPoints.update, { id: a, note: 'A2', seen: at('A') })
     expect(await earlier()).toMatchObject([{ note: 'B' }, { note: 'A2' }])
   })
 
@@ -105,7 +132,7 @@ describe('points on the body map', () => {
     expect(await notes()).toEqual([])
     // Once more, such as from another device, is as good as done.
     await client.as.mutation(api.bodyPoints.remove, { id })
-    await expect(client.as.mutation(api.bodyPoints.update, { id, note: 'B' })).rejects.toThrow('POINT_NOT_FOUND')
+    await expect(client.as.mutation(api.bodyPoints.update, { id, note: 'B', seen: at('A') })).rejects.toThrow('POINT_NOT_FOUND')
     await expect(client.as.mutation(api.bodyPoints.close, { id })).rejects.toThrow('POINT_NOT_FOUND')
   })
 
@@ -131,8 +158,9 @@ describe('points on the body map', () => {
     }
     const id = await add('x'.repeat(MAX_POINT_NOTE), client.as, { side: 'front', x: 58.04321, y: 93.96 })
     expect((await points())!.current[0]!.place).toEqual({ side: 'front', x: 58, y: 94 })
-    await expect(client.as.mutation(api.bodyPoints.update, { id, note: ' ' })).rejects.toThrow('POINT_EMPTY')
-    await expect(client.as.mutation(api.bodyPoints.update, { id, place: BESIDE })).rejects.toThrow('INVALID_PLACE')
+    const seen = at('x'.repeat(MAX_POINT_NOTE))
+    await expect(client.as.mutation(api.bodyPoints.update, { id, note: ' ', seen })).rejects.toThrow('POINT_EMPTY')
+    await expect(client.as.mutation(api.bodyPoints.update, { id, place: BESIDE, seen })).rejects.toThrow('INVALID_PLACE')
     expect(await notes()).toHaveLength(1)
   })
 
@@ -158,9 +186,10 @@ describe('who may see and change points', () => {
     expect(await count(as)).toBe(0)
     await expect(add('X', as)).rejects.toThrow('NOT_YOUR_CLIENT')
     for (const id of ids) {
-      await expect(as.mutation(api.bodyPoints.update, { id, note: 'X' })).rejects.toThrow('POINT_NOT_FOUND')
+      await expect(as.mutation(api.bodyPoints.update, { id, note: 'X', seen: at('Teraz') })).rejects.toThrow('POINT_NOT_FOUND')
       // Not even what is wrong with it.
-      await expect(as.mutation(api.bodyPoints.update, { id, note: '', place: BESIDE })).rejects.toThrow('POINT_NOT_FOUND')
+      await expect(as.mutation(api.bodyPoints.update, { id, note: '', place: BESIDE, seen: at('Teraz') })).rejects.toThrow('POINT_NOT_FOUND')
+      expect(await as.query(api.bodyPoints.byId, { id })).toBeNull()
       await expect(as.mutation(api.bodyPoints.close, { id })).rejects.toThrow('POINT_NOT_FOUND')
       expect(await as.mutation(api.bodyPoints.remove, { id })).toBeNull()
     }
@@ -179,7 +208,7 @@ describe('who may see and change points', () => {
     for (const role of ['coach', 'client'] as const) await seesNothing(all, (await signInAs(all.t, { role })).as)
     const id = (await all.points())!.current[0]!.id
     expect(await all.t.query(api.bodyPoints.ofClient, { clientId: all.clientId })).toBeNull()
-    await expect(all.t.mutation(api.bodyPoints.update, { id, note: 'X' })).rejects.toThrow('POINT_NOT_FOUND')
+    await expect(all.t.mutation(api.bodyPoints.update, { id, note: 'X', seen: at('Teraz') })).rejects.toThrow('POINT_NOT_FOUND')
     await expect(all.t.mutation(api.bodyPoints.remove, { id })).rejects.toThrow('NOT_SIGNED_IN')
     expect(await all.coach.as.query(api.bodyPoints.ofClient, { clientId: 'nobody' })).toBeNull()
   })
@@ -191,7 +220,7 @@ describe('who may see and change points', () => {
     expect(await all.points(next.as)).toMatchObject({ name: 'Marek Zieliński', current: [{ note: 'Teraz', author: 'Marek' }] })
     expect(await all.earlier(next.as)).toMatchObject([{ note: 'Kiedyś', isMine: false, author: 'Jan Nowak' }])
     const id = (await all.points(next.as))!.current[0]!.id
-    await next.as.mutation(api.bodyPoints.update, { id, note: 'Zmienione' })
+    await next.as.mutation(api.bodyPoints.update, { id, note: 'Zmienione', seen: at('Teraz') })
     expect(await all.notes(all.client.as)).toEqual(['Zmienione'])
   })
 

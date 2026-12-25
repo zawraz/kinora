@@ -608,6 +608,10 @@ export const pl = {
     empty: 'Napisz notatkę.',
     gone: 'Ten punkt został w międzyczasie usunięty.',
     left: 'Ten punkt w międzyczasie zniknął z mapy.',
+    changed: 'W międzyczasie zmieniono. {{changes}}',
+    changedPlace: 'Miejsce: {{place}}',
+    changedNote: 'Notatka: {{note}}',
+    justChanged: 'Ten punkt właśnie się zmienił. Sprawdź go i zapisz jeszcze raz.',
     onSide: { front: '{{place}}, przód', back: '{{place}}, tył' },
     places: {
       right: {

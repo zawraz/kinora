@@ -614,6 +614,10 @@ export const en: Messages = {
     empty: 'Write a note.',
     gone: 'This point has been deleted in the meantime.',
     left: 'This point has been taken off the map in the meantime.',
+    changed: 'Changed meanwhile. {{changes}}',
+    changedPlace: 'Place: {{place}}',
+    changedNote: 'Note: {{note}}',
+    justChanged: 'This point has just been changed. Check it and save again.',
     onSide: { front: '{{place}}, front', back: '{{place}}, back' },
     places: {
       right: {

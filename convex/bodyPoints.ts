@@ -1,7 +1,7 @@
 import { paginationOptsValidator, paginationResultValidator } from 'convex/server'
-import { v } from 'convex/values'
+import { ConvexError, v } from 'convex/values'
 import { mutation, query } from './_generated/server'
-import { vBodyPlace } from './model/bodyPlaces'
+import { isSamePlace, vBodyPlace } from './model/bodyPlaces'
 import {
   checkPlace,
   checkPointNote,
@@ -92,6 +92,16 @@ export const currentCount = query({
   },
 })
 
+/** One point as it is now, for the form that is open for it, also once closed. Null when it is gone, and for the same people. */
+export const byId = query({
+  args: { id: v.id('bodyPoints') },
+  returns: v.union(v.null(), v.object({ place: vBodyPlace, note: v.string() })),
+  handler: async (ctx, { id }) => {
+    const point = await pointToChange(ctx, id)
+    return point && { place: point.place, note: point.note }
+  },
+})
+
 export const create = mutation({
   args: { clientId: v.id('users'), place: vBodyPlace, note: v.string() },
   returns: v.id('bodyPoints'),
@@ -105,17 +115,28 @@ export const create = mutation({
 
 /**
  * Changes only what is given, so that a form open for long doesn't undo what the other one changed
- * since. Also works on a point the other one has closed, so that nothing typed is lost.
+ * since. `seen` is the point as the person saw it: when what is given has changed since, it is refused,
+ * so that nothing is replaced unseen. Also works on a point the other one has closed, so that nothing
+ * typed is lost.
  */
 export const update = mutation({
-  args: { id: v.id('bodyPoints'), place: v.optional(vBodyPlace), note: v.optional(v.string()) },
+  args: {
+    id: v.id('bodyPoints'),
+    place: v.optional(vBodyPlace),
+    note: v.optional(v.string()),
+    seen: v.object({ place: vBodyPlace, note: v.string() }),
+  },
   returns: v.null(),
-  handler: async (ctx, { id, place, note }) => {
-    await requirePoint(ctx, id)
-    await ctx.db.patch('bodyPoints', id, {
+  handler: async (ctx, { id, place, note, seen }) => {
+    const point = await requirePoint(ctx, id)
+    const change = {
       ...(place !== undefined && { place: checkPlace(place) }),
       ...(note !== undefined && { note: checkPointNote(note) }),
-    })
+    }
+    if ((change.place && !isSamePlace(point.place, seen.place)) || (change.note !== undefined && point.note !== seen.note)) {
+      throw new ConvexError({ code: 'POINT_CHANGED' })
+    }
+    await ctx.db.patch('bodyPoints', id, change)
     return null
   },
 })
