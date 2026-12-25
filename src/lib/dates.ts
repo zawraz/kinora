@@ -25,6 +25,10 @@ const formatter = (language: Language, options: Intl.DateTimeFormatOptions) =>
 /** Such as "21 gru". */
 export const formatDay = (day: string, language: Language) => formatter(language, { month: 'short' }).format(toDate(day))
 
+/** The same with the year once the day is a year ago or more, such as "21 gru 2025". */
+export const formatShortPastDay = (day: string, today: string, language: Language) =>
+  formatter(language, { month: 'short', ...(day > addDays(today, -365) ? {} : { year: 'numeric' }) }).format(toDate(day))
+
 /** Such as "21 grudnia 2026". */
 export const formatFullDay = (day: string, language: Language) =>
   formatter(language, { month: 'long', year: 'numeric' }).format(toDate(day))

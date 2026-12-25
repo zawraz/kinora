@@ -35,6 +35,7 @@ import type * as model_favorites from "../model/favorites.js";
 import type * as model_goals from "../model/goals.js";
 import type * as model_invitations from "../model/invitations.js";
 import type * as model_library from "../model/library.js";
+import type * as model_measurements from "../model/measurements.js";
 import type * as model_notebook from "../model/notebook.js";
 import type * as model_ownExercises from "../model/ownExercises.js";
 import type * as model_planChanges from "../model/planChanges.js";
@@ -50,6 +51,7 @@ import type * as model_users from "../model/users.js";
 import type * as model_videos from "../model/videos.js";
 import type * as model_visits from "../model/visits.js";
 import type * as model_volume from "../model/volume.js";
+import type * as model_weights from "../model/weights.js";
 import type * as notebook from "../notebook.js";
 import type * as ownExercises from "../ownExercises.js";
 import type * as programs from "../programs.js";
@@ -61,6 +63,7 @@ import type * as status from "../status.js";
 import type * as trainings from "../trainings.js";
 import type * as users from "../users.js";
 import type * as visits from "../visits.js";
+import type * as weights from "../weights.js";
 
 import type {
   ApiFromModules,
@@ -96,6 +99,7 @@ declare const fullApi: ApiFromModules<{
   "model/goals": typeof model_goals;
   "model/invitations": typeof model_invitations;
   "model/library": typeof model_library;
+  "model/measurements": typeof model_measurements;
   "model/notebook": typeof model_notebook;
   "model/ownExercises": typeof model_ownExercises;
   "model/planChanges": typeof model_planChanges;
@@ -111,6 +115,7 @@ declare const fullApi: ApiFromModules<{
   "model/videos": typeof model_videos;
   "model/visits": typeof model_visits;
   "model/volume": typeof model_volume;
+  "model/weights": typeof model_weights;
   notebook: typeof notebook;
   ownExercises: typeof ownExercises;
   programs: typeof programs;
@@ -122,6 +127,7 @@ declare const fullApi: ApiFromModules<{
   trainings: typeof trainings;
   users: typeof users;
   visits: typeof visits;
+  weights: typeof weights;
 }>;
 
 /**

@@ -866,3 +866,39 @@ describe('the body page', () => {
     expect(marked.some((each) => each.hasAttribute('aria-current'))).toBe(true)
   })
 })
+
+describe('weight and sizes', () => {
+  it('open from the client’s main screen with the last weight on the way in, also without a coach', async () => {
+    for (const coach of [{ name: 'Jan' }, null]) {
+      signedInAs('client')
+      backend.queries['coachings:coach'] = coach
+      backend.queries['weights:last'] = 82.4
+      window.history.replaceState(null, '', '/')
+      const { unmount } = render(<App online />)
+      const way = screen.getByRole('button', { name: /^Waga i wymiary/ })
+      expect(way).toHaveTextContent(/82,4 kg$/)
+      await userEvent.click(way)
+      expect(window.location.pathname).toBe('/measurements')
+      expect(screen.getByRole('heading', { level: 1, name: t('measurements.title') })).toBeInTheDocument()
+      unmount()
+    }
+  })
+
+  it('open from About for the coach, which stays marked, and have no fact without an entry', async () => {
+    signedInAs('coach')
+    backend.queries['coachings:clients'] = [{ id: 'u2', name: 'Marek' }]
+    backend.queries['trainings:ofClient'] = { ...(backend.queries['trainings:ofClient'] as object), id: 'u2', viewer: 'coach' }
+    backend.queries['weights:last'] = null
+    backend.queries['weights:about'] = { id: 'u2', name: 'Marek Lis', firstName: 'Marek' }
+    window.history.replaceState(null, '', '/clients/u2')
+    render(<App online />)
+    const way = screen.getByRole('button', { name: /^Waga i wymiary/ })
+    expect(way.textContent).toBe('Waga i wymiary')
+    await userEvent.click(way)
+    expect(window.location.pathname).toBe('/clients/u2/measurements')
+    expect(screen.getByRole('heading', { level: 1, name: t('measurements.title') })).toBeInTheDocument()
+    expect(screen.getByText('Marek Lis')).toBeInTheDocument()
+    const marked = screen.getAllByRole('button', { name: t('client.parts.about') })
+    expect(marked.some((each) => each.hasAttribute('aria-current'))).toBe(true)
+  })
+})

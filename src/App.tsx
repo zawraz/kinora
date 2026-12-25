@@ -10,6 +10,7 @@ import {
   EARLIER_REPORTS,
   GOALS,
   INVITE,
+  MEASUREMENTS,
   invitationCode,
   openedClient,
   planId,
@@ -26,6 +27,7 @@ import {
 import { Body, ClientBody } from './screens/client/Body'
 import { Client } from './screens/client/Client'
 import { ClientGoals, Goals } from './screens/client/Goals'
+import { ClientMeasurements, Measurements } from './screens/client/Measurements'
 import { ClientRemarks, Remarks } from './screens/client/Remarks'
 import { ClientVisits, Visits } from './screens/client/Visits'
 import { ChooseRole } from './screens/ChooseRole'
@@ -61,6 +63,7 @@ function SignedIn() {
     if (page === 'goals') return <ClientGoals key={id} clientId={id} />
     if (page === 'visits') return <ClientVisits key={id} clientId={id} />
     if (page === 'body') return <ClientBody key={id} clientId={id} />
+    if (page === 'measurements') return <ClientMeasurements key={id} clientId={id} />
     return <Client key={id} id={id} part={page} />
   }
   const plan = planId(path)
@@ -76,6 +79,7 @@ function SignedIn() {
   if (path === GOALS) return <Goals clientId={me.id} />
   if (path === VISITS) return <Visits />
   if (path === BODY || path === BODY + POINTS) return <Body clientId={me.id} />
+  if (path === MEASUREMENTS) return <Measurements clientId={me.id} />
   return <ClientHome id={me.id} firstName={me.firstName} />
 }
 

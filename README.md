@@ -62,7 +62,7 @@ Coaches move around with a pane beside the page, which folds to icons, or a foot
 
 A coach opens a client from their list, one part at a time:
 
-- **About**, at `/clients/<id>`: the ways in to what the client tells the coach besides the trainings. Now they are the weekly report, at `/clients/<id>/report`, and the remarks, at `/clients/<id>/remarks`. The way in to the body map is there too, at `/clients/<id>/body`, with the number of points marked on it. Below them are the client's current goals, with all of them at `/clients/<id>/goals`, and the last visit, with all of them at `/clients/<id>/visits`.
+- **About**, at `/clients/<id>`: the ways in to what the client tells the coach besides the trainings. Now they are the weekly report, at `/clients/<id>/report`, and the remarks, at `/clients/<id>/remarks`. The way in to the body map is there too, at `/clients/<id>/body`, with the number of points marked on it, and the one to the weight, at `/clients/<id>/measurements`, with the newest one. Below them are the client's current goals, with all of them at `/clients/<id>/goals`, and the last visit, with all of them at `/clients/<id>/visits`.
 - **Current plan**, at `/clients/<id>/plan`: the client's trainings with the progress in every exercise, and the week on a body map. The coach changes the plan and enters results there.
 - **Comments**, at `/clients/<id>/comments`: the new ones about trainings and exercises, then the earlier ones with the coach's replies.
 
@@ -82,6 +82,8 @@ A **visit** is what a coach did with a client at one consultation or massage: it
 
 The **body map** has a page of its own, for the client at `/body`: tapping a part shows its sets this week, last week or in the whole cycle, and the exercises they are of. The switch above it shows **points** instead, at `/points` after the same address: places on the front or the back of the body, each with a note, such as where something hurts. The client and the coach both add, change, close and delete them, also each other's. One that is no longer current leaves the map and stays in the list of earlier points, from which it can be marked again or deleted.
 
+**Body weight** is on the page "Weight and sizes", for the client at `/measurements`: a graph for a month, three months, a year or everything, and the entries under a form. There is one entry a day; saving for a day that has one replaces it, and the form says so first. The client and the coach both enter, change and delete it, also each other's, and the coach's entries are marked as theirs. The line of the graph never breaks: a day without an entry has no dot, and the line goes straight on to the next one.
+
 Only the client and their current coach can see any of it, and private visits only the coach who wrote them. `trainingClient` in `convex/model/trainings.ts` is the one place that decides, and `MAY` next to it says who may do what:
 
 | | Coach | Client |
@@ -95,6 +97,7 @@ Only the client and their current coach can see any of it, and private visits on
 | Add, change, tick off and delete goals | yes | no |
 | Add, change, publish and delete visits | only their own | no |
 | Add, change, close and delete points on the body map | yes | yes |
+| Enter, change and delete the body weight | yes | yes |
 
 Everyone changes and deletes only their own `comments`. Deleting a comment deletes its replies too. What is about a training or an exercise can be answered and changed only while that is in the plan; it can always be settled.
 
@@ -102,6 +105,7 @@ Everyone changes and deletes only their own `comments`. Deleting a comment delet
 - `goals` are the client's, so a new coach goes on with all of them. A reached one has `reachedAt`, which sorts them, and `reachedOn`, the day where the coach was. Only `MAX_GOALS` can be current at once.
 - `visits` belong to the coach who wrote them, unlike goals: a new coach doesn't see an earlier one's, and a former coach can't open or change theirs. The client keeps every public one. What is private never reaches the client's device, not even that it is there: they have queries of their own (`mine` and `myLast` in `convex/visits.ts`), which read only public visits, by an index, and leave out `next`. Changing a visit of someone else is refused like one that doesn't exist, and deleting it does nothing. The same goes for the goals of someone else's client.
 - `bodyPoints` are the client's, so a new coach goes on with all of them and a former one sees none. A point keeps its side of the body and its place in the units of the figure (`convex/model/bodyFigure.ts`, which the map is drawn from too), and who added it. What the place is called is worked out from it by `spotOf` in `convex/model/bodyPlaces.ts`; right and left are the client's own. An earlier one has `closedAt`. Only `MAX_POINTS` can be current at once.
+- `weights` are the client's too, on the same terms. A weight is kept in whole tenths of a kilogram, with the day it is for and who entered it. Changing an entry leaves its author, and replacing one from the form makes it the saver's. Both send the entry as the person saw it, and one that has changed since is refused, so nothing is overwritten unseen. `convex/model/measurements.ts` has what isn't about weight alone: the tenths, who entered something and who may change it.
 - `trainings` (A, B, C…) have `exercises`, which have `results`: the sets done on one day. Removed trainings and exercises stay in the database, because results point at them; a deleted result is gone.
 - `programs` says how a client's trainings are spread over time (`convex/model/cycles.ts`). In a simple cycle every training once is a round, repeated a number of times.
 - `completions` has which trainings the client completed or skipped in each round. Only they decide that, whatever they left out; results alone don't complete anything. Once every training is decided, the round goes to `finishedSteps` and the next one starts. After the last one nothing repeats by itself.
