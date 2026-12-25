@@ -3,7 +3,7 @@ import { useState } from 'react'
 /**
  * Runs a change on the server and tells how it goes, so a screen can wait for it or offer a retry.
  * `problemOf` says what is wrong when trying again won't help, which is then the `problem` and not a
- * failure; null for any other error.
+ * failure; null for any other error. `forget` is for when what went wrong is no longer what is entered.
  */
 export function useSaving<Args extends unknown[]>(
   change: (...args: Args) => Promise<unknown>,
@@ -30,5 +30,10 @@ export function useSaving<Args extends unknown[]>(
     }
   }
 
-  return { save, state, problem }
+  const forget = () => {
+    setProblem(null)
+    setState((state) => (state === 'failed' ? 'idle' : state))
+  }
+
+  return { save, state, problem, forget }
 }

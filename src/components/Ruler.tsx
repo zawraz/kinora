@@ -46,6 +46,7 @@ export function Ruler({
   isWhole = false,
   precision,
   onChange,
+  onTouch,
 }: {
   name: string
   /** Said by the icon on the screen, and in words to screen readers. */
@@ -75,6 +76,8 @@ export function Ruler({
   precision?: number
   /** The number after a change, and at the start; null while there is none that will do. */
   onChange?: (value: number | null) => void
+  /** Whenever the person sets or types anything, also what isn't a number that will do yet. */
+  onTouch?: () => void
 }) {
   const id = useId()
   const [text, setText] = useState(start === undefined ? '' : String(start))
@@ -87,7 +90,11 @@ export function Ruler({
     onChange?.(typed >= scale.min && typed <= scale.max ? typed : null)
   }, [text]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const set = (next: number) => setText(String(round(next, scale)))
+  const enter = (next: string) => {
+    setText(next)
+    onTouch?.()
+  }
+  const set = (next: number) => enter(String(round(next, scale)))
   const down = (event: PointerEvent<HTMLDivElement>) => {
     event.currentTarget.setPointerCapture?.(event.pointerId)
     drag.current = { x: event.clientX, from: value }
@@ -142,7 +149,7 @@ export function Ruler({
           required
           placeholder="–"
           value={text}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => enter(event.target.value)}
           className={`h-11 w-24 border-0 border-b-3 border-dashed border-ink bg-transparent px-0 text-center text-2xl font-extrabold md:h-13 md:w-22 md:text-[1.75rem] short:h-10 short:text-2xl tiny:h-8 tiny:text-xl [appearance:textfield] placeholder:text-ink/50 [&::-webkit-inner-spin-button]:appearance-none ${FOCUS}`}
         />
         <span aria-hidden className="pb-1.5 text-lg leading-7 font-semibold md:pb-2.5 short:pb-1.5 tiny:pb-0.5">

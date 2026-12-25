@@ -5,7 +5,7 @@ import { checkPastDate } from './model/dates'
 import { addedByFinder, fromTenths, vAddedBy } from './model/measurements'
 import { clientOf, requireTrainingClient } from './model/trainings'
 import { firstNameOf, requireUser } from './model/users'
-import { checkWeight, MAX_GRAPH_ENTRIES, weightOn, weightsOf, weightToChange } from './model/weights'
+import { checkWeight, dayTaken, MAX_GRAPH_ENTRIES, weightOn, weightsOf, weightToChange } from './model/weights'
 
 /** Whose weight it is. Null for anyone but the client and their current coach. */
 export const about = query({
@@ -42,6 +42,16 @@ export const onDay = query({
     const access = await clientOf(ctx, clientId)
     const entry = access && (await weightOn(ctx, access.client._id, date))
     return entry && { id: entry._id, kg: fromTenths(entry.tenths) }
+  },
+})
+
+/** One entry as it is now, for the form that is open for it. Null when it is gone, and for the same people. */
+export const byId = query({
+  args: { id: v.id('weights') },
+  returns: v.union(v.null(), v.object({ date: v.string(), kg: v.number() })),
+  handler: async (ctx, { id }) => {
+    const entry = await weightToChange(ctx, id)
+    return entry && { date: entry.date, kg: fromTenths(entry.tenths) }
   },
 })
 
@@ -101,20 +111,20 @@ export const graph = query({
 })
 
 /**
- * Enters the weight of a day. A day has one entry, so with `isReplacing` it takes the place of the one
- * that is there, and is then by whoever saved it. Without, a taken day is refused: the person has not
- * been told of it, such as when the other one has just entered theirs.
+ * Enters the weight of a day. A day has one entry, so it takes the place of the one the person has
+ * `seen` there, and is then by whoever saved it. Any other one is refused: the person has not been told
+ * of it, such as when the other one has just entered or changed theirs.
  */
 export const save = mutation({
-  args: { clientId: v.id('users'), date: v.string(), kg: v.number(), isReplacing: v.boolean() },
+  args: { clientId: v.id('users'), date: v.string(), kg: v.number(), seen: v.union(v.null(), v.object({ id: v.id('weights'), kg: v.number() })) },
   returns: v.id('weights'),
-  handler: async (ctx, { clientId, date, kg, isReplacing }) => {
+  handler: async (ctx, { clientId, date, kg, seen }) => {
     await requireTrainingClient(ctx, clientId, 'changeMeasurements')
     const { _id: authorId } = await requireUser(ctx)
     const entry = { date: checkPastDate(date), tenths: checkWeight(kg), authorId }
     const taken = await weightOn(ctx, clientId, date)
     if (!taken) return await ctx.db.insert('weights', { clientId, ...entry })
-    if (!isReplacing) throw new ConvexError({ code: 'DAY_TAKEN' })
+    if (taken._id !== seen?.id || fromTenths(taken.tenths) !== seen.kg) throw dayTaken(taken)
     await ctx.db.patch('weights', taken._id, entry)
     return taken._id
   },
@@ -122,20 +132,27 @@ export const save = mutation({
 
 /**
  * Corrects an entry, only in what is given; it stays by whoever added it. It can't move to a day that
- * has another one, which would disappear.
+ * has another one, which would disappear. `seen` is the entry as the person saw it: one that has changed
+ * since is refused, so that nothing is overwritten unseen.
  */
 export const update = mutation({
-  args: { id: v.id('weights'), date: v.optional(v.string()), kg: v.optional(v.number()) },
+  args: {
+    id: v.id('weights'),
+    date: v.optional(v.string()),
+    kg: v.optional(v.number()),
+    seen: v.object({ date: v.string(), kg: v.number() }),
+  },
   returns: v.null(),
-  handler: async (ctx, { id, date, kg }) => {
+  handler: async (ctx, { id, date, kg, seen }) => {
     const entry = await weightToChange(ctx, id)
     if (!entry) throw new ConvexError({ code: 'WEIGHT_NOT_FOUND' })
     const change = {
       ...(date !== undefined && { date: checkPastDate(date) }),
       ...(kg !== undefined && { tenths: checkWeight(kg) }),
     }
+    if (entry.date !== seen.date || fromTenths(entry.tenths) !== seen.kg) throw new ConvexError({ code: 'WEIGHT_CHANGED' })
     const taken = date === undefined ? null : await weightOn(ctx, entry.clientId, date)
-    if (taken && taken._id !== id) throw new ConvexError({ code: 'DAY_TAKEN' })
+    if (taken && taken._id !== id) throw dayTaken(taken)
     await ctx.db.patch('weights', id, change)
     return null
   },

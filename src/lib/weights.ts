@@ -33,11 +33,15 @@ export function firstDayOf(time: GraphTime, today: string): string | null {
   return days === null ? null : addDays(today, -days)
 }
 
-/** Why a change to an entry failed, when trying again wouldn't help; null for anything else. */
-export function weightProblem(error: unknown, t: TFunction): string | null {
-  const code = error instanceof ConvexError ? error.data?.code : undefined
+/**
+ * Why a change to an entry failed, when trying again wouldn't help; null for anything else. With
+ * `isMoving`, an entry can't take the place of the one that is there.
+ */
+export function weightProblem(error: unknown, t: TFunction, language: Language, isMoving = false): string | null {
+  const { code, kg } = (error instanceof ConvexError ? error.data : null) ?? {}
   if (code === 'WEIGHT_NOT_FOUND') return t('weights.gone')
-  if (code === 'DAY_TAKEN') return t('weights.justTaken')
+  if (code === 'WEIGHT_CHANGED') return t('weights.justChanged')
+  if (code === 'DAY_TAKEN') return isMoving ? t('weights.taken', { weight: weightText(kg, language) }) : t('weights.justTaken')
   if (code === 'INVALID_DATE') return t('weights.wrongDate', { year: EARLIEST_DATE.slice(0, 4) })
   if (code === 'INVALID_WEIGHT') return t('weights.wrongWeight', { min: MIN_WEIGHT, max: MAX_WEIGHT })
   return null

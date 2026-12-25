@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { getFunctionName, type FunctionReference } from 'convex/server'
 import { ConvexError } from 'convex/values'
@@ -16,6 +16,8 @@ const backend = vi.hoisted(() => ({
   about: undefined as unknown,
   /** The newest first, as the list is. */
   entries: [] as Entry[],
+  /** One the list has not come to. */
+  unlisted: null as Entry | null,
   isAll: true,
   status: 'Exhausted',
   loadMore: vi.fn(),
@@ -23,12 +25,16 @@ const backend = vi.hoisted(() => ({
 }))
 vi.mock('convex/react', async (original) => ({
   ...(await original<object>()),
-  useQuery: (query: FunctionReference<'query'>, args: { date: string; from: string | null } | 'skip') => {
+  useQuery: (query: FunctionReference<'query'>, args: { id: string; date: string; from: string | null } | 'skip') => {
     if (args === 'skip') return undefined
     const name = getFunctionName(query)
     if (name === 'weights:about') return backend.about
     if (name === 'weights:last') return backend.entries[0]?.kg ?? null
     if (name === 'weights:onDay') return backend.entries.find(({ date }) => date === args.date) ?? null
+    if (name === 'weights:byId') {
+      const found = backend.unlisted ?? backend.entries.find(({ id }) => id === args.id)
+      return found ? { date: found.date, kg: found.kg } : null
+    }
     const points = backend.entries.filter(({ date }) => args.from === null || date >= args.from).map(({ date, kg }) => ({ day: date, kg })).reverse()
     // One answer for the same question, as from the real one.
     return JSON.stringify(points) === JSON.stringify(graph.points) && graph.isAll === backend.isAll
@@ -52,6 +58,7 @@ const rows = () => within(screen.getByRole('list')).getAllByRole('button')
 const chart = () => screen.getByRole('img', { name: /^Waga/ })
 const sheet = () => within(screen.getByRole('dialog'))
 const headings = () => screen.getAllByRole('heading', { level: 2 }).map(({ textContent }) => textContent)
+const saveSheet = () => userEvent.click(sheet().getByRole('button', { name: t('client.save') }))
 const asClient = () => <Measurements clientId={id} />
 const asCoach = () => <ClientMeasurements clientId={id} />
 
@@ -64,6 +71,7 @@ beforeEach(() => {
     entry('1', ago(40), 84),
   ]
   backend.isAll = true
+  backend.unlisted = null
   backend.status = 'Exhausted'
   graph = { points: [], isAll: true }
   backend.loadMore.mockReset()
@@ -71,6 +79,7 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 afterEach(async () => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   await setLanguage('pl')
 })
@@ -83,7 +92,7 @@ describe('the form', () => {
     screen.getByRole('slider').focus()
     await userEvent.keyboard('{ArrowLeft}{ArrowLeft}{ArrowLeft}')
     await userEvent.click(button(t('client.save')))
-    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('weights:save', { clientId: id, date: now, kg: 82.1, isReplacing: false })
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('weights:save', { clientId: id, date: now, kg: 82.1, seen: null })
     const older = backend.entries
     backend.entries = [entry('5', now, 82.1), ...older]
     rerender(asClient())
@@ -122,7 +131,7 @@ describe('the form', () => {
     expect(screen.getByText(note)).toBeInTheDocument()
     expect(date()).toHaveAccessibleDescription(note)
     await userEvent.click(button(t('client.save')))
-    expect(backend.mutate).toHaveBeenCalledWith('weights:save', { clientId: id, date: ago(2), kg: 82.4, isReplacing: true })
+    expect(backend.mutate).toHaveBeenCalledWith('weights:save', { clientId: id, date: ago(2), kg: 82.4, seen: { id: '3', kg: 82.2 } })
   })
 
   it('follows the last weight only until it is touched', () => {
@@ -138,6 +147,59 @@ describe('the form', () => {
     fireEvent.change(field(), { target: { value: '' } })
     rerender(asClient())
     expect(field()).toHaveValue(null)
+  })
+
+  it('keeps a half-typed first weight when an entry comes', () => {
+    backend.entries = []
+    const { rerender } = render(asClient())
+    fireEvent.change(field(), { target: { value: '8' } })
+    backend.entries = [entry('5', ago(1), 81)]
+    rerender(asClient())
+    expect(field()).toHaveValue(8)
+  })
+
+  it('moves on to the new day at midnight, and says so once a weight is set', () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 20, 23, 59, 50) })
+    backend.entries = [entry('1', '2026-12-19', 82.4)]
+    const { unmount } = render(asClient())
+    act(() => vi.advanceTimersByTime(60_000))
+    expect(date()).toHaveValue('2026-12-21')
+    expect(date()).toHaveAccessibleDescription('')
+    fireEvent.change(field(), { target: { value: '82' } })
+    act(() => vi.advanceTimersByTime(24 * 60 * 60_000))
+    expect(date()).toHaveValue('2026-12-22')
+    expect(date()).toHaveAccessibleDescription(t('weights.newDay', { date: '22 grudnia' }))
+    // Not once a day is picked.
+    fireEvent.change(date(), { target: { value: '2026-12-20' } })
+    expect(date()).toHaveAccessibleDescription('')
+    unmount()
+  })
+
+  it('keeps a day picked by hand at midnight, also when it was today', () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 20, 23, 59, 50) })
+    render(asClient())
+    fireEvent.change(field(), { target: { value: '82' } })
+    fireEvent.change(date(), { target: { value: '2026-12-18' } })
+    fireEvent.change(date(), { target: { value: '2026-12-20' } })
+    act(() => vi.advanceTimersByTime(60_000))
+    expect(date()).toHaveValue('2026-12-20')
+    expect(screen.queryByText(/nowy dzień/)).not.toBeInTheDocument()
+  })
+
+  it('forgets an error about one day once another is chosen, and names the day when it comes later', async () => {
+    render(asClient())
+    backend.mutate.mockRejectedValueOnce(new ConvexError({ code: 'DAY_TAKEN' }))
+    await userEvent.click(button(t('client.save')))
+    expect(screen.getByRole('alert')).toHaveTextContent(t('weights.justTaken'))
+    fireEvent.change(date(), { target: { value: ago(3) } })
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    const { promise, reject } = Promise.withResolvers<null>()
+    backend.mutate.mockReturnValueOnce(promise)
+    await userEvent.click(button(t('client.save')))
+    fireEvent.change(date(), { target: { value: ago(4) } })
+    await act(async () => reject(new ConvexError({ code: 'DAY_TAKEN' })))
+    expect(screen.getByRole('alert')).toHaveTextContent(`${dayText(ago(3))}: ${t('weights.justTaken')}`)
   })
 
   it('says why it couldn’t save, and keeps what was set', async () => {
@@ -227,7 +289,7 @@ describe('the entries', () => {
     await userEvent.click(rows()[2]!)
     fireEvent.change(sheet().getByLabelText(t('weights.weight')), { target: { value: '82.6' } })
     await userEvent.click(sheet().getByRole('button', { name: t('client.save') }))
-    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('weights:update', { id: '2', kg: 82.6 })
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('weights:update', { id: '2', kg: 82.6, seen: { date: ago(5), kg: 82.5 } })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.getByText(`Zapisano: 82,6 kg, ${dayText(ago(5))}.`)).toBeInTheDocument()
   })
@@ -246,7 +308,144 @@ describe('the entries', () => {
     fireEvent.change(day, { target: { value: ago(4) } })
     expect(sheet().queryByRole('alert')).not.toBeInTheDocument()
     await userEvent.click(sheet().getByRole('button', { name: t('client.save') }))
-    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('weights:update', { id: '2', date: ago(4) })
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('weights:update', { id: '2', date: ago(4), seen: { date: ago(5), kg: 82.5 } })
+  })
+
+  it('can be corrected on a day that has not come here yet', async () => {
+    const tomorrow = addDays(now, 1)
+    backend.entries = [entry('5', tomorrow, 82)]
+    render(asCoach())
+    await userEvent.click(rows()[0]!)
+    expect(sheet().getByLabelText(t('weights.date'))).toHaveAttribute('max', tomorrow)
+    fireEvent.change(sheet().getByLabelText(t('weights.weight')), { target: { value: '81' } })
+    await saveSheet()
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('weights:update', { id: '5', kg: 81, seen: { date: tomorrow, kg: 82 } })
+  })
+
+  it('say in the form when the other one changes them, keep what was set there and follow in the rest', async () => {
+    const { rerender } = render(asClient())
+    await userEvent.click(rows()[2]!)
+    const weight = () => sheet().getByLabelText(t('weights.weight'))
+    const day = () => sheet().getByLabelText(t('weights.date'))
+    fireEvent.change(day(), { target: { value: ago(4) } })
+    backend.entries = backend.entries.with(2, entry('2', ago(5), 81, { isMe: false, name: 'Jan Nowak' }))
+    rerender(asClient())
+    expect(sheet().getByRole('alert')).toHaveTextContent(t('weights.changed', { weight: '81 kg', date: dayText(ago(5)) }))
+    expect(day()).toHaveValue(ago(4))
+    expect(weight()).toHaveValue(81)
+
+    // The day too, and off the part of the list that is shown.
+    fireEvent.change(weight(), { target: { value: '80.5' } })
+    backend.unlisted = entry('2', ago(60), 81)
+    backend.entries = backend.entries.toSpliced(2, 1)
+    rerender(asClient())
+    expect(sheet().getByRole('alert')).toHaveTextContent(t('weights.changed', { weight: '81 kg', date: dayText(ago(60)) }))
+    expect(day()).toHaveValue(ago(4))
+    expect(weight()).toHaveValue(80.5)
+    await saveSheet()
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('weights:update', {
+      id: '2',
+      date: ago(4),
+      kg: 80.5,
+      seen: { date: ago(60), kg: 81 },
+    })
+  })
+
+  it('say when they were changed at the last moment, and are not taken for changed elsewhere while being saved', async () => {
+    const { rerender } = render(asClient())
+    await userEvent.click(rows()[2]!)
+    fireEvent.change(sheet().getByLabelText(t('weights.weight')), { target: { value: '80' } })
+    backend.mutate.mockRejectedValueOnce(new ConvexError({ code: 'WEIGHT_CHANGED' }))
+    await saveSheet()
+    expect(sheet().getByRole('alert')).toHaveTextContent(t('weights.justChanged'))
+
+    const { promise, resolve } = Promise.withResolvers<null>()
+    backend.mutate.mockReturnValueOnce(promise)
+    await saveSheet()
+    backend.entries = backend.entries.with(2, entry('2', ago(5), 80))
+    rerender(asClient())
+    expect(sheet().queryByRole('alert')).not.toBeInTheDocument()
+    await act(async () => resolve(null))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('say in the form which weight a day has that was taken at the last moment, until another is chosen', async () => {
+    render(asClient())
+    await userEvent.click(rows()[2]!)
+    const day = sheet().getByLabelText(t('weights.date'))
+    fireEvent.change(day, { target: { value: ago(4) } })
+    backend.mutate.mockRejectedValueOnce(new ConvexError({ code: 'DAY_TAKEN', kg: 82.3 }))
+    await saveSheet()
+    expect(sheet().getByRole('alert')).toHaveTextContent(t('weights.taken', { weight: '82,3 kg' }))
+    fireEvent.change(day, { target: { value: ago(3) } })
+    expect(sheet().queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  // `act` would render between the steps that follow the answer; a browser doesn't.
+  const answerWithoutAct = async (answer: () => void, said: string) => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false)
+    answer()
+    await waitFor(() => expect(screen.getByText(said)).toBeInTheDocument())
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  }
+  /** Opens the form of an entry and deletes it there, up to the answer. */
+  const startRemoving = async (place: number) => {
+    await userEvent.click(rows()[place]!)
+    const answer = Promise.withResolvers<null>()
+    backend.mutate.mockReturnValueOnce(answer.promise)
+    await userEvent.click(sheet().getByRole('button', { name: t('weights.remove') }))
+    await userEvent.click(sheet().getByRole('button', { name: t('weights.remove') }))
+    return answer
+  }
+
+  it('give the focus to the next one once deleted, or to the list without any', async () => {
+    const { rerender } = render(asClient())
+    const { resolve } = await startRemoving(1)
+    backend.entries = backend.entries.toSpliced(1, 1)
+    rerender(asClient())
+    await answerWithoutAct(() => resolve(null), t('weights.wasRemoved'))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(rows()[1]!.closest('li')).toHaveFocus()
+    expect(document.activeElement).toHaveTextContent('82,5 kg')
+
+    backend.entries = backend.entries.slice(0, 1)
+    rerender(asClient())
+    const last = await startRemoving(0)
+    backend.entries = []
+    rerender(asClient())
+    await answerWithoutAct(() => last.resolve(null), t('weights.wasRemoved'))
+    expect(screen.getByRole('heading', { name: t('weights.entries') }).closest('section')).toHaveFocus()
+  })
+
+  it('stay when they can’t be deleted, which is said, and get the focus back on closing', async () => {
+    render(asClient())
+    const { reject } = await startRemoving(1)
+    await answerWithoutAct(() => reject(new Error('offline')), t('client.failed'))
+    expect(sheet().getByRole('alert')).toHaveTextContent(t('client.failed'))
+    await userEvent.click(button(t('sheet.close')))
+    expect(rows()).toHaveLength(4)
+    expect(rows()[1]).toHaveFocus()
+  })
+
+  it('can be closed while being deleted, which leaves the form of another one open', async () => {
+    const { rerender } = render(asClient())
+    const { resolve } = await startRemoving(1)
+    await userEvent.click(button(t('sheet.close')))
+    await userEvent.click(rows()[0]!)
+    backend.entries = backend.entries.toSpliced(1, 1)
+    rerender(asClient())
+    await answerWithoutAct(() => resolve(null), t('weights.wasRemoved'))
+    expect(sheet().getByLabelText(t('weights.weight'))).toHaveValue(82.4)
+    await userEvent.click(button(t('sheet.close')))
+    expect(rows()[0]).toHaveFocus()
+
+    // Without another form, the next one gets the focus.
+    const next = await startRemoving(0)
+    await userEvent.click(button(t('sheet.close')))
+    backend.entries = backend.entries.slice(1)
+    rerender(asClient())
+    await answerWithoutAct(() => next.resolve(null), t('weights.wasRemoved'))
+    expect(rows()[0]!.closest('li')).toHaveFocus()
   })
 
   it('are deleted only with a second tap', async () => {

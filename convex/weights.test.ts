@@ -13,8 +13,8 @@ async function setup(limits = false) {
   const client = await signInAs(t, { name: 'Marek Lis', role: 'client' })
   const clientId = client.userId
   const coachingId = await t.run((ctx) => ctx.db.insert('coachings', { coachId: coach.userId, clientId, name: 'Marek Siłownia' }))
-  const save = (date: string, kg: number, as: Caller = client.as, isReplacing = false) =>
-    as.mutation(api.weights.save, { clientId, date, kg, isReplacing })
+  const save = (date: string, kg: number, as: Caller = client.as, seen: { id: Id<'weights'>; kg: number } | null = null) =>
+    as.mutation(api.weights.save, { clientId, date, kg, seen })
   const list = (as: Caller = client.as, numItems = 10, cursor: string | null = null) =>
     as.query(api.weights.entries, { clientId, paginationOpts: { numItems, cursor } })
   const graph = (from: string | null = null, as: Caller = client.as) => as.query(api.weights.graph, { clientId, from })
@@ -72,7 +72,7 @@ describe('a client’s weight', () => {
     expect(await client.as.query(api.weights.about, { clientId })).toMatchObject({ id: clientId, name: 'Marek Lis' })
   })
 
-  it('has one entry a day: saving another replaces it only when that was said, and it is then by whoever saved it', async () => {
+  it('has one entry a day: saving another replaces only the one that was seen, and it is then by whoever saved it', async () => {
     const { coach, client, clientId, save, list } = await setup()
     const id = await save('2026-12-05', 82.4)
     expect(await coach.as.query(api.weights.onDay, { clientId, date: '2026-12-05' })).toEqual({ id, kg: 82.4 })
@@ -80,47 +80,66 @@ describe('a client’s weight', () => {
     await expect(save('2026-12-05', 82, coach.as)).rejects.toThrow('DAY_TAKEN')
     expect((await list()).page).toMatchObject([{ id, kg: 82.4, addedBy: null }])
 
-    expect(await save('2026-12-05', 82, coach.as, true)).toBe(id)
+    expect(await save('2026-12-05', 82, coach.as, { id, kg: 82.4 })).toBe(id)
     expect((await list()).page).toMatchObject([{ id, kg: 82, addedBy: { name: 'Ola Nowak' } }])
-    await save('2026-12-05', 81.9, client.as, true)
+    // The client still saw the weight before that.
+    await expect(save('2026-12-05', 81.9, client.as, { id, kg: 82.4 })).rejects.toThrow('DAY_TAKEN')
+    expect((await list()).page).toMatchObject([{ id, kg: 82 }])
+    await save('2026-12-05', 81.9, client.as, { id, kg: 82 })
     expect((await list()).page).toMatchObject([{ id, kg: 81.9, addedBy: null }])
     expect((await list()).page).toHaveLength(1)
     // It may have been deleted meanwhile.
-    await save('2026-12-06', 81.8, client.as, true)
+    const other = await save('2026-12-06', 81.8, client.as, { id, kg: 81.9 })
     expect((await list()).page).toHaveLength(2)
+    // Another entry of the same weight is not the one that was seen.
+    await client.as.mutation(api.weights.remove, { id: other })
+    await save('2026-12-06', 81.8)
+    await expect(save('2026-12-06', 80, coach.as, { id: other, kg: 81.8 })).rejects.toThrow('DAY_TAKEN')
   })
 
   it('changes only in what is given, stays by whoever added it, and never moves onto another entry', async () => {
     const { coach, client, save, list } = await setup()
     const id = await save('2026-12-05', 82.4)
     await save('2026-12-07', 82.1)
-    await coach.as.mutation(api.weights.update, { id, kg: 82.6 })
+    await coach.as.mutation(api.weights.update, { id, kg: 82.6, seen: { date: '2026-12-05', kg: 82.4 } })
     expect((await list()).page[1]).toMatchObject({ id, date: '2026-12-05', kg: 82.6, addedBy: null })
-    await client.as.mutation(api.weights.update, { id, date: '2026-12-06' })
+    // The client still saw the weight before that, or another day.
+    for (const seen of [{ date: '2026-12-05', kg: 82.4 }, { date: '2026-12-04', kg: 82.6 }]) {
+      await expect(client.as.mutation(api.weights.update, { id, kg: 82, seen })).rejects.toThrow('WEIGHT_CHANGED')
+    }
+    expect((await list()).page[1]).toMatchObject({ date: '2026-12-05', kg: 82.6 })
+    await client.as.mutation(api.weights.update, { id, date: '2026-12-06', seen: { date: '2026-12-05', kg: 82.6 } })
     expect((await list()).page[1]).toMatchObject({ id, date: '2026-12-06', kg: 82.6 })
-    await expect(client.as.mutation(api.weights.update, { id, date: '2026-12-07', kg: 80 })).rejects.toThrow('DAY_TAKEN')
+    const seen = { date: '2026-12-06', kg: 82.6 }
+    // With the weight that is there, to say it.
+    await expect(client.as.mutation(api.weights.update, { id, date: '2026-12-07', kg: 80, seen })).rejects.toMatchObject({
+      data: { code: 'DAY_TAKEN', kg: 82.1 },
+    })
     expect((await list()).page).toMatchObject([{ date: '2026-12-07', kg: 82.1 }, { date: '2026-12-06', kg: 82.6 }])
     // Its own day is not taken by another one.
-    await client.as.mutation(api.weights.update, { id, date: '2026-12-06', kg: 82.5 })
+    await client.as.mutation(api.weights.update, { id, date: '2026-12-06', kg: 82.5, seen })
 
+    expect(await coach.as.query(api.weights.byId, { id })).toEqual({ date: '2026-12-06', kg: 82.5 })
     await coach.as.mutation(api.weights.remove, { id })
+    expect(await coach.as.query(api.weights.byId, { id })).toBeNull()
     expect((await list()).page).toHaveLength(1)
     expect(await client.as.mutation(api.weights.remove, { id })).toBeNull()
-    await expect(client.as.mutation(api.weights.update, { id, kg: 82 })).rejects.toThrow('WEIGHT_NOT_FOUND')
+    await expect(client.as.mutation(api.weights.update, { id, kg: 82, seen })).rejects.toThrow('WEIGHT_NOT_FOUND')
   })
 
   it('needs a weight that can be true, with one decimal, and a real day that has come', async () => {
     const { client, save, list } = await setup()
     const later = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
     const id = await save('2000-01-01', MAX_WEIGHT)
+    const seen = { date: '2000-01-01', kg: MAX_WEIGHT }
     await save('2026-12-01', MIN_WEIGHT)
     for (const kg of [MIN_WEIGHT - 0.1, MAX_WEIGHT + 0.1, 82.45, NaN]) {
       await expect(save('2026-12-02', kg)).rejects.toThrow('INVALID_WEIGHT')
-      await expect(client.as.mutation(api.weights.update, { id, kg })).rejects.toThrow('INVALID_WEIGHT')
+      await expect(client.as.mutation(api.weights.update, { id, kg, seen })).rejects.toThrow('INVALID_WEIGHT')
     }
     for (const date of ['2026-02-30', '1999-12-31', '0026-12-01', later, '']) {
       await expect(save(date, 82)).rejects.toThrow('INVALID_DATE')
-      await expect(client.as.mutation(api.weights.update, { id, date })).rejects.toThrow('INVALID_DATE')
+      await expect(client.as.mutation(api.weights.update, { id, date, seen })).rejects.toThrow('INVALID_DATE')
     }
     expect((await list()).page).toHaveLength(2)
   })
@@ -159,8 +178,10 @@ describe('who may see and change the weight', () => {
     // A taken day must not be told from a free one either.
     await expect(save('2026-12-05', 80, as)).rejects.toThrow('NOT_YOUR_CLIENT')
     for (const id of ids) {
+      expect(await as.query(api.weights.byId, { id })).toBeNull()
+      const seen = { date: '2026-12-05', kg: 82.4 }
       for (const change of [{ kg: 80 }, { kg: 1 }, { date: 'x' }, { date: '2026-12-06' }]) {
-        await expect(as.mutation(api.weights.update, { id, ...change })).rejects.toThrow('WEIGHT_NOT_FOUND')
+        await expect(as.mutation(api.weights.update, { id, seen, ...change })).rejects.toThrow('WEIGHT_NOT_FOUND')
       }
     }
     expect(await stored()).toEqual(before)
@@ -195,7 +216,7 @@ describe('who may see and change the weight', () => {
       { kg: 82.2, addedBy: { isMe: false, name: 'Ola Nowak' } },
       { kg: 82.4, addedBy: null },
     ])
-    await next.as.mutation(api.weights.update, { id: all.ids[1]!, kg: 82.3 })
+    await next.as.mutation(api.weights.update, { id: all.ids[1]!, kg: 82.3, seen: { date: '2026-12-06', kg: 82.2 } })
     expect((await all.list()).page).toMatchObject([{ kg: 82.3 }, { kg: 82.4 }])
 
     // Without any coach, too.

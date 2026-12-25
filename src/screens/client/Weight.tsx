@@ -203,10 +203,10 @@ function Entries({ clientId }: { clientId: Id<'users'> }) {
           key={open.id}
           clientId={clientId}
           entry={open}
-          onSave={async (changes) => {
+          onSave={async (changes, seen) => {
             setSaid('')
-            await update({ id: open.id, ...changes })
-            const { date, kg } = { ...open, ...changes }
+            await update({ id: open.id, ...changes, seen })
+            const { date, kg } = { ...seen, ...changes }
             setSaid(t('weights.saved', { weight: weightText(kg, language), date: formatPastDay(date, now, language) }))
           }}
           onRemove={async () => {
