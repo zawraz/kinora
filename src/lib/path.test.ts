@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BODY, clientPath, openedClient, POINTS, showsPoints } from './path'
+import { BODY, clientPath, MEASURE, MEASUREMENTS, measurementsShown, openedClient, POINTS, showsPoints, SIZES } from './path'
 
 describe('the addresses of a client', () => {
   it('open About without a page, and each page by its own', () => {
@@ -17,6 +17,17 @@ describe('the addresses of a client', () => {
       expect(showsPoints(path + POINTS)).toBe(true)
     }
     expect(openedClient(clientPath('u2', 'body') + POINTS)).toEqual({ id: 'u2', page: 'body' })
+  })
+
+  it('of the measurements also say which of them it shows', () => {
+    for (const path of [MEASUREMENTS, clientPath('u2', 'measurements')]) {
+      expect(measurementsShown(path)).toBe('weight')
+      expect(measurementsShown(path + SIZES)).toBe('sizes')
+      expect(measurementsShown(path + MEASURE)).toBe('measure')
+    }
+    for (const part of [SIZES, MEASURE]) {
+      expect(openedClient(clientPath('u2', 'measurements') + part)).toEqual({ id: 'u2', page: 'measurements' })
+    }
   })
 
   it('open About when the page is unknown, and nothing without a client', () => {

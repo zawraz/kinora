@@ -10,6 +10,7 @@ import {
   EARLIER_REPORTS,
   GOALS,
   INVITE,
+  MEASURE,
   MEASUREMENTS,
   invitationCode,
   openedClient,
@@ -20,6 +21,7 @@ import {
   REPORT,
   REVIEWS,
   SETTINGS,
+  SIZES,
   trainingId,
   usePath,
   VISITS,
@@ -79,7 +81,7 @@ function SignedIn() {
   if (path === GOALS) return <Goals clientId={me.id} />
   if (path === VISITS) return <Visits />
   if (path === BODY || path === BODY + POINTS) return <Body clientId={me.id} />
-  if (path === MEASUREMENTS) return <Measurements clientId={me.id} />
+  if (path === MEASUREMENTS || path === MEASUREMENTS + SIZES || path === MEASUREMENTS + MEASURE) return <Measurements clientId={me.id} />
   return <ClientHome id={me.id} firstName={me.firstName} />
 }
 

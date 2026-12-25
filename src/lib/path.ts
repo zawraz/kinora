@@ -31,11 +31,14 @@ export function goTo(path: string, { replace = false } = {}): void {
   window.scrollTo(0, 0)
 }
 
-/** Returns to the screen this one was opened from, or home when it was opened by its address. */
-export function goBack(): void {
+/** Returns to the screen this one was opened from, or to `path` when it was opened by its address. */
+export function goBackOr(path: string): void {
   if ((window.history.state as Entry)?.hasPrevious) window.history.back()
-  else goTo(HOME, { replace: true })
+  else goTo(path, { replace: true })
 }
+
+/** The same, or home. */
+export const goBack = () => goBackOr(HOME)
 
 // Each address besides HOME needs a rewrite to index.html in netlify.toml.
 export const HOME = '/'
@@ -58,6 +61,10 @@ export const BODY = '/body'
 export const MEASUREMENTS = '/measurements'
 /** After the address of a body map, the client's own or for their coach: its points instead of the sets. */
 export const POINTS = '/points'
+/** After the address of the weight, the client's own or for their coach: the other measurements instead. */
+export const SIZES = '/sizes'
+/** After the same address: the cards for entering those. */
+export const MEASURE = '/measure'
 const CLIENT = '/clients/'
 const JOIN = '/join/'
 const TRAINING = '/trainings/'
@@ -96,6 +103,10 @@ export function openedClient(path: string): { id: string; page: ClientPageName }
 
 /** Whether the body map at this address shows its points. */
 export const showsPoints = (path: string) => path.endsWith(`${BODY}${POINTS}`)
+
+/** What the address of someone's measurements shows. */
+export const measurementsShown = (path: string): 'weight' | 'sizes' | 'measure' =>
+  path.endsWith(MEASUREMENTS + SIZES) ? 'sizes' : path.endsWith(MEASUREMENTS + MEASURE) ? 'measure' : 'weight'
 
 /** The part of the client's navigation a page belongs to. */
 export const partOf = (page: ClientPageName): ClientPart => CLIENT_PAGES[page]

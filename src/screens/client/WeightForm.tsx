@@ -1,24 +1,21 @@
 import { useMutation, useQuery } from 'convex/react'
-import { useId, useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
-import { EARLIEST_DATE } from '../../../convex/model/dates'
+import { MAX_WEIGHT, MIN_WEIGHT } from '../../../convex/model/weights'
 import { Alert } from '../../components/Alert'
 import { Block } from '../../components/Block'
 import { Button } from '../../components/Button'
-import { Field } from '../../components/Field'
-import { Remove } from '../../components/Remove'
 import { Ruler } from '../../components/Ruler'
-import { SaveButtons } from '../../components/SaveButtons'
-import { Sheet } from '../../components/Sheet'
 import { currentLanguage } from '../../i18n'
 import { formatPastDay } from '../../lib/dates'
 import { useRulerStart } from '../../lib/useRulerStart'
 import { useSaving } from '../../lib/useSaving'
 import { useToday } from '../../lib/useToday'
-import { useWhileHere } from '../../lib/useWhileHere'
 import { WEIGHT_REST, WEIGHT_SCALE, weightProblem, weightText } from '../../lib/weights'
+import { DateField } from './DateField'
+import { EntrySheet } from './EntrySheet'
 
 /** What someone enters: a day and a weight in kilograms. */
 type WeightFields = { date: string; kg: number }
@@ -26,47 +23,6 @@ type WeightFields = { date: string; kg: number }
 /** The entry a day has already, if any; undefined until it is known. */
 const useEntryOn = (clientId: Id<'users'>, date: string) =>
   useQuery(api.weights.onDay, date === '' ? 'skip' : { clientId, date })
-
-/** The day, with what there is to say about it, such as that it is taken. */
-function DateField({
-  date,
-  latest,
-  onChange,
-  note,
-  startsHere = false,
-}: {
-  date: string
-  /** The last day that can be chosen, when it is after today. */
-  latest?: string
-  onChange: (date: string) => void
-  note: ReactNode
-  /** Whether the keyboard focus starts here, in a sheet. */
-  startsHere?: boolean
-}) {
-  const { t } = useTranslation()
-  const now = useToday()
-  const id = useId()
-  return (
-    <div className="flex flex-col">
-      <Field
-        label={t('weights.date')}
-        type="date"
-        value={date}
-        min={EARLIEST_DATE}
-        max={latest !== undefined && latest > now ? latest : now}
-        onChange={(event) => onChange(event.target.value)}
-        required
-        aria-describedby={id}
-        className="md:max-w-xs"
-        data-autofocus={startsHere || undefined}
-      />
-      {/* Always there, so that a screen reader says what comes. */}
-      <p id={id} role="status" className={note ? 'pt-2 font-semibold' : ''}>
-        {note}
-      </p>
-    </div>
-  )
-}
 
 /** The ruler for a weight, from 0.1 to 0.1 kg. Without a `start` it is empty, and has to be set. */
 function WeightRuler({
@@ -169,7 +125,7 @@ export function WeightForm({
           }}
           note={
             [
-              hasMoved && t('weights.newDay', { date: formatPastDay(date, now, language) }),
+              hasMoved && t('measurements.newDay', { date: formatPastDay(date, now, language) }),
               taken && !isSaved && t('weights.replaces', { weight: weightText(taken.kg, language) }),
             ]
               .filter(Boolean)
@@ -221,68 +177,33 @@ export function WeightSheet({
   const [chosen, setChosen] = useState<string | null>(null)
   const date = chosen ?? seen.date
   const { value: kg, isTouched, ruler } = useRulerStart(seen.kg)
-  /** Whether it was tried to move it to a day that is taken. */
-  const [isRefused, setIsRefused] = useState(false)
   const onDay = useEntryOn(clientId, date)
   const taken = onDay && onDay.id !== entry.id ? onDay : null
-  const takenNote = taken && t('weights.taken', { weight: weightText(taken.kg, language) })
-  const close = useWhileHere(onClose)
-  const { save, state, problem, forget } = useSaving(
-    async (kg: number) => {
-      await onSave({ ...(date !== seen.date && { date }), ...(isTouched && kg !== seen.kg && { kg }) }, seen)
-      close()
-    },
-    (error) => weightProblem(error, t, language, true),
-  )
-  const failure = isRefused && takenNote ? takenNote : problem
-  // While it is being saved, the change is the one made here.
-  const isChanged = state !== 'saving' && (seen.date !== original.date || seen.kg !== original.kg)
+  const isChanged = seen.date !== original.date || seen.kg !== original.kg
 
   return (
-    <Sheet title={t('weights.changeTitle')} keepOpen onClose={onClose}>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault()
-          setIsRefused(taken !== null)
-          if (kg !== null && !taken) void save(kg)
-        }}
-        className="flex flex-col gap-6"
-      >
-        {/* What would be changed while it is being saved would be lost once it is. */}
-        <div inert={state === 'saving'} className="flex min-w-0 flex-col gap-6">
-          <DateField
-            date={date}
-            latest={seen.date}
-            onChange={(day) => {
-              setChosen(day)
-              setIsRefused(false)
-              forget()
-            }}
-            note={failure !== takenNote && takenNote}
-            startsHere
-          />
-          <div className="max-w-md">
-            <WeightRuler {...ruler} />
-          </div>
-        </div>
-        {isChanged && (
-          <Alert>
-            {t('weights.changed', { weight: weightText(seen.kg, language), date: formatPastDay(seen.date, today, language) })}
-          </Alert>
-        )}
-        {failure && <Alert>{failure}</Alert>}
-        <SaveButtons state={state} onCancel={onClose} />
-      </form>
-      <div className="flex flex-col border-t-2 border-ink pt-6">
-        <Remove
-          label={t('weights.remove')}
-          warning={t('weights.removeWarning')}
-          onRemove={async () => {
-            await onRemove()
-            close()
-          }}
-        />
+    <EntrySheet
+      title={t('weights.changeTitle')}
+      date={date}
+      latest={seen.date}
+      onDate={setChosen}
+      takenNote={taken && t('weights.taken', { weight: weightText(taken.kg, language) })}
+      changedNote={
+        isChanged
+          ? t('weights.changed', { weight: weightText(seen.kg, language), date: formatPastDay(seen.date, today, language) })
+          : null
+      }
+      problemOf={(error) => weightProblem(error, t, language, true)}
+      refusal={kg === null ? t('weights.wrongWeight', { min: MIN_WEIGHT, max: MAX_WEIGHT }) : null}
+      onSave={() =>
+        onSave({ ...(date !== seen.date && { date }), ...(isTouched && kg !== null && kg !== seen.kg && { kg }) }, seen)
+      }
+      onRemove={onRemove}
+      onClose={onClose}
+    >
+      <div className="max-w-md">
+        <WeightRuler {...ruler} />
       </div>
-    </Sheet>
+    </EntrySheet>
   )
 }

@@ -9,6 +9,7 @@ import { vOwnFields } from './model/ownExercises'
 import { vReportAnswers } from './model/reports'
 import { vRole } from './model/roles'
 import { vPlanChange } from './model/planChanges'
+import { vSizes } from './model/sizes'
 import { vExerciseFields, vOwnInPlan, vSet, vTrainingColor } from './model/trainings'
 import { vVisitKind } from './model/visits'
 
@@ -293,6 +294,17 @@ export default defineSchema({
     /** In tenths of a kilogram, whole, so that it stays exact. */
     tenths: v.number(),
     /** Who entered it, or replaced the one before. It stays when someone else corrects it. */
+    authorId: v.id('users'),
+  }).index('by_clientId_and_date', ['clientId', 'date']),
+
+  // A client's circumferences, one entry a day at most, like the weight: `convex/sizes.ts`.
+  sizes: defineTable({
+    clientId: v.id('users'),
+    /** The day they are for, `YYYY-MM-DD`. */
+    date: v.string(),
+    /** In tenths of a centimetre, whole. One that was skipped is missing; there is at least one. */
+    tenths: vSizes,
+    /** Who entered them, or replaced the ones before. It stays when someone else corrects them. */
     authorId: v.id('users'),
   }).index('by_clientId_and_date', ['clientId', 'date']),
 
