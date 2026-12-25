@@ -39,10 +39,10 @@ export function firstDayOf(time: GraphTime, today: string): string | null {
  */
 export function weightProblem(error: unknown, t: TFunction, language: Language, isMoving = false): string | null {
   const { code, kg } = (error instanceof ConvexError ? error.data : null) ?? {}
-  if (code === 'WEIGHT_NOT_FOUND') return t('weights.gone')
-  if (code === 'WEIGHT_CHANGED') return t('weights.justChanged')
-  if (code === 'DAY_TAKEN') return isMoving ? t('weights.taken', { weight: weightText(kg, language) }) : t('weights.justTaken')
-  if (code === 'INVALID_DATE') return t('weights.wrongDate', { year: EARLIEST_DATE.slice(0, 4) })
+  if (code === 'WEIGHT_NOT_FOUND') return t('measurements.gone')
+  if (code === 'WEIGHT_CHANGED') return t('measurements.justChanged')
+  if (code === 'DAY_TAKEN') return isMoving ? t('weights.taken', { weight: weightText(kg, language) }) : t('measurements.justTaken')
+  if (code === 'INVALID_DATE') return t('measurements.wrongDate', { year: EARLIEST_DATE.slice(0, 4) })
   if (code === 'INVALID_WEIGHT') return t('weights.wrongWeight', { min: MIN_WEIGHT, max: MAX_WEIGHT })
   return null
 }

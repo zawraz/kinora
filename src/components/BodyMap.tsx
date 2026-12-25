@@ -2,8 +2,11 @@ import { FIGURE, FOOT, HALVES, HAND, HEAD, KNEE, MIDDLE, NECK, SIDES, type Side 
 import type { BodyPart } from '../../convex/model/bodyParts'
 import { LEVELS } from '../lib/bodyMap'
 
-/** The other half of a figure is the mirror image of the first. */
+/** The other half of a figure is the mirror image of the first, which is the one at our right. */
 const MIRRORS = [undefined, `matrix(-1 0 0 1 ${2 * MIDDLE} 0)`]
+/** Whose half it is, as the person has it: someone facing us has their right at our left. */
+type Half = 'left' | 'right'
+const halfOf = (side: Side, mirror: string | undefined): Half => ((mirror === undefined) === (side === 'front') ? 'left' : 'right')
 const VIEW = `${FIGURE.left} ${FIGURE.top} ${FIGURE.width} ${FIGURE.height}`
 
 /** One side of the body, each part in the colour `fillOf` gives it; white without. */
@@ -14,7 +17,8 @@ export function Figure({
   className = '',
 }: {
   side: Side
-  fillOf?: (part: BodyPart) => string
+  /** `half` is the person's own left or right. */
+  fillOf?: (part: BodyPart, half: Half) => string
   onToggle?: (part: BodyPart) => void
   /** Sets the height. */
   className?: string
@@ -31,7 +35,7 @@ export function Figure({
                 key={shape}
                 d={shape}
                 strokeWidth="1.2"
-                className={`stroke-map-line ${fillOf(part)} ${onToggle ? 'cursor-pointer' : ''}`}
+                className={`stroke-map-line ${fillOf(part, halfOf(side, mirror))} ${onToggle ? 'cursor-pointer' : ''}`}
                 onClick={onToggle && (() => onToggle(part))}
               />
             ) : (

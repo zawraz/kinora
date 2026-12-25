@@ -53,7 +53,7 @@ const dayText = (day: string) => formatPastDay(day, now, 'pl')
 const entry = (id: string, date: string, kg: number, addedBy: Entry['addedBy'] = null): Entry => ({ id, date, kg, at: 0, addedBy })
 const button = (name: string) => screen.getByRole('button', { name })
 const field = () => screen.getByLabelText<HTMLInputElement>(t('weights.weight'))
-const date = () => screen.getByLabelText<HTMLInputElement>(t('weights.date'))
+const date = () => screen.getByLabelText<HTMLInputElement>(t('measurements.date'))
 const rows = () => within(screen.getByRole('list')).getAllByRole('button')
 const chart = () => screen.getByRole('img', { name: /^Waga/ })
 const sheet = () => within(screen.getByRole('dialog'))
@@ -117,7 +117,7 @@ describe('the form', () => {
     await userEvent.click(button(t('client.save')))
     fireEvent.submit(field().form!)
     expect(backend.mutate).not.toHaveBeenCalled()
-    expect(headings()).toContain(t('weights.none'))
+    expect(headings()).toContain(t('measurements.none'))
     fireEvent.change(field(), { target: { value: '70.5' } })
     await userEvent.click(button(t('client.save')))
     expect(backend.mutate).toHaveBeenCalledWith('weights:save', expect.objectContaining({ kg: 70.5 }))
@@ -149,6 +149,15 @@ describe('the form', () => {
     expect(field()).toHaveValue(null)
   })
 
+  it('keeps the focus when the last weight changes under it, untouched', () => {
+    const { rerender } = render(asClient())
+    screen.getByRole('slider').focus()
+    backend.entries = [entry('5', now, 81), ...backend.entries]
+    rerender(asClient())
+    expect(field()).toHaveValue(81)
+    expect(screen.getByRole('slider')).toHaveFocus()
+  })
+
   it('keeps a half-typed first weight when an entry comes', () => {
     backend.entries = []
     const { rerender } = render(asClient())
@@ -168,7 +177,7 @@ describe('the form', () => {
     fireEvent.change(field(), { target: { value: '82' } })
     act(() => vi.advanceTimersByTime(24 * 60 * 60_000))
     expect(date()).toHaveValue('2026-12-22')
-    expect(date()).toHaveAccessibleDescription(t('weights.newDay', { date: '22 grudnia' }))
+    expect(date()).toHaveAccessibleDescription(t('measurements.newDay', { date: '22 grudnia' }))
     // Not once a day is picked.
     fireEvent.change(date(), { target: { value: '2026-12-20' } })
     expect(date()).toHaveAccessibleDescription('')
@@ -190,7 +199,7 @@ describe('the form', () => {
     render(asClient())
     backend.mutate.mockRejectedValueOnce(new ConvexError({ code: 'DAY_TAKEN' }))
     await userEvent.click(button(t('client.save')))
-    expect(screen.getByRole('alert')).toHaveTextContent(t('weights.justTaken'))
+    expect(screen.getByRole('alert')).toHaveTextContent(t('measurements.justTaken'))
     fireEvent.change(date(), { target: { value: ago(3) } })
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 
@@ -199,15 +208,15 @@ describe('the form', () => {
     await userEvent.click(button(t('client.save')))
     fireEvent.change(date(), { target: { value: ago(4) } })
     await act(async () => reject(new ConvexError({ code: 'DAY_TAKEN' })))
-    expect(screen.getByRole('alert')).toHaveTextContent(`${dayText(ago(3))}: ${t('weights.justTaken')}`)
+    expect(screen.getByRole('alert')).toHaveTextContent(`${dayText(ago(3))}: ${t('measurements.justTaken')}`)
   })
 
   it('says why it couldn’t save, and keeps what was set', async () => {
     render(asClient())
     fireEvent.change(field(), { target: { value: '81' } })
     for (const [error, text] of [
-      [new ConvexError({ code: 'DAY_TAKEN' }), t('weights.justTaken')],
-      [new ConvexError({ code: 'INVALID_DATE' }), t('weights.wrongDate', { year: 2000 })],
+      [new ConvexError({ code: 'DAY_TAKEN' }), t('measurements.justTaken')],
+      [new ConvexError({ code: 'INVALID_DATE' }), t('measurements.wrongDate', { year: 2000 })],
       [new ConvexError({ code: 'INVALID_WEIGHT' }), t('weights.wrongWeight', { min: 20, max: 500 })],
       [new Error('offline'), t('client.failed')],
     ] as const) {
@@ -219,7 +228,7 @@ describe('the form', () => {
   })
 
   it('comes first for the client on a phone, and after the graph for the coach and on a computer', () => {
-    const order = [t('weights.yours'), 'Od 82,5 do 82,4 kg', t('weights.entries')]
+    const order = [t('weights.yours'), 'Od 82,5 do 82,4 kg', t('measurements.entries')]
     const { unmount } = render(asClient())
     expect(headings()).toEqual([order[1], order[0], order[2]])
     unmount()
@@ -297,7 +306,7 @@ describe('the entries', () => {
   it('can’t move to a day that is taken, which is said', async () => {
     render(asClient())
     await userEvent.click(rows()[2]!)
-    const day = sheet().getByLabelText(t('weights.date'))
+    const day = sheet().getByLabelText(t('measurements.date'))
     expect(sheet().queryByText(/ma już/)).not.toBeInTheDocument()
     fireEvent.change(day, { target: { value: ago(1) } })
     const text = t('weights.taken', { weight: '82,4 kg' })
@@ -316,7 +325,7 @@ describe('the entries', () => {
     backend.entries = [entry('5', tomorrow, 82)]
     render(asCoach())
     await userEvent.click(rows()[0]!)
-    expect(sheet().getByLabelText(t('weights.date'))).toHaveAttribute('max', tomorrow)
+    expect(sheet().getByLabelText(t('measurements.date'))).toHaveAttribute('max', tomorrow)
     fireEvent.change(sheet().getByLabelText(t('weights.weight')), { target: { value: '81' } })
     await saveSheet()
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('weights:update', { id: '5', kg: 81, seen: { date: tomorrow, kg: 82 } })
@@ -326,7 +335,7 @@ describe('the entries', () => {
     const { rerender } = render(asClient())
     await userEvent.click(rows()[2]!)
     const weight = () => sheet().getByLabelText(t('weights.weight'))
-    const day = () => sheet().getByLabelText(t('weights.date'))
+    const day = () => sheet().getByLabelText(t('measurements.date'))
     fireEvent.change(day(), { target: { value: ago(4) } })
     backend.entries = backend.entries.with(2, entry('2', ago(5), 81, { isMe: false, name: 'Jan Nowak' }))
     rerender(asClient())
@@ -357,7 +366,7 @@ describe('the entries', () => {
     fireEvent.change(sheet().getByLabelText(t('weights.weight')), { target: { value: '80' } })
     backend.mutate.mockRejectedValueOnce(new ConvexError({ code: 'WEIGHT_CHANGED' }))
     await saveSheet()
-    expect(sheet().getByRole('alert')).toHaveTextContent(t('weights.justChanged'))
+    expect(sheet().getByRole('alert')).toHaveTextContent(t('measurements.justChanged'))
 
     const { promise, resolve } = Promise.withResolvers<null>()
     backend.mutate.mockReturnValueOnce(promise)
@@ -372,7 +381,7 @@ describe('the entries', () => {
   it('say in the form which weight a day has that was taken at the last moment, until another is chosen', async () => {
     render(asClient())
     await userEvent.click(rows()[2]!)
-    const day = sheet().getByLabelText(t('weights.date'))
+    const day = sheet().getByLabelText(t('measurements.date'))
     fireEvent.change(day, { target: { value: ago(4) } })
     backend.mutate.mockRejectedValueOnce(new ConvexError({ code: 'DAY_TAKEN', kg: 82.3 }))
     await saveSheet()
@@ -393,8 +402,8 @@ describe('the entries', () => {
     await userEvent.click(rows()[place]!)
     const answer = Promise.withResolvers<null>()
     backend.mutate.mockReturnValueOnce(answer.promise)
-    await userEvent.click(sheet().getByRole('button', { name: t('weights.remove') }))
-    await userEvent.click(sheet().getByRole('button', { name: t('weights.remove') }))
+    await userEvent.click(sheet().getByRole('button', { name: t('measurements.remove') }))
+    await userEvent.click(sheet().getByRole('button', { name: t('measurements.remove') }))
     return answer
   }
 
@@ -403,7 +412,7 @@ describe('the entries', () => {
     const { resolve } = await startRemoving(1)
     backend.entries = backend.entries.toSpliced(1, 1)
     rerender(asClient())
-    await answerWithoutAct(() => resolve(null), t('weights.wasRemoved'))
+    await answerWithoutAct(() => resolve(null), t('measurements.wasRemoved'))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(rows()[1]!.closest('li')).toHaveFocus()
     expect(document.activeElement).toHaveTextContent('82,5 kg')
@@ -413,8 +422,8 @@ describe('the entries', () => {
     const last = await startRemoving(0)
     backend.entries = []
     rerender(asClient())
-    await answerWithoutAct(() => last.resolve(null), t('weights.wasRemoved'))
-    expect(screen.getByRole('heading', { name: t('weights.entries') }).closest('section')).toHaveFocus()
+    await answerWithoutAct(() => last.resolve(null), t('measurements.wasRemoved'))
+    expect(screen.getByRole('heading', { name: t('measurements.entries') }).closest('section')).toHaveFocus()
   })
 
   it('stay when they can’t be deleted, which is said, and get the focus back on closing', async () => {
@@ -434,7 +443,7 @@ describe('the entries', () => {
     await userEvent.click(rows()[0]!)
     backend.entries = backend.entries.toSpliced(1, 1)
     rerender(asClient())
-    await answerWithoutAct(() => resolve(null), t('weights.wasRemoved'))
+    await answerWithoutAct(() => resolve(null), t('measurements.wasRemoved'))
     expect(sheet().getByLabelText(t('weights.weight'))).toHaveValue(82.4)
     await userEvent.click(button(t('sheet.close')))
     expect(rows()[0]).toHaveFocus()
@@ -444,23 +453,23 @@ describe('the entries', () => {
     await userEvent.click(button(t('sheet.close')))
     backend.entries = backend.entries.slice(1)
     rerender(asClient())
-    await answerWithoutAct(() => next.resolve(null), t('weights.wasRemoved'))
+    await answerWithoutAct(() => next.resolve(null), t('measurements.wasRemoved'))
     expect(rows()[0]!.closest('li')).toHaveFocus()
   })
 
   it('are deleted only with a second tap', async () => {
     const { rerender } = render(asClient())
     await userEvent.click(rows()[0]!)
-    await userEvent.click(sheet().getByRole('button', { name: t('weights.remove') }))
+    await userEvent.click(sheet().getByRole('button', { name: t('measurements.remove') }))
     expect(backend.mutate).not.toHaveBeenCalled()
-    expect(sheet().getByRole('alert')).toHaveTextContent(t('weights.removeWarning'))
-    await userEvent.click(sheet().getByRole('button', { name: t('weights.remove') }))
+    expect(sheet().getByRole('alert')).toHaveTextContent(t('measurements.removeWarning'))
+    await userEvent.click(sheet().getByRole('button', { name: t('measurements.remove') }))
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('weights:remove', { id: '4' })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     backend.entries = backend.entries.slice(1)
     rerender(asClient())
     expect(rows()).toHaveLength(3)
-    expect(screen.getByText(t('weights.wasRemoved'))).toBeInTheDocument()
+    expect(screen.getByText(t('measurements.wasRemoved'))).toBeInTheDocument()
   })
 
   it('keep the form open when one is deleted elsewhere, and say so on saving', async () => {
@@ -470,7 +479,7 @@ describe('the entries', () => {
     rerender(asClient())
     backend.mutate.mockRejectedValueOnce(new ConvexError({ code: 'WEIGHT_NOT_FOUND' }))
     await userEvent.click(sheet().getByRole('button', { name: t('client.save') }))
-    expect(sheet().getByRole('alert')).toHaveTextContent(t('weights.gone'))
+    expect(sheet().getByRole('alert')).toHaveTextContent(t('measurements.gone'))
   })
 
   it('come a few at a time, by themselves when all that were shown are deleted', async () => {

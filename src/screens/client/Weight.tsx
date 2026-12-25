@@ -1,7 +1,6 @@
 import { useMutation, usePaginatedQuery, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
-import { Pencil } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
@@ -9,25 +8,20 @@ import type { Role } from '../../../convex/model/roles'
 import { Block } from '../../components/Block'
 import { Choice } from '../../components/Choice'
 import { Said } from '../../components/Said'
-import { ShowMore } from '../../components/ShowMore'
 import { TrendChart } from '../../components/TrendChart'
 import { currentLanguage } from '../../i18n'
 import { formatPastDay, formatShortPastDay } from '../../lib/dates'
+import { ENTRIES_AT_FIRST } from '../../lib/entries'
 import { formatNumber } from '../../lib/progress'
 import { levelsAround } from '../../lib/trend'
-import { useFocusAfterLeaving } from '../../lib/useFocusAfterLeaving'
 import { useIsPhone } from '../../lib/useIsPhone'
 import { useKept } from '../../lib/useKept'
-import { useOpenItem, withOpen } from '../../lib/useOpenItem'
 import { useToday } from '../../lib/useToday'
 import { firstDayOf, GRAPH_TIMES, weightText, type GraphTime } from '../../lib/weights'
+import { EntryList } from './EntryList'
 import { WeightForm, WeightSheet } from './WeightForm'
 
 type Entry = FunctionReturnType<typeof api.weights.entries>['page'][number]
-
-/** How many entries the list begins with, and how many more come at a time. */
-const AT_FIRST = 4
-const MORE = 10
 
 /**
  * A client's body weight: the form for a day, the graph and every entry, for the client and their
@@ -51,8 +45,8 @@ export function Weight({
   if (last === undefined) return <p role="status">{t('backend.connecting')}</p>
 
   const forCoach = firstName
-    ? { title: t('weights.enterFor', { name: firstName }), hint: t('weights.seen', { name: firstName }) }
-    : { title: t('weights.enterForNoName'), hint: t('weights.seenNoName') }
+    ? { title: t('measurements.enterFor', { name: firstName }), hint: t('weights.seen', { name: firstName }) }
+    : { title: t('measurements.enterForNoName'), hint: t('weights.seenNoName') }
   const form = (
     <div key="form" className="min-w-0 lg:@min-[51.25rem]:col-start-2">
       <WeightForm
@@ -96,7 +90,7 @@ function WeightGraph({ clientId, hasAny }: { clientId: Id<'users'>; hasAny: bool
     graph === undefined
       ? t('weights.weight')
       : !first || !last
-        ? t(hasAny ? 'weights.noneInTime' : 'weights.none')
+        ? t(hasAny ? 'weights.noneInTime' : 'measurements.none')
         : points.length === 1
           ? weightText(last.kg, language)
           : t('weights.change', { from: formatNumber(first.kg, language), to: formatNumber(last.kg, language) })
@@ -146,24 +140,14 @@ function WeightGraph({ clientId, hasAny }: { clientId: Id<'users'>; hasAny: bool
   )
 }
 
-/** Every entry, a few at a time, each a button that opens it. One whose form is open stays until it is closed. */
+/** Every entry of the weight. */
 function Entries({ clientId }: { clientId: Id<'users'> }) {
   const { t } = useTranslation()
   const language = currentLanguage()
   const now = useToday()
-  const { results, status, loadMore } = usePaginatedQuery(api.weights.entries, { clientId }, { initialNumItems: AT_FIRST })
-  const { list, rest, leave, keep } = useFocusAfterLeaving<HTMLElement>()
-  const [openId, setOpenId] = useState<Id<'weights'> | null>(null)
-  const [said, setSaid] = useState('')
-  const open = useOpenItem(results, openId)
-  const shown = withOpen(results, open, 'newest')
+  const paged = usePaginatedQuery(api.weights.entries, { clientId }, { initialNumItems: ENTRIES_AT_FIRST })
   const update = useMutation(api.weights.update)
   const remove = useMutation(api.weights.remove)
-  // All that came may be deleted while there are more.
-  const isUsedUp = results.length === 0 && status === 'CanLoadMore'
-  useEffect(() => {
-    if (isUsedUp) loadMore(MORE)
-  }, [isUsedUp, loadMore])
 
   const about = ({ date, addedBy }: Entry) => {
     const day = formatPastDay(date, now, language)
@@ -174,52 +158,25 @@ function Entries({ clientId }: { clientId: Id<'users'> }) {
   }
 
   return (
-    <section ref={rest} tabIndex={-1} className="flex flex-col gap-3 outline-none">
-      <Said text={said} />
-      <h2 className="text-xl font-extrabold md:text-2xl">{t('weights.entries')}</h2>
-      {shown.length === 0 && status === 'Exhausted' && <p className="text-lg">{t('weights.none')}</p>}
-      {shown.length > 0 && (
-        <ul ref={list} className="flex flex-col gap-2">
-          {shown.map((entry) => (
-            <li key={entry.id} data-id={entry.id} tabIndex={-1} className="outline-none">
-              <button
-                type="button"
-                data-opener
-                onClick={() => setOpenId(entry.id)}
-                className="flex min-h-14 w-full cursor-pointer items-center justify-between gap-3 bg-quiet px-4 py-2 text-left focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action"
-              >
-                <span className="min-w-0 wrap-anywhere">
-                  <strong className="block text-lg leading-snug">{weightText(entry.kg, language)}</strong> {about(entry)}
-                </span>{' '}
-                <Pencil role="img" aria-hidden={false} aria-label={t('weights.changeEntry')} className="size-5 flex-none" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <ShowMore list={list} status={status} onMore={() => loadMore(MORE)} />
-      {open && (
+    <EntryList
+      paged={paged}
+      textOf={(entry) => ({ title: weightText(entry.kg, language), about: about(entry) })}
+      remove={(id) => remove({ id })}
+      sheetOf={(entry, { onSave, ...actions }) => (
         <WeightSheet
-          key={open.id}
+          key={entry.id}
           clientId={clientId}
-          entry={open}
-          onSave={async (changes, seen) => {
-            setSaid('')
-            await update({ id: open.id, ...changes, seen })
-            const { date, kg } = { ...seen, ...changes }
-            setSaid(t('weights.saved', { weight: weightText(kg, language), date: formatPastDay(date, now, language) }))
-          }}
-          onRemove={async () => {
-            setSaid('')
-            await leave(open.id, () => remove({ id: open.id }))
-            setSaid(t('weights.wasRemoved'))
-          }}
-          onClose={() => {
-            keep(open.id)
-            setOpenId(null)
-          }}
+          entry={entry}
+          onSave={(changes, seen) =>
+            onSave(async () => {
+              await update({ id: entry.id, ...changes, seen })
+              const { date, kg } = { ...seen, ...changes }
+              return t('weights.saved', { weight: weightText(kg, language), date: formatPastDay(date, now, language) })
+            })
+          }
+          {...actions}
         />
       )}
-    </section>
+    />
   )
 }

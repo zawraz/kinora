@@ -38,7 +38,7 @@ export function PageHeader({
   isCompact = false,
 }: {
   title: string
-  text?: string
+  text?: ReactNode
   /** A smaller line under `text`. */
   more?: string
   /** The same as the page's: "Back" stays beside the title also on a narrow phone. */
