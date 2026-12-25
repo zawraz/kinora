@@ -150,13 +150,14 @@ describe('changing the plan', () => {
     const t = setupTest()
     const { coach, trainingId, exerciseId, page } = await setupExercise(t)
     await coach.as.mutation(api.trainings.rename, { id: trainingId, name: 'Nogi' })
+    // What the exercise is stays, whatever is sent: only what the coach asks for in it changes.
     await coach.as.mutation(api.exercises.update, {
       id: exerciseId,
-      fields: { ...RDL, name: 'SDL', bodyParts: ['glutes', 'glutes'] },
+      fields: { ...RDL, sets: 4, name: 'SDL', bodyParts: ['glutes'] },
     })
     expect((await page())!.trainings[0]).toMatchObject({
       name: 'Nogi',
-      exercises: [{ name: 'SDL', bodyParts: ['glutes'] }],
+      exercises: [{ sets: 4, name: 'RDL', bodyParts: ['hamstrings', 'glutes'] }],
     })
 
     await coach.as.mutation(api.trainings.remove, { id: trainingId })

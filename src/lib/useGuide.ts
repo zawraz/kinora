@@ -1,10 +1,10 @@
 import { useQuery } from 'convex/react'
 import { api } from '../../convex/_generated/api'
 import { videoOf } from '../../convex/model/videos'
-import type { ExerciseStart } from './library'
+import type { PlanExercise } from './library'
 
 /** How to do an exercise: videos, pictures and steps. Null when there are none, or not yet. */
-export function useGuide({ libraryId, ownId }: Pick<ExerciseStart, 'libraryId' | 'ownId'>) {
+export function useGuide({ libraryId, ownId }: Pick<PlanExercise, 'libraryId' | 'ownId'>) {
   const own = useQuery(api.ownExercises.get, ownId ? { id: ownId } : 'skip')
   const library = useQuery(api.library.guide, libraryId && !ownId ? { id: libraryId } : 'skip')
   const guide = own ?? library

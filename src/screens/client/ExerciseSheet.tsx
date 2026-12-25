@@ -12,70 +12,69 @@ import { Remove } from '../../components/Remove'
 import { Sheet } from '../../components/Sheet'
 import { currentLanguage } from '../../i18n'
 import { formatFullDay } from '../../lib/dates'
-import { fieldsFrom, type ExerciseStart, type Search } from '../../lib/library'
+import { fieldsFrom, fieldsOf, type PlanExercise } from '../../lib/library'
 import { changeOf, nameOf, pointsOf, quantitiesOf, type Exercise, type Quantity, type Result } from '../../lib/progress'
 import { useGuide } from '../../lib/useGuide'
 import { Comments } from './Comments'
 import { ExerciseForm } from './ExerciseForm'
 import { Guide } from './Guide'
-import { LibraryPicker } from './LibraryPicker'
 import { OwnExerciseForm } from './OwnExerciseForm'
+import { PickExerciseSheet } from './PickExerciseSheet'
 import { ResultForm } from './ResultForm'
 
-type Step =
-  | { kind: 'pick' }
-  | { kind: 'own'; id?: Id<'ownExercises'> }
-  | { kind: 'plan'; initial: ExerciseStart }
-
 /**
- * Adds an exercise: picked from the library or typed, then completed in the form. The coach's own
- * exercises are added, changed and deleted on the way.
+ * Adds an exercise: the one picked is in the plan at once, and then the coach says how many sets and
+ * reps it is for.
  */
 export function NewExerciseSheet({ trainingId, onClose }: { trainingId: Id<'trainings'>; onClose: () => void }) {
   const { t } = useTranslation()
   const create = useMutation(api.exercises.create)
-  const [search, setSearch] = useState<Search>({ text: '' })
-  const [step, setStep] = useState<Step>({ kind: 'pick' })
-  const initial = step.kind === 'plan' ? step.initial : null
-  const guide = useGuide(initial ?? {})
-  // Back to the same search.
-  const pick = () => setStep({ kind: 'pick' })
+  const update = useMutation(api.exercises.update)
+  const [added, setAdded] = useState<{ id: Id<'exercises'>; exercise: PlanExercise } | null>(null)
+  const guide = useGuide(added?.exercise ?? {})
   return (
-    <Sheet
-      title={step.kind === 'own' && step.id ? t('own.change') : initial?.name || t('client.newExercise')}
+    <PickExerciseSheet
+      title={added?.exercise.name ?? t('client.newExercise')}
       info={guide && { label: t('library.howTo'), content: <Guide {...guide} /> }}
-      keepOpen
+      onPick={async (picked) => {
+        const exercise = fieldsFrom(picked)
+        setAdded({ id: await create({ trainingId, fields: fieldsOf(exercise) }), exercise })
+      }}
       onClose={onClose}
     >
-      {step.kind === 'own' && (
-        <OwnExerciseForm
-          id={step.id}
-          // A new one was wanted for this training; a changed one may not be.
-          onSaved={(exercise) => (step.id ? pick() : setStep({ kind: 'plan', initial: fieldsFrom(exercise) }))}
-          onCancel={pick}
-          onRemoved={pick}
-        />
+      {added && (
+        <>
+          <p role="status" className="text-lg md:text-xl">
+            {t('client.added')}
+          </p>
+          <ExerciseForm
+            exercise={added.exercise}
+            onSave={async (fields) => {
+              await update({ id: added.id, fields })
+              onClose()
+            }}
+            onCancel={onClose}
+          />
+          <RemoveExercise id={added.id} onRemoved={onClose} />
+        </>
       )}
-      {initial && (
-        <ExerciseForm
-          initial={initial}
-          onSave={async (fields) => {
-            await create({ trainingId, fields })
-            onClose()
-          }}
-          onCancel={pick}
-        />
-      )}
-      {step.kind === 'pick' && (
-        <LibraryPicker
-          search={search}
-          onSearch={setSearch}
-          onPick={(exercise) => setStep({ kind: 'plan', initial: fieldsFrom(exercise) })}
-          onType={() => setStep({ kind: 'plan', initial: {} })}
-          onOwn={(id) => setStep({ kind: 'own', id })}
-        />
-      )}
-    </Sheet>
+    </PickExerciseSheet>
+  )
+}
+
+/** Takes the exercise out of its training, after asking. */
+function RemoveExercise({ id, onRemoved }: { id: Id<'exercises'>; onRemoved: () => void }) {
+  const { t } = useTranslation()
+  const remove = useMutation(api.exercises.remove)
+  return (
+    <Remove
+      label={t('client.removeExercise')}
+      warning={t('client.removeExerciseWarning')}
+      onRemove={async () => {
+        await remove({ id })
+        onRemoved()
+      }}
+    />
   )
 }
 
@@ -106,7 +105,6 @@ export function ExerciseSheet({
   const guide = useGuide(exercise)
   const hasGuide = mode.kind === 'progress' || (isPrepared && mode.kind === 'exercise')
   const update = useMutation(api.exercises.update)
-  const remove = useMutation(api.exercises.remove)
   const showProgress = () => setMode({ kind: 'progress' })
   const leaveOwn = () => setMode({ kind: isPrepared ? 'exercise' : 'progress' })
   const leaveForm = isPrepared ? onClose : showProgress
@@ -116,16 +114,7 @@ export function ExerciseSheet({
     setMode(next)
   }
 
-  const removal = (
-    <Remove
-      label={t('client.removeExercise')}
-      warning={t('client.removeExerciseWarning')}
-      onRemove={async () => {
-        await remove({ id: exercise.id })
-        onClose()
-      }}
-    />
-  )
+  const removal = <RemoveExercise id={exercise.id} onRemoved={onClose} />
 
   return (
     <Sheet
@@ -156,7 +145,7 @@ export function ExerciseSheet({
             </div>
           )}
           <ExerciseForm
-            initial={exercise}
+            exercise={exercise}
             onSave={async (fields) => {
               await update({ id: exercise.id, fields })
               leaveForm()

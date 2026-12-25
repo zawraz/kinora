@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from 'convex/react'
-import { ChevronDown, Pencil, Star } from 'lucide-react'
+import { ChevronDown, Pencil, Plus, Star } from 'lucide-react'
 import { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
@@ -21,26 +21,27 @@ import { useTraitNames } from './useTraitNames'
 import { INPUT } from '../../components/classes'
 
 const PAGE = 30
-const ICON_BUTTON =
-  'flex w-12 flex-none cursor-pointer items-center justify-center rounded-2xl focus-visible:outline-3 focus-visible:outline-action'
+/** A button reached with the keyboard is scrolled clear of the part that stays at the bottom. */
+const ABOVE_FOOTER = 'scroll-mb-44 md:scroll-mb-28'
+const ICON_BUTTON = `${ABOVE_FOOTER} flex w-12 flex-none cursor-pointer items-center justify-center rounded-2xl focus-visible:outline-3 focus-visible:outline-action`
 
 /**
- * Finds an exercise by name and filters, in the library and among the coach's own; marks favorites;
- * or lets the coach add their own.
+ * Finds an exercise by name and filters, in the library and among the coach's own, and marks
+ * favorites. The way to create an own one stays at the bottom, however long the list is.
  */
 export function LibraryPicker({
   search,
   onSearch,
   onPick,
-  onType,
+  hasFailed,
   onOwn,
 }: {
   search: Search
   onSearch: (search: Search) => void
   onPick: (exercise: LibraryExercise) => void
-  /** To type an exercise for this training only. */
-  onType: () => void
-  /** To change one of the coach's own exercises, or to add one. */
+  /** Whether what was to happen with the picked exercise failed. */
+  hasFailed: boolean
+  /** To change one of the coach's own exercises, or to create one. */
   onOwn: (id?: Id<'ownExercises'>) => void
 }) {
   const { t } = useTranslation()
@@ -64,25 +65,14 @@ export function LibraryPicker({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end">
-        <Field
-          label={t('library.search')}
-          type="search"
-          placeholder="Squat"
-          autoComplete="off"
-          value={search.text}
-          onChange={(event) => change({ ...search, text: event.target.value })}
-          className="flex-1"
-        />
-        <div className="flex flex-wrap gap-3">
-          <Button className="flex-auto" onClick={() => onOwn()}>
-            {t('own.add')}
-          </Button>
-          <Button look="quiet" className="flex-auto" onClick={onType}>
-            {t('library.typeOwn')}
-          </Button>
-        </div>
-      </div>
+      <Field
+        label={t('library.search')}
+        type="search"
+        placeholder="Squat"
+        autoComplete="off"
+        value={search.text}
+        onChange={(event) => change({ ...search, text: event.target.value })}
+      />
       <div className="flex flex-col gap-4">
         <button
           type="button"
@@ -117,7 +107,6 @@ export function LibraryPicker({
           </label>
         </div>
       </div>
-      {marking === 'failed' && <Alert>{t('client.failed')}</Alert>}
       {!found ? (
         <p role="status" className="text-lg md:text-xl">
           {t('library.loading')}
@@ -151,12 +140,27 @@ export function LibraryPicker({
             ))}
           </ul>
           {found.length > shown && (
-            <Button look="quiet" className="self-center" onClick={() => setShown(shown + PAGE)}>
+            <Button look="quiet" className={`self-center ${ABOVE_FOOTER}`} onClick={() => setShown(shown + PAGE)}>
               {t('library.more')}
             </Button>
           )}
         </>
       )}
+      <div className="sticky bottom-0 z-10 -mx-6 -mb-6 flex flex-col gap-3 border-t-3 border-ink bg-panel px-6 py-4 md:-mx-10 md:-mb-10 md:px-10">
+        {/* Here it is seen from any place in the list. */}
+        {(hasFailed || marking === 'failed') && <Alert>{t('client.failed')}</Alert>}
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+          <p className="text-lg leading-snug">
+            <strong>{t('own.notFound')}</strong> {t('own.notFoundText')}
+          </p>
+          <Button look="quiet" className="flex-auto px-3! md:flex-none md:px-6!" onClick={() => onOwn()}>
+            <span className="flex items-center justify-center gap-2">
+              <Plus aria-hidden className="size-5 flex-none" />
+              {t('own.add')}
+            </span>
+          </Button>
+        </div>
+      </div>
     </div>
   )
 }
@@ -182,7 +186,7 @@ function Row({
       <button
         type="button"
         onClick={onPick}
-        className="flex min-w-0 flex-1 cursor-pointer flex-col justify-center rounded-2xl py-3 pl-4 text-left focus-visible:outline-3 focus-visible:outline-action"
+        className={`${ABOVE_FOOTER} flex min-w-0 flex-1 cursor-pointer flex-col justify-center rounded-2xl py-3 pl-4 text-left focus-visible:outline-3 focus-visible:outline-action`}
       >
         <strong lang={isOwn ? undefined : 'en'} className="text-lg leading-snug wrap-anywhere md:text-xl">
           {name}

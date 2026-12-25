@@ -36,7 +36,10 @@ export const create = mutation({
   },
 })
 
-/** Changes an exercise in its training. It can't become another one: its results are about this one. */
+/**
+ * Changes what the coach asks for in an exercise of a training. What it is stays: its results are
+ * about this one, and only a coach's own exercise has a name and body parts to change, in one place.
+ */
 export const update = mutation({
   args: { id: v.id('exercises'), fields: vAnyExercise },
   returns: v.null(),
@@ -45,7 +48,8 @@ export const update = mutation({
     const ownId = 'ownId' in fields ? fields.ownId : undefined
     if (ownId !== ('ownId' in exercise ? exercise.ownId : undefined)) throw new ConvexError({ code: 'OTHER_EXERCISE' })
     if (ownId !== undefined) await requireOwn(ctx, ownId)
-    await ctx.db.patch('exercises', id, checkExercise(fields))
+    const { sets, measure, target, weight, note } = checkExercise(fields)
+    await ctx.db.patch('exercises', id, { sets, measure, target, weight, note })
     await noteExercise(ctx, id, 'changed')
     return null
   },

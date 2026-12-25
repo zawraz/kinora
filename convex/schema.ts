@@ -159,7 +159,7 @@ export default defineSchema({
   ).index('by_trainingId_and_endedAt', ['trainingId', 'endedAt']),
 
   // Exercises to pick from, the same for every coach, from a public dataset; `sourceId` is the id
-  // there. A training gets its own copy of the name and the body parts, for the coach to change.
+  // there. A training gets its own copy of the name and the body parts.
   library: defineTable(vLibraryFields).index('by_sourceId', ['sourceId']).index('by_name', ['name']),
 
   // Exercises a coach added, for their own clients only. Trainings point at them and have no copy, so

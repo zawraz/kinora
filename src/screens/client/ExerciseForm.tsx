@@ -1,12 +1,11 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { BODY_PARTS, type BodyPart } from '../../../convex/model/bodyParts'
-import { MAX_NAME, MAX_NOTE, MAX_SETS, MAX_TARGET, type AnyExercise, type Measure } from '../../../convex/model/trainings'
+import { MAX_NOTE, MAX_SETS, MAX_TARGET, type AnyExercise, type Measure } from '../../../convex/model/trainings'
 import { BodyMap } from '../../components/BodyMap'
 import { Field } from '../../components/Field'
 import { QuantityName } from '../../components/Quantity'
 import { SaveButtons } from '../../components/SaveButtons'
-import type { ExerciseStart } from '../../lib/library'
+import { fieldsOf, type PlanExercise } from '../../lib/library'
 import { QUANTITY_ICONS } from '../../lib/quantityIcons'
 import { useSaving } from '../../lib/useSaving'
 import { INPUT } from '../../components/classes'
@@ -15,37 +14,31 @@ import { useSheetTop } from '../../lib/useSheetTop'
 const MEASURES: readonly Measure[] = ['reps', 'seconds']
 
 /**
- * What the coach writes about an exercise, starting from what is known. Body parts are optional. One
- * of the coach's own has its name and body parts in one place for every plan, so not here.
+ * What the coach asks for in an exercise of a plan. What the exercise is, its name and its body parts,
+ * isn't changed here: the name is the sheet's title, and the body parts are only a picture.
  */
 export function ExerciseForm({
-  initial = {},
+  exercise,
   onSave,
   onCancel,
 }: {
-  initial?: ExerciseStart
+  exercise: PlanExercise
   onSave: (fields: AnyExercise) => Promise<void>
   onCancel: () => void
 }) {
   const { t } = useTranslation()
-  const [name, setName] = useState(initial.name ?? '')
-  const [sets, setSets] = useState(String(initial.sets ?? 3))
-  const [measure, setMeasure] = useState<Measure>(initial.measure ?? 'reps')
+  const [sets, setSets] = useState(String(exercise.sets))
+  const [measure, setMeasure] = useState<Measure>(exercise.measure)
   // Each measure keeps its own, so that 8–10 reps never turn into 8–10 seconds.
-  const [targets, setTargets] = useState({ reps: '', seconds: '', [measure]: initial.target ?? '' })
+  const [targets, setTargets] = useState({ reps: '', seconds: '', [measure]: exercise.target })
   const target = targets[measure]
-  const [weight, setWeight] = useState(initial.weight ?? '')
-  const [note, setNote] = useState(initial.note ?? '')
-  const [bodyParts, setBodyParts] = useState<BodyPart[]>(initial.bodyParts ?? [])
-  const { libraryId, ownId } = initial
+  const [weight, setWeight] = useState(exercise.weight ?? '')
+  const [note, setNote] = useState(exercise.note)
+  const { name, bodyParts, libraryId, ownId } = exercise
   const form = useSheetTop<HTMLFormElement>()
-  const { save, state } = useSaving(() => {
-    const plan = { sets: Number(sets), measure, target, weight, note }
-    return onSave(ownId ? { ...plan, ownId } : { ...plan, name, bodyParts, libraryId })
-  })
-
-  const toggle = (part: BodyPart) =>
-    setBodyParts(bodyParts.includes(part) ? bodyParts.filter((each) => each !== part) : [...bodyParts, part])
+  const { save, state } = useSaving(() =>
+    onSave(fieldsOf({ name, bodyParts, libraryId, ownId, sets: Number(sets), measure, target, weight, note })),
+  )
 
   return (
     <form
@@ -56,17 +49,6 @@ export function ExerciseForm({
         void save()
       }}
     >
-      {!ownId && (
-        <Field
-          label={t('client.exerciseName')}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          required
-          pattern=".*\S.*"
-          maxLength={MAX_NAME}
-          autoFocus={!initial.name}
-        />
-      )}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-[1fr_2fr_2fr_3fr]">
         <Field
           label={t('client.sets')}
@@ -128,30 +110,17 @@ export function ExerciseForm({
           className={`${INPUT} py-3 font-normal`}
         />
       </label>
-      {!ownId && (
-        <fieldset className="min-w-0">
-          <legend className="pb-3 font-semibold md:text-xl">{t('client.bodyParts')}</legend>
-          <div className="flex flex-col items-center gap-6 md:flex-row">
+      {bodyParts.length > 0 && (
+        <div className="min-w-0">
+          <p className="pb-3 font-semibold md:text-xl">{t('client.bodyParts')}</p>
+          <div className="flex max-md:justify-center">
             <BodyMap
+              label={`${t('client.bodyParts')}: ${bodyParts.map((part) => t(`bodyParts.${part}`)).join(', ')}`}
               fillOf={(part) => (bodyParts.includes(part) ? 'fill-action' : 'fill-white')}
-              onToggle={toggle}
               className="h-64 md:h-80"
             />
-            <div className="flex flex-1 flex-wrap gap-2">
-              {BODY_PARTS.map((part) => (
-                <button
-                  key={part}
-                  type="button"
-                  aria-pressed={bodyParts.includes(part)}
-                  onClick={() => toggle(part)}
-                  className="min-h-11 cursor-pointer rounded-xl bg-quiet px-4 font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action aria-pressed:bg-action aria-pressed:text-white"
-                >
-                  {t(`bodyParts.${part}`)}
-                </button>
-              ))}
-            </div>
           </div>
-        </fieldset>
+        </div>
       )}
       <SaveButtons state={state} onCancel={onCancel} />
     </form>

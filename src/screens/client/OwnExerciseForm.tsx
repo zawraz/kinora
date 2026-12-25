@@ -27,7 +27,8 @@ import { INPUT } from '../../components/classes'
 import { useSheetTop } from '../../lib/useSheetTop'
 
 type Props = {
-  onSaved: (exercise: LibraryExercise) => void
+  /** The form is still saving until this is done. */
+  onSaved: (exercise: LibraryExercise) => void | Promise<void>
   onCancel: () => void
   onRemoved: () => void
 }
@@ -81,7 +82,7 @@ function Form({
     const fields = { ...traits, name, primary, secondary, instructions, images, videos } as OwnFields
     if (own) await update({ id: own.id, fields })
     const id = own ? own.id : await create({ fields })
-    onSaved({ ...fields, name: name.trim(), id, isOwn: true })
+    await onSaved({ ...fields, name: name.trim(), id, isOwn: true })
   })
 
   const toggle = (part: BodyPart) => {
