@@ -10,6 +10,7 @@ import { Button } from '../../components/Button'
 import { Ruler } from '../../components/Ruler'
 import { currentLanguage } from '../../i18n'
 import { formatPastDay } from '../../lib/dates'
+import { useKept } from '../../lib/useKept'
 import { useRulerStart } from '../../lib/useRulerStart'
 import { useSaving } from '../../lib/useSaving'
 import { useToday } from '../../lib/useToday'
@@ -197,7 +198,9 @@ export function WeightSheet({
   const today = useToday()
   const [original] = useState(entry)
   // It may be off the part of the list that is loaded, once it has moved to another day.
-  const found = useQuery(api.weights.byId, { id: entry.id }) ?? entry
+  const stored = useQuery(api.weights.byId, { id: entry.id })
+  // Null once it is deleted, when what was seen last stays; undefined only while it is loading.
+  const found = useKept(stored ?? undefined) ?? entry
   const seen = { date: found.date, kg: found.kg }
   const [chosen, setChosen] = useState<string | null>(null)
   const date = chosen ?? seen.date
@@ -218,6 +221,7 @@ export function WeightSheet({
           ? t('weights.changed', { weight: weightText(seen.kg, language), date: formatPastDay(seen.date, today, language) })
           : null
       }
+      isGone={stored === null}
       problemOf={(error) => weightProblem(error, t, language, true)}
       refusal={kg === null ? t('weights.wrongWeight', { min: MIN_WEIGHT, max: MAX_WEIGHT }) : null}
       onSave={() =>

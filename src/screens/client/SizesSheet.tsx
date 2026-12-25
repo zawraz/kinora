@@ -8,6 +8,7 @@ import { Field } from '../../components/Field'
 import { currentLanguage } from '../../i18n'
 import { formatPastDay } from '../../lib/dates'
 import { SIZE_SCALE, sizesProblem, sizeText } from '../../lib/sizes'
+import { useKept } from '../../lib/useKept'
 import { useToday } from '../../lib/useToday'
 import { EntrySheet } from './EntrySheet'
 
@@ -37,7 +38,9 @@ export function SizesSheet({
   const today = useToday()
   const [original] = useState(entry)
   // It may be off the part of the list that is loaded, once it has moved to another day.
-  const { date: seenDate, sizes: seenSizes } = useQuery(api.sizes.byId, { id: entry.id }) ?? entry
+  const stored = useQuery(api.sizes.byId, { id: entry.id })
+  // Null once it is deleted, when what was seen last stays; undefined only while it is loading.
+  const { date: seenDate, sizes: seenSizes } = useKept(stored ?? undefined) ?? entry
   const seen = { date: seenDate, sizes: seenSizes }
   const [chosen, setChosen] = useState<string | null>(null)
   const date = chosen ?? seen.date
@@ -76,6 +79,7 @@ export function SizesSheet({
             : t('sizes.wrongSize', { min: MIN_SIZE, max: MAX_SIZE })
       }
       changedNote={changes.length > 0 ? t('sizes.changed', { changes: changes.join(', ') }) : null}
+      isGone={stored === null}
       problemOf={(error) => sizesProblem(error, t, true)}
       onSave={() => onSave({ ...(date !== seen.date && { date }), ...(!areSameSizes(sizes, seen.sizes) && { sizes }) }, seen)}
       onRemove={onRemove}

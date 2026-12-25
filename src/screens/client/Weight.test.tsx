@@ -19,6 +19,8 @@ const backend = vi.hoisted(() => ({
   /** One the list has not come to. */
   unlisted: null as Entry | null,
   isAll: true,
+  /** Whether the open entry is still on its way. */
+  isLoading: false,
   status: 'Exhausted',
   loadMore: vi.fn(),
   mutate: vi.fn(),
@@ -34,6 +36,7 @@ vi.mock('convex/react', async (original) => ({
     if (name === 'weights:last') return backend.entries[0]?.kg ?? null
     if (name === 'weights:onDay') return backend.entries.find(({ date }) => date === args.date) ?? null
     if (name === 'weights:byId') {
+      if (backend.isLoading) return undefined
       return backend.unlisted ?? backend.entries.find(({ id }) => id === args.id) ?? null
     }
     const points = backend.entries.filter(({ date }) => args.from === null || date >= args.from).map(({ date, kg }) => ({ day: date, kg })).reverse()
@@ -73,6 +76,7 @@ beforeEach(() => {
     entry('1', ago(40), 84),
   ]
   backend.isAll = true
+  backend.isLoading = false
   backend.unlisted = null
   backend.status = 'Exhausted'
   graph = { points: [], isAll: true }
@@ -491,6 +495,8 @@ describe('the entries', () => {
     const { resolve } = await startRemoving(1)
     backend.entries = backend.entries.toSpliced(1, 1)
     rerender(asClient())
+    // Deleted here, so not taken for a change made elsewhere.
+    expect(sheet().queryByText(t('measurements.gone'))).not.toBeInTheDocument()
     await answerWithoutAct(() => resolve(null), t('measurements.wasRemoved'))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(rows()[1]!.closest('li')).toHaveFocus()
@@ -551,11 +557,20 @@ describe('the entries', () => {
     expect(screen.getByText(t('measurements.wasRemoved'))).toBeInTheDocument()
   })
 
-  it('keep the form open when one is deleted elsewhere, and say so on saving', async () => {
+  it('keep the form open when one is deleted elsewhere, and say so at once and on saving', async () => {
+    backend.isLoading = true
     const { rerender } = render(asClient())
     await userEvent.click(rows()[0]!)
+    // Not while it is only loading.
+    expect(sheet().queryByRole('alert')).not.toBeInTheDocument()
+    backend.isLoading = false
+    rerender(asClient())
+    expect(sheet().queryByRole('alert')).not.toBeInTheDocument()
+    fireEvent.change(sheet().getByLabelText(t('weights.weight')), { target: { value: '80' } })
     backend.entries = backend.entries.slice(1)
     rerender(asClient())
+    expect(sheet().getByRole('alert')).toHaveTextContent(t('measurements.gone'))
+    expect(sheet().getByLabelText(t('weights.weight'))).toHaveValue(80)
     backend.mutate.mockRejectedValueOnce(new ConvexError({ code: 'WEIGHT_NOT_FOUND' }))
     await userEvent.click(sheet().getByRole('button', { name: t('client.save') }))
     expect(sheet().getByRole('alert')).toHaveTextContent(t('measurements.gone'))

@@ -8,6 +8,7 @@ import type { Measure as MeasureName } from '../../../convex/model/sizes'
 import { Choice } from '../../components/Choice'
 import { Message } from '../../components/Message'
 import { Page, PageHeader } from '../../components/Page'
+import { Said } from '../../components/Said'
 import { clientPath, goBack, goTo, MEASURE, MEASUREMENTS, measurementsShown, SIZES, usePath } from '../../lib/path'
 import type { GraphTime } from '../../lib/weights'
 import { ClientHeader } from './ClientHeader'
@@ -25,7 +26,14 @@ function useKeptOnPage() {
   const [hidden, setHidden] = useState<MeasureName[]>([])
   const [time, setTime] = useState<GraphTime>('month')
   const [draft, setDraft] = useState<WeightDraft | null>(null)
-  return { sizes: { hidden, onHidden: setHidden }, weight: { time, onTime: setTime, draft, onDraft: setDraft } }
+  /** What the cards have saved, for a screen reader. */
+  const [said, setSaid] = useState('')
+  return {
+    said,
+    onSaid: setSaid,
+    sizes: { hidden, onHidden: setHidden },
+    weight: { time, onTime: setTime, draft, onDraft: setDraft },
+  }
 }
 
 /** A client's weight and sizes for their coach, who can enter them too. */
@@ -38,12 +46,18 @@ export function ClientMeasurements({ clientId }: { clientId: string }) {
   if (about === null) return <ClientNotFound onBack={goBack} />
   const name = about.name ?? t('home.noName')
   const address = clientPath(clientId, 'measurements')
-  if (shown === 'measure') return <Measure clientId={about.id} name={name} sizesPath={address + SIZES} />
   return (
-    <Page>
-      <ClientHeader name={t('measurements.title')} text={name} onBack={goBack} />
-      <Views clientId={about.id} viewer="coach" firstName={about.firstName} address={address} kept={kept} />
-    </Page>
+    <>
+      <Said text={kept.said} />
+      {shown === 'measure' ? (
+        <Measure clientId={about.id} name={name} sizesPath={address + SIZES} onSaid={kept.onSaid} />
+      ) : (
+        <Page>
+          <ClientHeader name={t('measurements.title')} text={name} onBack={goBack} />
+          <Views clientId={about.id} viewer="coach" firstName={about.firstName} address={address} kept={kept} />
+        </Page>
+      )}
+    </>
   )
 }
 
@@ -51,12 +65,19 @@ export function ClientMeasurements({ clientId }: { clientId: string }) {
 export function Measurements({ clientId }: { clientId: Id<'users'> }) {
   const { t } = useTranslation()
   const kept = useKeptOnPage()
-  if (measurementsShown(usePath()) === 'measure') return <Measure clientId={clientId} sizesPath={MEASUREMENTS + SIZES} />
+  const shown = measurementsShown(usePath())
   return (
-    <Page>
-      <PageHeader title={t('measurements.title')} />
-      <Views clientId={clientId} viewer="client" firstName={null} address={MEASUREMENTS} kept={kept} />
-    </Page>
+    <>
+      <Said text={kept.said} />
+      {shown === 'measure' ? (
+        <Measure clientId={clientId} sizesPath={MEASUREMENTS + SIZES} onSaid={kept.onSaid} />
+      ) : (
+        <Page>
+          <PageHeader title={t('measurements.title')} />
+          <Views clientId={clientId} viewer="client" firstName={null} address={MEASUREMENTS} kept={kept} />
+        </Page>
+      )}
+    </>
   )
 }
 
