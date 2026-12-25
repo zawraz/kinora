@@ -26,6 +26,7 @@ import { ClientGoalsNow } from './Goals'
 import { Plan } from './Plan'
 import { PreparedNotice } from './PreparedNotice'
 import { ClientLastVisit } from './Visits'
+import { WeightWayIn } from './WeightWayIn'
 
 /** A client as their coach sees them, one part of the navigation at a time. */
 export function Client({ id, part }: { id: string; part: ClientPart }) {
@@ -66,7 +67,7 @@ export function Client({ id, part }: { id: string; part: ClientPart }) {
   )
 }
 
-/** The ways in to what the client tells their coach besides the trainings, and to their body map. */
+/** The ways in to what the client tells their coach besides the trainings, to their weight and to their body map. */
 function About({ clientId, week }: { clientId: string; week: string }) {
   const { t } = useTranslation()
   const worse = useQuery(api.reports.newest, { clientId, weekStart: week })?.worse.length ?? 0
@@ -108,6 +109,7 @@ function About({ clientId, week }: { clientId: string; week: string }) {
           isUrgent={remarks.new > 0}
           onOpen={() => goTo(clientPath(clientId, 'remarks'))}
         />
+        <WeightWayIn clientId={clientId} path={clientPath(clientId, 'measurements')} />
         <WayIn
           icon={PersonStanding}
           title={t('body.title')}

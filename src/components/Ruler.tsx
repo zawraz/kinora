@@ -44,12 +44,14 @@ export function Ruler({
   range,
   outsideLabel,
   isWhole = false,
+  precision,
   onChange,
 }: {
   name: string
   /** Said by the icon on the screen, and in words to screen readers. */
   label: string
-  icon: ComponentType<{ className?: string }>
+  /** Leave it out where there is nothing to tell apart, as with a single ruler under its title. */
+  icon?: ComponentType<{ className?: string }>
   /** Shown after the number, such as "kg". */
   unit: string
   /** What the ruler is called for screen readers, beside the field's own label. */
@@ -69,6 +71,8 @@ export function Ruler({
   outsideLabel?: string
   /** Whole numbers only, such as reps; otherwise decimals and a minus. */
   isWhole?: boolean
+  /** The finest that can be typed, such as 0.1, when that matters; the browser refuses anything between. */
+  precision?: number
   /** The number after a change, and at the start; null while there is none that will do. */
   onChange?: (value: number | null) => void
 }) {
@@ -115,7 +119,7 @@ export function Ruler({
       <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-x-1.5">
         <span className="flex items-center gap-0.5 pb-2 md:pb-3 short:pb-2 tiny:pb-1">
           <label htmlFor={id}>
-            <Icon className="size-6 flex-none" />
+            {Icon && <Icon className="size-6 flex-none" />}
             <span className="sr-only">{label}</span>
           </label>
           {isWarning && (
@@ -134,7 +138,7 @@ export function Ruler({
           inputMode={isWhole ? 'numeric' : undefined}
           min={scale.min}
           max={scale.max}
-          step={isWhole ? 1 : 'any'}
+          step={isWhole ? 1 : (precision ?? 'any')}
           required
           placeholder="–"
           value={text}

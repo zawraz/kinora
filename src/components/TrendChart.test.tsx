@@ -26,3 +26,16 @@ it('has one date for one entry, and nothing without any', () => {
   rerender(<TrendChart label="" points={[]} levels={LEVELS} from="" to="" />)
   expect(container).toBeEmptyDOMElement()
 })
+
+it('draws very many dots at once when it is large, with one line through all of them', () => {
+  const points = Array.from({ length: 400 }, (_, index) => ({ day: new Date(Date.UTC(2026, 0, 1 + index)).toISOString().slice(0, 10), value: index % 2 }))
+  const { container, rerender } = render(<TrendChart label="" points={points} levels={LEVELS} from="a" to="b" isLarge />)
+  const [line, dots] = [...container.querySelectorAll('path')].map((path) => path.getAttribute('d')!)
+  expect(line!.match(/M/g)).toHaveLength(1)
+  expect(line!.match(/L/g)).toHaveLength(399)
+  expect(dots!.match(/M/g)).toHaveLength(400)
+  expect(container.querySelectorAll('[data-dot]')).toHaveLength(1)
+  // The weekly report's own graphs stay as they are.
+  rerender(<TrendChart label="" points={points} levels={LEVELS} from="a" to="b" />)
+  expect(container.querySelectorAll('[data-dot]')).toHaveLength(400)
+})

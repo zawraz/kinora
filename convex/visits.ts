@@ -1,12 +1,12 @@
 import { paginationOptsValidator, paginationResultValidator } from 'convex/server'
 import { v } from 'convex/values'
 import { mutation, query } from './_generated/server'
+import { checkPastDate } from './model/dates'
 import { clientOfCoach, requireTrainingClient } from './model/trainings'
 import { firstNameOf, requireUser } from './model/users'
 import {
   checkDone,
   checkNext,
-  checkVisitDate,
   mayChangeVisit,
   publicPart,
   requireVisit,
@@ -107,7 +107,7 @@ export const create = mutation({
     return await ctx.db.insert('visits', {
       clientId,
       coachId,
-      date: checkVisitDate(date),
+      date: checkPastDate(date),
       kind,
       done: checkDone(done),
       next: checkNext(next),
@@ -123,7 +123,7 @@ export const update = mutation({
   handler: async (ctx, { id, date, kind, done, next, isPublic }) => {
     await requireVisit(ctx, id)
     await ctx.db.patch('visits', id, {
-      ...(date !== undefined && { date: checkVisitDate(date) }),
+      ...(date !== undefined && { date: checkPastDate(date) }),
       ...(kind !== undefined && { kind }),
       ...(done !== undefined && { done: checkDone(done) }),
       ...(next !== undefined && { next: checkNext(next) }),

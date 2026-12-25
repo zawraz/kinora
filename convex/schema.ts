@@ -285,6 +285,17 @@ export default defineSchema({
     closedAt: v.optional(v.number()),
   }).index('by_clientId_and_closedAt', ['clientId', 'closedAt']),
 
+  // A client's body weight, one entry a day at most: `convex/weights.ts` replaces the one that is there.
+  weights: defineTable({
+    clientId: v.id('users'),
+    /** The day it is for, `YYYY-MM-DD`. */
+    date: v.string(),
+    /** In tenths of a kilogram, whole, so that it stays exact. */
+    tenths: v.number(),
+    /** Who entered it, or replaced the one before. It stays when someone else corrects it. */
+    authorId: v.id('users'),
+  }).index('by_clientId_and_date', ['clientId', 'date']),
+
   // A coach's notebook: things to do, about nobody in particular. Only the coach who wrote them ever
   // gets them. `tickedAt` is when it was ticked off, which sorts those; missing on open ones.
   notebookItems: defineTable({

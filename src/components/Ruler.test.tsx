@@ -33,3 +33,15 @@ it('tells its first number, and none when it is out of reach or gone', () => {
   change('')
   expect(onChange).toHaveBeenLastCalledWith(null)
 })
+
+it('takes nothing finer than its precision, when it has one', () => {
+  const scale = { step: 0.1, gap: 14, labelEvery: 1, longEvery: 1, min: 20, max: 500 }
+  render(<Ruler name="weight" label="Waga" unit="kg" rulerLabel="Miarka" scale={scale} precision={0.1} start={82.4} rest={70} />)
+  const field = screen.getByLabelText<HTMLInputElement>('Waga')
+  expect(field).toBeValid()
+  fireEvent.change(field, { target: { value: '82.45' } })
+  expect(field).toBeInvalid()
+  for (const key of ['ArrowRight', 'ArrowRight', 'ArrowLeft']) fireEvent.keyDown(screen.getByRole('slider'), { key })
+  expect(field).toHaveValue(82.5)
+  expect(field).toBeValid()
+})
