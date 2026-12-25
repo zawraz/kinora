@@ -597,6 +597,7 @@ export const pl = {
     move: 'Złe miejsce? Dotknij ciała jeszcze raz, żeby przesunąć punkt.',
     remove: 'Usuń punkt',
     removeWarning: 'Usuń punkt dodany przez pomyłkę, a gdy problem minął, oznacz go jako już nieaktualny. Usuniętego punktu nie da się przywrócić.',
+    removeEarlierWarning: 'Usunąć ten wcześniejszy punkt? Usuniętego punktu nie da się przywrócić.',
     again: 'Zaznacz ponownie',
     againHint: 'Wróci na mapę w to samo miejsce. Notatkę możesz najpierw zmienić.',
     wasAdded: 'Dodano punkt: {{place}}',

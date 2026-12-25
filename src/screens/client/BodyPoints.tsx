@@ -1,7 +1,7 @@
 import { useMutation, usePaginatedQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import { ChevronRight, X } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
@@ -77,6 +77,11 @@ export function BodyPoints({ points, viewer }: { points: Points; viewer: 'coach'
   const isGone = open !== undefined && !leaving.includes(open.id) && !current.some(({ id }) => id === open.id)
   // On a computer the open point is in its card instead of the list, which may leave nothing to show there.
   const isListShown = isPhone || !open || shown.length > 1
+  /** The current points as they are when a change is done, not when it was begun. */
+  const newest = useRef(current)
+  useLayoutEffect(() => {
+    newest.current = current
+  }, [current])
   const numberOf = (id: PointId) => shown.findIndex((point) => point.id === id) + 1
 
   const openPoint = ({ id, place }: Point) => {
@@ -201,7 +206,8 @@ export function BodyPoints({ points, viewer }: { points: Points; viewer: 'coach'
             attempt({ about: open.id }, async () => {
               setSaid('')
               await update({ id: open.id, ...changes })
-              if (isGone) setSaid(t('points.savedEarlier', { place: placeName(changes.place ?? open.place, t) }))
+              if (newest.current.some(({ id }) => id === open.id)) return
+              setSaid(t('points.savedEarlier', { place: placeName(changes.place ?? open.place, t) }))
             })
           }
           onRemove={() =>
@@ -421,6 +427,11 @@ function EarlierPoints({
     hasAny ? { clientId } : 'skip',
     { initialNumItems: EARLIER_AT_ONCE },
   )
+  // All that came may be deleted while there are more.
+  const isUsedUp = results.length === 0 && status === 'CanLoadMore'
+  useEffect(() => {
+    if (isUsedUp) loadMore(EARLIER_AT_ONCE)
+  }, [isUsedUp, loadMore])
   const [openId, setOpenId] = useState<PointId | null>(null)
   const open = useOpenItem(results, openId)
   const isGone =

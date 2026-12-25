@@ -603,6 +603,7 @@ export const en: Messages = {
     move: 'In the wrong place? Tap the body again to move it.',
     remove: 'Delete point',
     removeWarning: 'Delete a point added by mistake; mark one that has passed as no longer current. A deleted point can’t be brought back.',
+    removeEarlierWarning: 'Delete this earlier point? A deleted point can’t be brought back.',
     again: 'Mark again',
     againHint: 'It goes back on the map in the same place. You can change its note first.',
     wasAdded: 'Point added: {{place}}',

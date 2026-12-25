@@ -239,7 +239,7 @@ export function EarlierPointSheet({
           {isGone ? (
             <Alert>{t('points.gone')}</Alert>
           ) : (
-            <Remove label={t('points.remove')} warning={t('points.removeWarning')} onRemove={onRemove} />
+            <Remove label={t('points.remove')} warning={t('points.removeEarlierWarning')} onRemove={onRemove} />
           )}
         </div>
       </FigureAndText>

@@ -364,6 +364,18 @@ describe('changing a point', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Punkt jest teraz wśród wcześniejszych: Prawy bark')
   })
 
+  it('says so too when the other one closes the point while it is being saved', async () => {
+    const { rerender } = render(page())
+    await openForm()
+    await userEvent.type(note(), '!')
+    const { done } = answerLater()
+    await save()
+    backend.points = answer(CURRENT.slice(1), { hasEarlier: true })
+    rerender(page())
+    await done()
+    expect(screen.getByRole('status')).toHaveTextContent('Punkt jest teraz wśród wcześniejszych: Prawy bark')
+  })
+
   it('leaves out what was put back as it was, so that it doesn’t undo a change of the other one', async () => {
     const { rerender } = render(page())
     await openForm()
@@ -497,7 +509,7 @@ describe('a point that is no longer current', () => {
         await userEvent.click(within(row('Po rowerze')).getByRole('button'))
         await userEvent.click(button(t('points.remove')))
         expect(backend.mutate).not.toHaveBeenCalled()
-        expect(within(dialog()).getByRole('alert')).toHaveTextContent(t('points.removeWarning'))
+        expect(within(dialog()).getByRole('alert')).toHaveTextContent('Usunąć ten wcześniejszy punkt? Usuniętego punktu nie da się przywrócić.')
         const { promise, resolve } = Promise.withResolvers<null>()
         backend.mutate.mockReturnValueOnce(promise)
         await userEvent.click(button(t('points.remove')))
@@ -551,6 +563,13 @@ describe('a point that is no longer current', () => {
     expect(note()).toHaveValue('Po rowerze')
     await userEvent.click(button(t('client.cancel')))
     expect(screen.queryByText(t('points.earlier'))).not.toBeInTheDocument()
+  })
+
+  it('brings the next ones by itself when all that came are gone', () => {
+    backend.points = answer(CURRENT, { hasEarlier: true })
+    backend.status = 'CanLoadMore'
+    render(page())
+    expect(backend.loadMore).toHaveBeenCalledExactlyOnceWith(10)
   })
 
   it('comes a few at a time', async () => {
