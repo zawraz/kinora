@@ -121,7 +121,7 @@ describe('the next cycle', () => {
     const draft = await extend()
     const copy = (await coach.as.query(api.programs.prepared, { id: draft }))!.trainings[0]!.exercises[0]!
     expect(copy.results).toHaveLength(1)
-    await coach.as.mutation(api.exercises.update, { id: copy.id, fields: { ...RDL, sets: 5 } })
+    await coach.as.mutation(api.exercises.update, { id: copy.id, fields: { ...RDL, sets: 5, rir: { min: 1, max: 1 } } })
     // Nothing changes for the client before the coach confirms.
     expect(await page()).toMatchObject({ current: null, trainings: [{ exercises: [{ sets: 3 }] }] })
     await confirm(draft, '2026-12-07')
@@ -132,7 +132,7 @@ describe('the next cycle', () => {
     })
     // An old result can still be corrected.
     const old = (await page()).trainings[0]!.exercises[0]!.results[0]!
-    await coach.as.mutation(api.results.update, { id: old.id, date: old.date, sets: [{ amount: 8, kg: 52.5 }] })
+    await coach.as.mutation(api.results.update, { id: old.id, date: old.date, sets: [{ amount: 8, kg: 52.5, rir: 1.5 }] })
 
     // The round waiting is of the plan before, and so is the time to look at.
     expect(await pending()).toMatchObject({ steps: [{}], cycleFrom: '', programFrom: '' })
@@ -143,7 +143,11 @@ describe('the next cycle', () => {
       (await coach.as.query(api.reviews.progress, { clientId, from }))!.exercises.map(({ results }) => results.map(({ sets }) => sets[0]!.kg))
     expect(await kgSince('2026-12-07')).toEqual([[60]])
     expect(await kgSince('')).toEqual([[52.5, 60]])
-    expect(await t.run((ctx) => ctx.db.query('programs').take(9))).toMatchObject([{ state: 'ended' }, { state: 'active' }])
+    expect((await coach.as.query(api.reviews.progress, { clientId, from: '' }))!.exercises[0]!.results[0]!.sets[0]!.rir).toBe(1.5)
+    // The next cycle after this one keeps the target.
+    const next = (await coach.as.query(api.programs.prepared, { id: await extend() }))!
+    expect(next.trainings[0]!.exercises[0]).toMatchObject({ rir: { min: 1, max: 1 }, results: [{ sets: [{ rir: 1.5 }] }, {}] })
+    expect(await t.run((ctx) => ctx.db.query('programs').take(9))).toMatchObject([{ state: 'ended' }, { state: 'active' }, { state: 'draft' }])
   })
 
   it('can be an earlier plan of the same client, and nobody else’s', async () => {

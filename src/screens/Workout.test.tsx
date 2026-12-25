@@ -145,7 +145,7 @@ describe('a training, card by card', () => {
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('results:create', {
       exerciseId: 'e1',
       date: today(),
-      sets: [{ amount: 8, kg: 81.5 }],
+      sets: [{ amount: 8, kg: 81.5, rir: null }],
     })
   })
 
@@ -173,7 +173,7 @@ describe('a training, card by card', () => {
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('results:create', {
       exerciseId: 'e1',
       date: today(),
-      sets: [{ amount: 9, kg: 82.5 }],
+      sets: [{ amount: 9, kg: 82.5, rir: null }],
     })
   })
 
@@ -188,7 +188,7 @@ describe('a training, card by card', () => {
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('results:update', {
       id: 'r2',
       date: today(),
-      sets: [{ amount: 9, kg: 82.5 }, { amount: 9, kg: 82.5 }],
+      sets: [{ amount: 9, kg: 82.5, rir: null }, { amount: 9, kg: 82.5, rir: null }],
     })
   })
 
@@ -242,7 +242,7 @@ describe('a training, card by card', () => {
     expect(button('Zapisz serię 1')).toBeEnabled()
     expect(screen.getByText(t('workout.noWeight'))).toBeInTheDocument()
     await userEvent.click(button('Zapisz serię 1'))
-    expect(backend.mutate).toHaveBeenCalledWith('results:create', expect.objectContaining({ sets: [{ amount: 45, kg: null }] }))
+    expect(backend.mutate).toHaveBeenCalledWith('results:create', expect.objectContaining({ sets: [{ amount: 45, kg: null, rir: null }] }))
     expect(await screen.findByRole('alert')).toHaveTextContent(t('client.failed'))
     expect(screen.getByLabelText('Sekundy')).toHaveValue(45)
     // Skipping needs neither number.
@@ -264,7 +264,7 @@ describe('a training, card by card', () => {
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('results:update', {
       id: 'r2',
       date: today(),
-      sets: [{ amount: 8, kg: 82.5 }, { amount: 9, kg: 82.5 }],
+      sets: [{ amount: 8, kg: 82.5, rir: null }, { amount: 9, kg: 82.5, rir: null }],
     })
     // Back to the next set, which can also be gone back to by hand.
     expect(button('Zapisz serię 3')).toBeInTheDocument()
@@ -278,6 +278,96 @@ describe('a training, card by card', () => {
     await userEvent.click(screen.getAllByRole('button', { name: /^Popraw serię 2:/ })[0]!)
     expect(screen.getByLabelText('Powtórzenia')).toHaveValue(9)
     expect(button('Popraw serię 2')).toBeInTheDocument()
+  })
+
+  describe('asks how hard a set was', () => {
+    const inScale = (effortScale: 'rir' | 'rpe') => (backend.queries['users:me'] = { effortScale })
+    const ratings = (name: string) => within(screen.getByRole('group', { name }))
+    const RIR = 'Zapas powtórzeń (RIR)'
+    const RPE = 'Wysiłek (RPE)'
+    const TARGET = { rir: { min: 1, max: 2 } }
+    const rated = (...rirs: (number | undefined)[]) => ({
+      id: 'r2', date: today(), sets: rirs.map((rir) => ({ amount: 8, kg: 60, ...(rir !== undefined && { rir }) })),
+    })
+    const savedSets = () => (backend.mutate.mock.lastCall![1] as { sets: unknown[] }).sets
+
+    it('in reps left, with nothing chosen before, and saves it with the set', async () => {
+      start([exercise('e1', 'RDL', { ...TARGET, sets: 3, results: [rated(3)] })])
+      expect(ratings(RIR).getAllByRole('button').map((each) => each.textContent)).toEqual(['0', '1', '2', '3', '4', '5+'])
+      expect(ratings(RIR).queryByRole('button', { pressed: true })).not.toBeInTheDocument()
+      expect(screen.getByText('trener: 1–2')).toBeInTheDocument()
+      expect(button('Popraw serię 1: 8 × 60 kg, RIR 3')).toHaveTextContent('8 × 60 kgRIR 3')
+      await userEvent.click(ratings(RIR).getByRole('button', { name: '5+' }))
+      await userEvent.click(button('Zapisz serię 2'))
+      expect(savedSets()).toEqual([{ amount: 8, kg: 60, rir: 3 }, { amount: 8, kg: 60, rir: 5 }])
+    })
+
+    it('without having to answer, also after taking the answer back', async () => {
+      start([exercise('e1', 'RDL', { results: [rated(3)] })])
+      expect(screen.queryByText(/^trener:/)).not.toBeInTheDocument()
+      const two = ratings(RIR).getByRole('button', { name: '2' })
+      await userEvent.click(two)
+      expect(two).toHaveAttribute('aria-pressed', 'true')
+      await userEvent.click(two)
+      expect(two).toHaveAttribute('aria-pressed', 'false')
+      await userEvent.click(button('Zapisz serię 2'))
+      expect(savedSets()).toEqual([{ amount: 8, kg: 60, rir: 3 }, { amount: 8, kg: 60, rir: null }])
+    })
+
+    it('in RPE when the coach chose it, kept as reps left', async () => {
+      inScale('rpe')
+      start([exercise('e1', 'RDL', { ...TARGET, sets: 3, results: [rated(3, 5)] })])
+      expect(ratings(RPE).getAllByRole('button').map((each) => each.textContent)).toEqual(['6', '7', '8', '8,5', '9', '9,5', '10'])
+      expect(screen.getByText('trener: 8–9')).toBeInTheDocument()
+      expect(button('Popraw serię 1: 8 × 60 kg, RPE 7')).toBeInTheDocument()
+      expect(button('Popraw serię 2: 8 × 60 kg, RPE ≤5')).toBeInTheDocument()
+      await userEvent.click(ratings(RPE).getByRole('button', { name: '8,5' }))
+      await userEvent.click(button('Zapisz serię 3'))
+      expect(savedSets().at(-1)).toEqual({ amount: 8, kg: 60, rir: 1.5 })
+    })
+
+    it('and corrects it later, keeping one the scale has no button for', async () => {
+      start([exercise('e1', 'RDL', { results: [rated(1.5, 2)] })])
+      await userEvent.click(button(t('workout.previous')))
+      await userEvent.click(button(/^Popraw serię 1:/))
+      expect(ratings(RIR).queryByRole('button', { pressed: true })).not.toBeInTheDocument()
+      expect(screen.getByText('teraz 1,5')).toBeInTheDocument()
+      await userEvent.click(button('Popraw serię 1'))
+      expect(savedSets()).toEqual(rated(1.5, 2).sets)
+      await userEvent.click(button(/^Popraw serię 2:/))
+      expect(ratings(RIR).getByRole('button', { pressed: true })).toHaveTextContent('2')
+      await userEvent.click(ratings(RIR).getByRole('button', { name: '0' }))
+      await userEvent.click(button('Popraw serię 2'))
+      expect(savedSets()).toEqual(rated(1.5, 0).sets)
+    })
+
+    it('but not in reps left when the exercise counts time, where an earlier answer stays', async () => {
+      const plank = exercise('e1', 'Plank', { ...TARGET, measure: 'seconds', results: [rated(3)] })
+      const { unmount } = start([plank])
+      expect(screen.queryByRole('group', { name: RIR })).not.toBeInTheDocument()
+      expect(screen.queryByText(/^trener:/)).not.toBeInTheDocument()
+      await userEvent.click(button('Popraw serię 1: 8 × 60 kg, RIR 3'.replace('8 × 60', '8 s × 60')))
+      await userEvent.click(button('Popraw serię 1'))
+      expect(savedSets()).toEqual(rated(3).sets)
+      unmount()
+      inScale('rpe')
+      start([plank])
+      expect(ratings(RPE).getAllByRole('button')).toHaveLength(7)
+      expect(screen.getByText('trener: 8–9')).toBeInTheDocument()
+    })
+
+    it('in the new scale at once when the coach changes it halfway, keeping what was entered', async () => {
+      const exercises = [exercise('e1', 'RDL', { ...TARGET, results: [rated(3)] })]
+      const { rerender } = start(exercises)
+      await ruler('Powtórzenia', '{ArrowRight}')
+      await userEvent.click(ratings(RIR).getByRole('button', { name: '2' }))
+      inScale('rpe')
+      rerender(<Workout id="t1" clientId={ME} />)
+      expect(ratings(RPE).getByRole('button', { pressed: true })).toHaveTextContent('8')
+      expect(screen.getByLabelText('Powtórzenia')).toHaveValue(9)
+      await userEvent.click(button('Zapisz serię 2'))
+      expect(savedSets()).toEqual([...rated(3).sets, { amount: 9, kg: 60, rir: 2 }])
+    })
   })
 
   it('shows how many exercises are done as a bar, not a card count', () => {
@@ -330,7 +420,7 @@ describe('a training, card by card', () => {
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('results:update', {
       id: 'r1',
       date: '2026-01-05',
-      sets: [{ amount: 8, kg: 80 }, { amount: 7, kg: 80 }],
+      sets: [{ amount: 8, kg: 80, rir: null }, { amount: 7, kg: 80, rir: null }],
     })
   })
 

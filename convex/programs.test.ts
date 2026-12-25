@@ -284,7 +284,7 @@ describe('another client’s plan', () => {
     const { t, coach, client, a } = setup
     const second = await signInAs(t, { role: 'client' })
     await t.run((ctx) => ctx.db.insert('coachings', { coachId: coach.userId, clientId: second.userId }))
-    const exerciseId = await coach.as.mutation(api.exercises.create, { trainingId: a, fields: RDL })
+    const exerciseId = await coach.as.mutation(api.exercises.create, { trainingId: a, fields: { ...RDL, rir: { min: 1, max: 2 } } })
     await client.as.mutation(api.results.create, { exerciseId, date: DAY, sets: [{ amount: 8, kg: 50 }] })
     await client.as.mutation(api.comments.create, { trainingId: a, text: 'Ciężko' })
     const pageOf = async (clientId: Id<'users'>) =>
@@ -303,7 +303,7 @@ describe('another client’s plan', () => {
     const copied = await pageOf(second.userId)
     expect(copied).toMatchObject({
       cycle: { repeats: 3 },
-      trainings: [{ name: 'A', hasComments: false, exercises: [{ name: 'RDL', results: [] }] }, { name: 'B' }],
+      trainings: [{ name: 'A', hasComments: false, exercises: [{ name: 'RDL', rir: { min: 1, max: 2 }, results: [] }] }, { name: 'B' }],
     })
     const copy = copied.trainings[0]!.exercises[0]!.id
     await second.as.mutation(api.results.create, { exerciseId: copy, date: DAY, sets: [{ amount: 8, kg: 20 }] })

@@ -7,6 +7,7 @@ import { api } from '../../convex/_generated/api'
 import { MAX_AMOUNT, MAX_KG } from '../../convex/model/trainings'
 import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
+import { EffortRating } from '../components/EffortRating'
 import { Peek } from '../components/Peek'
 import { ProgressBar } from '../components/ProgressBar'
 import { Ruler, type Scale } from '../components/Ruler'
@@ -17,6 +18,7 @@ import { Message } from '../components/Message'
 import { Title } from '../components/Title'
 import { currentLanguage } from '../i18n'
 import { today, weekStart } from '../lib/dates'
+import { formatRatings, useEffortScale } from '../lib/effort'
 import { goBack, goTo, HOME } from '../lib/path'
 import {
   aimOf,
@@ -30,6 +32,7 @@ import {
 } from '../lib/progress'
 import { TRAINING_COLORS, TRAINING_TINTS } from '../lib/trainingColors'
 import { QUANTITY_ICONS } from '../lib/quantityIcons'
+import { useFit } from '../lib/useFit'
 import { useGuide } from '../lib/useGuide'
 import { useSaving } from '../lib/useSaving'
 import { aimRange, isOutside, startFrom, weightRange } from '../lib/targets'
@@ -74,8 +77,8 @@ function Aim({ exercise, last }: { exercise: Exercise; last: Result | undefined 
   const icon = 'size-5 flex-none md:size-6'
   const fact = 'flex items-center gap-1.5 md:gap-2'
   return (
-    <div className="flex flex-none flex-col gap-2 short:gap-0.5">
-      <p className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xl leading-7 font-extrabold md:gap-x-6 md:text-2xl short:text-lg short:leading-6">
+    <div className="flex flex-none flex-col gap-2 short:gap-0.5 tight:gap-0.5">
+      <p className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xl leading-7 font-extrabold md:gap-x-6 md:text-2xl short:text-lg short:leading-6 tight:text-lg tight:leading-5.5">
         <span className={fact}>
           <Sets aria-hidden className={icon} />
           <span>
@@ -94,7 +97,7 @@ function Aim({ exercise, last }: { exercise: Exercise; last: Result | undefined 
         )}
       </p>
       {last && (
-        <p className="flex items-center gap-1.5 border-t-2 border-ink pt-2 md:gap-2 md:text-lg short:border-0 short:pt-0 short:leading-6">
+        <p className="flex items-center gap-1.5 border-t-2 border-ink pt-2 md:gap-2 md:text-lg short:border-0 short:pt-0 short:leading-6 tight:border-0 tight:pt-0 tight:leading-5">
           <History aria-hidden className={icon} />
           <strong>
             <span className="sr-only">{t('workout.before')} </span>
@@ -159,19 +162,19 @@ function Deck({ page, training, day }: { page: ClientPage; training: Training; d
   return (
     // On an exercise the page is as tall as the window and never scrolls; the end can be longer.
     <main
-      className={`mx-auto flex w-full max-w-[100rem] flex-col gap-3 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:gap-8 md:px-12 md:py-6 ${exercise ? 'tiny:gap-2 tiny:pt-3 short:md:gap-4 short:md:py-4 h-[calc(100dvh-theme(--spacing-header)-var(--footer,0px))] flex-none overflow-hidden' : 'flex-1'}`}
+      className={`mx-auto flex w-full max-w-[100rem] flex-col gap-3 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:gap-8 md:px-12 md:py-6 ${exercise ? 'tiny:gap-2 tiny:pt-2 tiny:pb-[max(0.75rem,env(safe-area-inset-bottom))] short:md:gap-4 short:md:py-4 h-[calc(100dvh-theme(--spacing-header)-var(--footer,0px))] flex-none overflow-hidden' : 'flex-1'}`}
     >
       <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
+        <div className="min-w-0 tiny:max-md:[&_h1]:text-2xl short:md:[&_h1]:text-5xl">
           <Title>{name}</Title>
           <p aria-live="polite" className={exercise ? 'sr-only' : 'pt-1 text-lg md:text-2xl'}>
             {exercise ? t('workout.exercise', { number: index + 1, all: exercises.length }) : t('workout.end')}
           </p>
           {exercise && (
-            <ProgressBar label={t('workout.progress')} done={finished} all={exercises.length} className="mt-2 md:mt-3" />
+            <ProgressBar label={t('workout.progress')} done={finished} all={exercises.length} className="mt-2 md:mt-3 tiny:mt-1.5" />
           )}
         </div>
-        <Button look="quiet" className="flex-none" onClick={goBack}>
+        <Button look="quiet" className="flex-none tiny:max-md:min-h-11" onClick={goBack}>
           {t('client.back')}
         </Button>
       </div>
@@ -222,12 +225,14 @@ function Card({
 }) {
   const { t } = useTranslation()
   const formId = useId()
+  const { box: stack, card: front } = useFit<HTMLDivElement, HTMLElement>()
   const [isOpen, setIsOpen] = useState(false)
   const [isHelping, setIsHelping] = useState(false)
   const guide = useGuide(exercise)
   const create = useMutation(api.results.create)
   const update = useMutation(api.results.update)
   const language = currentLanguage()
+  const scale = useEffortScale()
   const { id, sets, measure, note, results, missing } = exercise
   const now = nowOf(exercise, day)
   // The round before may have been the same day.
@@ -246,8 +251,11 @@ function Card({
   const { save, state } = useSaving(async (data: FormData) => {
     // 0 kg is how a set without a weight is entered.
     const kg = Number(data.get('kg'))
-    const set = { amount: Number(data.get('amount')), kg: kg === 0 ? null : kg }
-    const all = editing === null ? [...done, set] : done.map((each, position) => (position === editing ? set : each))
+    // Empty when the client gave no answer, which is not a 0.
+    const rir = data.get('rir')
+    const set = { amount: Number(data.get('amount')), kg: kg === 0 ? null : kg, rir: rir ? Number(rir) : null }
+    const saved = done.map((each) => ({ ...each, rir: each.rir ?? null }))
+    const all = editing === null ? [...saved, set] : saved.map((each, position) => (position === editing ? set : each))
     await (now ? update({ id: now.id, date: now.date, sets: all }) : create({ exerciseId: id, date: day, sets: all }))
     setEditing(null)
   })
@@ -263,9 +271,9 @@ function Card({
   const check = useCallback(() => setIsFilled(form.current?.checkValidity() ?? false), [])
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 md:gap-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 md:gap-4 tiny:gap-2.5">
       {/* As tall as the screen allows, down to the buttons. */}
-      <div className="flex min-h-0 flex-1 flex-col motion-safe:animate-card">
+      <div ref={stack} className="flex min-h-0 flex-1 flex-col motion-safe:animate-card">
         {under.map((each, place) => {
           const inset = ['mx-2', 'mx-4', 'mx-6'][under.length - 1 - place]
           const isNear = place === under.length - 1
@@ -274,22 +282,23 @@ function Card({
             <Peek
               key={each.id}
               name={nameOf(each, t)}
-              className={`${inset} ${place > 0 ? '-mt-3' : ''} ${isNear ? 'tiny:mt-0' : 'tiny:hidden'} ${tint}`}
+              className={`${inset} ${place > 0 ? '-mt-3' : ''} ${isNear ? 'in-data-[fit~=near]:mt-0 alone:hidden' : 'in-data-[fit~=near]:hidden'} ${tint}`}
             />
           )
         })}
         <article
+          ref={front}
           // Only on a very short screen does the card scroll inside, never the page.
-          className={`relative flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto slab p-4 short:gap-2 short:p-3 md:gap-4 md:p-8 short:md:gap-2.5 short:md:px-6 short:md:py-4 ${under.length > 0 ? '-mt-3' : ''} ${TRAINING_COLORS[color]}`}
+          className={`relative flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto slab p-4 pb-2.5 short:gap-2 short:p-3 md:gap-3 md:p-6 short:md:gap-2.5 short:md:px-6 short:md:py-4 tight:max-md:gap-1.5 tight:max-md:px-2.5 tight:max-md:py-2 tight:md:gap-2 tight:md:px-6 tight:md:py-3 alone:max-md:gap-1 ${under.length > 0 ? '-mt-3 alone:mt-0' : ''} ${TRAINING_COLORS[color]}`}
         >
           <div className="flex items-start justify-between gap-1 md:gap-3">
-            <div className="min-w-0 text-2xl leading-tight md:text-4xl short:md:text-3xl">
+            <div className="min-w-0 text-2xl leading-tight md:text-4xl short:md:text-3xl tight:max-md:text-xl tight:max-md:leading-6 tight:md:text-3xl alone:max-md:text-lg alone:max-md:leading-5.5 alone:md:text-2xl alone:md:leading-7">
               <h2 className="inline font-extrabold tracking-tight wrap-anywhere">{nameOf(exercise, t)}</h2>
               {guide && (
                 <QuestionMark
                   label={t('library.howTo')}
                   onClick={() => setIsHelping(true)}
-                  className="-my-2 -mr-2.5 -ml-1.5 md:my-0 md:mr-0 md:ml-0 short:md:-my-1"
+                  className="-my-2 -mr-2.5 -ml-1.5 md:my-0 md:mr-0 md:ml-0 short:md:-my-1 tight:-my-2.5"
                 />
               )}
             </div>
@@ -298,7 +307,7 @@ function Card({
               aria-label={t('workout.details')}
               title={t('workout.details')}
               onClick={() => setIsOpen(true)}
-              className={`flex size-11 flex-none cursor-pointer items-center justify-center border-2 border-ink bg-white/70 md:size-12 ${FOCUS}`}
+              className={`flex size-11 flex-none cursor-pointer items-center justify-center border-2 border-ink bg-white/70 md:size-12 tight:max-md:size-10 ${FOCUS}`}
             >
               <MessageSquareText aria-hidden className="size-5 md:size-6" />
             </button>
@@ -309,11 +318,16 @@ function Card({
             <>
               <Aim exercise={exercise} last={isFull ? undefined : before} />
               {/* The whole note is in the details; here only its start, so the card fits. */}
-              {note && <p className="line-clamp-2 flex-none border-2 border-ink bg-white/60 px-3 py-2 short:line-clamp-1 short:py-0.5 whitespace-pre-wrap wrap-anywhere md:text-lg">{note}</p>}
+              {note && (
+                <p className="flex-none border-2 border-ink bg-white/60 px-3 py-2 short:py-0.5 md:text-lg tight:py-0 tight:max-md:px-2 tight:max-md:text-sm tight:md:text-base">
+                  <span className="line-clamp-2 whitespace-pre-wrap wrap-anywhere short:line-clamp-1 tight:line-clamp-1">{note}</span>
+                </p>
+              )}
               <ol aria-label={t('client.sets')} className="grid grid-cols-3 gap-2">
                 {Array.from({ length: Math.max(sets, done.length) }, (_, position) => {
                   const set = done[position]
                   const text = set ? formatSets([set], measure, language) : t('client.set', { number: position + 1 })
+                  const rating = set ? formatRatings([set], scale, language) : ''
                   const isOff = !!set && (isOutside(aims, set.amount) || isOutside(weights, kgOf(set)))
                   const isHere = isWriting && position === place
                   const look = isHere
@@ -321,7 +335,7 @@ function Card({
                     : set
                       ? 'border-2 border-ink bg-ink text-white'
                       : 'border-2 border-ink bg-white'
-                  const box = `relative flex min-h-12 w-full items-center justify-center gap-1 rounded-2xl px-1 text-center font-bold md:min-h-14 md:text-xl short:min-h-10 tiny:min-h-9 short:md:text-lg ${look}`
+                  const box = `relative flex min-h-12 w-full items-center justify-center gap-1 rounded-2xl px-1 text-center font-bold md:min-h-14 md:text-xl short:min-h-10 short:md:text-lg tight:min-h-9 tight:md:min-h-11 tight:md:text-lg tight:max-md:text-[0.9375rem] ${look}`
                   // A saved set opens to be corrected; the next one goes back to it.
                   const opens = set ? position : position === done.length && editing !== null ? null : undefined
                   return (
@@ -332,14 +346,21 @@ function Card({
                         <button
                           type="button"
                           aria-current={isHere ? 'step' : undefined}
-                          aria-label={set ? t('workout.changeSet', { number: position + 1, set: isOff ? `${text}, ${t('workout.outside')}` : text }) : undefined}
+                          aria-label={set ? t('workout.changeSet', { number: position + 1, set: [text, rating, isOff && t('workout.outside')].filter(Boolean).join(', ') }) : undefined}
                           title={isOff ? t('workout.outside') : undefined}
                           onClick={() => setEditing(opens === editing ? null : opens)}
                           className={`${box} cursor-pointer ${FOCUS}`}
                         >
                           {/* On the corner on a phone, where the tile has no room to spare. */}
                           {isOff && <Warning className="size-4.5 max-md:absolute max-md:-top-2.5 max-md:-left-2.5 md:size-6" />}
-                          {text}
+                          {rating ? (
+                            <span className="flex flex-col leading-5 md:leading-6 short:leading-4.5 tight:leading-4">
+                              {text}
+                              <span className="text-xs font-semibold md:text-base md:leading-5 short:leading-3.5 short:md:text-sm tight:leading-3.5 tight:md:text-sm">{rating}</span>
+                            </span>
+                          ) : (
+                            text
+                          )}
                         </button>
                       )}
                     </li>
@@ -357,7 +378,7 @@ function Card({
                   }}
                 >
                   {/* A saved set, or another one opened, brings fresh fields. */}
-                  <div key={`${place}:${done.length}`} className="grid gap-2 md:grid-cols-2 md:gap-6">
+                  <div key={`${place}:${done.length}`} className="grid gap-2 md:grid-cols-2 md:gap-6 tight:max-md:gap-1">
                     <Ruler
                       name="amount"
                       label={t(`client.quantities.${measure}`)}
@@ -390,9 +411,10 @@ function Card({
                       onChange={check}
                     />
                   </div>
-                  <p aria-live="polite" className={`pt-2 text-sm md:pt-3 md:text-lg ${isFilled ? 'sr-only' : ''} short:sr-only`}>
+                  <p aria-live="polite" className={`pt-2 text-sm md:pt-3 md:text-lg ${isFilled ? 'sr-only' : ''} in-data-[fit~=brief]:sr-only`}>
                     {isFilled ? t('workout.noWeight') : t('workout.fillSet')}
                   </p>
+                  <EffortRating key={`rating:${place}:${done.length}`} name="rir" exercise={exercise} start={fixing?.rir} />
                 </form>
               )}
             </>
@@ -401,7 +423,7 @@ function Card({
       </div>
       {state === 'failed' && <Alert>{t('client.failed')}</Alert>}
       {/* Within reach of the thumb however long the card is. */}
-      <div className="flex flex-none gap-3">
+      <div className="flex flex-none gap-3 tiny:max-md:[&>button]:min-h-12 short:md:[&>button]:min-h-14">
         {index > 0 && (
           <Button look="quiet" aria-label={t('workout.previous')} className="flex-none px-4!" onClick={() => onGo(index - 1)}>
             <ChevronLeft aria-hidden className="size-6" />

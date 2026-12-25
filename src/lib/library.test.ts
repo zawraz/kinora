@@ -50,7 +50,11 @@ it('counts a picked exercise in seconds when it is a hold', () => {
     libraryId: LIBRARY[0]!.id,
     name: 'Barbell Bench Press - Medium Grip',
     bodyParts: ['chest', 'triceps'],
+    sets: 3,
     measure: 'reps',
+    target: '',
+    weight: '',
+    note: '',
   })
   expect(fieldsFrom(LIBRARY[2]!)).toMatchObject({ measure: 'seconds' })
 })

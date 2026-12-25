@@ -71,7 +71,7 @@ export async function showTrainings(
         hasComments: await hasComments(ctx, _id),
         exercises: await Promise.all(
           (await activeExercises(ctx, _id)).map(async (exercise) => {
-            const { sets, measure, target, weight, note } = exercise
+            const { sets, measure, target, weight, rir, note } = exercise
             const results = clientId ? await resultsOf(ctx, exercise, clientId) : []
             const done = span ? results.findLast((result) => isInSpan(result, span)) : undefined
             return {
@@ -81,6 +81,7 @@ export async function showTrainings(
               measure,
               target,
               weight,
+              rir,
               note,
               results: results.map(shown),
               done: done ? shown(done) : null,

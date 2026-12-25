@@ -135,10 +135,10 @@ export function Ruler({
   )
 
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-1.5 tight:max-md:gap-0.5">
       {/* The sides are equally wide, so the number stays over the needle. */}
       <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-x-1.5">
-        <span className="flex items-center gap-0.5 pb-2 md:pb-3 short:pb-2 tiny:pb-1">
+        <span className="flex items-center gap-0.5 pb-2 md:pb-3 short:pb-2 tiny:pb-1 tight:pb-0.5">
           <label htmlFor={id}>
             {Icon && <Icon className="size-6 flex-none" />}
             <span className="sr-only">{label}</span>
@@ -164,9 +164,9 @@ export function Ruler({
           placeholder="–"
           value={text}
           onChange={(event) => enter(event.target.value)}
-          className={`h-11 w-24 border-0 border-b-3 border-dashed border-ink bg-transparent px-0 text-center text-2xl font-extrabold md:h-13 md:w-22 md:text-[1.75rem] short:h-10 short:text-2xl tiny:h-8 tiny:text-xl [appearance:textfield] placeholder:text-ink/50 [&::-webkit-inner-spin-button]:appearance-none ${FOCUS}`}
+          className={`h-11 w-24 in-data-fit:max-md:h-10 border-0 border-b-3 border-dashed border-ink bg-transparent px-0 text-center text-2xl font-extrabold md:h-13 md:w-22 md:text-[1.75rem] short:h-10 short:text-2xl tiny:h-8 tiny:text-xl tight:h-7.5 tight:text-xl [appearance:textfield] placeholder:text-ink/50 [&::-webkit-inner-spin-button]:appearance-none ${FOCUS}`}
         />
-        <span aria-hidden className="pb-1.5 text-lg leading-7 font-semibold md:pb-2.5 short:pb-1.5 tiny:pb-0.5">
+        <span aria-hidden className="pb-1.5 text-lg leading-7 font-semibold md:pb-2.5 short:pb-1.5 tiny:pb-0.5 tight:pb-0 tight:max-md:text-base">
           {unit}
         </span>
       </div>
@@ -183,16 +183,16 @@ export function Ruler({
         onPointerUp={up}
         onPointerCancel={up}
         onKeyDown={key}
-        className={`relative h-16 cursor-ew-resize tiny:h-15 touch-none overflow-hidden border-3 border-ink bg-white select-none ${FOCUS}`}
+        className={`relative h-16 cursor-ew-resize tiny:h-15 tight:max-md:h-12.5 alone:max-md:h-12 touch-none overflow-hidden border-3 border-ink bg-white select-none ${FOCUS}`}
       >
         {marks.map((mark) => {
           const isLabel = isEvery(mark, scale.labelEvery)
           const height = isEvery(mark, scale.longEvery)
-            ? 'h-5'
+            ? 'h-5 tight:max-md:h-3.5'
             : isEvery(mark, scale.midEvery)
-              ? 'h-4'
+              ? 'h-4 tight:max-md:h-3'
               : isEvery(mark, 1)
-                ? 'h-3.5'
+                ? 'h-3.5 tight:max-md:h-2.5'
                 : 'h-2'
           return (
             <span
@@ -203,7 +203,7 @@ export function Ruler({
             >
               <span className={`absolute top-0 -ml-px block w-0.5 bg-ink ${height}`} />
               {isLabel && (
-                <span className="absolute top-5 -translate-x-1/2 text-sm font-bold">
+                <span className="absolute top-5 -translate-x-1/2 text-sm font-bold tight:max-md:top-3.5 tight:max-md:text-xs">
                   {mark < 0 ? `−${-mark}` : mark}
                 </span>
               )}
@@ -217,7 +217,7 @@ export function Ruler({
             style={{ transform: `translateX(calc(-50% + ${((last - value) / scale.step) * scale.gap}px))` }}
           >
             <span className="size-0 border-x-5 border-b-5 border-x-transparent border-b-ink" />
-            <span className="bg-ink px-1.5 text-[0.6875rem] leading-4 font-bold whitespace-nowrap text-white">{lastLabel}</span>
+            <span className="bg-ink px-1.5 text-[0.6875rem] leading-4 font-bold whitespace-nowrap text-white tight:max-md:leading-3.5">{lastLabel}</span>
           </span>
         )}
         <span

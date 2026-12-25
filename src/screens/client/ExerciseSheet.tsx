@@ -7,75 +7,101 @@ import { api } from '../../../convex/_generated/api'
 import type { Role } from '../../../convex/model/roles'
 import { Button } from '../../components/Button'
 import { ProgressChart } from '../../components/ProgressChart'
-import { QuantityName, SetsDone } from '../../components/Quantity'
+import { Fact, QuantityName, SetsDone } from '../../components/Quantity'
 import { Remove } from '../../components/Remove'
 import { Sheet } from '../../components/Sheet'
+import { Warning } from '../../components/Warning'
 import { currentLanguage } from '../../i18n'
+import { followAdding, forgetFailed } from '../../lib/adding'
 import { formatFullDay } from '../../lib/dates'
-import { fieldsFrom, type ExerciseStart, type Search } from '../../lib/library'
-import { changeOf, nameOf, pointsOf, quantitiesOf, type Exercise, type Quantity, type Result } from '../../lib/progress'
+import { formatRatings, formatTarget, isTooHard, SCALE_NAMES, targetIn, useEffortScale } from '../../lib/effort'
+import { fieldsFrom, fieldsOf, type PlanExercise } from '../../lib/library'
+import {
+  aimOf,
+  changeOf,
+  nameOf,
+  pointsOf,
+  quantitiesOf,
+  weightOf,
+  type Exercise,
+  type Quantity,
+  type Result,
+} from '../../lib/progress'
+import { QUANTITY_ICONS } from '../../lib/quantityIcons'
 import { useGuide } from '../../lib/useGuide'
+import { useWhileHere } from '../../lib/useWhileHere'
 import { Comments } from './Comments'
 import { ExerciseForm } from './ExerciseForm'
 import { Guide } from './Guide'
-import { LibraryPicker } from './LibraryPicker'
 import { OwnExerciseForm } from './OwnExerciseForm'
+import { PickExerciseSheet } from './PickExerciseSheet'
 import { ResultForm } from './ResultForm'
 
-type Step =
-  | { kind: 'pick' }
-  | { kind: 'own'; id?: Id<'ownExercises'> }
-  | { kind: 'plan'; initial: ExerciseStart }
-
 /**
- * Adds an exercise: picked from the library or typed, then completed in the form. The coach's own
- * exercises are added, changed and deleted on the way.
+ * Adds an exercise: the one picked is in the plan at once, and then the coach says how many sets and
+ * reps it is for. Closed before it is there, it is still added, and the training says so meanwhile.
  */
 export function NewExerciseSheet({ trainingId, onClose }: { trainingId: Id<'trainings'>; onClose: () => void }) {
   const { t } = useTranslation()
   const create = useMutation(api.exercises.create)
-  const [search, setSearch] = useState<Search>({ text: '' })
-  const [step, setStep] = useState<Step>({ kind: 'pick' })
-  const initial = step.kind === 'plan' ? step.initial : null
-  const guide = useGuide(initial ?? {})
-  // Back to the same search.
-  const pick = () => setStep({ kind: 'pick' })
+  const update = useMutation(api.exercises.update)
+  const [added, setAdded] = useState<{ id: Id<'exercises'>; exercise: PlanExercise } | null>(null)
+  const guide = useGuide(added?.exercise ?? {})
+  const close = useWhileHere(onClose)
+  // Here the picker says it.
+  const forget = useWhileHere(() => forgetFailed(trainingId))
   return (
-    <Sheet
-      title={step.kind === 'own' && step.id ? t('own.change') : initial?.name || t('client.newExercise')}
+    <PickExerciseSheet
+      title={added?.exercise.name ?? t('client.newExercise')}
       info={guide && { label: t('library.howTo'), content: <Guide {...guide} /> }}
-      keepOpen
+      onPick={async (picked) => {
+        const exercise = fieldsFrom(picked)
+        try {
+          const id = await followAdding(trainingId, picked.name, create({ trainingId, fields: fieldsOf(exercise) }))
+          setAdded({ id, exercise })
+        } catch (error) {
+          forget()
+          throw error
+        }
+      }}
       onClose={onClose}
-    >
-      {step.kind === 'own' && (
-        <OwnExerciseForm
-          id={step.id}
-          // A new one was wanted for this training; a changed one may not be.
-          onSaved={(exercise) => (step.id ? pick() : setStep({ kind: 'plan', initial: fieldsFrom(exercise) }))}
-          onCancel={pick}
-          onRemoved={pick}
-        />
-      )}
-      {initial && (
-        <ExerciseForm
-          initial={initial}
-          onSave={async (fields) => {
-            await create({ trainingId, fields })
-            onClose()
-          }}
-          onCancel={pick}
-        />
-      )}
-      {step.kind === 'pick' && (
-        <LibraryPicker
-          search={search}
-          onSearch={setSearch}
-          onPick={(exercise) => setStep({ kind: 'plan', initial: fieldsFrom(exercise) })}
-          onType={() => setStep({ kind: 'plan', initial: {} })}
-          onOwn={(id) => setStep({ kind: 'own', id })}
-        />
-      )}
-    </Sheet>
+      done={
+        added && {
+          message: t('client.added'),
+          content: (
+            <>
+              <ExerciseForm
+                exercise={added.exercise}
+                onSave={async (fields) => {
+                  await update({ id: added.id, fields })
+                  close()
+                }}
+                // It is in the plan already: leaving takes nothing back.
+                cancelLabel={t('sheet.close')}
+                onCancel={onClose}
+              />
+              <RemoveExercise id={added.id} onRemoved={close} />
+            </>
+          ),
+        }
+      }
+    />
+  )
+}
+
+/** Takes the exercise out of its training, after asking. */
+function RemoveExercise({ id, onRemoved }: { id: Id<'exercises'>; onRemoved: () => void }) {
+  const { t } = useTranslation()
+  const remove = useMutation(api.exercises.remove)
+  return (
+    <Remove
+      label={t('client.removeExercise')}
+      warning={t('client.removeExerciseWarning')}
+      onRemove={async () => {
+        await remove({ id })
+        onRemoved()
+      }}
+    />
   )
 }
 
@@ -106,7 +132,6 @@ export function ExerciseSheet({
   const guide = useGuide(exercise)
   const hasGuide = mode.kind === 'progress' || (isPrepared && mode.kind === 'exercise')
   const update = useMutation(api.exercises.update)
-  const remove = useMutation(api.exercises.remove)
   const showProgress = () => setMode({ kind: 'progress' })
   const leaveOwn = () => setMode({ kind: isPrepared ? 'exercise' : 'progress' })
   const leaveForm = isPrepared ? onClose : showProgress
@@ -116,16 +141,7 @@ export function ExerciseSheet({
     setMode(next)
   }
 
-  const removal = (
-    <Remove
-      label={t('client.removeExercise')}
-      warning={t('client.removeExerciseWarning')}
-      onRemove={async () => {
-        await remove({ id: exercise.id })
-        onClose()
-      }}
-    />
-  )
+  const removal = <RemoveExercise id={exercise.id} onRemoved={onClose} />
 
   return (
     <Sheet
@@ -156,7 +172,7 @@ export function ExerciseSheet({
             </div>
           )}
           <ExerciseForm
-            initial={exercise}
+            exercise={exercise}
             onSave={async (fields) => {
               await update({ id: exercise.id, fields })
               leaveForm()
@@ -167,6 +183,51 @@ export function ExerciseSheet({
         </>
       )}
     </Sheet>
+  )
+}
+
+/** What the coach asks for, in a line: the sets and reps, the weight and the effort. */
+function Target({ exercise }: { exercise: Exercise }) {
+  const { t } = useTranslation()
+  const scale = useEffortScale()
+  const { sets, measure } = exercise
+  const weight = weightOf(exercise)
+  const effort = targetIn(exercise, scale)
+  return (
+    <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-lg font-semibold md:text-xl">
+      <Fact icon={QUANTITY_ICONS[measure]} label={t(measure === 'seconds' ? 'workout.aimTimed' : 'workout.aim')}>
+        {sets} × {aimOf(exercise, t(`client.measures.${measure}`))}
+      </Fact>
+      {weight && (
+        <Fact icon={QUANTITY_ICONS.kg} label={t('workout.weight')}>
+          {weight}
+        </Fact>
+      )}
+      {effort && (
+        <strong className="font-sans font-bold whitespace-nowrap">
+          {SCALE_NAMES[scale]} {formatTarget(effort, scale, currentLanguage())}
+        </strong>
+      )}
+    </p>
+  )
+}
+
+/** How hard the sets of a result were; the coach is told when one was harder than they asked for. */
+function Ratings({ sets, exercise, viewer }: { sets: Result['sets']; exercise: Exercise; viewer: Role }) {
+  const { t } = useTranslation()
+  const scale = useEffortScale()
+  const ratings = formatRatings(sets, scale, currentLanguage())
+  if (!ratings) return null
+  return (
+    <span className="flex flex-wrap items-center gap-x-1.5 pt-0.5">
+      <strong className="font-semibold">{ratings}</strong>
+      {viewer === 'coach' && isTooHard(sets, targetIn(exercise, scale)) && (
+        <span className="flex items-center gap-1.5">
+          <Warning className="size-5" />
+          {t(`effort.missed.${scale}`)}
+        </span>
+      )}
+    </span>
   )
 }
 
@@ -196,6 +257,7 @@ function Progress({
         <p className="text-lg md:text-xl">{t(`client.missingText.${missing}`)}</p>
       ) : (
         <>
+          <Target exercise={exercise} />
           {note && <p className="text-lg wrap-anywhere md:text-xl">{note}</p>}
           <div className="flex flex-wrap gap-3">
             <Button look="action" className="flex-auto md:flex-none" onClick={() => onChange({ kind: 'result' })}>
@@ -258,6 +320,7 @@ function Progress({
                         <SetsDone sets={result.sets} measure={measure} />
                       </strong>
                       {formatFullDay(result.date, language)}
+                      <Ratings sets={result.sets} exercise={exercise} viewer={viewer} />
                     </span>
                     <Pencil role="img" aria-label={t('client.changeResult')} className="size-5 flex-none" />
                   </button>

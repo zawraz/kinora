@@ -22,6 +22,7 @@ import { Button } from '../../components/Button'
 import { ProgressChart } from '../../components/ProgressChart'
 import { Fact, QuantityName, SetsDone } from '../../components/Quantity'
 import { currentLanguage } from '../../i18n'
+import { forgetFailed, useAdding } from '../../lib/adding'
 import { formatDay, today } from '../../lib/dates'
 import { upAndDownInOneColumn } from '../../lib/dragging'
 import { goTo, trainingPath } from '../../lib/path'
@@ -70,6 +71,7 @@ export function TrainingCard({
   const { t } = useTranslation()
   const { id, name, color, exercises, hasComments, decision } = training
   const isCoach = viewer === 'coach'
+  const adding = useAdding(id)
   const isStarted = exercises.some(({ done }) => done?.date === today())
 
   return (
@@ -139,13 +141,23 @@ export function TrainingCard({
         </div>
       )}
       {isCoach && exercises.length < MAX_EXERCISES && (
-        <button
-          type="button"
-          onClick={() => onOpen({ kind: 'newExercise', trainingId: id })}
-          className={`min-h-12 cursor-pointer rounded-2xl border-3 border-dashed border-ink px-4 text-lg font-semibold ${FOCUS}`}
-        >
-          {t('client.addExercise')}
-        </button>
+        <>
+          {adding?.state === 'failed' && <Alert>{t('client.notAdded', { name: adding.name })}</Alert>}
+          <button
+            type="button"
+            // One at a time, so that the same one isn't added again while it is on its way. Not
+            // `disabled`: the closed sheet returns the keyboard focus here.
+            aria-disabled={adding?.state === 'saving'}
+            onClick={() => {
+              if (adding?.state === 'saving') return
+              forgetFailed(id)
+              onOpen({ kind: 'newExercise', trainingId: id })
+            }}
+            className={`min-h-12 cursor-pointer rounded-2xl border-3 border-dashed border-ink px-4 text-lg font-semibold wrap-anywhere aria-disabled:cursor-default aria-disabled:opacity-60 ${FOCUS}`}
+          >
+            {adding?.state === 'saving' ? t('client.adding', { name: adding.name }) : t('client.addExercise')}
+          </button>
+        </>
       )}
     </article>
   )

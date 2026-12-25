@@ -31,6 +31,7 @@ import type * as model_coachings from "../model/coachings.js";
 import type * as model_comments from "../model/comments.js";
 import type * as model_cycles from "../model/cycles.js";
 import type * as model_dates from "../model/dates.js";
+import type * as model_effort from "../model/effort.js";
 import type * as model_favorites from "../model/favorites.js";
 import type * as model_goals from "../model/goals.js";
 import type * as model_invitations from "../model/invitations.js";
@@ -97,6 +98,7 @@ declare const fullApi: ApiFromModules<{
   "model/comments": typeof model_comments;
   "model/cycles": typeof model_cycles;
   "model/dates": typeof model_dates;
+  "model/effort": typeof model_effort;
   "model/favorites": typeof model_favorites;
   "model/goals": typeof model_goals;
   "model/invitations": typeof model_invitations;
