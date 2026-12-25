@@ -103,7 +103,8 @@ describe('the banner', () => {
     expect(mine.closest('section')).not.toHaveClass('bg-signal')
     await userEvent.click(mine)
     expect(window.location.pathname).toBe('/clients/u2/measurements/measure')
-    expect(screen.getByText('Marek Lis')).toBeInTheDocument()
+    // Under the title, or beside the progress where the screen is low.
+    expect(screen.getAllByText('Marek Lis')).toHaveLength(2)
   })
 })
 
@@ -122,7 +123,7 @@ describe('the graph', () => {
   it('leaves out what is tapped in the list, also after a look at the weight, and keeps the colours', async () => {
     render(asClient())
     expect(listed().map((row) => row.getAttribute('aria-pressed'))).toEqual(['true', 'true', 'true'])
-    expect(listed()[0]).toHaveAccessibleName('Klatka na początku: 103,2 cm 104,0 cm')
+    expect(listed()[0]).toHaveAccessibleName('Klatka na początku: 103,2\u00a0cm 104,0 cm')
     const colour = () => chart().querySelector('[data-line=waist] path:last-child')!.getAttribute('stroke')
     expect(colour()).toBe('#111111')
     await userEvent.click(listed()[0]!)
@@ -136,6 +137,24 @@ describe('the graph', () => {
     expect(chart()).not.toHaveAccessibleName(/Klatka/)
     await userEvent.click(listed()[0]!)
     expect(chart()).toHaveAccessibleName(/Klatka/)
+  })
+
+  it('says the first day of what was measured first later than the others', async () => {
+    backend.entries = [entry('4', ago(1), { chest: 105, calf: 38.5 }), entry('3', ago(7), { calf: 38 }), ...backend.entries.slice(1)]
+    render(asClient())
+    const later = `na początku, ${dayText(ago(7))}: 38,0 cm`
+    expect(listed().map(({ textContent }) => textContent!.replaceAll('\u00a0', ' '))).toEqual([
+      expect.stringContaining('na początku: 103,2 cm'),
+      expect.stringContaining('na początku: 36,0 cm'),
+      expect.stringContaining('na początku: 87,0 cm'),
+      expect.stringContaining(later),
+    ])
+    expect(chart()).toHaveAccessibleName(expect.stringContaining(`Łydka od 38,0 cm (${dayText(ago(7))}) do 38,5 cm`))
+    expect(chart()).toHaveAccessibleName(expect.stringContaining('Klatka od 103,2 cm do 105,0 cm'))
+    // Alone, the graph begins on that day.
+    for (const row of listed().slice(0, 3)) await userEvent.click(row)
+    expect(chart()).toHaveAccessibleName(/Łydka od 38,0 cm do 38,5 cm/)
+    expect(listed()[3]).toHaveTextContent('na początku: 38,0 cm')
   })
 
   it('says why it is empty: none chosen, measured only once, or never', async () => {
@@ -350,10 +369,39 @@ describe('the cards', () => {
     await press(/^105,0 cm Klatka/)
     await skip()
     await press(t('report.previous'))
-    expect(field()).toHaveValue(104)
+    // Not the last value again, which "Next" would then save as today's.
+    expect(field()).toHaveValue(null)
+    expect(next()).toBeDisabled()
+    expect(screen.getByRole('status')).toHaveTextContent(/^Pominięte$/)
+    expect(screen.getByText(/^Ostatnio/)).toHaveTextContent('104,0 cm')
     type('103')
     await goOn()
     expect(screen.getByRole('heading', { name: t('sizes.names.shoulders') })).toBeInTheDocument()
+  })
+
+  it('keep what was skipped out of the entry, also on the way back to the end from an earlier card', async () => {
+    render(asClient())
+    await goOn()
+    await skip()
+    await goOn()
+    // The waist, which has a last value.
+    for (let card = 3; card < 7; card++) await skip()
+    await press(/^37,0 cm Ramię/)
+    type('37.4')
+    await goOn()
+    expect(place('waist')).toBeInTheDocument()
+    expect(next()).toBeDisabled()
+    // Resting at the last value isn't setting it, nor is a number that was taken away again.
+    fireEvent.submit(field().form!)
+    type('85')
+    type('')
+    await press(t('report.previous'))
+    await goOn()
+    expect(field()).toHaveValue(null)
+    expect(next()).toBeDisabled()
+    for (let card = 3; card < 7; card++) await skip()
+    await userEvent.click(save())
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('sizes:save', { clientId: id, date: now, sizes: { chest: 104, arm: 37.4 }, seen: null })
   })
 
   it('keep what was entered when left, also half way', async () => {
@@ -388,17 +436,21 @@ describe('the cards', () => {
   })
 
   it('say by the date that the whole entry of that day is replaced', async () => {
-    render(asClient())
+    const { rerender } = render(asClient())
     await enter({ 0: '105' })
     expect(date()).toHaveAccessibleDescription('')
     fireEvent.change(date(), { target: { value: ago(20) } })
-    expect(date()).toHaveAccessibleDescription(t('sizes.replaces', { count: 2 }))
+    expect(date()).toHaveAccessibleDescription(/^Ten dzień ma już wpis: Ramię 37,0; Talia 85,0 \(cm\)\./)
+    // Changed by the other one while this is open.
+    backend.entries = backend.entries.with(1, entry('2', ago(20), { waist: 85.5, arm: 37 }))
+    rerender(asClient())
+    expect(date()).toHaveAccessibleDescription(/Talia 85,5 \(cm\)/)
     await userEvent.click(save())
     expect(backend.mutate).toHaveBeenCalledWith('sizes:save', {
       clientId: id,
       date: ago(20),
       sizes: { chest: 105 },
-      seen: { id: '2', sizes: { waist: 85, arm: 37 } },
+      seen: { id: '2', sizes: { waist: 85.5, arm: 37 } },
     })
   })
 

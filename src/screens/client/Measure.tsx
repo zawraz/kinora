@@ -15,7 +15,7 @@ import { Ruler } from '../../components/Ruler'
 import { currentLanguage } from '../../i18n'
 import { formatPastDay } from '../../lib/dates'
 import { goBackOr } from '../../lib/path'
-import { historyOf, SIZE_RESTS, SIZE_SCALE, sizesProblem, sizeText } from '../../lib/sizes'
+import { historyOf, listSizes, SIZE_RESTS, SIZE_SCALE, sizesProblem, sizeText } from '../../lib/sizes'
 import { useRulerStart } from '../../lib/useRulerStart'
 import { useSaving } from '../../lib/useSaving'
 import { useToday } from '../../lib/useToday'
@@ -77,7 +77,7 @@ export function Measure({
     setHasMoved(true)
     change(() => ({ step: to }))
   }
-  const set = (measure: MeasureName, size: number | null | undefined) => {
+  const set = (measure: MeasureName, size: number | null) => {
     forget()
     change((before) => ({ sizes: { ...before.sizes, [measure]: size }, began: before.began ?? now }))
   }
@@ -129,9 +129,10 @@ export function Measure({
 
   return (
     <Page isCompact>
-      <PageHeader isCompact title={t('sizes.measuring')} text={name} />
-      <div className="md:-my-2">
-        <ProgressBar label={t('report.progress')} done={step} all={cards.length} />
+      <PageHeader isCompact title={t('sizes.measuring')} text={name && <span className="tiny:hidden">{name}</span>} />
+      <div className="flex items-center gap-4 md:-my-2">
+        <ProgressBar label={t('report.progress')} done={step} all={cards.length} className="flex-none" />
+        {name && <p className="hidden min-w-0 truncate leading-none tiny:block">{name}</p>}
       </div>
       <p aria-live="polite" className="sr-only">
         {t('report.card', { number: step + 1, all: cards.length, name: card.name })}
@@ -174,7 +175,7 @@ export function Measure({
                   [
                     chosen === null && began !== null && began !== now && t('measurements.newDay', { date: formatPastDay(date, now, language) }),
                     // While it is being saved, the entry there is this one.
-                    taken && !isSaving && t('sizes.replaces', { count: countSizes(taken.sizes) }),
+                    taken && !isSaving && t('sizes.replaces', { sizes: listSizes(taken.sizes, t, language) }),
                   ]
                     .filter(Boolean)
                     .join(' ') || null
@@ -231,16 +232,18 @@ function MeasureCard({
   set: number | null | undefined
   /** The last real value, which may be in an older entry than the newest one. */
   last: { day: string; cm: number } | undefined
-  /** Whenever something is set, so that it isn't lost by leaving; undefined for what isn't a size. */
-  onSet: (size: number | undefined) => void
+  /** Whenever something is set, so that it isn't lost by leaving; null for what isn't a size, as when it is skipped. */
+  onSet: (size: number | null) => void
   onNext: (size: number) => void
   buttons: (canGoOn: boolean) => ReactNode
 }) {
   const { t } = useTranslation()
   const language = currentLanguage()
   const now = useToday()
-  const { value, isTouched, ruler } = useRulerStart(set ?? last?.cm ?? null)
+  // What was skipped stays so until something is set: it never becomes the last value by going on.
+  const { value, isTouched, ruler } = useRulerStart(set === undefined ? (last?.cm ?? null) : set)
   const isRight = value !== null && isSize(value)
+  const isSkipped = set === null && !isTouched
 
   return (
     <form
@@ -250,13 +253,13 @@ function MeasureCard({
       }}
       className="flex min-w-0 flex-1 flex-col gap-3 md:gap-4"
     >
-      <QuestionCard card={card} under={under} isNext={isNext}>
+      <QuestionCard card={card} under={under} isNext={isNext} isTight>
         <div className="grid flex-1 content-start items-center gap-5 short:gap-3 tiny:gap-2 md:grid-cols-[auto_minmax(0,1fr)] md:content-center md:gap-12">
           <div className="flex items-center gap-4">
             {/* As large as the rest of the card leaves room for. */}
             <MeasureFigure
               measure={measure}
-              className="h-[clamp(5.25rem,100dvh-37rem-var(--footer),16rem)] md:h-[clamp(14rem,100dvh-35rem,30rem)]"
+              className="h-[clamp(5rem,100dvh-37rem-var(--footer),16rem)] md:h-[clamp(12rem,100dvh-36.5rem,30rem)]"
             />
             <p className="min-w-0 text-lg leading-snug tiny:text-base tiny:leading-snug md:hidden">{t(`sizes.places.${measure}`)}</p>
           </div>
@@ -269,13 +272,13 @@ function MeasureCard({
               rulerLabel={t('workout.ruler', { what: card.name })}
               scale={SIZE_SCALE}
               precision={SIZE_SCALE.step}
-              rest={ruler.start ?? SIZE_RESTS[measure]}
+              rest={ruler.start ?? last?.cm ?? SIZE_RESTS[measure]}
               start={ruler.start ?? undefined}
               round={ruler.round}
               onTouch={ruler.onTouch}
               onChange={(size) => {
                 ruler.onChange(size)
-                if (isTouched) onSet(size !== null && isSize(size) ? size : undefined)
+                if (isTouched) onSet(size !== null && isSize(size) ? size : null)
               }}
             />
             {last && (
@@ -284,8 +287,12 @@ function MeasureCard({
               </p>
             )}
             {/* Always there, so that a screen reader says what comes. */}
-            <p role="status" className={isRight ? 'sr-only' : ''}>
-              {!isRight && t('sizes.setOrSkip', { min: MIN_SIZE, max: MAX_SIZE })}
+            <p
+              role="status"
+              // Beside the card's name, where it takes no room from the ruler on a low screen.
+              className={isRight ? 'sr-only' : isSkipped ? 'absolute top-4 right-4 text-lg leading-8 font-semibold tiny:top-3 md:top-8 md:right-8 md:short:top-5' : ''}
+            >
+              {!isRight && (isSkipped ? t('sizes.skipped') : t('sizes.setOrSkip', { min: MIN_SIZE, max: MAX_SIZE }))}
             </p>
           </div>
         </div>

@@ -15,7 +15,7 @@ export function MeasureFigure({ measure, className }: { measure: Measure; classN
       />
       <span
         style={positionOf(dot)}
-        className="absolute aspect-square w-1/5 max-w-6 min-w-3 -translate-1/2 rounded-full border-2 border-white bg-ink"
+        className="absolute aspect-square w-1/5 max-w-6 min-w-2.5 -translate-1/2 rounded-full border-2 border-white bg-ink"
       />
     </span>
   )

@@ -4,13 +4,20 @@ import type { Side } from '../../convex/model/bodyFigure'
 import { EARLIEST_DATE } from '../../convex/model/dates'
 import type { BodyPart } from '../../convex/model/bodyParts'
 import type { BodyPlace } from '../../convex/model/bodyPlaces'
-import { MAX_SIZE, MEASURES, MIN_SIZE, type Measure, type SizesPoint } from '../../convex/model/sizes'
+import { MAX_SIZE, MEASURES, MIN_SIZE, type Measure, type Sizes, type SizesPoint } from '../../convex/model/sizes'
 import type { Scale } from '../components/Ruler'
 import type { Language } from '../i18n'
 import { dayTime } from './dates'
 
 /** Such as "84.0 cm": always with the decimal, so that sizes below each other line up. */
 export const sizeText = (cm: number, language: Language) => `${new Intl.NumberFormat(language, { minimumFractionDigits: 1 }).format(cm)} cm`
+
+/** Such as "Chest 104.0; Arm 37.5": short, and not split by commas, which decimals may have too. */
+export const listSizes = (sizes: Sizes, t: TFunction, language: Language) =>
+  MEASURES.flatMap((measure) => {
+    const cm = sizes[measure]
+    return cm === undefined ? [] : [`${t(`sizes.names.${measure}`)} ${new Intl.NumberFormat(language, { minimumFractionDigits: 1 }).format(cm)}`]
+  }).join('; ')
 
 /** Each measure's own colour, on the graph and in the list, whatever else is shown. The light ones need a black outline. */
 export const MEASURE_COLORS: Record<Measure, string> = {

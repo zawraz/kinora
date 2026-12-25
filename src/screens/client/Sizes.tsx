@@ -46,16 +46,18 @@ export function Sizes({
   const graph = useQuery(api.sizes.graph, { clientId })
   if (last === undefined || graph === undefined) return <p role="status">{t('backend.connecting')}</p>
   const history = historyOf(graph.points)
+  const shown = MEASURES.filter((measure) => history[measure] && !hidden.includes(measure))
+  const placed = placeSizes(graph.points, shown)
 
   return (
     <>
       <Banner last={last} viewer={viewer} firstName={firstName} onMeasure={onMeasure} />
       <div className="@container">
         <div className="grid gap-6 lg:@min-[51.25rem]:grid-cols-[minmax(0,1fr)_22rem] lg:@min-[51.25rem]:grid-rows-[auto_1fr] lg:@min-[51.25rem]:items-start lg:@min-[51.25rem]:gap-x-10">
-          <Graph graph={graph} shown={MEASURES.filter((measure) => history[measure] && !hidden.includes(measure))} />
+          <Graph graph={graph} placed={placed} isAnyShown={shown.length > 0} />
           {last !== null && (
             <div className="min-w-0 lg:@min-[51.25rem]:col-start-2 lg:@min-[51.25rem]:row-span-2 lg:@min-[51.25rem]:row-start-1">
-              <Shown history={history} hidden={hidden} onHidden={onHidden} />
+              <Shown history={history} from={placed?.from} hidden={hidden} onHidden={onHidden} />
             </div>
           )}
           <div className="min-w-0 lg:@min-[51.25rem]:col-start-1">
@@ -114,9 +116,16 @@ function Banner({
 }
 
 /** The lines of the measurements shown, or what there is to say when there are none. */
-function Graph({ graph: { points, isAll }, shown }: { graph: FunctionReturnType<typeof api.sizes.graph>; shown: Measure[] }) {
+function Graph({
+  graph: { points, isAll },
+  placed,
+  isAnyShown,
+}: {
+  graph: FunctionReturnType<typeof api.sizes.graph>
+  placed: ReturnType<typeof placeSizes>
+  isAnyShown: boolean
+}) {
   const { t } = useTranslation()
-  const placed = placeSizes(points, shown)
   return (
     <Block title={t('sizes.title')}>
       {placed ? (
@@ -126,7 +135,7 @@ function Graph({ graph: { points, isAll }, shown }: { graph: FunctionReturnType<
           <SizesChart {...placed} />
         </>
       ) : (
-        <p className="text-lg">{t(points.length === 0 ? 'sizes.noneText' : shown.length === 0 ? 'sizes.noneShown' : 'sizes.onceText')}</p>
+        <p className="text-lg">{t(points.length === 0 ? 'sizes.noneText' : !isAnyShown ? 'sizes.noneShown' : 'sizes.onceText')}</p>
       )}
     </Block>
   )
@@ -135,15 +144,19 @@ function Graph({ graph: { points, isAll }, shown }: { graph: FunctionReturnType<
 /** Every measurement with its colour, its first value and its last one. A tap takes it off the graph or puts it back. */
 function Shown({
   history,
+  from,
   hidden,
   onHidden,
 }: {
   history: SizeHistory
+  /** The day the graph begins, when there is one: what was first measured later says when. */
+  from: string | undefined
   hidden: readonly Measure[]
   onHidden: (hidden: Measure[]) => void
 }) {
   const { t } = useTranslation()
   const language = currentLanguage()
+  const now = useToday()
   return (
     <section className="flex flex-col gap-3">
       <h2 className="text-xl font-extrabold md:text-2xl">{t('sizes.shown')}</h2>
@@ -174,7 +187,11 @@ function Shown({
                 />
                 <span className="min-w-0 flex-1">
                   <strong className="block text-lg leading-snug">{name}</strong>{' '}
-                  {t('sizes.first', { size: sizeText(found.first.cm, language) })}
+                  {t(from !== undefined && found.first.day > from ? 'sizes.firstOn' : 'sizes.first', {
+                    // Kept in one piece where the line breaks.
+                    size: sizeText(found.first.cm, language).replace(' ', '\u00a0'),
+                    date: formatPastDay(found.first.day, now, language),
+                  })}
                 </span>{' '}
                 <strong className="flex-none text-lg">{sizeText(found.last.cm, language)}</strong>
               </button>

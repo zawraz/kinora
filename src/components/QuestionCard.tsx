@@ -13,12 +13,15 @@ export function QuestionCard({
   card,
   under,
   isNext,
+  isTight = false,
   children,
 }: {
   card: DeckEntry
   /** The cards after this one, the nearest first. */
   under: DeckEntry[]
   isNext: boolean
+  /** For a deck with tall cards: on a low screen it has less room around, and on a very low one only the next card peeks out. */
+  isTight?: boolean
   children: ReactNode
 }) {
   const heading = useRef<HTMLHeadingElement>(null)
@@ -36,10 +39,10 @@ export function QuestionCard({
         <Peek
           key={name}
           name={name}
-          className={`${['mx-2', 'mx-4', 'mx-6'][behind.length - 1 - place]} ${place > 0 ? '-mt-3' : ''} ${look}`}
+          className={`${['mx-2', 'mx-4', 'mx-6'][behind.length - 1 - place]} ${place > 0 ? '-mt-3' : ''} ${isTight ? (place < behind.length - 1 ? 'tiny:hidden' : 'tiny:mt-0') : ''} ${look}`}
         />
       ))}
-      <article className={`relative flex flex-1 flex-col gap-5 slab p-4 md:gap-7 md:p-8 ${behind.length > 0 ? '-mt-3' : ''} ${card.look}`}>
+      <article className={`relative flex flex-1 flex-col gap-5 slab p-4 md:gap-7 md:p-8 ${isTight ? 'short:gap-4 tiny:gap-2 tiny:py-3 md:short:gap-4 md:short:py-5' : ''} ${behind.length > 0 ? '-mt-3' : ''} ${card.look}`}>
         <h2 ref={heading} tabIndex={-1} className="text-2xl leading-tight font-extrabold tracking-tight outline-none md:text-4xl">
           {card.name}
         </h2>

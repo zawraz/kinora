@@ -25,7 +25,10 @@ export const MIN_SIZE = 10
 export const MAX_SIZE = 300
 /** The most entries on one graph: over 20 years of every day, and less than one answer can hold. */
 export const MAX_SIZES_ON_GRAPH = 8000
-/** How many of the oldest entries are searched for the first ones, when there are more than that. */
+/**
+ * How many of the oldest entries are searched for the first ones, when there are more than that. A
+ * measure first taken only after so many, but before the newest, begins with its first value among the newest.
+ */
 const MAX_FIRST_READ = 1000
 
 const mapSizes = (sizes: Sizes, change: (size: number) => number): Sizes =>

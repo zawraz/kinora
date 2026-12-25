@@ -48,7 +48,12 @@ export function SizesChart({ from, to, zero, lines }: NonNullable<ReturnType<typ
     to: formatPastDay(to, now, language),
     changes: lines
       .map(({ measure, first, last }) =>
-        t('sizes.change', { name: t(`sizes.names.${measure}`), first: sizeText(first.cm, language), last: sizeText(last.cm, language) }),
+        t(first.day > from ? 'sizes.changeFrom' : 'sizes.change', {
+          name: t(`sizes.names.${measure}`),
+          first: sizeText(first.cm, language),
+          last: sizeText(last.cm, language),
+          date: formatPastDay(first.day, now, language),
+        }),
       )
       .join(', '),
   })
