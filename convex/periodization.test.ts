@@ -42,13 +42,14 @@ describe('a periodized plan', () => {
   it('copies a training with its exercises in the order they were put in', async () => {
     const { coach, client, a, page, copyPrevious } = await setup()
     const rdl = (await page()).trainings[0]!.exercises[0]!.id
-    const dips = await coach.as.mutation(api.exercises.create, { trainingId: a, fields: { ...RDL, name: 'Dipy' } })
+    const dips = await coach.as.mutation(api.exercises.create, { trainingId: a, fields: { ...RDL, name: 'Dipy', rir: { min: 0.5, max: 2 } } })
     await client.as.mutation(api.trainings.reorder, { id: a, order: [dips, rdl] })
     await copyPrevious('2')
     const copy = (await page('2')).trainings[0]!
     expect(copy.exercises.map(({ name }) => name)).toEqual(['Dipy', 'RDL'])
     // The copy has an order of its own.
     const [first, second] = copy.exercises.map(({ id }) => id)
+    expect(copy.exercises[0]!.rir).toEqual({ min: 0.5, max: 2 })
     await coach.as.mutation(api.trainings.reorder, { id: copy.id, order: [second!, first!] })
     expect((await page('1')).trainings[0]!.exercises.map(({ name }) => name)).toEqual(['Dipy', 'RDL'])
   })

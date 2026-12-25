@@ -91,7 +91,8 @@ Only the client and their current coach can see any of it, and private visits on
 | | Coach | Client |
 | --- | --- | --- |
 | Change workouts and exercises | yes | no |
-| Enter, change and delete results | yes | yes |
+| Enter, change and delete results, and rate how hard each set was | yes | yes |
+| Choose the scale for effort, RIR or RPE | yes | no |
 | Complete or skip a training | no | yes |
 | Write remarks, also about an exercise or a training | replies only | yes |
 | Mark a remark as settled | yes | yes |
@@ -124,6 +125,7 @@ Everyone changes and deletes only their own `comments`. Deleting a comment delet
 - A review shows progress over this week, this cycle (since the plan's `startedOn`), the whole program (this plan and the ones it `continues`) or everything ever. It puts exercises of the same name together, whichever plan they were in.
 - Plans from before `programs` have no row there. They are read as one round, and get their row with the first change (`ensureProgram`).
 - The body map counts the sets done from Monday to Sunday, and on its own page also in the whole plan followed now: everything entered in that plan, whatever day it is for. Exercises without body parts don't count towards it. `convex/model/bodySets.ts` has the rule, the same for every map. A cycle with more results than one query can read gets no numbers at all rather than wrong ones.
+- How hard a set was is optional, and so is the coach's target for it. Each coach chooses at `/settings` whether they and all their clients see it as RIR (reps left) or RPE (effort up to 10). Both are always stored as reps left, so changing the scale changes no other data; `convex/model/effort.ts` and `src/lib/effort.ts` have the rules. An exercise that counts time has no reps left, so in RIR its target is neither shown nor asked for, but it is kept.
 - The graphs show the heaviest set of each result, or the most reps or seconds when there is no weight. The newest 52 results are shown.
 
 ### Exercise library

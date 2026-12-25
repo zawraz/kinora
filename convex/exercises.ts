@@ -48,8 +48,9 @@ export const update = mutation({
     const ownId = 'ownId' in fields ? fields.ownId : undefined
     if (ownId !== ('ownId' in exercise ? exercise.ownId : undefined)) throw new ConvexError({ code: 'OTHER_EXERCISE' })
     if (ownId !== undefined) await requireOwn(ctx, ownId)
-    const { sets, measure, target, weight, note } = checkExercise(fields)
-    await ctx.db.patch('exercises', id, { sets, measure, target, weight, note })
+    const { sets, measure, target, weight, rir, note } = checkExercise(fields)
+    // What is missing was taken away.
+    await ctx.db.patch('exercises', id, { sets, measure, target, weight, rir, note })
     await noteExercise(ctx, id, 'changed')
     return null
   },

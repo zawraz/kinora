@@ -476,6 +476,134 @@ describe('changing it', () => {
   })
 })
 
+describe('effort', () => {
+  const target = { rir: { min: 1, max: 2 } }
+  const rate = (rirs: (number | undefined)[]) => rirs.map((rir) => ({ amount: 8, kg: 80, ...(rir !== undefined && { rir }) }))
+  const RATED = {
+    ...RDL,
+    ...target,
+    weight: '60–70',
+    results: [
+      { id: 'r0', date: '2026-01-02', sets: rate([undefined, undefined]) },
+      { id: 'r1', date: '2026-01-05', sets: rate([2, 1.5, undefined]) },
+      { id: 'r2', date: '2026-01-08', sets: rate([3, 2, 0]) },
+    ],
+  }
+  const show = (exercise: object, scale: 'rir' | 'rpe' = 'rir') => {
+    const shown = showPage([{ id: 't1', name: 'Trening A', color: 'a', exercises: [exercise] }])
+    Object.assign(backend.page as object, { effortScale: scale })
+    shown.rerender(<Client id="u2" part="plan" />)
+    return shown
+  }
+  const openForm = async () => {
+    await userEvent.click(button(/^RDL/))
+    await userEvent.click(button(t('client.changeExercise')))
+  }
+  const RIR = 'Zapas powtórzeń (RIR)'
+  const RPE = 'Wysiłek (RPE)'
+  const saved = () => (backend.mutate.mock.lastCall![1] as { fields: { rir?: unknown; measure: string } }).fields
+
+  it('is shown to the coach with the target and each result, saying where it was missed', async () => {
+    show(RATED)
+    await userEvent.click(button(/^RDL/))
+    expect(sheet().getByText('RIR 1–2').closest('p')).toHaveTextContent('3 × 6–8Ciężar: 60–70 kgRIR 1–2')
+    expect(button(/8 stycznia 2026/)).toHaveTextContent('RIR 3, 2, 0poniżej celu')
+    expect(button(/5 stycznia 2026/)).toHaveTextContent('RIR 2, 1,5, –')
+    expect(button(/5 stycznia 2026/)).not.toHaveTextContent('celu')
+    expect(button(/2 stycznia 2026/)).not.toHaveTextContent('RIR')
+  })
+
+  it('is above the target in RPE', async () => {
+    show(RATED, 'rpe')
+    await userEvent.click(button(/^RDL/))
+    expect(sheet().getByText('RPE 8–9')).toBeInTheDocument()
+    expect(button(/8 stycznia 2026/)).toHaveTextContent('RPE 7, 8, 10powyżej celu')
+  })
+
+  it('has no target in reps left when time is counted, but keeps the ratings', async () => {
+    show({ ...RATED, measure: 'seconds' })
+    await userEvent.click(button(/^RDL/))
+    expect(sheet().queryByText('RIR 1–2')).not.toBeInTheDocument()
+    expect(button(/8 stycznia 2026/)).toHaveTextContent('RIR 3, 2, 0')
+    expect(button(/8 stycznia 2026/)).not.toHaveTextContent('celu')
+  })
+
+  it('has a target in the coach’s scale, checked and taken away in the exercise’s form', async () => {
+    show(RATED, 'rpe')
+    await openForm()
+    const field = sheet().getByLabelText(RPE)
+    expect(field).toHaveValue('8–9')
+    await userEvent.clear(field)
+    await userEvent.type(field, '3')
+    await userEvent.click(button(t('client.save')))
+    expect(backend.mutate).not.toHaveBeenCalled()
+    expect(field).toHaveAccessibleDescription(t('effort.invalid.rpe'))
+    await userEvent.clear(field)
+    await userEvent.type(field, '7-8,5')
+    expect(field).not.toHaveAccessibleDescription()
+    await userEvent.click(button(t('client.save')))
+    expect(saved().rir).toEqual({ min: 1.5, max: 3 })
+    await userEvent.click(button(t('client.changeExercise')))
+    await userEvent.clear(sheet().getByLabelText(RPE))
+    await userEvent.click(button(t('client.save')))
+    expect(saved()).not.toHaveProperty('rir')
+  })
+
+  it('keeps the target while time is counted, where reps left can’t be entered', async () => {
+    show(RATED)
+    await openForm()
+    await userEvent.click(sheet().getByRole('radio', { name: t('client.quantities.seconds') }))
+    expect(sheet().queryByLabelText(RIR)).not.toBeInTheDocument()
+    await userEvent.click(button(t('client.save')))
+    expect(saved()).toMatchObject({ measure: 'seconds', rir: target.rir })
+  })
+
+  it('turns a target being written into the new scale', async () => {
+    const { rerender } = show(RATED)
+    await openForm()
+    await userEvent.clear(sheet().getByLabelText(RIR))
+    await userEvent.type(sheet().getByLabelText(RIR), '0–1')
+    Object.assign(backend.page as object, { effortScale: 'rpe' })
+    rerender(<Client id="u2" part="plan" />)
+    expect(sheet().getByLabelText(RPE)).toHaveValue('9–10')
+    await userEvent.click(button(t('client.save')))
+    expect(saved().rir).toEqual({ min: 0, max: 1 })
+  })
+
+  it('is corrected with an old result, and never copied to a new one', async () => {
+    show(RATED)
+    const rating = (set: number) => within(sheet().getByRole('group', { name: `Seria ${set}` })).getByLabelText(RIR)
+    await userEvent.click(button(/^RDL/))
+    await userEvent.click(button(/5 stycznia 2026/))
+    expect(rating(1)).toHaveDisplayValue('2')
+    expect(rating(2)).toHaveDisplayValue('1,5')
+    expect(rating(3)).toHaveDisplayValue('–')
+    await userEvent.selectOptions(rating(1), '–')
+    await userEvent.selectOptions(rating(3), '5+')
+    await userEvent.click(button(t('client.addSet')))
+    expect(rating(4)).toHaveDisplayValue('–')
+    await userEvent.click(button(t('client.save')))
+    expect(backend.mutate).toHaveBeenLastCalledWith('results:update', {
+      id: 'r1', date: '2026-01-05', sets: rate([undefined, 1.5, 5, undefined]),
+    })
+    await userEvent.click(button(t('client.addResult')))
+    for (const set of [1, 2, 3]) expect(rating(set)).toHaveDisplayValue('–')
+    await userEvent.click(button(t('client.save')))
+    expect(backend.mutate).toHaveBeenLastCalledWith('results:create', {
+      exerciseId: 'e1', date: today(), sets: rate([undefined, undefined, undefined]),
+    })
+  })
+
+  it('stays in a result whose exercise counts time, though reps left are not asked for', async () => {
+    show({ ...RATED, measure: 'seconds' })
+    await userEvent.click(button(/^RDL/))
+    await userEvent.click(button(/8 stycznia 2026/))
+    expect(sheet().queryByLabelText(RIR)).not.toBeInTheDocument()
+    await userEvent.click(button(t('client.save')))
+    expect(backend.mutate).toHaveBeenLastCalledWith('results:update', { id: 'r2', date: '2026-01-08', sets: rate([3, 2, 0]) })
+  })
+})
+
 describe('the coach’s own exercises', () => {
   const inPlan = { ...SPLIT_SQUAT, name: 'Landmine press', ownId: 'o1', bodyParts: ['shoulders'] }
   const plan = { sets: 3, measure: 'reps', target: '6–8', weight: '', note: '' }

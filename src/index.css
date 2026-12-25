@@ -69,10 +69,43 @@
   scroll-padding-top: 4rem;
 }
 
-/* A screen too short for a whole workout card at the usual sizes, such as a small phone or a laptop. */
-@custom-variant short (@media (max-height: 820px));
+/* A screen too short for a whole workout card at the usual sizes, such as a small phone or a laptop.
+   A full card (`data-card`), with a coach's note or a long name, needs smaller ones sooner. */
+@custom-variant short {
+  @media (max-height: 820px) {
+    @slot;
+  }
+  @media (max-height: 843px) {
+    [data-card] & {
+      @slot;
+    }
+  }
+  @media (max-height: 960px) {
+    [data-card='full'] & {
+      @slot;
+    }
+  }
+  @media (width >= 48rem) and (max-height: 1110px) {
+    [data-card='full'] & {
+      @slot;
+    }
+  }
+}
 /* Shorter still, such as a small phone: only the next exercise peeks out behind the card. */
 @custom-variant tiny (@media (max-height: 700px));
+/* A workout card's own smallest sizes, for all its parts to be in sight at once. */
+@custom-variant tight {
+  @media (max-height: 802px) {
+    [data-card] & {
+      @slot;
+    }
+  }
+  @media (max-height: 815px) {
+    [data-card='full'] & {
+      @slot;
+    }
+  }
+}
 
 /* The room a coach's navigation takes, where there is one: a pane, or a footer on a phone. */
 .app-frame {

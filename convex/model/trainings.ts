@@ -3,6 +3,7 @@ import type { Doc, Id } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
 import { vBodyPart } from './bodyParts'
 import { activeCoaching } from './coachings'
+import { isRir, isRirTarget, vRirTarget } from './effort'
 import type { Role } from './roles'
 import { currentUser } from './users'
 
@@ -16,7 +17,12 @@ export const vMeasure = v.union(v.literal('reps'), v.literal('seconds'))
 export type Measure = Infer<typeof vMeasure>
 
 /** One set as done. `kg` is null without a weight, and negative when a machine takes weight off. */
-export const vSet = v.object({ amount: v.number(), kg: v.union(v.number(), v.null()) })
+export const vSet = v.object({
+  amount: v.number(),
+  kg: v.union(v.number(), v.null()),
+  /** How hard it was, as reps left, whichever scale it was given in; missing when it wasn't rated. */
+  rir: v.optional(v.number()),
+})
 export type TrainingSet = Infer<typeof vSet>
 
 /** What a coach writes about an exercise for one training. */
@@ -30,6 +36,11 @@ export const vPlanFields = v.object({
    * assistance; missing or empty when they gave none.
    */
   weight: v.optional(v.string()),
+  /**
+   * How many reps to leave, whichever scale the coach uses; missing when they gave none. It stays
+   * while the exercise counts time, where reps left are not shown.
+   */
+  rir: v.optional(vRirTarget),
   note: v.string(),
 })
 export type PlanFields = Infer<typeof vPlanFields>
@@ -215,6 +226,7 @@ const isCount = (value: number, max: number) => Number.isInteger(value) && value
 
 export function checkExercise(fields: AnyExercise): AnyExercise {
   if (!isCount(fields.sets, MAX_SETS)) throw new ConvexError({ code: 'INVALID_SETS' })
+  if (fields.rir && !isRirTarget(fields.rir)) throw new ConvexError({ code: 'INVALID_EFFORT' })
   const checked = {
     target: checkText(fields.target, MAX_TARGET),
     ...(fields.weight !== undefined && { weight: checkText(fields.weight, MAX_TARGET) }),
@@ -228,8 +240,10 @@ export const MAX_AMOUNT = 3600
 export const MAX_KG = 1000
 
 export function checkSets(sets: TrainingSet[]): TrainingSet[] {
-  const isValid = ({ amount, kg }: TrainingSet) =>
-    isCount(amount, MAX_AMOUNT) && (kg === null || (Number.isFinite(kg) && Math.abs(kg) <= MAX_KG))
+  const isValid = ({ amount, kg, rir }: TrainingSet) =>
+    isCount(amount, MAX_AMOUNT) &&
+    (kg === null || (Number.isFinite(kg) && Math.abs(kg) <= MAX_KG)) &&
+    (rir === undefined || isRir(rir))
   if (sets.length < 1 || sets.length > MAX_SETS || !sets.every(isValid)) {
     throw new ConvexError({ code: 'INVALID_SETS' })
   }

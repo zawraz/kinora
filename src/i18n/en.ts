@@ -6,7 +6,23 @@ export const en: Messages = {
     connecting: 'Connecting to the server…',
     missing: 'No server: set VITE_CONVEX_URL',
   },
-  settings: { title: 'Settings', language: 'Language', back: 'Back' },
+  settings: {
+    title: 'Settings',
+    language: 'Language',
+    effort: 'Effort scale',
+    effortHint: 'For the target you set in each exercise. RIR counts the reps left in reserve, RPE rates the effort up to 10.',
+    back: 'Back',
+  },
+  effort: {
+    names: { rir: 'Reps left (RIR)', rpe: 'Effort (RPE)' },
+    coach: 'coach: {{target}}',
+    now: 'now {{rating}}',
+    missed: { rir: 'below the target', rpe: 'above the target' },
+    invalid: {
+      rir: 'Enter reps left from 0 to 5, such as 2 or 1–2. Halves are fine.',
+      rpe: 'Enter an effort from 5 to 10, such as 8 or 8–9. Halves are fine.',
+    },
+  },
   userMenu: { label: 'Account', signOut: 'Sign out' },
   signIn: {
     title: 'Training, card by card',

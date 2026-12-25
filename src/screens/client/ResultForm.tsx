@@ -9,7 +9,9 @@ import { Button } from '../../components/Button'
 import { Field, WithUnit } from '../../components/Field'
 import { Remove } from '../../components/Remove'
 import { SaveButtons } from '../../components/SaveButtons'
+import { currentLanguage } from '../../i18n'
 import { today } from '../../lib/dates'
+import { formatRating, hasEffort, RATINGS, SCALE_NAMES, useEffortScale } from '../../lib/effort'
 import type { Exercise, Result } from '../../lib/progress'
 import { QUANTITY_ICONS } from '../../lib/quantityIcons'
 import { useSaving } from '../../lib/useSaving'
@@ -19,12 +21,13 @@ import { INPUT } from '../../components/classes'
 const NUMBER = `${INPUT} px-2! sm:px-4!`
 
 /** A set as typed. */
-type Row = { key: number; amount: string; kg: string }
+type Row = { key: number; amount: string; kg: string; rir?: number }
 
-const toRow = ({ amount, kg }: Result['sets'][number], key: number): Row => ({
+const toRow = ({ amount, kg, rir }: Result['sets'][number], key: number): Row => ({
   key,
   amount: String(amount),
   kg: kg === null ? '' : String(kg),
+  rir,
 })
 
 /** Adds a result, starting from the latest one's numbers, or changes the given one. */
@@ -34,24 +37,31 @@ export function ResultForm({ exercise, result, onDone }: { exercise: Exercise; r
   const [rows, setRows] = useState<Row[]>(() => {
     const start = result ?? exercise.results.at(-1)
     return start
-      ? start.sets.map(toRow)
+      ? // How hard those sets were says nothing about the new ones.
+        start.sets.map((set, key) => toRow(result ? set : { ...set, rir: undefined }, key))
       : Array.from({ length: exercise.sets }, (_, key) => ({ key, amount: '', kg: '' }))
   })
   const create = useMutation(api.results.create)
   const update = useMutation(api.results.update)
   const remove = useMutation(api.results.remove)
   const { save, state } = useSaving(async () => {
-    const sets = rows.map(({ amount, kg }) => ({ amount: Number(amount), kg: kg === '' ? null : Number(kg) }))
+    const sets = rows.map(({ amount, kg, rir }) => ({
+      amount: Number(amount),
+      kg: kg === '' ? null : Number(kg),
+      ...(rir !== undefined && { rir }),
+    }))
     await (result ? update({ id: result.id, date, sets }) : create({ exerciseId: exercise.id, date, sets }))
     onDone()
   })
 
   const change = (key: number, part: Partial<Row>) =>
     setRows(rows.map((row) => (row.key === key ? { ...row, ...part } : row)))
-  /** One more set, like the last one. */
-  const addRow = () => setRows([...rows, { ...rows.at(-1)!, key: Math.max(...rows.map(({ key }) => key)) + 1 }])
+  /** One more set, like the last one but not rated yet. */
+  const addRow = () => setRows([...rows, { ...rows.at(-1)!, rir: undefined, key: Math.max(...rows.map(({ key }) => key)) + 1 }])
   const Amount = QUANTITY_ICONS[exercise.measure]
   const Weight = QUANTITY_ICONS.kg
+  const scale = useEffortScale()
+  const isRated = hasEffort(exercise.measure, scale)
   const amountLabel = t(`client.quantities.${exercise.measure}`)
 
   return (
@@ -74,12 +84,13 @@ export function ResultForm({ exercise, result, onDone }: { exercise: Exercise; r
           required
           className="md:max-w-xs"
         />
-        <div className="grid max-w-2xl grid-cols-[auto_minmax(0,1fr)_minmax(0,1.5fr)_auto] sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_auto] gap-x-2 gap-y-2 sm:gap-x-3">
+        <div className={`grid max-w-2xl grid-cols-[auto_minmax(0,1fr)_minmax(0,1.5fr)_auto] gap-x-2 gap-y-2 sm:gap-x-3 ${isRated ? 'sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]' : 'sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_auto]'}`}>
           <div aria-hidden className="col-span-full grid grid-cols-subgrid items-end">
             <Amount className="col-start-2 size-5 md:size-6" />
             <Weight className="size-5 md:size-6" />
+            {isRated && <span className="font-semibold max-sm:hidden md:text-lg">{SCALE_NAMES[scale]}</span>}
           </div>
-          {rows.map(({ key, amount, kg }, index) => (
+          {rows.map(({ key, amount, kg, rir }, index) => (
             <div
               key={key}
               role="group"
@@ -115,6 +126,30 @@ export function ResultForm({ exercise, result, onDone }: { exercise: Exercise; r
                   className={NUMBER}
                 />
               </WithUnit>
+              {isRated && (
+                // On a phone under the numbers, which need the width.
+                <div className="flex items-center gap-2 max-sm:order-last max-sm:col-span-2 max-sm:col-start-2 max-sm:pt-2 max-sm:pb-3">
+                  <span aria-hidden className="font-semibold sm:hidden">
+                    {SCALE_NAMES[scale]}
+                  </span>
+                  <select
+                    aria-label={t(`effort.names.${scale}`)}
+                    value={rir ?? ''}
+                    onChange={(event) => change(key, { rir: event.target.value === '' ? undefined : Number(event.target.value) })}
+                    className={`${INPUT} px-2! sm:px-4!`}
+                  >
+                    <option value="">–</option>
+                    {/* One given in the other scale can be in between. */}
+                    {[...new Set(rir === undefined ? RATINGS[scale] : [...RATINGS[scale], rir])]
+                      .sort((a, b) => (scale === 'rir' ? a - b : b - a))
+                      .map((each) => (
+                        <option key={each} value={each}>
+                          {formatRating(each, scale, currentLanguage())}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              )}
               <button
                 type="button"
                 aria-label={t('client.removeSet', { number: index + 1 })}

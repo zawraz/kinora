@@ -237,6 +237,32 @@ describe('changing the plan', () => {
     await expect(coach.as.mutation(api.exercises.update, { id: exerciseId, fields: tooLong })).rejects.toThrow('TOO_LONG')
   })
 
+  it('keeps the effort’s target and ratings as they are, whichever scale the coach chooses', async () => {
+    const t = setupTest()
+    const { coach, client, exerciseId, page } = await setupExercise(t)
+    const shown = async () => (await page())!.trainings[0]!.exercises[0]!
+    // From before there were any.
+    await client.as.mutation(api.results.create, { exerciseId, date: '2026-12-01', sets: [{ amount: 8, kg: 80 }] })
+    expect((await shown()).rir).toBeUndefined()
+
+    const target = { min: 1, max: 2 }
+    await coach.as.mutation(api.exercises.update, { id: exerciseId, fields: { ...RDL, rir: target } })
+    const sets = [{ amount: 8, kg: 80, rir: 0 }, { amount: 8, kg: 80 }, { amount: 7, kg: 80, rir: 1.5 }]
+    const id = await client.as.mutation(api.results.create, { exerciseId, date: WEEK, sets: sets.slice(0, 2) })
+    await client.as.mutation(api.results.update, { id, date: WEEK, sets })
+    const before = await shown()
+    expect(before.rir).toEqual(target)
+    expect(before.results.map((result) => result.sets)).toEqual([[{ amount: 8, kg: 80 }], sets])
+    await coach.as.mutation(api.users.setEffortScale, { scale: 'rpe' })
+    expect(await shown()).toEqual(before)
+
+    // Timed, the target waits for the reps to come back; sent without one, it is gone.
+    await coach.as.mutation(api.exercises.update, { id: exerciseId, fields: { ...RDL, measure: 'seconds', rir: target } })
+    expect((await shown()).rir).toEqual(target)
+    await coach.as.mutation(api.exercises.update, { id: exerciseId, fields: RDL })
+    expect((await shown()).rir).toBeUndefined()
+  })
+
   it('lets the client and the coach put the exercises in another order, the same for both', async () => {
     const t = setupTest()
     const { coach, client, trainingId, exerciseId: rdl, page } = await setupExercise(t)
@@ -273,7 +299,7 @@ describe('changing the plan', () => {
   it('refuses what makes no sense', async () => {
     const t = setupTest()
     const { coach, clientId, trainingId, exerciseId } = await setupExercise(t)
-    const result = (date: string, sets: { amount: number; kg: number | null }[]) =>
+    const result = (date: string, sets: { amount: number; kg: number | null; rir?: number }[]) =>
       coach.as.mutation(api.results.create, { exerciseId, date, sets })
     await expect(coach.as.mutation(api.trainings.create, { plan: { clientId }, name: '  ' })).rejects.toThrow('NAME_MISSING')
     await expect(coach.as.mutation(api.exercises.create, { trainingId, fields: { ...RDL, sets: 0 } })).rejects.toThrow('INVALID_SETS')
@@ -284,6 +310,13 @@ describe('changing the plan', () => {
     await expect(result(WEEK, [])).rejects.toThrow('INVALID_SETS')
     await expect(result(WEEK, [{ amount: 1.5, kg: null }])).rejects.toThrow('INVALID_SETS')
     await expect(result(WEEK, [{ amount: 1, kg: Infinity }])).rejects.toThrow('INVALID_SETS')
+    for (const rir of [-1, 5.5, 0.25, NaN]) {
+      await expect(result(WEEK, [{ amount: 1, kg: null, rir }])).rejects.toThrow('INVALID_SETS')
+    }
+    for (const rir of [{ min: 2, max: 1 }, { min: 0, max: 6 }, { min: 0.3, max: 1 }]) {
+      await expect(coach.as.mutation(api.exercises.create, { trainingId, fields: { ...RDL, rir } })).rejects.toThrow('INVALID_EFFORT')
+      await expect(coach.as.mutation(api.exercises.update, { id: exerciseId, fields: { ...RDL, rir } })).rejects.toThrow('INVALID_EFFORT')
+    }
   })
 
   it('keeps a plan to a size one screen can show', async () => {

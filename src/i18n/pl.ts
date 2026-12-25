@@ -4,7 +4,23 @@ export const pl = {
     connecting: 'Łączenie z serwerem…',
     missing: 'Brak serwera: ustaw VITE_CONVEX_URL',
   },
-  settings: { title: 'Ustawienia', language: 'Język', back: 'Wróć' },
+  settings: {
+    title: 'Ustawienia',
+    language: 'Język',
+    effort: 'Skala wysiłku',
+    effortHint: 'Dla celu, który ustawiasz w każdym ćwiczeniu. RIR to liczba powtórzeń w zapasie, RPE to ocena wysiłku do 10.',
+    back: 'Wróć',
+  },
+  effort: {
+    names: { rir: 'Zapas powtórzeń (RIR)', rpe: 'Wysiłek (RPE)' },
+    coach: 'trener: {{target}}',
+    now: 'teraz {{rating}}',
+    missed: { rir: 'poniżej celu', rpe: 'powyżej celu' },
+    invalid: {
+      rir: 'Wpisz zapas od 0 do 5, na przykład 2 albo 1–2. Mogą być połówki.',
+      rpe: 'Wpisz wysiłek od 5 do 10, na przykład 8 albo 8–9. Mogą być połówki.',
+    },
+  },
   userMenu: { label: 'Konto', signOut: 'Wyloguj się' },
   signIn: {
     title: 'Trening karta po karcie',

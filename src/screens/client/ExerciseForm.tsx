@@ -1,10 +1,13 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MAX_NOTE, MAX_SETS, MAX_TARGET, type AnyExercise, type Measure } from '../../../convex/model/trainings'
 import { BodyMap } from '../../components/BodyMap'
 import { Field } from '../../components/Field'
 import { QuantityName } from '../../components/Quantity'
 import { SaveButtons } from '../../components/SaveButtons'
+import { Warning } from '../../components/Warning'
+import { currentLanguage } from '../../i18n'
+import { formatTarget, hasEffort, readTarget, useEffortScale } from '../../lib/effort'
 import { fieldsOf, type PlanExercise } from '../../lib/library'
 import { QUANTITY_ICONS } from '../../lib/quantityIcons'
 import { useSaving } from '../../lib/useSaving'
@@ -36,9 +39,22 @@ export function ExerciseForm({
   const [note, setNote] = useState(exercise.note)
   const { name, bodyParts, libraryId, ownId } = exercise
   const form = useSheetTop<HTMLFormElement>()
-  const { save, state } = useSaving(() =>
-    onSave(fieldsOf({ name, bodyParts, libraryId, ownId, sets: Number(sets), measure, target, weight, note })),
-  )
+  const scale = useEffortScale()
+  const language = currentLanguage()
+  const [effort, setEffort] = useState({ text: exercise.rir ? formatTarget(exercise.rir, scale, language) : '', scale })
+  const [hasLeftEffort, setHasLeftEffort] = useState(false)
+  const rir = readTarget(effort.text, effort.scale)
+  // The scale changed in the settings meanwhile: what is written stays the same target.
+  if (effort.scale !== scale) setEffort({ text: rir ? formatTarget(rir, scale, language) : effort.text, scale })
+  const isEffortShown = hasEffort(measure, scale)
+  const problem = isEffortShown && rir === undefined ? t(`effort.invalid.${scale}`) : ''
+  const problemId = useId()
+  const { save, state } = useSaving(() => {
+    // Out of sight it can't be wrong, so there the last right one stays.
+    const kept = rir === undefined ? exercise.rir : rir
+    const fields = { name, bodyParts, libraryId, ownId, sets: Number(sets), measure, target, weight, note }
+    return onSave(fieldsOf({ ...fields, ...(kept && { rir: kept }) }))
+  })
 
   return (
     <form
@@ -49,7 +65,9 @@ export function ExerciseForm({
         void save()
       }}
     >
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-[1fr_2fr_2fr_3fr]">
+      <div
+        className={`grid grid-cols-2 gap-4 ${isEffortShown ? 'md:grid-cols-[1fr_2fr_2fr_2fr_3fr]' : 'md:grid-cols-[1fr_2fr_2fr_3fr]'}`}
+      >
         <Field
           label={t('client.sets')}
           type="number"
@@ -79,6 +97,20 @@ export function ExerciseForm({
           value={weight}
           onChange={(event) => setWeight(event.target.value)}
         />
+        {isEffortShown && (
+          <Field
+            label={t(`effort.names.${scale}`)}
+            placeholder={formatTarget({ min: 1, max: 2 }, scale, language)}
+            autoComplete="off"
+            // The browser keeps the form from being sent, and says why.
+            ref={(input) => input?.setCustomValidity(problem)}
+            aria-invalid={hasLeftEffort && !!problem}
+            aria-describedby={hasLeftEffort && problem ? problemId : undefined}
+            value={effort.text}
+            onChange={(event) => setEffort({ text: event.target.value, scale })}
+            onBlur={() => setHasLeftEffort(true)}
+          />
+        )}
         <fieldset className="col-span-2 min-w-0 md:col-span-1">
           <legend className="pb-2 font-semibold md:text-xl">{t('client.measure')}</legend>
           <div className="grid min-h-14 grid-cols-2 gap-2">
@@ -100,6 +132,12 @@ export function ExerciseForm({
           </div>
         </fieldset>
       </div>
+      {hasLeftEffort && problem && (
+        <p id={problemId} role="alert" className="flex items-center gap-2 text-lg">
+          <Warning className="size-6" />
+          {problem}
+        </p>
+      )}
       <label className="flex flex-col gap-2 font-semibold md:text-xl">
         {t('client.note')}
         <textarea

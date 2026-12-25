@@ -7,13 +7,26 @@ import { api } from '../../../convex/_generated/api'
 import type { Role } from '../../../convex/model/roles'
 import { Button } from '../../components/Button'
 import { ProgressChart } from '../../components/ProgressChart'
-import { QuantityName, SetsDone } from '../../components/Quantity'
+import { Fact, QuantityName, SetsDone } from '../../components/Quantity'
 import { Remove } from '../../components/Remove'
 import { Sheet } from '../../components/Sheet'
+import { Warning } from '../../components/Warning'
 import { currentLanguage } from '../../i18n'
 import { formatFullDay } from '../../lib/dates'
+import { formatRatings, formatTarget, isTooHard, SCALE_NAMES, targetIn, useEffortScale } from '../../lib/effort'
 import { fieldsFrom, fieldsOf, type PlanExercise } from '../../lib/library'
-import { changeOf, nameOf, pointsOf, quantitiesOf, type Exercise, type Quantity, type Result } from '../../lib/progress'
+import {
+  aimOf,
+  changeOf,
+  nameOf,
+  pointsOf,
+  quantitiesOf,
+  weightOf,
+  type Exercise,
+  type Quantity,
+  type Result,
+} from '../../lib/progress'
+import { QUANTITY_ICONS } from '../../lib/quantityIcons'
 import { useGuide } from '../../lib/useGuide'
 import { Comments } from './Comments'
 import { ExerciseForm } from './ExerciseForm'
@@ -159,6 +172,51 @@ export function ExerciseSheet({
   )
 }
 
+/** What the coach asks for, in a line: the sets and reps, the weight and the effort. */
+function Target({ exercise }: { exercise: Exercise }) {
+  const { t } = useTranslation()
+  const scale = useEffortScale()
+  const { sets, measure } = exercise
+  const weight = weightOf(exercise)
+  const effort = targetIn(exercise, scale)
+  return (
+    <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-lg font-semibold md:text-xl">
+      <Fact icon={QUANTITY_ICONS[measure]} label={t(measure === 'seconds' ? 'workout.aimTimed' : 'workout.aim')}>
+        {sets} × {aimOf(exercise, t(`client.measures.${measure}`))}
+      </Fact>
+      {weight && (
+        <Fact icon={QUANTITY_ICONS.kg} label={t('workout.weight')}>
+          {weight}
+        </Fact>
+      )}
+      {effort && (
+        <strong className="font-sans font-bold whitespace-nowrap">
+          {SCALE_NAMES[scale]} {formatTarget(effort, scale, currentLanguage())}
+        </strong>
+      )}
+    </p>
+  )
+}
+
+/** How hard the sets of a result were; the coach is told when one was harder than they asked for. */
+function Ratings({ sets, exercise, viewer }: { sets: Result['sets']; exercise: Exercise; viewer: Role }) {
+  const { t } = useTranslation()
+  const scale = useEffortScale()
+  const ratings = formatRatings(sets, scale, currentLanguage())
+  if (!ratings) return null
+  return (
+    <span className="flex flex-wrap items-center gap-x-1.5 pt-0.5">
+      <strong className="font-semibold">{ratings}</strong>
+      {viewer === 'coach' && isTooHard(sets, targetIn(exercise, scale)) && (
+        <span className="flex items-center gap-1.5">
+          <Warning className="size-5" />
+          {t(`effort.missed.${scale}`)}
+        </span>
+      )}
+    </span>
+  )
+}
+
 function Progress({
   exercise,
   viewer,
@@ -185,6 +243,7 @@ function Progress({
         <p className="text-lg md:text-xl">{t(`client.missingText.${missing}`)}</p>
       ) : (
         <>
+          <Target exercise={exercise} />
           {note && <p className="text-lg wrap-anywhere md:text-xl">{note}</p>}
           <div className="flex flex-wrap gap-3">
             <Button look="action" className="flex-auto md:flex-none" onClick={() => onChange({ kind: 'result' })}>
@@ -247,6 +306,7 @@ function Progress({
                         <SetsDone sets={result.sets} measure={measure} />
                       </strong>
                       {formatFullDay(result.date, language)}
+                      <Ratings sets={result.sets} exercise={exercise} viewer={viewer} />
                     </span>
                     <Pencil role="img" aria-label={t('client.changeResult')} className="size-5 flex-none" />
                   </button>

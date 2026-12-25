@@ -503,10 +503,10 @@ describe('settings', () => {
     signedInAs('coach')
     const { unmount } = render(<App online />)
     await open()
-    expect(screen.getByRole('radio', { name: 'Polski' })).toBeChecked()
+    expect(screen.getByRole('button', { name: 'Polski', pressed: true })).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('radio', { name: 'English' }))
-    expect(screen.getByRole('radio', { name: 'English' })).toBeChecked()
+    await userEvent.click(screen.getByRole('button', { name: 'English', pressed: false }))
+    expect(screen.getByRole('button', { name: 'English', pressed: true })).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Settings')
     expect(document.documentElement).toHaveAttribute('lang', 'en')
     expect(loadLanguage()).toBe('en')
@@ -515,6 +515,24 @@ describe('settings', () => {
     window.history.replaceState(null, '', '/')
     render(<App online />)
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('My clients')
+  })
+
+  it('let a coach choose how effort is shown, and nobody else', async () => {
+    signedInAs('coach')
+    Object.assign(backend.queries['users:me'] as object, { effortScale: 'rpe' })
+    window.history.replaceState(null, '', '/settings')
+    const { unmount } = render(<App online />)
+    const scale = () => within(screen.getByRole('group', { name: t('settings.effort') }))
+    expect(scale().getByRole('button', { pressed: true })).toHaveTextContent('RPE')
+    backend.mutate.mockRejectedValueOnce(new Error('offline'))
+    await userEvent.click(scale().getByRole('button', { name: 'RIR' }))
+    expect(backend.mutate).toHaveBeenLastCalledWith('users:setEffortScale', { scale: 'rir' })
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('client.failed'))
+    unmount()
+    signedInAs('client')
+    render(<App online />)
+    expect(screen.getByRole('group', { name: t('settings.language') })).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: t('settings.effort') })).not.toBeInTheDocument()
   })
 
   it('returns to the screen it was opened from, also for someone signed out', async () => {

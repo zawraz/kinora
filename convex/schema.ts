@@ -4,6 +4,7 @@ import { vBillingPlanId } from './model/billingPlans'
 import { vStoredBodyPart } from './model/bodyParts'
 import { vBodyPlace } from './model/bodyPlaces'
 import { vCycle } from './model/cycles'
+import { vEffortScale } from './model/effort'
 import { vLibraryFields } from './model/library'
 import { vOwnFields } from './model/ownExercises'
 import { vReportAnswers } from './model/reports'
@@ -32,6 +33,8 @@ export default defineSchema({
     role: v.optional(vRole),
     /** Admins can switch their role at any time. Checked at every sign-in; see ADMIN_EMAILS. */
     isAdmin: v.optional(v.boolean()),
+    /** The scale a coach and their clients see effort in; missing until the coach chooses. */
+    effortScale: v.optional(vEffortScale),
   }),
 
   // Who has a billing plan other than the default one. Ended rows stay as history; a user has at
