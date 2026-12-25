@@ -29,11 +29,12 @@ vi.mock('convex/react', async (original) => ({
     if (args === 'skip') return undefined
     const name = getFunctionName(query)
     if (name === 'weights:about') return backend.about
+    if (name === 'sizes:last') return null
+    if (name === 'sizes:graph') return NO_SIZES
     if (name === 'weights:last') return backend.entries[0]?.kg ?? null
     if (name === 'weights:onDay') return backend.entries.find(({ date }) => date === args.date) ?? null
     if (name === 'weights:byId') {
-      const found = backend.unlisted ?? backend.entries.find(({ id }) => id === args.id)
-      return found ? { date: found.date, kg: found.kg } : null
+      return backend.unlisted ?? backend.entries.find(({ id }) => id === args.id) ?? null
     }
     const points = backend.entries.filter(({ date }) => args.from === null || date >= args.from).map(({ date, kg }) => ({ day: date, kg })).reverse()
     // One answer for the same question, as from the real one.
@@ -41,9 +42,10 @@ vi.mock('convex/react', async (original) => ({
       ? graph
       : (graph = { points, isAll: backend.isAll })
   },
-  usePaginatedQuery: () => ({ results: backend.entries, status: backend.status, loadMore: backend.loadMore }),
+  usePaginatedQuery: (query: FunctionReference<'query'>) => ({ results: getFunctionName(query) === 'weights:entries' ? backend.entries : [], status: backend.status, loadMore: backend.loadMore }),
   useMutation: (mutation: FunctionReference<'mutation'>) => (args: unknown) => backend.mutate(getFunctionName(mutation), args),
 }))
+const NO_SIZES = { points: [], isAll: true }
 let graph: { points: { day: string; kg: number }[]; isAll: boolean } = { points: [], isAll: true }
 
 const id = 'u2' as Id<'users'>
@@ -239,6 +241,83 @@ describe('the form', () => {
     render(asCoach())
     expect(headings()).toEqual([order[1], 'Nowy wpis: Marek', order[2]])
     expect(screen.getByText('Marek widzi, że to Twój wpis.')).toBeInTheDocument()
+  })
+})
+
+describe('after a look at the sizes', () => {
+  /** Opens the sizes, and then the weight again. */
+  const lookAway = async (meanwhile = () => {}) => {
+    await userEvent.click(button(t('measurements.views.sizes')))
+    expect(screen.queryByLabelText(t('weights.weight'))).not.toBeInTheDocument()
+    meanwhile()
+    await userEvent.click(button(t('measurements.views.weight')))
+  }
+  beforeEach(() => window.history.replaceState(null, '', '/measurements'))
+  afterEach(() => window.history.replaceState(null, '', '/'))
+
+  it('the graph has the same time, and the form the day and the weight that aren’t saved yet, for both', async () => {
+    for (const [address, show] of [['/measurements', asClient], ['/clients/u2/measurements', asCoach]] as const) {
+      window.history.replaceState(null, '', address)
+      const { unmount } = render(show())
+      await userEvent.click(button(t('weights.times.year')))
+      fireEvent.change(date(), { target: { value: ago(3) } })
+      fireEvent.change(field(), { target: { value: '81.3' } })
+      await lookAway()
+      expect(button(t('weights.times.year'))).toHaveAttribute('aria-pressed', 'true')
+      expect(date()).toHaveValue(ago(3))
+      expect(field()).toHaveValue(81.3)
+      unmount()
+      // Only while the page is open.
+      const again = render(show())
+      expect(button(t('weights.times.month'))).toHaveAttribute('aria-pressed', 'true')
+      expect(field()).toHaveValue(82.4)
+      again.unmount()
+    }
+  })
+
+  it('a weight that was not touched, or is saved, follows the last one', async () => {
+    render(asClient())
+    await lookAway(() => {
+      backend.entries = [entry('5', now, 81), ...backend.entries]
+    })
+    expect(field()).toHaveValue(81)
+    fireEvent.change(field(), { target: { value: '80.7' } })
+    await userEvent.click(button(t('client.save')))
+    await lookAway(() => {
+      backend.entries = backend.entries.with(0, entry('5', now, 80.6))
+    })
+    expect(field()).toHaveValue(80.6)
+    // Set again after saving, and emptied to type another number.
+    fireEvent.change(field(), { target: { value: '' } })
+    await lookAway()
+    expect(field()).toHaveValue(null)
+    expect(screen.getByRole('slider')).toHaveAttribute('aria-valuenow', '80.6')
+  })
+
+  it('a weight saved while the sizes were open is not kept, and one that couldn’t be is', async () => {
+    render(asClient())
+    for (const isSaved of [false, true]) {
+      fireEvent.change(field(), { target: { value: '80.7' } })
+      const { promise, resolve, reject } = Promise.withResolvers<null>()
+      backend.mutate.mockReturnValueOnce(promise)
+      await userEvent.click(button(t('client.save')))
+      await userEvent.click(button(t('measurements.views.sizes')))
+      await act(async () => (isSaved ? resolve(null) : reject(new Error('offline'))))
+      await userEvent.click(button(t('measurements.views.weight')))
+      expect(field()).toHaveValue(isSaved ? 82.4 : 80.7)
+    }
+  })
+
+  it('says that a new day began meanwhile under a weight that was set', () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 20, 23, 59, 50) })
+    render(asClient())
+    fireEvent.change(field(), { target: { value: '82' } })
+    fireEvent.click(button(t('measurements.views.sizes')))
+    act(() => vi.advanceTimersByTime(60_000))
+    fireEvent.click(button(t('measurements.views.weight')))
+    expect(date()).toHaveValue('2026-12-21')
+    expect(field()).toHaveValue(82)
+    expect(date()).toHaveAccessibleDescription(t('measurements.newDay', { date: '21 grudnia' }))
   })
 })
 

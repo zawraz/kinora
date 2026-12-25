@@ -8,6 +8,7 @@ import type { Sizes } from '../../../convex/model/sizes'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { setLanguage } from '../../i18n'
 import { formatPastDay, today } from '../../lib/dates'
+import { goTo } from '../../lib/path'
 import { t } from '../../test/t'
 import { ClientMeasurements, Measurements } from './Measurements'
 
@@ -137,6 +138,20 @@ describe('the graph', () => {
     expect(chart()).not.toHaveAccessibleName(/Klatka/)
     await userEvent.click(listed()[0]!)
     expect(chart()).toHaveAccessibleName(/Klatka/)
+  })
+
+  it('leaves it out also after new ones were entered, for both', async () => {
+    for (const [address, show] of [['/measurements', asClient], ['/clients/u2/measurements', asCoach]] as const) {
+      at(`${address}/sizes`)
+      const { unmount } = render(show())
+      await userEvent.click(listed()[0]!)
+      await userEvent.click(button(address === '/measurements' ? t('sizes.measure') : 'Nowy wpis: Marek'))
+      expect(window.location.pathname).toBe(`${address}/measure`)
+      act(() => goTo(`${address}/sizes`))
+      expect(listed()[0]).toHaveAttribute('aria-pressed', 'false')
+      expect(chart()).not.toHaveAccessibleName(/Klatka/)
+      unmount()
+    }
   })
 
   it('says the first day of what was measured first later than the others', async () => {

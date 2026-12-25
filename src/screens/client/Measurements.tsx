@@ -9,16 +9,30 @@ import { Choice } from '../../components/Choice'
 import { Message } from '../../components/Message'
 import { Page, PageHeader } from '../../components/Page'
 import { clientPath, goBack, goTo, MEASURE, MEASUREMENTS, measurementsShown, SIZES, usePath } from '../../lib/path'
+import type { GraphTime } from '../../lib/weights'
 import { ClientHeader } from './ClientHeader'
 import { ClientNotFound } from './ClientNotFound'
 import { Measure } from './Measure'
 import { Sizes } from './Sizes'
 import { Weight } from './Weight'
+import type { WeightDraft } from './WeightForm'
+
+/**
+ * What was chosen or set on the page, for whoever shows it. It stays while the page is open, also when
+ * the other part or the cards for measuring take the place of the one it is in.
+ */
+function useKeptOnPage() {
+  const [hidden, setHidden] = useState<MeasureName[]>([])
+  const [time, setTime] = useState<GraphTime>('month')
+  const [draft, setDraft] = useState<WeightDraft | null>(null)
+  return { sizes: { hidden, onHidden: setHidden }, weight: { time, onTime: setTime, draft, onDraft: setDraft } }
+}
 
 /** A client's weight and sizes for their coach, who can enter them too. */
 export function ClientMeasurements({ clientId }: { clientId: string }) {
   const { t } = useTranslation()
   const shown = measurementsShown(usePath())
+  const kept = useKeptOnPage()
   const about = useQuery(api.weights.about, { clientId })
   if (about === undefined) return <Message>{t('backend.connecting')}</Message>
   if (about === null) return <ClientNotFound onBack={goBack} />
@@ -28,7 +42,7 @@ export function ClientMeasurements({ clientId }: { clientId: string }) {
   return (
     <Page>
       <ClientHeader name={t('measurements.title')} text={name} onBack={goBack} />
-      <Views clientId={about.id} viewer="coach" firstName={about.firstName} address={address} />
+      <Views clientId={about.id} viewer="coach" firstName={about.firstName} address={address} kept={kept} />
     </Page>
   )
 }
@@ -36,11 +50,12 @@ export function ClientMeasurements({ clientId }: { clientId: string }) {
 /** The client's own. */
 export function Measurements({ clientId }: { clientId: Id<'users'> }) {
   const { t } = useTranslation()
+  const kept = useKeptOnPage()
   if (measurementsShown(usePath()) === 'measure') return <Measure clientId={clientId} sizesPath={MEASUREMENTS + SIZES} />
   return (
     <Page>
       <PageHeader title={t('measurements.title')} />
-      <Views clientId={clientId} viewer="client" firstName={null} address={MEASUREMENTS} />
+      <Views clientId={clientId} viewer="client" firstName={null} address={MEASUREMENTS} kept={kept} />
     </Page>
   )
 }
@@ -53,17 +68,17 @@ function Views({
   viewer,
   firstName,
   address,
+  kept,
 }: {
   clientId: Id<'users'>
   viewer: Role
   firstName: string | null
   /** Of the weight; that of the sizes begins with it. */
   address: string
+  kept: ReturnType<typeof useKeptOnPage>
 }) {
   const { t } = useTranslation()
   const shown = measurementsShown(usePath()) === 'sizes' ? 'sizes' : 'weight'
-  // Kept here while the page is open, also when the weight is looked at in between.
-  const [hidden, setHidden] = useState<MeasureName[]>([])
   return (
     <>
       <Choice
@@ -74,14 +89,13 @@ function Views({
         onChange={(view) => goTo(view === 'sizes' ? address + SIZES : address, { replace: true })}
       />
       {shown === 'weight' ? (
-        <Weight clientId={clientId} viewer={viewer} firstName={firstName} />
+        <Weight clientId={clientId} viewer={viewer} firstName={firstName} {...kept.weight} />
       ) : (
         <Sizes
           clientId={clientId}
           viewer={viewer}
           firstName={firstName}
-          hidden={hidden}
-          onHidden={setHidden}
+          {...kept.sizes}
           onMeasure={() => goTo(address + MEASURE)}
         />
       )}

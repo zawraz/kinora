@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from 'convex/react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
@@ -20,6 +20,16 @@ import { EntrySheet } from './EntrySheet'
 /** What someone enters: a day and a weight in kilograms. */
 type WeightFields = { date: string; kg: number }
 
+/** What was set in the form for a new weight and isn't saved yet. */
+export type WeightDraft = {
+  /** Null when the field was emptied; none while the ruler wasn't touched. */
+  kg?: number | null
+  /** The day, once one is picked. */
+  chosen: string | null
+  /** Today when something was set first. */
+  began: string
+}
+
 /** The entry a day has already, if any; undefined until it is known. */
 const useEntryOn = (clientId: Id<'users'>, date: string) =>
   useQuery(api.weights.onDay, date === '' ? 'skip' : { clientId, date })
@@ -27,11 +37,14 @@ const useEntryOn = (clientId: Id<'users'>, date: string) =>
 /** The ruler for a weight, from 0.1 to 0.1 kg. Without a `start` it is empty, and has to be set. */
 function WeightRuler({
   start,
+  last = null,
   round,
   onChange,
   onTouch,
 }: {
   start: number | null
+  /** Where it rests while it is empty. */
+  last?: number | null
   round: number
   onChange: (kg: number | null) => void
   onTouch: () => void
@@ -48,7 +61,7 @@ function WeightRuler({
       precision={WEIGHT_SCALE.step}
       start={start ?? undefined}
       round={round}
-      rest={start ?? WEIGHT_REST}
+      rest={start ?? last ?? WEIGHT_REST}
       onChange={onChange}
       onTouch={onTouch}
     />
@@ -62,12 +75,17 @@ function WeightRuler({
 export function WeightForm({
   clientId,
   last,
+  draft,
+  onDraft,
   title,
   hint,
 }: {
   clientId: Id<'users'>
   /** The last weight; null without any. */
   last: number | null
+  /** Kept outside, so that it is still there when the form comes back; read only then. */
+  draft: WeightDraft | null
+  onDraft: (change: (before: WeightDraft | null) => WeightDraft | null) => void
   title: string
   /** A line above "Save". */
   hint: string
@@ -75,16 +93,21 @@ export function WeightForm({
   const { t } = useTranslation()
   const language = currentLanguage()
   const now = useToday()
-  const [chosen, setChosen] = useState<string | null>(null)
+  const [chosen, setChosen] = useState(draft?.chosen ?? null)
   const date = chosen ?? now
-  const { value: kg, isTouched, ruler } = useRulerStart(last)
-  const [day, setDay] = useState(now)
+  const { value: kg, isTouched, ruler } = useRulerStart(last, draft?.kg)
+  const [day, setDay] = useState(draft?.began ?? now)
   /** Whether the date has moved on to a new day under a weight that was set. */
   const [hasMoved, setHasMoved] = useState(false)
   if (day !== now) {
     setDay(now)
     if (chosen === null && isTouched) setHasMoved(true)
   }
+  useEffect(() => {
+    if (!isTouched && chosen === null) return
+    onDraft((before) => ({ ...(isTouched && { kg }), chosen, began: before?.began ?? now }))
+  }, [kg, isTouched, chosen]) // eslint-disable-line react-hooks/exhaustive-deps
+
   /** The day that was saved last, or tried to be. */
   const [tried, setTried] = useState(date)
   const [saved, setSaved] = useState<WeightFields | null>(null)
@@ -94,6 +117,8 @@ export function WeightForm({
     async (entry: WeightFields) => {
       await create({ clientId, ...entry, seen: taken ? { id: taken.id, kg: taken.kg } : null })
       setSaved(entry)
+      // Unless something else was set meanwhile.
+      onDraft((before) => (before?.chosen === chosen && (before.kg === undefined || before.kg === entry.kg) ? null : before))
     },
     (error) => weightProblem(error, t, language),
   )
@@ -132,7 +157,7 @@ export function WeightForm({
               .join(' ') || null
           }
         />
-        <WeightRuler {...ruler} />
+        <WeightRuler {...ruler} last={last} />
         <p>{hint}</p>
         {/* It may come when another day is shown already. */}
         {failure && <Alert>{tried === date ? failure : `${formatPastDay(tried, now, language)}: ${failure}`}</Alert>}
