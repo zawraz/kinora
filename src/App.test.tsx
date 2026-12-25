@@ -852,6 +852,20 @@ describe('the body page', () => {
     }
   })
 
+  it('opens from the main screen also without a coach, after the weight, as the points stay the client’s', async () => {
+    signedInAs('client')
+    backend.queries['bodyPoints:currentCount'] = 3
+    backend.queries['body:sets'] = SETS
+    window.history.replaceState(null, '', '/')
+    render(<App online />)
+    const way = screen.getByRole('button', { name: /^Ciało/ })
+    expect(way.textContent).toBe('Ciało3 punkty')
+    expect(way.previousElementSibling).toHaveTextContent(t('measurements.title'))
+    await userEvent.click(way)
+    expect(window.location.pathname).toBe('/body')
+    expect(screen.getByRole('heading', { level: 1, name: t('body.title') })).toBeInTheDocument()
+  })
+
   it('opens from About for the coach, which stays marked', async () => {
     signedInAs('coach')
     backend.queries['coachings:clients'] = [{ id: 'u2', name: 'Marek' }]

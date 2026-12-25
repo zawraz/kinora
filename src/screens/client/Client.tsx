@@ -1,5 +1,5 @@
 import { useQuery } from 'convex/react'
-import { CircleAlert, ClipboardList, MessageCircle, PersonStanding } from 'lucide-react'
+import { CircleAlert, ClipboardList, MessageCircle } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
@@ -19,6 +19,7 @@ import { useKept } from '../../lib/useKept'
 import { useToday } from '../../lib/useToday'
 import { NewPlan } from '../NewPlan'
 import { ClientPicker } from '../PreparedPlan'
+import { BodyWayIn } from './BodyWayIn'
 import { ClientHeader } from './ClientHeader'
 import { ClientNotFound } from './ClientNotFound'
 import { ClientComments } from './Comments'
@@ -72,7 +73,6 @@ function About({ clientId, week }: { clientId: string; week: string }) {
   const { t } = useTranslation()
   const worse = useQuery(api.reports.newest, { clientId, weekStart: week })?.worse.length ?? 0
   const remarks = useQuery(api.comments.currentCount, { clientId }) ?? { new: 0, current: 0 }
-  const points = useQuery(api.bodyPoints.currentCount, { clientId }) ?? 0
   const remarksBadge =
     remarks.new > 0 ? (
       <Badge
@@ -110,12 +110,7 @@ function About({ clientId, week }: { clientId: string; week: string }) {
           onOpen={() => goTo(clientPath(clientId, 'remarks'))}
         />
         <WeightWayIn clientId={clientId} path={clientPath(clientId, 'measurements')} />
-        <WayIn
-          icon={PersonStanding}
-          title={t('body.title')}
-          fact={points > 0 ? t('points.count', { count: points }) : undefined}
-          onOpen={() => goTo(clientPath(clientId, 'body'))}
-        />
+        <BodyWayIn clientId={clientId} path={clientPath(clientId, 'body')} />
       </WaysIn>
     </section>
   )

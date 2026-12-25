@@ -9,10 +9,11 @@ import { Title } from '../components/Title'
 import { WaysIn } from '../components/WayIn'
 import { currentLanguage } from '../i18n'
 import { formatWeek, weekStart } from '../lib/dates'
-import { MEASUREMENTS } from '../lib/path'
+import { BODY, MEASUREMENTS } from '../lib/path'
 import { hasTrainings } from '../lib/plan'
 import { useKept } from '../lib/useKept'
 import { useToday } from '../lib/useToday'
+import { BodyWayIn } from './client/BodyWayIn'
 import { GoalsNow } from './client/Goals'
 import { Plan } from './client/Plan'
 import { LastVisit } from './client/Visits'
@@ -49,11 +50,12 @@ export function ClientHome({ id, firstName }: { id: Id<'users'>; firstName: stri
           <ReviewToast />
         </div>
         {coach && <WeekAndBody clientId={id} hasCoach />}
-        {/* Without a coach there is no one to tell anything, but the weight, the goals and the visits are still theirs. */}
+        {/* Without a coach there is no one to tell anything, but the weight, the body map, the goals and the visits are still theirs. */}
         {coach === null && (
           <>
             <WaysIn>
               <WeightWayIn clientId={id} path={MEASUREMENTS} />
+              <BodyWayIn clientId={id} path={BODY} />
             </WaysIn>
             <Blocks>
               <GoalsNow clientId={id} />
