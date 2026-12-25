@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ComponentType, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent, type PointerEvent } from 'react'
 import { isOutside, type Range } from '../lib/targets'
 import { Warning } from './Warning'
 
@@ -38,6 +38,7 @@ export function Ruler({
   rulerLabel,
   scale,
   start,
+  round: givenRound,
   rest,
   last,
   lastLabel,
@@ -60,6 +61,8 @@ export function Ruler({
   scale: Scale
   /** The number it starts with; none leaves the field empty, to be filled in. */
   start: number | undefined
+  /** When it changes, the ruler takes the new `start`, whatever was set, and keeps the focus it may have. */
+  round?: number
   /** Where the ruler rests while the field is empty. */
   rest: number
   /** What was done the round before, marked on the ruler to go by. */
@@ -80,7 +83,13 @@ export function Ruler({
   onTouch?: () => void
 }) {
   const id = useId()
-  const [text, setText] = useState(start === undefined ? '' : String(start))
+  const startText = start === undefined ? '' : String(start)
+  const [text, setText] = useState(startText)
+  const [shownRound, setShownRound] = useState(givenRound)
+  if (givenRound !== shownRound) {
+    setShownRound(givenRound)
+    setText(startText)
+  }
   const typed = text.trim() === '' ? NaN : Number(text.replace(',', '.'))
   const value = Number.isFinite(typed) ? round(typed, { ...scale, step: 0.01 }) : rest
   const isWarning = Number.isFinite(typed) && isOutside(range, typed)
@@ -89,6 +98,11 @@ export function Ruler({
   useEffect(() => {
     onChange?.(typed >= scale.min && typed <= scale.max ? typed : null)
   }, [text]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A finger that is on the ruler already moves it on from the new number.
+  useLayoutEffect(() => {
+    if (drag.current) drag.current.from = value
+  }, [shownRound]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const enter = (next: string) => {
     setText(next)

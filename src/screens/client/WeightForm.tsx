@@ -71,10 +71,12 @@ function DateField({
 /** The ruler for a weight, from 0.1 to 0.1 kg. Without a `start` it is empty, and has to be set. */
 function WeightRuler({
   start,
+  round,
   onChange,
   onTouch,
 }: {
   start: number | null
+  round: number
   onChange: (kg: number | null) => void
   onTouch: () => void
 }) {
@@ -89,6 +91,7 @@ function WeightRuler({
       scale={WEIGHT_SCALE}
       precision={WEIGHT_SCALE.step}
       start={start ?? undefined}
+      round={round}
       rest={start ?? WEIGHT_REST}
       onChange={onChange}
       onTouch={onTouch}
@@ -118,7 +121,7 @@ export function WeightForm({
   const now = useToday()
   const [chosen, setChosen] = useState<string | null>(null)
   const date = chosen ?? now
-  const { value: kg, isTouched, round, ruler } = useRulerStart(last)
+  const { value: kg, isTouched, ruler } = useRulerStart(last)
   const [day, setDay] = useState(now)
   /** Whether the date has moved on to a new day under a weight that was set. */
   const [hasMoved, setHasMoved] = useState(false)
@@ -173,7 +176,7 @@ export function WeightForm({
               .join(' ') || null
           }
         />
-        <WeightRuler key={round} {...ruler} />
+        <WeightRuler {...ruler} />
         <p>{hint}</p>
         {/* It may come when another day is shown already. */}
         {failure && <Alert>{tried === date ? failure : `${formatPastDay(tried, now, language)}: ${failure}`}</Alert>}
@@ -217,7 +220,7 @@ export function WeightSheet({
   const seen = { date: found.date, kg: found.kg }
   const [chosen, setChosen] = useState<string | null>(null)
   const date = chosen ?? seen.date
-  const { value: kg, isTouched, round, ruler } = useRulerStart(seen.kg)
+  const { value: kg, isTouched, ruler } = useRulerStart(seen.kg)
   /** Whether it was tried to move it to a day that is taken. */
   const [isRefused, setIsRefused] = useState(false)
   const onDay = useEntryOn(clientId, date)
@@ -259,7 +262,7 @@ export function WeightSheet({
             startsHere
           />
           <div className="max-w-md">
-            <WeightRuler key={round} {...ruler} />
+            <WeightRuler {...ruler} />
           </div>
         </div>
         {isChanged && (

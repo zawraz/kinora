@@ -149,6 +149,15 @@ describe('the form', () => {
     expect(field()).toHaveValue(null)
   })
 
+  it('keeps the focus when the last weight changes under it, untouched', () => {
+    const { rerender } = render(asClient())
+    screen.getByRole('slider').focus()
+    backend.entries = [entry('5', now, 81), ...backend.entries]
+    rerender(asClient())
+    expect(field()).toHaveValue(81)
+    expect(screen.getByRole('slider')).toHaveFocus()
+  })
+
   it('keeps a half-typed first weight when an entry comes', () => {
     backend.entries = []
     const { rerender } = render(asClient())

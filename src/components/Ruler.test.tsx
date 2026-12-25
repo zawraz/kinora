@@ -45,3 +45,41 @@ it('takes nothing finer than its precision, when it has one', () => {
   expect(field).toHaveValue(82.5)
   expect(field).toBeValid()
 })
+
+it('takes a new number in the next round without beginning again, so the focus stays', () => {
+  const onChange = vi.fn()
+  const onTouch = vi.fn()
+  const ruler = (start: number | undefined, round?: number) => (
+    <Ruler name="sleep" label="Sen" unit="h" rulerLabel="Miarka" scale={SCALE} start={start} rest={start ?? 7} round={round} onChange={onChange} onTouch={onTouch} />
+  )
+  const { rerender } = render(ruler(6.5, 0))
+  const field = screen.getByLabelText('Sen')
+  for (const element of [field, screen.getByRole('slider')]) {
+    element.focus()
+    rerender(ruler(8, 1))
+    expect(field).toHaveValue(8)
+    expect(onChange).toHaveBeenLastCalledWith(8)
+    expect(element).toHaveFocus()
+    rerender(ruler(undefined, 2))
+    expect(field).toHaveValue(null)
+    expect(element).toHaveFocus()
+    rerender(ruler(6.5, 0))
+  }
+  expect(onTouch).not.toHaveBeenCalled()
+  // In the same round it is what the person sets.
+  fireEvent.change(field, { target: { value: '9' } })
+  rerender(ruler(5, 0))
+  expect(field).toHaveValue(9)
+})
+
+it('goes on from the new number when the round changes under a finger', () => {
+  const ruler = (start: number, round: number) => (
+    <Ruler name="sleep" label="Sen" unit="h" rulerLabel="Miarka" scale={SCALE} start={start} rest={7} round={round} />
+  )
+  const { rerender } = render(ruler(6, 0))
+  const slider = screen.getByRole('slider')
+  fireEvent.pointerDown(slider, { clientX: 100 })
+  rerender(ruler(8, 1))
+  fireEvent.pointerMove(slider, { clientX: 100 - SCALE.gap })
+  expect(screen.getByLabelText('Sen')).toHaveValue(8.5)
+})
