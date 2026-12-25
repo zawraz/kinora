@@ -48,7 +48,7 @@ export function ResultForm({ exercise, result, onDone }: { exercise: Exercise; r
     const sets = rows.map(({ amount, kg, rir }) => ({
       amount: Number(amount),
       kg: kg === '' ? null : Number(kg),
-      ...(rir !== undefined && { rir }),
+      rir: rir ?? null,
     }))
     await (result ? update({ id: result.id, date, sets }) : create({ exerciseId: exercise.id, date, sets }))
     onDone()

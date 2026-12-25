@@ -9,7 +9,7 @@ import {
   MAX_EXERCISES,
   requireExercise,
   requireTraining,
-  vAnyExercise,
+  vSentExercise,
 } from './model/trainings'
 import { requireUser } from './model/users'
 
@@ -23,7 +23,7 @@ async function noteExercise(ctx: MutationCtx, id: Id<'exercises'>, kind: PlanCha
 }
 
 export const create = mutation({
-  args: { trainingId: v.id('trainings'), fields: vAnyExercise },
+  args: { trainingId: v.id('trainings'), fields: vSentExercise },
   returns: v.id('exercises'),
   handler: async (ctx, { trainingId, fields }) => {
     await requireTraining(ctx, trainingId, 'changePlan')
@@ -41,7 +41,7 @@ export const create = mutation({
  * about this one, and only a coach's own exercise has a name and body parts to change, in one place.
  */
 export const update = mutation({
-  args: { id: v.id('exercises'), fields: vAnyExercise },
+  args: { id: v.id('exercises'), fields: vSentExercise },
   returns: v.null(),
   handler: async (ctx, { id, fields }) => {
     const exercise = await requireExercise(ctx, id, 'changePlan')
@@ -49,8 +49,15 @@ export const update = mutation({
     if (ownId !== ('ownId' in exercise ? exercise.ownId : undefined)) throw new ConvexError({ code: 'OTHER_EXERCISE' })
     if (ownId !== undefined) await requireOwn(ctx, ownId)
     const { sets, measure, target, weight, rir, note } = checkExercise(fields)
-    // What is missing was taken away.
-    await ctx.db.patch('exercises', id, { sets, measure, target, weight, rir, note })
+    await ctx.db.patch('exercises', id, {
+      sets,
+      measure,
+      target,
+      note,
+      // What an older version of the app says nothing about stays; the effort's target goes with a null.
+      ...(weight !== undefined && { weight }),
+      ...(fields.rir !== undefined && { rir }),
+    })
     await noteExercise(ctx, id, 'changed')
     return null
   },

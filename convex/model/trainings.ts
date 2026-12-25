@@ -25,6 +25,14 @@ export const vSet = v.object({
 })
 export type TrainingSet = Infer<typeof vSet>
 
+/**
+ * How effort is sent: null for none. An app still open in a version from before there was any sends
+ * nothing, which must not erase what is stored. Null itself is never stored.
+ */
+export const vSentSet = vSet.omit('rir').extend({ rir: v.optional(v.union(v.number(), v.null())) })
+export type SentSet = Infer<typeof vSentSet>
+const vSentTarget = { rir: v.optional(v.union(vRirTarget, v.null())) }
+
 /** What a coach writes about an exercise for one training. */
 export const vPlanFields = v.object({
   sets: v.number(),
@@ -59,6 +67,9 @@ export type ExerciseFields = Infer<typeof vExerciseFields>
 export const vOwnInPlan = vPlanFields.extend({ ownId: v.id('ownExercises') })
 export const vAnyExercise = v.union(vExerciseFields, vOwnInPlan)
 export type AnyExercise = Infer<typeof vAnyExercise>
+/** The same as it is sent, where null is no target for the effort. */
+export const vSentExercise = v.union(vExerciseFields.omit('rir').extend(vSentTarget), vOwnInPlan.omit('rir').extend(vSentTarget))
+export type SentExercise = Infer<typeof vSentExercise>
 
 // They bound what one screen loads, too.
 export const MAX_TRAININGS = 10
@@ -224,13 +235,14 @@ export function checkName(name: string): string {
 
 const isCount = (value: number, max: number) => Number.isInteger(value) && value >= 1 && value <= max
 
-export function checkExercise(fields: AnyExercise): AnyExercise {
+export function checkExercise({ rir, ...fields }: SentExercise): AnyExercise {
   if (!isCount(fields.sets, MAX_SETS)) throw new ConvexError({ code: 'INVALID_SETS' })
-  if (fields.rir && !isRirTarget(fields.rir)) throw new ConvexError({ code: 'INVALID_EFFORT' })
+  if (rir && !isRirTarget(rir)) throw new ConvexError({ code: 'INVALID_EFFORT' })
   const checked = {
     target: checkText(fields.target, MAX_TARGET),
     ...(fields.weight !== undefined && { weight: checkText(fields.weight, MAX_TARGET) }),
     note: checkText(fields.note, MAX_NOTE),
+    ...(rir && { rir }),
   }
   if ('ownId' in fields) return { ...fields, ...checked }
   return { ...fields, ...checked, name: checkName(fields.name), bodyParts: [...new Set(fields.bodyParts)] }
@@ -239,13 +251,22 @@ export function checkExercise(fields: AnyExercise): AnyExercise {
 export const MAX_AMOUNT = 3600
 export const MAX_KG = 1000
 
-export function checkSets(sets: TrainingSet[]): TrainingSet[] {
-  const isValid = ({ amount, kg, rir }: TrainingSet) =>
+/**
+ * The sets to store. Where nothing was sent about the effort, a set keeps the rating it had in
+ * `before`: the one in its place, when it is the same or when there are as many sets as there were.
+ */
+export function checkSets(sets: SentSet[], before: TrainingSet[] = []): TrainingSet[] {
+  const isValid = ({ amount, kg, rir }: SentSet) =>
     isCount(amount, MAX_AMOUNT) &&
     (kg === null || (Number.isFinite(kg) && Math.abs(kg) <= MAX_KG)) &&
-    (rir === undefined || isRir(rir))
+    (rir === undefined || rir === null || isRir(rir))
   if (sets.length < 1 || sets.length > MAX_SETS || !sets.every(isValid)) {
     throw new ConvexError({ code: 'INVALID_SETS' })
   }
-  return sets
+  return sets.map(({ rir: sent, ...set }, place) => {
+    const old = before[place]
+    const isSame = !!old && (sets.length === before.length || (old.amount === set.amount && old.kg === set.kg))
+    const rir = sent === undefined && isSame ? old.rir : sent
+    return { ...set, ...(typeof rir === 'number' && { rir }) }
+  })
 }

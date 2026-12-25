@@ -255,8 +255,9 @@ function Card({
     const kg = Number(data.get('kg'))
     // Empty when the client gave no answer, which is not a 0.
     const rir = data.get('rir')
-    const set = { amount: Number(data.get('amount')), kg: kg === 0 ? null : kg, ...(rir && { rir: Number(rir) }) }
-    const all = editing === null ? [...done, set] : done.map((each, position) => (position === editing ? set : each))
+    const set = { amount: Number(data.get('amount')), kg: kg === 0 ? null : kg, rir: rir ? Number(rir) : null }
+    const saved = done.map((each) => ({ ...each, rir: each.rir ?? null }))
+    const all = editing === null ? [...saved, set] : saved.map((each, position) => (position === editing ? set : each))
     await (now ? update({ id: now.id, date: now.date, sets: all }) : create({ exerciseId: id, date: day, sets: all }))
     setEditing(null)
   })

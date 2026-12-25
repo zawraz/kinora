@@ -2,7 +2,7 @@ import { ConvexError, v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
 import { mutation, type QueryCtx } from './_generated/server'
 import { checkEnteredDate } from './model/dates'
-import { checkSets, requireClientTraining, requireExercise, requireTrainingClient, vSet } from './model/trainings'
+import { checkSets, requireClientTraining, requireExercise, requireTrainingClient, vSentSet } from './model/trainings'
 
 /** The result, when the signed-in user may change it. */
 async function requireResult(ctx: QueryCtx, id: Id<'results'>): Promise<Doc<'results'>> {
@@ -15,7 +15,7 @@ async function requireResult(ctx: QueryCtx, id: Id<'results'>): Promise<Doc<'res
 
 /** Records the sets done of one exercise on one day. */
 export const create = mutation({
-  args: { exerciseId: v.id('exercises'), date: v.string(), sets: v.array(vSet) },
+  args: { exerciseId: v.id('exercises'), date: v.string(), sets: v.array(vSentSet) },
   returns: v.id('results'),
   handler: async (ctx, { exerciseId, date, sets }) => {
     const { trainingId, lineId } = await requireExercise(ctx, exerciseId, 'enterResults')
@@ -31,14 +31,14 @@ export const create = mutation({
 })
 
 export const update = mutation({
-  args: { id: v.id('results'), date: v.string(), sets: v.array(vSet) },
+  args: { id: v.id('results'), date: v.string(), sets: v.array(vSentSet) },
   returns: v.null(),
   handler: async (ctx, { id, date, sets }) => {
     const result = await requireResult(ctx, id)
     await ctx.db.patch('results', id, {
       // One from before there was an earliest day can keep its own.
       date: date === result.date ? date : checkEnteredDate(date),
-      sets: checkSets(sets),
+      sets: checkSets(sets, result.sets),
     })
     return null
   },

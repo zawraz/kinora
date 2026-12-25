@@ -145,7 +145,7 @@ describe('a training, card by card', () => {
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('results:create', {
       exerciseId: 'e1',
       date: today(),
-      sets: [{ amount: 8, kg: 81.5 }],
+      sets: [{ amount: 8, kg: 81.5, rir: null }],
     })
   })
 
@@ -173,7 +173,7 @@ describe('a training, card by card', () => {
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('results:create', {
       exerciseId: 'e1',
       date: today(),
-      sets: [{ amount: 9, kg: 82.5 }],
+      sets: [{ amount: 9, kg: 82.5, rir: null }],
     })
   })
 
@@ -188,7 +188,7 @@ describe('a training, card by card', () => {
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('results:update', {
       id: 'r2',
       date: today(),
-      sets: [{ amount: 9, kg: 82.5 }, { amount: 9, kg: 82.5 }],
+      sets: [{ amount: 9, kg: 82.5, rir: null }, { amount: 9, kg: 82.5, rir: null }],
     })
   })
 
@@ -242,7 +242,7 @@ describe('a training, card by card', () => {
     expect(button('Zapisz serię 1')).toBeEnabled()
     expect(screen.getByText(t('workout.noWeight'))).toBeInTheDocument()
     await userEvent.click(button('Zapisz serię 1'))
-    expect(backend.mutate).toHaveBeenCalledWith('results:create', expect.objectContaining({ sets: [{ amount: 45, kg: null }] }))
+    expect(backend.mutate).toHaveBeenCalledWith('results:create', expect.objectContaining({ sets: [{ amount: 45, kg: null, rir: null }] }))
     expect(await screen.findByRole('alert')).toHaveTextContent(t('client.failed'))
     expect(screen.getByLabelText('Sekundy')).toHaveValue(45)
     // Skipping needs neither number.
@@ -264,7 +264,7 @@ describe('a training, card by card', () => {
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('results:update', {
       id: 'r2',
       date: today(),
-      sets: [{ amount: 8, kg: 82.5 }, { amount: 9, kg: 82.5 }],
+      sets: [{ amount: 8, kg: 82.5, rir: null }, { amount: 9, kg: 82.5, rir: null }],
     })
     // Back to the next set, which can also be gone back to by hand.
     expect(button('Zapisz serię 3')).toBeInTheDocument()
@@ -311,7 +311,7 @@ describe('a training, card by card', () => {
       await userEvent.click(two)
       expect(two).toHaveAttribute('aria-pressed', 'false')
       await userEvent.click(button('Zapisz serię 2'))
-      expect(savedSets()).toEqual([{ amount: 8, kg: 60, rir: 3 }, { amount: 8, kg: 60 }])
+      expect(savedSets()).toEqual([{ amount: 8, kg: 60, rir: 3 }, { amount: 8, kg: 60, rir: null }])
     })
 
     it('in RPE when the coach chose it, kept as reps left', async () => {
@@ -420,7 +420,7 @@ describe('a training, card by card', () => {
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('results:update', {
       id: 'r1',
       date: '2026-01-05',
-      sets: [{ amount: 8, kg: 80 }, { amount: 7, kg: 80 }],
+      sets: [{ amount: 8, kg: 80, rir: null }, { amount: 7, kg: 80, rir: null }],
     })
   })
 

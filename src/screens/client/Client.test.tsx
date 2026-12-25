@@ -292,7 +292,7 @@ describe('changing it', () => {
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('results:create', {
       exerciseId: 'e1',
       date: today(),
-      sets: [{ amount: 8, kg: 80 }, { amount: 7, kg: 80 }, { amount: 7, kg: null }],
+      sets: [{ amount: 8, kg: 80, rir: null }, { amount: 7, kg: 80, rir: null }, { amount: 7, kg: null, rir: null }],
     })
     // Back to the graph.
     expect(button(t('client.addResult'))).toBeInTheDocument()
@@ -324,6 +324,7 @@ describe('changing it', () => {
       target: '',
       weight: '',
       note: '',
+      rir: null,
       bodyParts: ['chest', 'triceps'],
       libraryId: 'l1',
     }
@@ -435,7 +436,7 @@ describe('changing it', () => {
     await userEvent.click(button(t('client.save')))
     expect(backend.mutate).toHaveBeenLastCalledWith('exercises:update', {
       id: 'e1',
-      fields: { name: 'RDL', sets: 3, measure: 'reps', target: '6–8', weight: '', note: 'Powoli', bodyParts: ['hamstrings'] },
+      fields: { name: 'RDL', sets: 3, measure: 'reps', target: '6–8', weight: '', note: 'Powoli', rir: null, bodyParts: ['hamstrings'] },
     })
   })
 
@@ -479,6 +480,7 @@ describe('changing it', () => {
 describe('effort', () => {
   const target = { rir: { min: 1, max: 2 } }
   const rate = (rirs: (number | undefined)[]) => rirs.map((rir) => ({ amount: 8, kg: 80, ...(rir !== undefined && { rir }) }))
+  const sent = (rirs: (number | null)[]) => rirs.map((rir) => ({ amount: 8, kg: 80, rir }))
   const RATED = {
     ...RDL,
     ...target,
@@ -546,7 +548,7 @@ describe('effort', () => {
     await userEvent.click(button(t('client.changeExercise')))
     await userEvent.clear(sheet().getByLabelText(RPE))
     await userEvent.click(button(t('client.save')))
-    expect(saved()).not.toHaveProperty('rir')
+    expect(saved().rir).toBeNull()
   })
 
   it('keeps the target while time is counted, where reps left can’t be entered', async () => {
@@ -584,13 +586,13 @@ describe('effort', () => {
     expect(rating(4)).toHaveDisplayValue('–')
     await userEvent.click(button(t('client.save')))
     expect(backend.mutate).toHaveBeenLastCalledWith('results:update', {
-      id: 'r1', date: '2026-01-05', sets: rate([undefined, 1.5, 5, undefined]),
+      id: 'r1', date: '2026-01-05', sets: sent([null, 1.5, 5, null]),
     })
     await userEvent.click(button(t('client.addResult')))
     for (const set of [1, 2, 3]) expect(rating(set)).toHaveDisplayValue('–')
     await userEvent.click(button(t('client.save')))
     expect(backend.mutate).toHaveBeenLastCalledWith('results:create', {
-      exerciseId: 'e1', date: today(), sets: rate([undefined, undefined, undefined]),
+      exerciseId: 'e1', date: today(), sets: sent([null, null, null]),
     })
   })
 
@@ -606,7 +608,7 @@ describe('effort', () => {
 
 describe('the coach’s own exercises', () => {
   const inPlan = { ...SPLIT_SQUAT, name: 'Landmine press', ownId: 'o1', bodyParts: ['shoulders'] }
-  const plan = { sets: 3, measure: 'reps', target: '6–8', weight: '', note: '' }
+  const plan = { sets: 3, measure: 'reps', target: '6–8', weight: '', note: '', rir: null }
 
   it('are found among the others, and picked without a copy of the name', async () => {
     showPage()

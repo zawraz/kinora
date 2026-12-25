@@ -256,11 +256,37 @@ describe('changing the plan', () => {
     await coach.as.mutation(api.users.setEffortScale, { scale: 'rpe' })
     expect(await shown()).toEqual(before)
 
-    // Timed, the target waits for the reps to come back; sent without one, it is gone.
+    // Timed, the target waits for the reps to come back; only a null takes it away.
     await coach.as.mutation(api.exercises.update, { id: exerciseId, fields: { ...RDL, measure: 'seconds', rir: target } })
     expect((await shown()).rir).toEqual(target)
-    await coach.as.mutation(api.exercises.update, { id: exerciseId, fields: RDL })
-    expect((await shown()).rir).toBeUndefined()
+    await coach.as.mutation(api.exercises.update, { id: exerciseId, fields: { ...RDL, rir: null } })
+    expect(await shown()).not.toHaveProperty('rir')
+  })
+
+  it('loses no effort or weight to an app still open in a version that doesn’t know of them', async () => {
+    const t = setupTest()
+    const { coach, client, exerciseId, page } = await setupExercise(t)
+    const shown = async () => (await page())!.trainings[0]!.exercises[0]!
+    const target = { min: 1, max: 2 }
+    await coach.as.mutation(api.exercises.update, { id: exerciseId, fields: { ...RDL, weight: '60–70', rir: target } })
+    await coach.as.mutation(api.exercises.update, { id: exerciseId, fields: { ...RDL, sets: 5 } })
+    expect(await shown()).toMatchObject({ sets: 5, weight: '60–70', rir: target })
+
+    const id = await client.as.mutation(api.results.create, {
+      exerciseId, date: WEEK, sets: [{ amount: 8, kg: 80, rir: 2 }, { amount: 7, kg: 80, rir: null }, { amount: 6, kg: 80, rir: 0 }],
+    })
+    const update = async (...sets: { amount: number; kg: number; rir?: number | null }[]) => {
+      await client.as.mutation(api.results.update, { id, date: WEEK, sets })
+      return (await shown()).results[0]!.sets
+    }
+    const [a, b, c] = [{ amount: 8, kg: 80 }, { amount: 7, kg: 80 }, { amount: 6, kg: 80 }]
+    // As many sets as before: a corrected number is still the same set.
+    expect(await update({ ...a, amount: 9 }, b, c)).toEqual([{ amount: 9, kg: 80, rir: 2 }, b, { ...c, rir: 0 }])
+    // One more, or one less: only what is the same in the same place.
+    expect(await update({ ...a, amount: 9 }, b, { ...c, kg: 85 }, c)).toEqual([{ amount: 9, kg: 80, rir: 2 }, b, { ...c, kg: 85 }, c])
+    expect(await update({ ...a, amount: 9 }, c)).toEqual([{ amount: 9, kg: 80, rir: 2 }, c])
+    // The app of today says it for every set.
+    expect(await update({ ...a, rir: null }, { ...c, rir: 1 })).toEqual([a, { ...c, rir: 1 }])
   })
 
   it('lets the client and the coach put the exercises in another order, the same for both', async () => {

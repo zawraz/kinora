@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { MAX_NOTE, MAX_SETS, MAX_TARGET, type AnyExercise, type Measure } from '../../../convex/model/trainings'
+import { MAX_NOTE, MAX_SETS, MAX_TARGET, type Measure, type SentExercise } from '../../../convex/model/trainings'
 import { BodyMap } from '../../components/BodyMap'
 import { Field } from '../../components/Field'
 import { QuantityName } from '../../components/Quantity'
@@ -26,7 +26,7 @@ export function ExerciseForm({
   onCancel,
 }: {
   exercise: PlanExercise
-  onSave: (fields: AnyExercise) => Promise<void>
+  onSave: (fields: SentExercise) => Promise<void>
   onCancel: () => void
 }) {
   const { t } = useTranslation()
@@ -53,7 +53,7 @@ export function ExerciseForm({
     // Out of sight it can't be wrong, so there the last right one stays.
     const kept = rir === undefined ? exercise.rir : rir
     const fields = { name, bodyParts, libraryId, ownId, sets: Number(sets), measure, target, weight, note }
-    return onSave(fieldsOf({ ...fields, ...(kept && { rir: kept }) }))
+    return onSave(fieldsOf({ ...fields, rir: kept ?? undefined }))
   })
 
   return (

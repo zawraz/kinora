@@ -3,7 +3,7 @@ import type { api } from '../../convex/_generated/api'
 import { BODY_PARTS } from '../../convex/model/bodyParts'
 import { CATEGORIES, EQUIPMENT, FORCES, LEVELS, MECHANICS } from '../../convex/model/library'
 import type { Id } from '../../convex/_generated/dataModel'
-import type { AnyExercise, ExerciseFields } from '../../convex/model/trainings'
+import type { ExerciseFields, SentExercise } from '../../convex/model/trainings'
 
 /** An exercise to pick: from the library, or one of the coach's own. */
 export type LibraryExercise =
@@ -63,8 +63,10 @@ export function searchLibrary(
 export type PlanExercise = ExerciseFields & { ownId?: Id<'ownExercises'> }
 
 /** The same as the server takes it: one of the coach's own has its name and body parts in one place for every plan. */
-export const fieldsOf = ({ ownId, name, bodyParts, libraryId, ...plan }: PlanExercise): AnyExercise =>
-  ownId ? { ...plan, ownId } : { ...plan, name, bodyParts, libraryId }
+export function fieldsOf({ ownId, name, bodyParts, libraryId, rir, ...rest }: PlanExercise): SentExercise {
+  const plan = { ...rest, rir: rir ?? null }
+  return ownId ? { ...plan, ownId } : { ...plan, name, bodyParts, libraryId }
+}
 
 /** What an exercise starts with in a plan when it is picked. */
 export function fieldsFrom(exercise: LibraryExercise): PlanExercise {
