@@ -416,11 +416,15 @@ describe('changing it', () => {
     }
     await addAndClose()
     const waiting = button('Dodaję: Bench Press…')
-    expect(waiting).toBeDisabled()
+    expect(waiting).toHaveAttribute('aria-disabled', 'true')
+    // Not lost with the sheet, for those who use a keyboard.
+    expect(waiting).toHaveFocus()
+    await userEvent.click(waiting)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: t('client.addExercise') })).not.toBeInTheDocument()
     await act(async () => answers[0]!.resolve('e9'))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(button(t('client.addExercise'))).toBeEnabled()
+    expect(button(t('client.addExercise'))).toHaveAttribute('aria-disabled', 'false')
 
     await addAndClose()
     await act(async () => answers[1]!.reject(new Error('refused')))

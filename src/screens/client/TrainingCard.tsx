@@ -145,13 +145,15 @@ export function TrainingCard({
           {adding?.state === 'failed' && <Alert>{t('client.notAdded', { name: adding.name })}</Alert>}
           <button
             type="button"
-            // One at a time, so that the same one isn't added again while it is on its way.
-            disabled={adding?.state === 'saving'}
+            // One at a time, so that the same one isn't added again while it is on its way. Not
+            // `disabled`: the closed sheet returns the keyboard focus here.
+            aria-disabled={adding?.state === 'saving'}
             onClick={() => {
+              if (adding?.state === 'saving') return
               forgetFailed(id)
               onOpen({ kind: 'newExercise', trainingId: id })
             }}
-            className={`min-h-12 cursor-pointer rounded-2xl border-3 border-dashed border-ink px-4 text-lg font-semibold wrap-anywhere disabled:cursor-default ${FOCUS}`}
+            className={`min-h-12 cursor-pointer rounded-2xl border-3 border-dashed border-ink px-4 text-lg font-semibold wrap-anywhere aria-disabled:cursor-default aria-disabled:opacity-60 ${FOCUS}`}
           >
             {adding?.state === 'saving' ? t('client.adding', { name: adding.name }) : t('client.addExercise')}
           </button>

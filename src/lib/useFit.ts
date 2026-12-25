@@ -1,14 +1,23 @@
 import { useLayoutEffect, useRef } from 'react'
 
 /**
- * The sizes a workout card can have, from the largest: each step adds a word to the one before. The
- * words are what the classes go by: `short` and `tight` in src/index.css are smaller parts, `brief`
- * leaves out the hint, `near` shows only the next card behind it and `alone` none.
+ * What a workout card can do to fit, in the order it is tried. The words are what the classes go by:
+ * `brief` leaves out the hint, `short` and `tight` in src/index.css are smaller parts, `near` shows
+ * only the next card behind it and `alone` none. Rather fewer cards behind than the smallest parts;
+ * but where those are needed anyway, they may leave room for all the cards again.
  */
-const STEPS = ['', 'brief', 'brief short', 'brief short near', 'brief short near tight', 'brief short near tight alone']
+const STEPS = [
+  '',
+  'brief',
+  'brief short',
+  'brief short near',
+  'brief short tight',
+  'brief short near tight',
+  'brief short near tight alone',
+]
 
 /**
- * Gives a card the largest sizes at which all of it is in sight, whatever is in it: `box` holds the
+ * Gives a card the first of the steps at which all of it is in sight, whatever is in it: `box` holds the
  * card and those behind it, and gets the step as `data-fit`. When not even the smallest will do, the
  * card scrolls. All steps are tried before the browser paints, so nothing jumps.
  */
