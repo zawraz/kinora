@@ -130,7 +130,7 @@ Everyone changes and deletes only their own `comments`. Deleting a comment delet
 
 ### Exercise library
 
-Coaches pick exercises from a library of about 900, or create their own. Tapping one puts it in the plan at once. Older plans may still have exercises typed in for a single training: they keep their name and body parts, and everything else about them can be changed. The library comes from [free-exercise-db](https://github.com/yuhonas/free-exercise-db), which is in the public domain. Its names and instructions stay in English; the muscle groups and filters have names in every language of the app.
+Coaches pick exercises from a library of about 900, or create their own. Tapping one puts it in the plan at once, also when the picker is closed before the server has answered; the training shows that until then (`src/lib/adding.ts`). Older plans may still have exercises typed in for a single training: they keep their name and body parts, and everything else about them can be changed. The library comes from [free-exercise-db](https://github.com/yuhonas/free-exercise-db), which is in the public domain. Its names and instructions stay in English; the muscle groups and filters have names in every language of the app.
 
 Fill it once on each deployment. Running it again only writes what changed:
 

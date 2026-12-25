@@ -22,13 +22,14 @@ import { Remove } from '../../components/Remove'
 import { SaveButtons } from '../../components/SaveButtons'
 import { FILTER_NAMES, FILTERS, type LibraryExercise } from '../../lib/library'
 import { useSaving } from '../../lib/useSaving'
+import { useWhileHere } from '../../lib/useWhileHere'
 import { useTraitNames } from './useTraitNames'
 import { INPUT } from '../../components/classes'
 import { useSheetTop } from '../../lib/useSheetTop'
 
 type Props = {
-  /** The form is still saving until this is done. */
-  onSaved: (exercise: LibraryExercise) => void | Promise<void>
+  /** Not once the form is gone, such as after "Cancel" while it was saving. */
+  onSaved: (exercise: LibraryExercise) => void
   onCancel: () => void
   onRemoved: () => void
 }
@@ -77,12 +78,14 @@ function Form({
   const update = useMutation(api.ownExercises.update)
   const remove = useMutation(api.ownExercises.remove)
 
+  const goOn = useWhileHere(onSaved)
+  const leave = useWhileHere(onRemoved)
   const { save, state } = useSaving(async () => {
     // The form can't be sent before every trait is chosen.
     const fields = { ...traits, name, primary, secondary, instructions, images, videos } as OwnFields
     if (own) await update({ id: own.id, fields })
     const id = own ? own.id : await create({ fields })
-    await onSaved({ ...fields, name: name.trim(), id, isOwn: true })
+    goOn({ ...fields, name: name.trim(), id, isOwn: true })
   })
 
   const toggle = (part: BodyPart) => {
@@ -219,7 +222,7 @@ function Form({
           warning={t('own.removeWarning')}
           onRemove={async () => {
             await remove({ id: own.id })
-            onRemoved()
+            leave()
           }}
         />
       )}

@@ -164,6 +164,8 @@ export const pl = {
     addExercise: 'Dodaj ćwiczenie',
     newExercise: 'Nowe ćwiczenie',
     added: 'Ćwiczenie jest już w planie. Szczegóły możesz ustalić teraz albo później.',
+    adding: 'Dodaję: {{name}}…',
+    notAdded: '{{name}}: nie udało się dodać do planu. Spróbuj ponownie.',
     changeExercise: 'Zmień ćwiczenie',
     exerciseName: 'Nazwa ćwiczenia',
     sets: 'Serie',

@@ -25,6 +25,9 @@ const PAGE = 30
 const ABOVE_FOOTER = 'scroll-mb-44 md:scroll-mb-28'
 const ICON_BUTTON = `${ABOVE_FOOTER} flex w-12 flex-none cursor-pointer items-center justify-center rounded-2xl focus-visible:outline-3 focus-visible:outline-action`
 
+/** Not `disabled`, which would take the keyboard focus away from the exercise just picked. */
+const OFF = 'aria-disabled:cursor-default aria-disabled:opacity-60'
+
 /**
  * Finds an exercise by name and filters, in the library and among the coach's own, and marks
  * favorites. The way to create an own one stays at the bottom, however long the list is.
@@ -33,12 +36,15 @@ export function LibraryPicker({
   search,
   onSearch,
   onPick,
+  pending,
   hasFailed,
   onOwn,
 }: {
   search: Search
   onSearch: (search: Search) => void
   onPick: (exercise: LibraryExercise) => void
+  /** The picked exercise while it is being added; nothing else can be picked or changed then. */
+  pending: LibraryExercise | null
   /** Whether what was to happen with the picked exercise failed. */
   hasFailed: boolean
   /** To change one of the coach's own exercises, or to create one. */
@@ -133,6 +139,8 @@ export function LibraryPicker({
                 key={exercise.id}
                 exercise={exercise}
                 isFavorite={favorites.has(exercise.id)}
+                isPending={exercise.id === pending?.id}
+                isOff={!!pending}
                 onPick={() => onPick(exercise)}
                 onMark={(isFavorite) => void mark({ exerciseId: exercise.id, isFavorite })}
                 onOwn={onOwn}
@@ -151,9 +159,20 @@ export function LibraryPicker({
         {(hasFailed || marking === 'failed') && <Alert>{t('client.failed')}</Alert>}
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
           <p className="text-lg leading-snug">
-            <strong>{t('own.notFound')}</strong> {t('own.notFoundText')}
+            {pending ? (
+              <strong className="wrap-anywhere">{t('client.adding', { name: pending.name })}</strong>
+            ) : (
+              <>
+                <strong>{t('own.notFound')}</strong> {t('own.notFoundText')}
+              </>
+            )}
           </p>
-          <Button look="quiet" className="flex-auto px-3! md:flex-none md:px-6!" onClick={() => onOwn()}>
+          <Button
+            look="quiet"
+            aria-disabled={!!pending}
+            className={`flex-auto px-3! md:flex-none md:px-6! ${OFF}`}
+            onClick={() => !pending && onOwn()}
+          >
             <span className="flex items-center justify-center gap-2">
               <Plus aria-hidden className="size-5 flex-none" />
               {t('own.add')}
@@ -168,12 +187,18 @@ export function LibraryPicker({
 function Row({
   exercise,
   isFavorite,
+  isPending,
+  isOff,
   onPick,
   onMark,
   onOwn,
 }: {
   exercise: LibraryExercise
   isFavorite: boolean
+  /** Whether this one is being added. */
+  isPending: boolean
+  /** Whether nothing can be picked or changed now. */
+  isOff: boolean
   onPick: () => void
   onMark: (isFavorite: boolean) => void
   onOwn: (id: Id<'ownExercises'>) => void
@@ -182,11 +207,12 @@ function Row({
   const { name, primary, equipment } = exercise
   const isOwn = 'isOwn' in exercise
   return (
-    <li className="flex min-h-16 rounded-2xl bg-quiet">
+    <li className={`flex min-h-16 rounded-2xl ${isPending ? 'bg-signal' : 'bg-quiet'}`}>
       <button
         type="button"
-        onClick={onPick}
-        className={`${ABOVE_FOOTER} flex min-w-0 flex-1 cursor-pointer flex-col justify-center rounded-2xl py-3 pl-4 text-left focus-visible:outline-3 focus-visible:outline-action`}
+        aria-disabled={isOff}
+        onClick={() => !isOff && onPick()}
+        className={`${ABOVE_FOOTER} ${isPending ? 'aria-disabled:cursor-default' : OFF} flex min-w-0 flex-1 cursor-pointer flex-col justify-center rounded-2xl py-3 pl-4 text-left focus-visible:outline-3 focus-visible:outline-action`}
       >
         <strong lang={isOwn ? undefined : 'en'} className="text-lg leading-snug wrap-anywhere md:text-xl">
           {name}
@@ -203,8 +229,9 @@ function Row({
         <button
           type="button"
           aria-label={t('library.changeOwn', { name })}
-          onClick={() => onOwn(exercise.id)}
-          className={ICON_BUTTON}
+          aria-disabled={isOff}
+          onClick={() => !isOff && onOwn(exercise.id)}
+          className={`${ICON_BUTTON} ${OFF}`}
         >
           <Pencil aria-hidden className="size-5" />
         </button>

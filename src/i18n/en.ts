@@ -166,6 +166,8 @@ export const en: Messages = {
     addExercise: 'Add an exercise',
     newExercise: 'New exercise',
     added: 'The exercise is in the plan. Set the details now or later.',
+    adding: 'Adding: {{name}}…',
+    notAdded: '{{name}} wasn’t added to the plan. Try again.',
     changeExercise: 'Change exercise',
     exerciseName: 'Exercise name',
     sets: 'Sets',

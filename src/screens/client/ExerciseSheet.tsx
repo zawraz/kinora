@@ -12,6 +12,7 @@ import { Remove } from '../../components/Remove'
 import { Sheet } from '../../components/Sheet'
 import { Warning } from '../../components/Warning'
 import { currentLanguage } from '../../i18n'
+import { followAdding, forgetFailed } from '../../lib/adding'
 import { formatFullDay } from '../../lib/dates'
 import { formatRatings, formatTarget, isTooHard, SCALE_NAMES, targetIn, useEffortScale } from '../../lib/effort'
 import { fieldsFrom, fieldsOf, type PlanExercise } from '../../lib/library'
@@ -28,6 +29,7 @@ import {
 } from '../../lib/progress'
 import { QUANTITY_ICONS } from '../../lib/quantityIcons'
 import { useGuide } from '../../lib/useGuide'
+import { useWhileHere } from '../../lib/useWhileHere'
 import { Comments } from './Comments'
 import { ExerciseForm } from './ExerciseForm'
 import { Guide } from './Guide'
@@ -37,7 +39,7 @@ import { ResultForm } from './ResultForm'
 
 /**
  * Adds an exercise: the one picked is in the plan at once, and then the coach says how many sets and
- * reps it is for.
+ * reps it is for. Closed before it is there, it is still added, and the training says so meanwhile.
  */
 export function NewExerciseSheet({ trainingId, onClose }: { trainingId: Id<'trainings'>; onClose: () => void }) {
   const { t } = useTranslation()
@@ -45,33 +47,45 @@ export function NewExerciseSheet({ trainingId, onClose }: { trainingId: Id<'trai
   const update = useMutation(api.exercises.update)
   const [added, setAdded] = useState<{ id: Id<'exercises'>; exercise: PlanExercise } | null>(null)
   const guide = useGuide(added?.exercise ?? {})
+  const close = useWhileHere(onClose)
+  // Here the picker says it.
+  const forget = useWhileHere(() => forgetFailed(trainingId))
   return (
     <PickExerciseSheet
       title={added?.exercise.name ?? t('client.newExercise')}
       info={guide && { label: t('library.howTo'), content: <Guide {...guide} /> }}
       onPick={async (picked) => {
         const exercise = fieldsFrom(picked)
-        setAdded({ id: await create({ trainingId, fields: fieldsOf(exercise) }), exercise })
+        try {
+          const id = await followAdding(trainingId, picked.name, create({ trainingId, fields: fieldsOf(exercise) }))
+          setAdded({ id, exercise })
+        } catch (error) {
+          forget()
+          throw error
+        }
       }}
       onClose={onClose}
-    >
-      {added && (
-        <>
-          <p role="status" className="text-lg md:text-xl">
-            {t('client.added')}
-          </p>
-          <ExerciseForm
-            exercise={added.exercise}
-            onSave={async (fields) => {
-              await update({ id: added.id, fields })
-              onClose()
-            }}
-            onCancel={onClose}
-          />
-          <RemoveExercise id={added.id} onRemoved={onClose} />
-        </>
-      )}
-    </PickExerciseSheet>
+      done={
+        added && {
+          message: t('client.added'),
+          content: (
+            <>
+              <ExerciseForm
+                exercise={added.exercise}
+                onSave={async (fields) => {
+                  await update({ id: added.id, fields })
+                  close()
+                }}
+                // It is in the plan already: leaving takes nothing back.
+                cancelLabel={t('sheet.close')}
+                onCancel={onClose}
+              />
+              <RemoveExercise id={added.id} onRemoved={close} />
+            </>
+          ),
+        }
+      }
+    />
   )
 }
 

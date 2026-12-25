@@ -364,6 +364,71 @@ describe('changing it', () => {
     expect(sheet().getByLabelText(t('library.search'))).toHaveValue('bench')
   })
 
+  it('adds an exercise once for two taps in the same moment', async () => {
+    showPage()
+    let finish = (_: string) => {}
+    backend.mutate.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    await userEvent.click(button(t('client.addExercise')))
+    const row = button(/^Bench Press/)
+    act(() => {
+      row.click()
+      row.click()
+    })
+    expect(backend.mutate).toHaveBeenCalledTimes(1)
+    await act(async () => finish('e9'))
+    expect(backend.mutate).toHaveBeenCalledTimes(1)
+  })
+
+  it('says which exercise is being added, and offers nothing else meanwhile', async () => {
+    showPage()
+    let finish = (_: string) => {}
+    backend.mutate.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+    await userEvent.click(button(t('client.addExercise')))
+    // The same element says it all, or a screen reader would miss it.
+    const status = sheet().getAllByRole('status')[0]!
+    expect(status).toBeEmptyDOMElement()
+    await userEvent.click(button(/^Bench Press/))
+    expect(status).toHaveTextContent('Dodaję: Bench Press')
+    expect(sheet().getAllByText('Dodaję: Bench Press…')).toHaveLength(2)
+    for (const name of [/^Bench Press/, /^Plank/, 'Zmień: Landmine press', t('own.add')]) {
+      expect(button(name)).toHaveAttribute('aria-disabled', 'true')
+      await userEvent.click(button(name))
+    }
+    expect(sheet().getByLabelText(t('library.search'))).toBeInTheDocument()
+    expect(backend.mutate).toHaveBeenCalledTimes(1)
+    await act(async () => finish('e9'))
+    expect(status).toHaveTextContent(t('client.added'))
+    expect(status).toBeInTheDocument()
+    // It is in the plan already, so there is nothing to cancel.
+    expect(sheet().queryByRole('button', { name: t('client.cancel') })).not.toBeInTheDocument()
+    await userEvent.click(sheet().getAllByRole('button', { name: t('sheet.close') })[1]!)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('goes on adding after the sheet is closed, and says so where the next one would be added', async () => {
+    showPage()
+    const answers: { resolve: (id: string) => void; reject: (error: Error) => void }[] = []
+    backend.mutate.mockImplementation(() => new Promise((resolve, reject) => answers.push({ resolve, reject })))
+    const addAndClose = async () => {
+      await userEvent.click(button(t('client.addExercise')))
+      await userEvent.click(button(/^Bench Press/))
+      await userEvent.click(button(t('sheet.close')))
+    }
+    await addAndClose()
+    const waiting = button('Dodaję: Bench Press…')
+    expect(waiting).toBeDisabled()
+    expect(screen.queryByRole('button', { name: t('client.addExercise') })).not.toBeInTheDocument()
+    await act(async () => answers[0]!.resolve('e9'))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(button(t('client.addExercise'))).toBeEnabled()
+
+    await addAndClose()
+    await act(async () => answers[1]!.reject(new Error('refused')))
+    expect(screen.getByRole('alert')).toHaveTextContent('Bench Press')
+    await userEvent.click(button(t('client.addExercise')))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
   it('shows how to do an exercise from the library, without the pictures that don’t load', async () => {
     showPage([{ id: 't1', name: 'A', color: 'a', exercises: [{ ...SPLIT_SQUAT, libraryId: 'l1' }, RDL] }])
     await userEvent.click(button(/^Split squat/))
@@ -706,6 +771,35 @@ describe('the coach’s own exercises', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(t('client.failed'))
     expect(sheet().getByLabelText(t('library.search'))).toHaveValue('Press')
     expect(backend.mutate.mock.calls.map(([name]) => name)).toEqual(['ownExercises:create', 'exercises:create'])
+  })
+
+  it('forget a failed add once the coach has been to one of their own', async () => {
+    showPage()
+    backend.mutate.mockRejectedValueOnce(new Error('offline'))
+    await userEvent.click(button(t('client.addExercise')))
+    await userEvent.click(button(/^Bench Press/))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    await userEvent.click(button('Zmień: Landmine press'))
+    await userEvent.click(button(t('client.cancel')))
+    expect(sheet().getByLabelText(t('library.search'))).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('are not added to the plan when the coach cancels while the new one is still being saved', async () => {
+    showPage()
+    let finish = (_: string) => {}
+    backend.mutate.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+    await userEvent.click(button(t('client.addExercise')))
+    await userEvent.click(button(t('own.add')))
+    await paste(sheet().getByLabelText(t('client.exerciseName')), 'Press')
+    for (const select of sheet().getAllByRole('combobox')) {
+      await userEvent.selectOptions(select, within(select).getAllByRole('option')[1]!)
+    }
+    await userEvent.click(button(t('client.save')))
+    await userEvent.click(button(t('client.cancel')))
+    await act(async () => finish('o2'))
+    expect(backend.mutate.mock.calls.map(([name]) => name)).toEqual(['ownExercises:create'])
+    expect(sheet().getByLabelText(t('library.search'))).toHaveValue('')
   })
 
   it('are changed and deleted from the list, only after asking', async () => {

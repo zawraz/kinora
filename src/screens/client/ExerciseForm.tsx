@@ -24,10 +24,12 @@ export function ExerciseForm({
   exercise,
   onSave,
   onCancel,
+  cancelLabel,
 }: {
   exercise: PlanExercise
   onSave: (fields: SentExercise) => Promise<void>
   onCancel: () => void
+  cancelLabel?: string
 }) {
   const { t } = useTranslation()
   const [sets, setSets] = useState(String(exercise.sets))
@@ -66,7 +68,7 @@ export function ExerciseForm({
       }}
     >
       <div
-        className={`grid grid-cols-2 gap-4 ${isEffortShown ? 'md:grid-cols-[1fr_2fr_2fr_2fr_3fr]' : 'md:grid-cols-[1fr_2fr_2fr_3fr]'}`}
+        className={`grid grid-cols-2 items-end gap-4 ${isEffortShown ? 'md:grid-cols-[minmax(5.5rem,1fr)_2fr_2fr_2fr_3fr]' : 'md:grid-cols-[1fr_2fr_2fr_3fr]'}`}
       >
         <Field
           label={t('client.sets')}
@@ -160,7 +162,7 @@ export function ExerciseForm({
           </div>
         </div>
       )}
-      <SaveButtons state={state} onCancel={onCancel} />
+      <SaveButtons state={state} onCancel={onCancel} cancelLabel={cancelLabel} />
     </form>
   )
 }
