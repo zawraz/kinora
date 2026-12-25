@@ -10,7 +10,8 @@ import { DateField } from './DateField'
 
 /**
  * The form for correcting an entry of a client's measurements, which can also be deleted there: the
- * day, then what was measured (`children`). When the entry changes elsewhere meanwhile, it says so.
+ * day, then what was measured (`children`). When the entry changes or is deleted elsewhere meanwhile,
+ * it says so.
  */
 export function EntrySheet({
   title,
@@ -20,6 +21,7 @@ export function EntrySheet({
   takenNote,
   refusal = null,
   changedNote,
+  isGone,
   problemOf,
   onSave,
   onRemove,
@@ -37,6 +39,8 @@ export function EntrySheet({
   refusal?: string | null
   /** What the entry has been changed to elsewhere since the form was opened. */
   changedNote: string | null
+  /** Whether it is deleted by now, which is said unless it was done here. */
+  isGone: boolean
   /** What is wrong when trying again won't help; null for any other error. */
   problemOf: (error: unknown) => string | null
   onSave: () => Promise<unknown>
@@ -47,12 +51,15 @@ export function EntrySheet({
   const { t } = useTranslation()
   /** Whether it was tried to save it although it can't be. */
   const [isRefused, setIsRefused] = useState(false)
+  /** From the second tap on; the answer may come after the entry is gone. */
+  const [isRemoving, setIsRemoving] = useState(false)
   const close = useWhileHere(onClose)
   const { save, state, problem, forget } = useSaving(async () => {
     await onSave()
     close()
   }, problemOf)
-  const failure = (isRefused ? (takenNote ?? refusal) : null) ?? problem
+  const isGoneElsewhere = isGone && !isRemoving
+  const failure = isGoneElsewhere ? t('measurements.gone') : ((isRefused ? (takenNote ?? refusal) : null) ?? problem)
 
   return (
     <Sheet title={title} keepOpen onClose={onClose}>
@@ -81,7 +88,7 @@ export function EntrySheet({
           {children}
         </div>
         {/* While it is being saved, the change is the one made here. */}
-        {changedNote !== null && state !== 'saving' && <Alert>{changedNote}</Alert>}
+        {changedNote !== null && state !== 'saving' && !isGoneElsewhere && <Alert>{changedNote}</Alert>}
         {failure && <Alert>{failure}</Alert>}
         <SaveButtons state={state} onCancel={onClose} />
       </form>
@@ -90,7 +97,13 @@ export function EntrySheet({
           label={t('measurements.remove')}
           warning={t('measurements.removeWarning')}
           onRemove={async () => {
-            await onRemove()
+            setIsRemoving(true)
+            try {
+              await onRemove()
+            } catch (error) {
+              setIsRemoving(false)
+              throw error
+            }
             close()
           }}
         />

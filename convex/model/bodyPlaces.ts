@@ -76,6 +76,8 @@ export const roundedPlace = ({ side, x, y }: BodyPlace): BodyPlace => ({
   y: Math.round(y * 10) / 10,
 })
 
+export const isSamePlace = (a: BodyPlace, b: BodyPlace): boolean => a.side === b.side && a.x === b.x && a.y === b.y
+
 const STEP = 3
 const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as const
 export type Arrow = keyof typeof ARROWS

@@ -17,6 +17,8 @@ const backend = vi.hoisted(() => ({
   points: undefined as unknown,
   sets: undefined as unknown,
   earlier: [] as unknown[],
+  /** Points as they are stored, when that is not what a list has: once closed or deleted. */
+  stored: {} as Record<string, unknown>,
   status: 'Exhausted',
   asked: [] as [string, unknown][],
   loadMore: vi.fn(),
@@ -26,6 +28,11 @@ vi.mock('convex/react', () => ({
   useQuery: (query: FunctionReference<'query'>, args: unknown) => {
     backend.asked.push([getFunctionName(query), args])
     if (args === 'skip') return undefined
+    if (getFunctionName(query) === 'bodyPoints:byId') {
+      const { id } = args as { id: string }
+      const { current } = backend.points as { current: { id: string }[] }
+      return backend.stored[id] ?? current.find((point) => point.id === id) ?? null
+    }
     return getFunctionName(query) === 'body:sets' ? backend.sets : backend.points
   },
   usePaginatedQuery: (_: unknown, args: unknown) =>
@@ -83,6 +90,7 @@ beforeEach(() => {
   backend.points = answer()
   backend.sets = { name: 'Marek Lis', hasCycle: false, time: 'week', bodyParts: [] }
   backend.earlier = []
+  backend.stored = {}
   backend.status = 'Exhausted'
   backend.asked = []
   backend.loadMore.mockReset()
@@ -324,7 +332,9 @@ describe('changing a point', () => {
     rerender(page())
     expect(dialog()).toHaveAccessibleName('Lewe kolano')
     await save()
-    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('bodyPoints:update', { id: 'p3', note: 'Rwie!' })
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('bodyPoints:update', {
+      id: 'p3', note: 'Rwie!', seen: { place: KNEE, note: 'Rwie' },
+    })
     // The card is still open beside the figure.
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.getByRole('region')).toBeInTheDocument()
@@ -359,7 +369,9 @@ describe('changing a point', () => {
     rerender(page())
     expect(within(dialog()).getByRole('alert')).toHaveTextContent(t('points.left'))
     await save()
-    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('bodyPoints:update', { id: 'p3', note: 'Rwie!' })
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('bodyPoints:update', {
+      id: 'p3', note: 'Rwie!', seen: { place: SHOULDER, note: 'Rwie' },
+    })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('Punkt jest teraz wśród wcześniejszych: Prawy bark')
   })
@@ -385,8 +397,98 @@ describe('changing a point', () => {
     backend.points = answer(CURRENT.map((each) => (each.id === 'p3' ? { ...each, note: 'Lepiej', place: KNEE } : each)))
     rerender(page())
     await save()
-    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('bodyPoints:update', { id: 'p3' })
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('bodyPoints:update', { id: 'p3', seen: { place: KNEE, note: 'Lepiej' } })
     expect(screen.getByRole('region', { name: /Lewe kolano/ })).toHaveTextContent('Lepiej')
+  })
+
+  /** What the other one makes of the first point. */
+  const changed = (fields: Partial<Point>) => answer(CURRENT.map((each) => (each.id === 'p3' ? { ...each, ...fields } : each)))
+
+  it('says at once what the other one wrote meanwhile, and only then replaces it', async () => {
+    const { rerender } = render(page())
+    await openForm()
+    await userEvent.type(note(), '!')
+    backend.points = changed({ note: 'Rwie przy każdym ruchu' })
+    rerender(page())
+    expect(within(dialog()).getByRole('alert')).toHaveTextContent('W międzyczasie zmieniono. Notatka: Rwie przy każdym ruchu')
+    expect(note()).toHaveValue('Rwie!')
+    act(() => void setLanguage('en'))
+    expect(within(dialog()).getByRole('alert')).toHaveTextContent('Changed meanwhile. Note: Rwie przy każdym ruchu')
+    const { done } = answerLater()
+    await save()
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('bodyPoints:update', {
+      id: 'p3', note: 'Rwie!', seen: { place: SHOULDER, note: 'Rwie przy każdym ruchu' },
+    })
+    // The change on its way is the one made here.
+    backend.points = changed({ note: 'Rwie!' })
+    rerender(page())
+    expect(within(dialog()).queryByRole('alert')).not.toBeInTheDocument()
+    await done()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('says so too when both move it, with the arrows or a tap', async () => {
+    for (const how of ['arrows', 'tap']) {
+      backend.points = answer()
+      backend.mutate.mockClear()
+      const { rerender, unmount } = render(page())
+      await openForm()
+      if (how === 'tap') tapModel('front', { x: 66, y: 252 })
+      else {
+        model().focus()
+        await userEvent.keyboard('{ArrowDown}')
+      }
+      const place = how === 'tap' ? { side: 'front', x: 66, y: 252 } : { ...SHOULDER, y: 97 }
+      backend.points = changed({ place: KNEE })
+      rerender(page())
+      expect(within(dialog()).getByRole('alert')).toHaveTextContent('W międzyczasie zmieniono. Miejsce: Lewe kolano')
+      await save()
+      expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('bodyPoints:update', { id: 'p3', place, seen: { place: KNEE, note: 'Rwie' } })
+      unmount()
+    }
+  })
+
+  it('says when it was changed at the last moment, and keeps what was typed', async () => {
+    render(page())
+    await openForm()
+    await userEvent.type(note(), '!')
+    backend.mutate.mockRejectedValueOnce(new ConvexError({ code: 'POINT_CHANGED' }))
+    await save()
+    expect(within(dialog()).getByRole('alert')).toHaveTextContent('Ten punkt właśnie się zmienił. Sprawdź go i zapisz jeszcze raz.')
+    expect(note()).toHaveValue('Rwie!')
+  })
+
+  it('can bring back what the other one has changed, once that is seen', async () => {
+    const { rerender } = render(page())
+    await openForm()
+    backend.points = changed({ note: 'Lepiej' })
+    rerender(page())
+    expect(note()).toHaveValue('Lepiej')
+    await userEvent.clear(note())
+    await userEvent.type(note(), 'Rwie')
+    await save()
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('bodyPoints:update', {
+      id: 'p3', note: 'Rwie', seen: { place: SHOULDER, note: 'Lepiej' },
+    })
+  })
+
+  it('follows a point that was changed and closed at once, which its list no longer has', async () => {
+    const { rerender } = render(page())
+    await openForm()
+    await userEvent.type(note(), '!')
+    backend.points = answer(CURRENT.slice(1), { hasEarlier: true })
+    backend.stored = { p3: { place: SHOULDER, note: 'Lepiej' } }
+    rerender(page())
+    expect(within(dialog()).getByText(/Notatka: Lepiej/)).toBeInTheDocument()
+    expect(within(dialog()).getByText(t('points.left'))).toBeInTheDocument()
+    // Deleted after that: what was seen last stays.
+    backend.stored = {}
+    rerender(page())
+    expect(within(dialog()).getByText(/Notatka: Lepiej/)).toBeInTheDocument()
+    await save()
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('bodyPoints:update', {
+      id: 'p3', note: 'Rwie!', seen: { place: SHOULDER, note: 'Lepiej' },
+    })
   })
 
   it('deletes it after a question, and moves the focus to the next one', async () => {

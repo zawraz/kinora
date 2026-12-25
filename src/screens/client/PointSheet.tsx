@@ -1,7 +1,7 @@
 import { useId, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SIDES, type Side } from '../../../convex/model/bodyFigure'
-import { isArrow, isOnFigure, movedPlace, roundedPlace, type BodyPlace } from '../../../convex/model/bodyPlaces'
+import { isArrow, isOnFigure, isSamePlace, movedPlace, roundedPlace, type BodyPlace } from '../../../convex/model/bodyPlaces'
 import { MAX_POINT_NOTE } from '../../../convex/model/bodyPoints'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
@@ -44,15 +44,17 @@ function useSides(first: Side) {
 const FIGURES = 'mx-auto flex w-fit gap-4 py-2'
 const HEIGHT = 'h-88'
 
-/** What differs from the point as it was when the form opened: something put back is not a change. */
-function withoutUnchanged({ place, note }: Partial<PointFields>, original: PointFields): Partial<PointFields> {
-  const isMoved =
-    place && (place.side !== original.place.side || place.x !== original.place.x || place.y !== original.place.y)
-  const isRewritten = note !== undefined && note.trim() !== original.note.trim()
+/** What differs from the point as it is: something put back is not a change. */
+function withoutUnchanged({ place, note }: Partial<PointFields>, point: PointFields): Partial<PointFields> {
+  const isMoved = place && !isSamePlace(place, point.place)
+  const isRewritten = note !== undefined && note.trim() !== point.note.trim()
   return { ...(isMoved && { place }), ...(isRewritten && { note }) }
 }
 
-/** The form for a new point, or for changing one, which can also be deleted there (`onRemove`). */
+/**
+ * The form for a new point, or for changing one, which can also be deleted there (`onRemove`). When the
+ * point changes elsewhere meanwhile, the form says so; what was changed in it stays, and the rest follows.
+ */
 export function PointSheet({
   point,
   number,
@@ -70,8 +72,11 @@ export function PointSheet({
   isGone?: boolean
   /** For a point that was not put where it should be yet. */
   startsOnFigure?: boolean
-  /** Gets only what was changed here, so that a change made elsewhere meanwhile stays. */
-  onSave: (changes: Partial<PointFields>) => Promise<unknown>
+  /**
+   * Gets only what was changed here, so that a change made elsewhere meanwhile stays, and the point as
+   * it was `seen` when that was saved.
+   */
+  onSave: (changes: Partial<PointFields>, seen: PointFields) => Promise<unknown>
   onRemove?: () => Promise<unknown>
   onClose: () => void
 }) {
@@ -79,6 +84,12 @@ export function PointSheet({
   const id = useId()
   const [original] = useState(point)
   const [changes, setChanges] = useState<Partial<PointFields>>({})
+  const [seen, setSeen] = useState(point)
+  if (!isSamePlace(point.place, seen.place) || point.note !== seen.note) {
+    setSeen(point)
+    // What was put back as it was follows the change too.
+    setChanges(withoutUnchanged(changes, seen))
+  }
   const { place, note } = { ...point, ...changes }
   const { isPhone, sides, setSide, choice } = useSides(place.side)
   const [said, setSaid] = useState('')
@@ -86,12 +97,16 @@ export function PointSheet({
   const close = useWhileHere(onClose)
   const { save, state, problem } = useSaving(
     async () => {
-      await onSave(withoutUnchanged(changes, original))
+      await onSave(withoutUnchanged(changes, point), { place: point.place, note: point.note })
       close()
     },
     (error) => pointProblem(error, t),
   )
   const failure = (isMissing ? t('points.empty') : problem) ?? (isGone ? t('points.left') : null)
+  const changedElsewhere = [
+    !isSamePlace(point.place, original.place) && t('points.changedPlace', { place: placeName(point.place, t) }),
+    point.note !== original.note && t('points.changedNote', { note: point.note }),
+  ].filter((change) => change !== false)
   // On a phone the note would bring up the keyboard, over the figure.
   const isFigureFirst = startsOnFigure || isPhone
 
@@ -174,6 +189,14 @@ export function PointSheet({
               />
             </div>
             <p>{t('points.move')}</p>
+            {/* While it is being saved, the change is the one made here. */}
+            {changedElsewhere.length > 0 && state !== 'saving' && (
+              <Alert>
+                <span className="whitespace-pre-wrap wrap-anywhere">
+                  {t('points.changed', { changes: changedElsewhere.join('. ') })}
+                </span>
+              </Alert>
+            )}
             {failure && <Alert>{failure}</Alert>}
             <SaveButtons state={state} onCancel={onClose} />
           </form>

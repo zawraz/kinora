@@ -78,7 +78,7 @@ export const en: Messages = {
     clientNameHint: 'Only you see this name; the client keeps their own.',
     deleteClient: 'Delete client',
     deleteArmed: 'Press again to delete',
-    deleteHint: 'The client leaves your list. They keep their account, plans, results, goals and public visits, and can join again with your link. Until then you can’t open your visits with them, including the private ones.',
+    deleteHint: 'The client leaves your list. They keep their account, plans, results, goals, weight, measurements, marked points and public visits, and can join again with your link. Until then you can’t open your visits with them, including the private ones.',
     move: 'Move: {{name}}',
     moveHint: 'Press space to pick up the card, the arrows to move it, space to put it down, or escape to cancel.',
     moving: 'Picked up {{name}}, place {{place}} of {{all}}.',
@@ -614,6 +614,10 @@ export const en: Messages = {
     empty: 'Write a note.',
     gone: 'This point has been deleted in the meantime.',
     left: 'This point has been taken off the map in the meantime.',
+    changed: 'Changed meanwhile. {{changes}}',
+    changedPlace: 'Place: {{place}}',
+    changedNote: 'Note: {{note}}',
+    justChanged: 'This point has just been changed. Check it and save again.',
     onSide: { front: '{{place}}, front', back: '{{place}}, back' },
     places: {
       right: {

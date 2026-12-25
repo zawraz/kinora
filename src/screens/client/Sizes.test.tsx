@@ -8,6 +8,7 @@ import type { Sizes } from '../../../convex/model/sizes'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { setLanguage } from '../../i18n'
 import { formatPastDay, today } from '../../lib/dates'
+import { goTo } from '../../lib/path'
 import { t } from '../../test/t'
 import { ClientMeasurements, Measurements } from './Measurements'
 
@@ -139,6 +140,20 @@ describe('the graph', () => {
     expect(chart()).toHaveAccessibleName(/Klatka/)
   })
 
+  it('leaves it out also after new ones were entered, for both', async () => {
+    for (const [address, show] of [['/measurements', asClient], ['/clients/u2/measurements', asCoach]] as const) {
+      at(`${address}/sizes`)
+      const { unmount } = render(show())
+      await userEvent.click(listed()[0]!)
+      await userEvent.click(button(address === '/measurements' ? t('sizes.measure') : 'Nowy wpis: Marek'))
+      expect(window.location.pathname).toBe(`${address}/measure`)
+      act(() => goTo(`${address}/sizes`))
+      expect(listed()[0]).toHaveAttribute('aria-pressed', 'false')
+      expect(chart()).not.toHaveAccessibleName(/Klatka/)
+      unmount()
+    }
+  })
+
   it('says the first day of what was measured first later than the others', async () => {
     backend.entries = [entry('4', ago(1), { chest: 105, calf: 38.5 }), entry('3', ago(7), { calf: 38 }), ...backend.entries.slice(1)]
     render(asClient())
@@ -254,6 +269,21 @@ describe('the entries', () => {
     expect(sheet().getByText(t('measurements.justChanged'))).toBeInTheDocument()
   })
 
+  it('say at once in the form when the other one deletes them, with what was seen last', async () => {
+    const { rerender } = render(asClient())
+    await userEvent.click(rows()[1]!)
+    type(field('arm'), '38')
+    backend.unlisted = entry('2', ago(20), { waist: 85.5, arm: 37 })
+    rerender(asClient())
+    backend.unlisted = null
+    backend.entries = backend.entries.toSpliced(1, 1)
+    rerender(asClient())
+    expect(sheet().getByRole('alert')).toHaveTextContent(t('measurements.gone'))
+    expect([field('arm'), field('waist')].map((input) => (input as HTMLInputElement).value)).toEqual(['38', '85.5'])
+    await act(() => setLanguage('en'))
+    expect(sheet().getByRole('alert')).toHaveTextContent('This entry has been deleted in the meantime.')
+  })
+
   // `act` would render between the steps that follow the answer; a browser doesn't.
   const answerWithoutAct = async (answer: () => void, said: string) => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false)
@@ -277,6 +307,8 @@ describe('the entries', () => {
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('sizes:remove', { id: '2' })
     backend.entries = backend.entries.toSpliced(1, 1)
     rerender(asClient())
+    // Deleted here, so not taken for a change made elsewhere.
+    expect(sheet().queryByText(t('measurements.gone'))).not.toBeInTheDocument()
     await answerWithoutAct(() => resolve(null), t('measurements.wasRemoved'))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(rows()[1]!.closest('li')).toHaveFocus()
@@ -356,6 +388,7 @@ describe('the cards', () => {
     await userEvent.click(save())
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('sizes:save', { clientId: id, date: now, sizes: { chest: 104, arm: 37.1 }, seen: null })
     await waitFor(() => expect(window.location.pathname).toBe('/measurements/sizes'))
+    expect(screen.getByText(`Zapisano: ${dayText(now)}.`)).toHaveAttribute('role', 'status')
   })
 
   it('go back and to any card with its pencil, from which "Next" leads on, and skipping forgets what was set', async () => {
@@ -372,7 +405,7 @@ describe('the cards', () => {
     // Not the last value again, which "Next" would then save as today's.
     expect(field()).toHaveValue(null)
     expect(next()).toBeDisabled()
-    expect(screen.getByRole('status')).toHaveTextContent(/^Pominięte$/)
+    expect(within(screen.getByRole('main')).getByRole('status')).toHaveTextContent(/^Pominięte$/)
     expect(screen.getByText(/^Ostatnio/)).toHaveTextContent('104,0 cm')
     type('103')
     await goOn()
@@ -424,6 +457,22 @@ describe('the cards', () => {
     at('/measurements/measure')
     render(asClient())
     expect(field()).toHaveValue(104)
+  })
+
+  it('say to a screen reader for which day they were saved, for the coach too, and not when it failed', async () => {
+    at('/clients/u2/measurements/measure')
+    render(asCoach())
+    await enter({ 0: '105' })
+    fireEvent.change(date(), { target: { value: ago(3) } })
+    backend.mutate.mockRejectedValueOnce(new Error('offline'))
+    await userEvent.click(save())
+    expect(screen.queryByText(/^Zapisano/)).not.toBeInTheDocument()
+    // The same element all along, or what comes into it would not be read out.
+    const said = screen.getAllByRole('status').find(({ textContent }) => textContent === '')!
+    await userEvent.click(save())
+    await waitFor(() => expect(window.location.pathname).toBe('/clients/u2/measurements/sizes'))
+    expect(said).toBeInTheDocument()
+    expect(said).toHaveTextContent(`Zapisano: ${dayText(ago(3))}.`)
   })
 
   it('refuse to save nothing, or what is no size', async () => {

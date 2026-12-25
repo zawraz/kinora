@@ -68,6 +68,7 @@ export function pointProblem(error: unknown, t: TFunction): string | null {
   const code = error instanceof ConvexError ? error.data?.code : undefined
   if (code === 'TOO_MANY_POINTS') return t('points.tooMany', { number: MAX_POINTS })
   if (code === 'POINT_NOT_FOUND') return t('points.gone')
+  if (code === 'POINT_CHANGED') return t('points.justChanged')
   if (code === 'POINT_EMPTY') return t('points.empty')
   return null
 }

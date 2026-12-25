@@ -1,6 +1,6 @@
 import { useMutation, usePaginatedQuery, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
-import { useState } from 'react'
+import { useState, type ComponentProps } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
@@ -33,12 +33,19 @@ export function Weight({
   clientId,
   viewer,
   firstName,
+  time,
+  onTime,
+  draft,
+  onDraft,
 }: {
   clientId: Id<'users'>
   viewer: Role
   /** The client's, as their coach calls them; null when unknown, or for the client. */
   firstName: string | null
-}) {
+  /** What the graph shows. */
+  time: GraphTime
+  onTime: (time: GraphTime) => void
+} & Pick<ComponentProps<typeof WeightForm>, 'draft' | 'onDraft'>) {
   const { t } = useTranslation()
   const isPhone = useIsPhone()
   const last = useQuery(api.weights.last, { clientId })
@@ -52,13 +59,15 @@ export function Weight({
       <WeightForm
         clientId={clientId}
         last={last}
+        draft={draft}
+        onDraft={onDraft}
         {...(viewer === 'coach' ? forCoach : { title: t('weights.yours'), hint: t('weights.hint') })}
       />
     </div>
   )
   const graph = (
     <div key="graph" className="min-w-0 lg:@min-[51.25rem]:col-start-1 lg:@min-[51.25rem]:row-span-2 lg:@min-[51.25rem]:row-start-1">
-      <WeightGraph clientId={clientId} hasAny={last !== null} />
+      <WeightGraph clientId={clientId} hasAny={last !== null} time={time} onTime={onTime} />
     </div>
   )
   return (
@@ -75,11 +84,20 @@ export function Weight({
 }
 
 /** The weight over the time chosen. A day without an entry has no dot, and the line goes straight on to the next one. */
-function WeightGraph({ clientId, hasAny }: { clientId: Id<'users'>; hasAny: boolean }) {
+function WeightGraph({
+  clientId,
+  hasAny,
+  time,
+  onTime,
+}: {
+  clientId: Id<'users'>
+  hasAny: boolean
+  time: GraphTime
+  onTime: (time: GraphTime) => void
+}) {
   const { t } = useTranslation()
   const language = currentLanguage()
   const now = useToday()
-  const [time, setTime] = useState<GraphTime>('month')
   const [hasChosen, setHasChosen] = useState(false)
   const graph = useKept(useQuery(api.weights.graph, { clientId, from: firstDayOf(time, now) }))
   const points = graph?.points ?? []
@@ -116,7 +134,7 @@ function WeightGraph({ clientId, hasAny }: { clientId: Id<'users'>; hasAny: bool
         options={GRAPH_TIMES.map((value) => ({ value, label: t(`weights.times.${value}`) }))}
         value={time}
         onChange={(value) => {
-          setTime(value)
+          onTime(value)
           setHasChosen(true)
         }}
         isTight

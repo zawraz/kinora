@@ -76,7 +76,7 @@ export const pl = {
     clientNameHint: 'Tę nazwę widzisz tylko Ty; klient zachowuje swoją.',
     deleteClient: 'Usuń klienta',
     deleteArmed: 'Naciśnij ponownie, aby usunąć',
-    deleteHint: 'Klient zniknie z Twojej listy. Zachowa konto, plany, wyniki, cele i publiczne wizyty i może dołączyć ponownie przez Twój link. Do tego czasu nie otworzysz swoich wizyt z tym klientem, także prywatnych.',
+    deleteHint: 'Klient zniknie z Twojej listy. Zachowa konto, plany, wyniki, cele, wagę, wymiary, zaznaczone punkty i publiczne wizyty i może dołączyć ponownie przez Twój link. Do tego czasu nie otworzysz swoich wizyt z tym klientem, także prywatnych.',
     move: 'Przenieś: {{name}}',
     moveHint: 'Naciśnij spację, aby podnieść kartę, strzałki, aby ją przenieść, spację, aby ją odłożyć, albo Escape, aby anulować.',
     moving: 'Podniesiono: {{name}}, miejsce {{place}} z {{all}}.',
@@ -608,6 +608,10 @@ export const pl = {
     empty: 'Napisz notatkę.',
     gone: 'Ten punkt został w międzyczasie usunięty.',
     left: 'Ten punkt w międzyczasie zniknął z mapy.',
+    changed: 'W międzyczasie zmieniono. {{changes}}',
+    changedPlace: 'Miejsce: {{place}}',
+    changedNote: 'Notatka: {{note}}',
+    justChanged: 'Ten punkt właśnie się zmienił. Sprawdź go i zapisz jeszcze raz.',
     onSide: { front: '{{place}}, przód', back: '{{place}}, tył' },
     places: {
       right: {

@@ -42,12 +42,15 @@ export function Measure({
   clientId,
   name,
   sizesPath,
+  onSaid,
 }: {
   clientId: Id<'users'>
   /** The client's, for their coach. */
   name?: string
   /** Where the measurements are shown, once these are saved. */
   sizesPath: string
+  /** Gets what has just happened, for a screen reader; said by the page, which stays when the cards are left. */
+  onSaid: (text: string) => void
 }) {
   const { t } = useTranslation()
   const language = currentLanguage()
@@ -85,8 +88,10 @@ export function Measure({
   const measured: Sizes = Object.fromEntries(MEASURES.flatMap((measure) => (sizes[measure] == null ? [] : [[measure, sizes[measure]]])))
   const { save, state, problem, forget } = useSaving(
     async () => {
+      onSaid('')
       await create({ clientId, date, sizes: measured, seen: taken ? { id: taken.id, sizes: taken.sizes } : null })
       if (drafts.get(clientId) === draft) drafts.delete(clientId)
+      onSaid(t('sizes.saved', { date: formatPastDay(date, now, language) }))
       leave()
     },
     (error) => sizesProblem(error, t),
