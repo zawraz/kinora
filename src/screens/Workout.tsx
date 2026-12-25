@@ -32,6 +32,7 @@ import {
 } from '../lib/progress'
 import { TRAINING_COLORS, TRAINING_TINTS } from '../lib/trainingColors'
 import { QUANTITY_ICONS } from '../lib/quantityIcons'
+import { useFit } from '../lib/useFit'
 import { useGuide } from '../lib/useGuide'
 import { useSaving } from '../lib/useSaving'
 import { aimRange, isOutside, startFrom, weightRange } from '../lib/targets'
@@ -143,9 +144,6 @@ const REPS: Scale = { step: 1, gap: 30, labelEvery: 1, longEvery: 5, min: 1, max
 const SECONDS: Scale = { step: 5, gap: 12, labelEvery: 30, longEvery: 30, midEvery: 15, min: 5, max: MAX_AMOUNT }
 const KG: Scale = { step: 0.5, gap: 12, labelEvery: 10, longEvery: 10, midEvery: 5, min: -MAX_KG, max: MAX_KG }
 
-/** A name longer than this takes two lines on a phone. */
-const LONG_NAME = 18
-
 /** The training as a deck: a card for each exercise, then the summary. */
 function Deck({ page, training, day }: { page: ClientPage; training: Training; day: string }) {
   const { t } = useTranslation()
@@ -164,20 +162,19 @@ function Deck({ page, training, day }: { page: ClientPage; training: Training; d
   return (
     // On an exercise the page is as tall as the window and never scrolls; the end can be longer.
     <main
-      data-card={exercise && (exercise.note || exercise.name.length > LONG_NAME ? 'full' : 'plain')}
-      className={`mx-auto flex w-full max-w-[100rem] flex-col gap-3 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:gap-8 md:px-12 md:py-6 ${exercise ? 'tiny:gap-2 tiny:pt-3 short:md:gap-4 short:md:py-4 tight:max-md:gap-2 tight:max-md:pt-2 tight:max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))] tight:md:gap-3 tight:md:py-3 h-[calc(100dvh-theme(--spacing-header)-var(--footer,0px))] flex-none overflow-hidden' : 'flex-1'}`}
+      className={`mx-auto flex w-full max-w-[100rem] flex-col gap-3 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:gap-8 md:px-12 md:py-6 ${exercise ? 'tiny:gap-2 tiny:pt-2 tiny:pb-[max(0.75rem,env(safe-area-inset-bottom))] short:md:gap-4 short:md:py-4 h-[calc(100dvh-theme(--spacing-header)-var(--footer,0px))] flex-none overflow-hidden' : 'flex-1'}`}
     >
       <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0 tight:max-md:[&_h1]:text-2xl tight:md:[&_h1]:text-4xl">
+        <div className="min-w-0 tiny:max-md:[&_h1]:text-2xl short:md:[&_h1]:text-5xl">
           <Title>{name}</Title>
           <p aria-live="polite" className={exercise ? 'sr-only' : 'pt-1 text-lg md:text-2xl'}>
             {exercise ? t('workout.exercise', { number: index + 1, all: exercises.length }) : t('workout.end')}
           </p>
           {exercise && (
-            <ProgressBar label={t('workout.progress')} done={finished} all={exercises.length} className="mt-2 md:mt-3 tight:mt-1.5" />
+            <ProgressBar label={t('workout.progress')} done={finished} all={exercises.length} className="mt-2 md:mt-3 tiny:mt-1.5" />
           )}
         </div>
-        <Button look="quiet" className="flex-none tight:max-md:min-h-11 tight:md:min-h-14" onClick={goBack}>
+        <Button look="quiet" className="flex-none tiny:max-md:min-h-11" onClick={goBack}>
           {t('client.back')}
         </Button>
       </div>
@@ -228,6 +225,7 @@ function Card({
 }) {
   const { t } = useTranslation()
   const formId = useId()
+  const { box: stack, card: front } = useFit<HTMLDivElement, HTMLElement>()
   const [isOpen, setIsOpen] = useState(false)
   const [isHelping, setIsHelping] = useState(false)
   const guide = useGuide(exercise)
@@ -273,9 +271,9 @@ function Card({
   const check = useCallback(() => setIsFilled(form.current?.checkValidity() ?? false), [])
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 md:gap-4 tight:gap-2.5">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 md:gap-4 tiny:gap-2.5">
       {/* As tall as the screen allows, down to the buttons. */}
-      <div className="flex min-h-0 flex-1 flex-col motion-safe:animate-card">
+      <div ref={stack} className="flex min-h-0 flex-1 flex-col motion-safe:animate-card">
         {under.map((each, place) => {
           const inset = ['mx-2', 'mx-4', 'mx-6'][under.length - 1 - place]
           const isNear = place === under.length - 1
@@ -284,16 +282,17 @@ function Card({
             <Peek
               key={each.id}
               name={nameOf(each, t)}
-              className={`${inset} ${place > 0 ? '-mt-3' : ''} ${isNear ? 'tiny:mt-0 tight:mt-0 short:in-data-[card=full]:mt-0 [@media(max-height:660px)]:hidden' : 'tiny:hidden tight:hidden short:in-data-[card=full]:hidden'} ${tint}`}
+              className={`${inset} ${place > 0 ? '-mt-3' : ''} ${isNear ? 'in-data-[fit~=near]:mt-0 alone:hidden' : 'in-data-[fit~=near]:hidden'} ${tint}`}
             />
           )
         })}
         <article
+          ref={front}
           // Only on a very short screen does the card scroll inside, never the page.
-          className={`relative flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto slab p-4 pb-2.5 short:gap-2 short:p-3 md:gap-3 md:p-6 short:md:gap-2.5 short:md:px-6 short:md:py-4 tight:max-md:gap-1.5 tight:max-md:px-2.5 tight:max-md:py-2 tight:md:gap-2 tight:md:px-6 tight:md:py-3 ${under.length > 0 ? '-mt-3 [@media(max-height:660px)]:mt-0' : ''} ${TRAINING_COLORS[color]}`}
+          className={`relative flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto slab p-4 pb-2.5 short:gap-2 short:p-3 md:gap-3 md:p-6 short:md:gap-2.5 short:md:px-6 short:md:py-4 tight:max-md:gap-1.5 tight:max-md:px-2.5 tight:max-md:py-2 tight:md:gap-2 tight:md:px-6 tight:md:py-3 alone:max-md:gap-1 ${under.length > 0 ? '-mt-3 alone:mt-0' : ''} ${TRAINING_COLORS[color]}`}
         >
           <div className="flex items-start justify-between gap-1 md:gap-3">
-            <div className="min-w-0 text-2xl leading-tight md:text-4xl short:md:text-3xl tight:max-md:text-xl tight:max-md:leading-6 tight:md:text-3xl">
+            <div className="min-w-0 text-2xl leading-tight md:text-4xl short:md:text-3xl tight:max-md:text-xl tight:max-md:leading-6 tight:md:text-3xl alone:max-md:text-lg alone:max-md:leading-5.5 alone:md:text-2xl alone:md:leading-7">
               <h2 className="inline font-extrabold tracking-tight wrap-anywhere">{nameOf(exercise, t)}</h2>
               {guide && (
                 <QuestionMark
@@ -336,7 +335,7 @@ function Card({
                     : set
                       ? 'border-2 border-ink bg-ink text-white'
                       : 'border-2 border-ink bg-white'
-                  const box = `relative flex min-h-12 w-full items-center justify-center gap-1 rounded-2xl px-1 text-center font-bold md:min-h-14 md:text-xl short:min-h-10 tiny:min-h-9 short:md:text-lg tight:min-h-9 tight:md:min-h-11 tight:md:text-lg tight:max-md:text-[0.9375rem] ${look}`
+                  const box = `relative flex min-h-12 w-full items-center justify-center gap-1 rounded-2xl px-1 text-center font-bold md:min-h-14 md:text-xl short:min-h-10 short:md:text-lg tight:min-h-9 tight:md:min-h-11 tight:md:text-lg tight:max-md:text-[0.9375rem] ${look}`
                   // A saved set opens to be corrected; the next one goes back to it.
                   const opens = set ? position : position === done.length && editing !== null ? null : undefined
                   return (
@@ -412,7 +411,7 @@ function Card({
                       onChange={check}
                     />
                   </div>
-                  <p aria-live="polite" className={`pt-2 text-sm md:pt-3 md:text-lg ${isFilled ? 'sr-only' : ''} short:sr-only tight:sr-only`}>
+                  <p aria-live="polite" className={`pt-2 text-sm md:pt-3 md:text-lg ${isFilled ? 'sr-only' : ''} in-data-[fit~=brief]:sr-only`}>
                     {isFilled ? t('workout.noWeight') : t('workout.fillSet')}
                   </p>
                   <EffortRating key={`rating:${place}:${done.length}`} name="rir" exercise={exercise} start={fixing?.rir} />
@@ -424,7 +423,7 @@ function Card({
       </div>
       {state === 'failed' && <Alert>{t('client.failed')}</Alert>}
       {/* Within reach of the thumb however long the card is. */}
-      <div className="flex flex-none gap-3 tight:max-md:[&>button]:min-h-12 tight:md:[&>button]:min-h-14">
+      <div className="flex flex-none gap-3 tiny:max-md:[&>button]:min-h-12 short:md:[&>button]:min-h-14">
         {index > 0 && (
           <Button look="quiet" aria-label={t('workout.previous')} className="flex-none px-4!" onClick={() => onGo(index - 1)}>
             <ChevronLeft aria-hidden className="size-6" />

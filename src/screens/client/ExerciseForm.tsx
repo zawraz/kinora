@@ -68,7 +68,7 @@ export function ExerciseForm({
       }}
     >
       <div
-        className={`grid grid-cols-2 items-end gap-4 ${isEffortShown ? 'md:grid-cols-[minmax(5.5rem,1fr)_2fr_2fr_2fr_3fr]' : 'md:grid-cols-[1fr_2fr_2fr_3fr]'}`}
+        className={`grid grid-cols-2 items-end gap-4 ${isEffortShown ? 'md:grid-cols-[minmax(4.5rem,1fr)_2fr_2.5fr_2fr_2.5fr]' : 'md:grid-cols-[1fr_2fr_2fr_3fr]'}`}
       >
         <Field
           label={t('client.sets')}

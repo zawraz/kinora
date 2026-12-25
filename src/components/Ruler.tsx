@@ -164,7 +164,7 @@ export function Ruler({
           placeholder="–"
           value={text}
           onChange={(event) => enter(event.target.value)}
-          className={`h-11 w-24 in-data-card:h-10 border-0 border-b-3 border-dashed border-ink bg-transparent px-0 text-center text-2xl font-extrabold md:h-13 md:w-22 md:text-[1.75rem] short:h-10 short:text-2xl tiny:h-8 tiny:text-xl tight:h-7.5 tight:text-xl [appearance:textfield] placeholder:text-ink/50 [&::-webkit-inner-spin-button]:appearance-none ${FOCUS}`}
+          className={`h-11 w-24 in-data-fit:max-md:h-10 border-0 border-b-3 border-dashed border-ink bg-transparent px-0 text-center text-2xl font-extrabold md:h-13 md:w-22 md:text-[1.75rem] short:h-10 short:text-2xl tiny:h-8 tiny:text-xl tight:h-7.5 tight:text-xl [appearance:textfield] placeholder:text-ink/50 [&::-webkit-inner-spin-button]:appearance-none ${FOCUS}`}
         />
         <span aria-hidden className="pb-1.5 text-lg leading-7 font-semibold md:pb-2.5 short:pb-1.5 tiny:pb-0.5 tight:pb-0 tight:max-md:text-base">
           {unit}
@@ -183,7 +183,7 @@ export function Ruler({
         onPointerUp={up}
         onPointerCancel={up}
         onKeyDown={key}
-        className={`relative h-16 cursor-ew-resize tiny:h-15 tight:max-md:h-12.5 touch-none overflow-hidden border-3 border-ink bg-white select-none ${FOCUS}`}
+        className={`relative h-16 cursor-ew-resize tiny:h-15 tight:max-md:h-12.5 alone:max-md:h-12 touch-none overflow-hidden border-3 border-ink bg-white select-none ${FOCUS}`}
       >
         {marks.map((mark) => {
           const isLabel = isEvery(mark, scale.labelEvery)

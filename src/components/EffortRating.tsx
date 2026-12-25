@@ -33,7 +33,7 @@ export function EffortRating({
       role="group"
       aria-labelledby={`${id}-name`}
       aria-describedby={target && `${id}-target`}
-      className="flex flex-col gap-1.5 pt-2 md:pt-5 short:gap-1 short:md:pt-3 tiny:pt-1 tight:gap-0.5 tight:max-md:pt-1 tight:md:pt-2"
+      className="flex flex-col gap-1.5 pt-2 md:pt-5 short:gap-1 short:md:pt-3 tight:gap-0.5 tight:max-md:pt-1 tight:md:pt-2"
     >
       {input}
       <p className="flex items-baseline justify-between gap-3 leading-6 md:text-lg md:leading-7 short:leading-5 tight:leading-4.5 tight:md:leading-6">
@@ -59,7 +59,7 @@ export function EffortRating({
             type="button"
             aria-pressed={each === rir}
             onClick={() => setRir(each === rir ? undefined : each)}
-            className="min-h-11 min-w-0 flex-1 cursor-pointer border-2 border-ink bg-white font-bold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action aria-pressed:bg-signal md:min-h-14 md:text-xl short:md:min-h-11 tiny:min-h-9 tight:min-h-9 tight:md:min-h-10"
+            className="min-h-11 min-w-0 flex-1 cursor-pointer border-2 border-ink bg-white font-bold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action aria-pressed:bg-signal md:min-h-14 md:text-xl short:md:min-h-11 tight:min-h-9 tight:md:min-h-10"
           >
             {formatRating(each, scale, language)}
           </button>
