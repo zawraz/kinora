@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 
 /** The item the focus was on, and its place in the list. */
 type Watched = { id: string; place: number; isLeaving: boolean; on: string; isDone?: boolean }
@@ -13,9 +13,10 @@ type Watched = { id: string; place: number; isLeaving: boolean; on: string; isDo
  *   the focus stays on its button with `data-opener`, or on what else `on` selects in it, such as a
  *   box that moved the item. When the item is gone, it is as with `leave`.
  *
- * Neither takes the focus from where it has moved on to.
+ * Neither takes the focus from where it has moved on to. For a list that is not shown at all without
+ * items, `elsewhere` is what gets the focus then, in place of `rest`.
  */
-export function useFocusAfterLeaving<Rest extends HTMLElement>() {
+export function useFocusAfterLeaving<Rest extends HTMLElement>(elsewhere?: RefObject<HTMLElement | null>) {
   const list = useRef<HTMLUListElement>(null)
   const rest = useRef<Rest>(null)
   const watched = useRef<Watched | null>(null)
@@ -63,7 +64,7 @@ export function useFocusAfterLeaving<Rest extends HTMLElement>() {
     const items = list.current?.children
     const near = item
       ? (item.querySelector(on) ?? item)
-      : (items?.[place] ?? items?.[items.length - 1] ?? rest.current)
+      : (items?.[place] ?? items?.[items.length - 1] ?? rest.current ?? elsewhere?.current)
     ;(near as HTMLElement | null)?.focus({ preventScroll: true })
   })
 

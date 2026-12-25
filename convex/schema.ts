@@ -2,6 +2,7 @@ import { defineSchema, defineTable } from 'convex/server'
 import { v } from 'convex/values'
 import { vBillingPlanId } from './model/billingPlans'
 import { vStoredBodyPart } from './model/bodyParts'
+import { vBodyPlace } from './model/bodyPlaces'
 import { vCycle } from './model/cycles'
 import { vLibraryFields } from './model/library'
 import { vOwnFields } from './model/ownExercises'
@@ -270,6 +271,19 @@ export default defineSchema({
   })
     .index('by_coachId_and_clientId_and_date', ['coachId', 'clientId', 'date'])
     .index('by_clientId_and_isPublic_and_date', ['clientId', 'isPublic', 'date']),
+
+  // Points on a client's body map, such as where something hurts. They are the client's: the client and
+  // whoever coaches them now both see and change all of them. When one was added is its `_creationTime`.
+  bodyPoints: defineTable({
+    clientId: v.id('users'),
+    /** Where it is; its name is worked out from it, by `spotOf` in model/bodyPlaces.ts. */
+    place: vBodyPlace,
+    note: v.string(),
+    /** Who added it. It stays when someone else changes the point. */
+    authorId: v.id('users'),
+    /** When it stopped being current, in milliseconds, which sorts the earlier ones; missing on current ones. */
+    closedAt: v.optional(v.number()),
+  }).index('by_clientId_and_closedAt', ['clientId', 'closedAt']),
 
   // A coach's notebook: things to do, about nobody in particular. Only the coach who wrote them ever
   // gets them. `tickedAt` is when it was ticked off, which sorts those; missing on open ones.

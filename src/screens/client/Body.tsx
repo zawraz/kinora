@@ -5,17 +5,20 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
 import type { BodyPart } from '../../../convex/model/bodyParts'
+import type { Role } from '../../../convex/model/roles'
 import { Block } from '../../components/Block'
 import { BodyMap, BodyMapLegend } from '../../components/BodyMap'
 import { Choice } from '../../components/Choice'
+import { MapLayout } from '../../components/MapLayout'
 import { Message } from '../../components/Message'
 import { Page, PageHeader } from '../../components/Page'
 import { Said } from '../../components/Said'
 import { levelOf, setsInWords } from '../../lib/bodyMap'
 import { weekStart } from '../../lib/dates'
-import { goBack } from '../../lib/path'
+import { BODY, clientPath, goBack, goTo, POINTS, showsPoints, usePath } from '../../lib/path'
 import { useKept } from '../../lib/useKept'
 import { useToday } from '../../lib/useToday'
+import { BodyPoints } from './BodyPoints'
 import { ClientHeader } from './ClientHeader'
 import { ClientNotFound } from './ClientNotFound'
 
@@ -23,16 +26,16 @@ type Sets = NonNullable<FunctionReturnType<typeof api.body.sets>>
 type Time = Sets['time']
 type PartSets = NonNullable<Sets['bodyParts']>[number]
 
-/** A client's body map for their coach, with what is behind its colours. */
+/** A client's body map for their coach, with what is behind its colours, and the points marked on it. */
 export function ClientBody({ clientId }: { clientId: string }) {
   const { t } = useTranslation()
-  const { sets, setTime } = useSets(clientId)
-  if (sets === undefined) return <Message>{t('backend.connecting')}</Message>
-  if (sets === null) return <ClientNotFound onBack={goBack} />
+  const { about, content } = useBody(clientId, 'coach', clientPath(clientId, 'body'))
+  if (about === undefined) return <Message>{t('backend.connecting')}</Message>
+  if (about === null) return <ClientNotFound onBack={goBack} />
   return (
     <Page>
-      <ClientHeader name={t('body.title')} text={sets.name ?? t('home.noName')} onBack={goBack} />
-      <BodySets sets={sets} onTime={setTime} />
+      <ClientHeader name={t('body.title')} text={about.name ?? t('home.noName')} onBack={goBack} />
+      {content}
     </Page>
   )
 }
@@ -40,21 +43,52 @@ export function ClientBody({ clientId }: { clientId: string }) {
 /** The client's own. */
 export function Body({ clientId }: { clientId: Id<'users'> }) {
   const { t } = useTranslation()
-  const { sets, setTime } = useSets(clientId)
-  if (!sets) return <Message>{t('backend.connecting')}</Message>
+  const { about, content } = useBody(clientId, 'client', BODY)
+  if (!about) return <Message>{t('backend.connecting')}</Message>
   return (
     <Page>
       <PageHeader title={t('body.title')} />
-      <BodySets sets={sets} onTime={setTime} />
+      {content}
     </Page>
   )
 }
 
+const VIEWS = ['sets', 'points'] as const
+
+/**
+ * What is below the header: the switch, and the sets or the points, whichever the address says, so
+ * that going back and reloading return to it. `about` is whose they are; null for no client of the viewer.
+ */
+function useBody(clientId: string, viewer: Role, address: string) {
+  const { t } = useTranslation()
+  const shown = showsPoints(usePath()) ? 'points' : 'sets'
+  const { sets, setTime } = useSets(clientId, shown === 'sets')
+  const points = useKept(useQuery(api.bodyPoints.ofClient, shown === 'points' ? { clientId } : 'skip'))
+  const answer = shown === 'points' ? points : sets
+  const content = (
+    <>
+      <Choice
+        label={t('points.shown')}
+        options={VIEWS.map((value) => ({ value, label: t(`points.views.${value}`) }))}
+        value={shown}
+        // Not a step of its own for "Back", which leaves the page.
+        onChange={(view) => goTo(view === 'points' ? address + POINTS : address, { replace: true })}
+      />
+      {!answer && <p role="status">{t('backend.connecting')}</p>}
+      {shown === 'sets' && sets && <BodySets sets={sets} onTime={setTime} />}
+      {shown === 'points' && points && <BodyPoints points={points} viewer={viewer} />}
+    </>
+  )
+  // The header stays while what was switched to loads.
+  return { about: answer === undefined ? (sets ?? points ?? undefined) : answer, content }
+}
+
 /** The sets over the time chosen last. Until they come, those shown stay, with their own time marked. */
-function useSets(clientId: string) {
+function useSets(clientId: string, isShown: boolean) {
   const week = weekStart(useToday())
   const [time, setTime] = useState<Time>('week')
-  return { sets: useKept(useQuery(api.body.sets, { clientId, weekStart: week, time })), setTime }
+  const args = { clientId, weekStart: week, time }
+  return { sets: useKept(useQuery(api.body.sets, isShown ? args : 'skip')), setTime }
 }
 
 /** The map, the part chosen on it, and every part as buttons, which is also the keyboard's way to them. */
@@ -84,53 +118,58 @@ function BodySets({ sets: { time, hasCycle, bodyParts }, onTime }: { sets: Sets;
   }
 
   return (
-    <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-10">
+    <>
       <Said text={said} />
-      <section className="flex min-w-0 flex-col gap-4 slab bg-panel p-4 md:p-5 lg:flex-1">
-        <Choice
-          label={t('body.time')}
-          options={times.map((value) => ({ value, label: t(`body.times.${value}`) }))}
-          value={time}
-          onChange={onTime}
-        />
-        {bodyParts ? (
+      <MapLayout
+        map={
           <>
-            <SetsMap time={time} bodyParts={bodyParts} chosen={chosen} onChoose={choose} />
-            <BodyMapLegend title={t('client.legend')} />
-            <p className="text-center">{t('body.hint')}</p>
+            <Choice
+              label={t('body.time')}
+              options={times.map((value) => ({ value, label: t(`body.times.${value}`) }))}
+              value={time}
+              onChange={onTime}
+            />
+            {bodyParts ? (
+              <>
+                <SetsMap time={time} bodyParts={bodyParts} chosen={chosen} onChoose={choose} />
+                <BodyMapLegend title={t('client.legend')} />
+                <p className="text-center">{t('body.hint')}</p>
+              </>
+            ) : (
+              <p className="text-lg">{t('body.tooMuch')}</p>
+            )}
           </>
-        ) : (
-          <p className="text-lg">{t('body.tooMuch')}</p>
+        }
+      >
+        {bodyParts && (
+          <>
+            {shown ? (
+              <PartCard of={shown} />
+            ) : (
+              <Block title={t('body.none')}>
+                <p>{t('body.noneText')}</p>
+              </Block>
+            )}
+            <section className="flex flex-col gap-3">
+              <h2 className="text-xl font-extrabold md:text-2xl">{t('body.every')}</h2>
+              <div className="flex flex-wrap gap-2">
+                {sorted.map(({ part, sets }) => (
+                  <button
+                    key={part}
+                    type="button"
+                    aria-pressed={part === chosen}
+                    onClick={() => choose(part)}
+                    className="min-h-11 cursor-pointer rounded-xl bg-quiet px-4 font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action aria-pressed:bg-action aria-pressed:text-white"
+                  >
+                    {t(`bodyParts.${part}`)}: {sets}
+                  </button>
+                ))}
+              </div>
+            </section>
+          </>
         )}
-      </section>
-      {bodyParts && (
-        <div className="flex min-w-0 flex-col gap-6 lg:w-88 lg:flex-none">
-          {shown ? (
-            <PartCard of={shown} />
-          ) : (
-            <Block title={t('body.none')}>
-              <p>{t('body.noneText')}</p>
-            </Block>
-          )}
-          <section className="flex flex-col gap-3">
-            <h2 className="text-xl font-extrabold md:text-2xl">{t('body.every')}</h2>
-            <div className="flex flex-wrap gap-2">
-              {sorted.map(({ part, sets }) => (
-                <button
-                  key={part}
-                  type="button"
-                  aria-pressed={part === chosen}
-                  onClick={() => choose(part)}
-                  className="min-h-11 cursor-pointer rounded-xl bg-quiet px-4 font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action aria-pressed:bg-action aria-pressed:text-white"
-                >
-                  {t(`bodyParts.${part}`)}: {sets}
-                </button>
-              ))}
-            </div>
-          </section>
-        </div>
-      )}
-    </div>
+      </MapLayout>
+    </>
   )
 }
 
@@ -159,7 +198,7 @@ function SetsMap({
         label={label}
         fillOf={(part) => (part === chosen ? 'fill-action' : levelOf(setsOf.get(part) ?? 0))}
         onToggle={onChoose}
-        className="h-80 max-[22rem]:h-64 md:h-120"
+        className="h-80 max-[22rem]:h-64 md:@min-[28rem]:h-120"
       />
     </div>
   )

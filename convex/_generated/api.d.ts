@@ -11,6 +11,7 @@
 import type * as auth from "../auth.js";
 import type * as billing from "../billing.js";
 import type * as body from "../body.js";
+import type * as bodyPoints from "../bodyPoints.js";
 import type * as coachings from "../coachings.js";
 import type * as comments from "../comments.js";
 import type * as exercises from "../exercises.js";
@@ -21,7 +22,10 @@ import type * as library from "../library.js";
 import type * as model_admins from "../model/admins.js";
 import type * as model_billing from "../model/billing.js";
 import type * as model_billingPlans from "../model/billingPlans.js";
+import type * as model_bodyFigure from "../model/bodyFigure.js";
 import type * as model_bodyParts from "../model/bodyParts.js";
+import type * as model_bodyPlaces from "../model/bodyPlaces.js";
+import type * as model_bodyPoints from "../model/bodyPoints.js";
 import type * as model_bodySets from "../model/bodySets.js";
 import type * as model_coachings from "../model/coachings.js";
 import type * as model_comments from "../model/comments.js";
@@ -68,6 +72,7 @@ declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   billing: typeof billing;
   body: typeof body;
+  bodyPoints: typeof bodyPoints;
   coachings: typeof coachings;
   comments: typeof comments;
   exercises: typeof exercises;
@@ -78,7 +83,10 @@ declare const fullApi: ApiFromModules<{
   "model/admins": typeof model_admins;
   "model/billing": typeof model_billing;
   "model/billingPlans": typeof model_billingPlans;
+  "model/bodyFigure": typeof model_bodyFigure;
   "model/bodyParts": typeof model_bodyParts;
+  "model/bodyPlaces": typeof model_bodyPlaces;
+  "model/bodyPoints": typeof model_bodyPoints;
   "model/bodySets": typeof model_bodySets;
   "model/coachings": typeof model_coachings;
   "model/comments": typeof model_comments;

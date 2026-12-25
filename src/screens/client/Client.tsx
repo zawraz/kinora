@@ -71,6 +71,7 @@ function About({ clientId, week }: { clientId: string; week: string }) {
   const { t } = useTranslation()
   const worse = useQuery(api.reports.newest, { clientId, weekStart: week })?.worse.length ?? 0
   const remarks = useQuery(api.comments.currentCount, { clientId }) ?? { new: 0, current: 0 }
+  const points = useQuery(api.bodyPoints.currentCount, { clientId }) ?? 0
   const remarksBadge =
     remarks.new > 0 ? (
       <Badge
@@ -107,7 +108,12 @@ function About({ clientId, week }: { clientId: string; week: string }) {
           isUrgent={remarks.new > 0}
           onOpen={() => goTo(clientPath(clientId, 'remarks'))}
         />
-        <WayIn icon={PersonStanding} title={t('body.title')} onOpen={() => goTo(clientPath(clientId, 'body'))} />
+        <WayIn
+          icon={PersonStanding}
+          title={t('body.title')}
+          fact={points > 0 ? t('points.count', { count: points }) : undefined}
+          onOpen={() => goTo(clientPath(clientId, 'body'))}
+        />
       </WaysIn>
     </section>
   )

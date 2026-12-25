@@ -33,6 +33,16 @@ export const formatFullDay = (day: string, language: Language) =>
 export const formatPastDay = (day: string, today: string, language: Language) =>
   day > addDays(today, -365) ? formatter(language, { month: 'long' }).format(toDate(day)) : formatFullDay(day, language)
 
+/** The same for the days from one to another, such as "12–16 listopada"; one day alone when they are the same. */
+export const formatPastDays = (from: string, to: string, today: string, language: Language) =>
+  formatter(language, { month: 'long', ...(from > addDays(today, -365) ? {} : { year: 'numeric' }) }).formatRange(
+    toDate(from),
+    toDate(to),
+  )
+
+/** The day of a moment in milliseconds, where the person is. */
+export const dayOf = (time: number) => today(new Date(time))
+
 /** A moment in milliseconds, in the person's own time zone, such as "21 grudnia 18:05". */
 export const formatMoment = (time: number, language: Language) =>
   new Intl.DateTimeFormat(language, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(time)

@@ -70,8 +70,9 @@ export async function hasCycle(ctx: QueryCtx, clientId: Id<'users'>): Promise<bo
 
 /** What has to be left of Convex's limits to read on: more than the next few reads and the rest of the query need. */
 const SPARE = { bytesRead: 1024 * 1024, documentsRead: 1000, databaseQueries: 100 }
-const DOCUMENTS_AT_ONCE = 100
-const LOOKUPS_AT_ONCE = 20
+// Each lookup may read as many documents before it checks again, so together they must stay well within the spare.
+const DOCUMENTS_AT_ONCE = 50
+const LOOKUPS_AT_ONCE = 5
 
 class TooMuch extends Error {}
 

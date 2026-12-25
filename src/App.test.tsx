@@ -832,7 +832,24 @@ describe('the body page', () => {
     render(<App online />)
     await userEvent.click(screen.getByRole('button', { name: t('body.title') }))
     expect(window.location.pathname).toBe('/body')
+    await userEvent.click(screen.getByRole('button', { name: t('points.views.points') }))
+    expect(window.location.pathname).toBe('/body/points')
     expect(screen.getByRole('heading', { level: 1, name: t('body.title') })).toBeInTheDocument()
+  })
+
+  it('has the number of current points on the way in, for both, and nothing without any', () => {
+    for (const role of ['client', 'coach'] as const) {
+      signedInAs(role)
+      backend.queries['coachings:coach'] = { name: 'Jan' }
+      backend.queries['trainings:ofClient'] = { ...(backend.queries['trainings:ofClient'] as object), viewer: role }
+      window.history.replaceState(null, '', role === 'coach' ? '/clients/u2' : '/')
+      for (const [count, name] of [[3, 'Ciało 3 punkty'], [1, 'Ciało 1 punkt'], [0, 'Ciało']] as const) {
+        backend.queries['bodyPoints:currentCount'] = count
+        const { unmount } = render(<App online />)
+        expect(screen.getByRole('button', { name: /^Ciało/ }).textContent).toBe(name.replace('Ciało ', 'Ciało'))
+        unmount()
+      }
+    }
   })
 
   it('opens from About for the coach, which stays marked', async () => {

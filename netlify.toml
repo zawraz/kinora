@@ -87,6 +87,11 @@
   status = 200
 
 [[redirects]]
+  from = "/body/*"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
   from = "/join/*"
   to = "/index.html"
   status = 200

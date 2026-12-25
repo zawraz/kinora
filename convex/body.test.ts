@@ -229,6 +229,7 @@ describe('what one query can read', () => {
     ['results', { documentsRead: 1500 }, { trainings: 1, exercises: 1, rounds: 600 }],
     ['text', { bytesRead: 1.5 * 1024 * 1024 }, { trainings: 20, exercises: 20, note: 'x'.repeat(1500) }],
     ['trainings', { databaseQueries: 200 }, { trainings: 110, exercises: 1 }],
+    ['exercises in a training', { documentsRead: 3500 }, { trainings: 40, exercises: 99 }],
     ['own exercises', { databaseQueries: 200 }, { trainings: 10, exercises: 20, owns: 200 }],
   ] as const)('gives no number rather than a wrong one with too many %s', async (_, limits, plan) => {
     const all = await setup(limits)

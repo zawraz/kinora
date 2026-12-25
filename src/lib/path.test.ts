@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clientPath, openedClient } from './path'
+import { BODY, clientPath, openedClient, POINTS, showsPoints } from './path'
 
 describe('the addresses of a client', () => {
   it('open About without a page, and each page by its own', () => {
@@ -9,6 +9,14 @@ describe('the addresses of a client', () => {
       expect(clientPath('u2', page)).toBe(`/clients/u2/${page}`)
       expect(openedClient(`/clients/u2/${page}`)).toEqual({ id: 'u2', page })
     }
+  })
+
+  it('of the body map also say whether it shows the points', () => {
+    for (const path of [BODY, clientPath('u2', 'body')]) {
+      expect(showsPoints(path)).toBe(false)
+      expect(showsPoints(path + POINTS)).toBe(true)
+    }
+    expect(openedClient(clientPath('u2', 'body') + POINTS)).toEqual({ id: 'u2', page: 'body' })
   })
 
   it('open About when the page is unknown, and nothing without a client', () => {
