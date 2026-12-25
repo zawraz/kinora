@@ -76,7 +76,7 @@ export const pl = {
     clientNameHint: 'Tę nazwę widzisz tylko Ty; klient zachowuje swoją.',
     deleteClient: 'Usuń klienta',
     deleteArmed: 'Naciśnij ponownie, aby usunąć',
-    deleteHint: 'Klient zniknie z Twojej listy. Zachowa konto, plany, wyniki, cele i publiczne wizyty i może dołączyć ponownie przez Twój link. Do tego czasu nie otworzysz swoich wizyt z tym klientem, także prywatnych.',
+    deleteHint: 'Klient zniknie z Twojej listy. Zachowa konto, plany, wyniki, cele, wagę, wymiary, zaznaczone punkty i publiczne wizyty i może dołączyć ponownie przez Twój link. Do tego czasu nie otworzysz swoich wizyt z tym klientem, także prywatnych.',
     move: 'Przenieś: {{name}}',
     moveHint: 'Naciśnij spację, aby podnieść kartę, strzałki, aby ją przenieść, spację, aby ją odłożyć, albo Escape, aby anulować.',
     moving: 'Podniesiono: {{name}}, miejsce {{place}} z {{all}}.',
