@@ -96,7 +96,7 @@ export function SectionCard({
                 <p aria-hidden className="font-semibold md:text-lg tight:max-md:text-sm">
                   {t('endurance.howDidItGo')}
                 </p>
-                <RulerForm form={form} className="grid gap-4 md:grid-cols-3 md:gap-8 short:gap-1 tight:max-md:gap-0">
+                <RulerForm key={step} form={form} className="grid gap-4 md:grid-cols-3 md:gap-8 short:gap-1 tight:max-md:gap-0">
                   <DoneRulers planned={parts} start={numbers} last={last} paces={paces} onChange={change} />
                 </RulerForm>
               </div>

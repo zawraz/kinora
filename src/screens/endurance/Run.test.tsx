@@ -113,6 +113,26 @@ describe('an endurance training of the client', () => {
     expect(window.location.pathname).toBe('/goals')
   })
 
+  it('starts the next round empty, also when that comes before the answer', async () => {
+    let answer = (_: object) => {}
+    backend.mutate.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    const { rerender, unmount } = run()
+    const pulse = () => screen.getByRole('spinbutton', { name: t('endurance.totals.pulse') })
+    await userEvent.type(pulse(), '150')
+    await userEvent.click(button(t('endurance.markDone')))
+    backend.page = { ...(backend.page as object), current: '2', shown: '2' }
+    rerender(<Workout id="t1" clientId={'u2' as Id<'users'>} />)
+    expect(pulse()).toHaveValue(null)
+    await act(async () => answer({ isCompleted: true, isGone: false }))
+    expect(window.location.pathname).toBe('/')
+    unmount()
+    run({}, { current: '2', shown: '2' })
+    expect(pulse()).toHaveValue(null)
+    await userEvent.click(button(t('endurance.markDone')))
+    expect(backend.mutate.mock.calls[1][1]).toMatchObject({ step: '2', done: { planned: PARTS } })
+    expect(backend.mutate.mock.calls[1][1].done.pulse).toBeUndefined()
+  })
+
   it('is not marked as done with a number that can’t be true', async () => {
     run()
     const pulse = screen.getByRole('spinbutton', { name: t('endurance.totals.pulse') })

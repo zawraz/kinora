@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { Done } from '../../convex/model/endurance'
 
 /** The numbers of a whole endurance training, as the client enters them without the timer. */
@@ -10,16 +10,22 @@ const keyOf = (trainingId: string, step: string | null) => `${trainingId}:${step
 
 export const forgetDoneDraft = (trainingId: string, step: string | null) => drafts.delete(keyOf(trainingId, step))
 
-/** Those numbers, starting with what is saved already, or else with what was entered before. */
+/**
+ * Those numbers, starting with what is saved already, or else with what was entered before. They belong to
+ * their step: when the client gets to the next one, it starts with its own.
+ */
 export function useDoneDraft(trainingId: string, step: string | null, done: Numbers | null) {
   const key = keyOf(trainingId, step)
-  const [numbers, setNumbers] = useState<Numbers>(() => {
+  const start = () => {
     const { meters, seconds, pulse } = done ?? drafts.get(key) ?? {}
-    return { meters, seconds, pulse }
-  })
-  const isSaved = done !== null
-  useEffect(() => {
-    if (!isSaved) drafts.set(key, numbers)
-  }, [key, numbers, isSaved])
-  return { numbers, change: (fields: Numbers) => setNumbers((before) => ({ ...before, ...fields })) }
+    return { key, numbers: { meters, seconds, pulse } as Numbers }
+  }
+  const [entered, setEntered] = useState(start)
+  if (entered.key !== key) setEntered(start())
+  const { numbers } = entered
+  const change = (fields: Numbers) => {
+    if (!done) drafts.set(key, { ...numbers, ...drafts.get(key), ...fields })
+    setEntered((before) => (before.key === key ? { key, numbers: { ...before.numbers, ...fields } } : before))
+  }
+  return { numbers, change }
 }

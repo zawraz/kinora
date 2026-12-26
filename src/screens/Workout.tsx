@@ -26,7 +26,7 @@ import {
   formatSets,
   hasWork,
   nameOf,
-  opensTraining,
+  opensTimer,
   weightOf,
   type ClientPage,
   type Exercise,
@@ -68,7 +68,7 @@ export function Workout({ id, clientId }: { id: string; clientId: Id<'users'> })
   const training = page?.trainings.find((each) => each.id === id)
   const isThere = !!training && hasWork(training)
   // Without a connection nobody knows, and then it is.
-  const isOpen = !page || opensTraining(page, id)
+  const isOpen = !page || opensTimer(page, id)
   // Its result is saved, but it didn't complete the training: the client is told before they go on.
   const [saved, setSaved] = useState<Saved | null>(null)
   const onSaved = (answer: Saved) => (answer.isCompleted ? goTo(HOME, { replace: true }) : setSaved(answer))

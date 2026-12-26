@@ -23,6 +23,7 @@ const EASY: Part[] = [{ role: 'main', level: 'easy', seconds: 60 }]
 const ME = 'u2' as Id<'users'>
 const KEY = 'kinora.timer.u2.t1'
 
+const EXERCISE = { id: 'e1', name: 'Dipy', sets: 1, measure: 'reps', target: '6–8', note: '', bodyParts: [], hasComments: false, results: [], done: null }
 const setPage = (training: object | null, fields: object = {}) => {
   backend.page = {
     id: 'u2',
@@ -334,6 +335,7 @@ describe('a timer no card leads to', () => {
     ['the training was removed', () => setPage({ id: 't2' })],
     ['that was the only one', () => setPage(null, { steps: [{ key: '1', finishedOn: null, trainings: 0 }] })],
     ['a new plan was started', () => setPage({ id: 't9' }, { steps: [{ key: '1', finishedOn: null, trainings: 1 }] })],
+    ['its section was taken out of the training', () => setPage({ kind: 'strength', endurance: null, exercises: [EXERCISE] })],
     ['it was completed elsewhere', () => setPage({ decision: { isSkipped: false, date: '2027-01-13' } })],
     ['the cycle is over', () => setPage({}, { current: null })],
   ])('is on the start screen when %s', (_, change) => {

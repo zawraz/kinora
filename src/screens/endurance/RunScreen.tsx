@@ -74,7 +74,7 @@ export function RunScreen({
         {step !== null && !timer.isOn && (
           <div className="lg:w-88 lg:flex-none">
             <Block title={t('endurance.withoutTimer')}>
-              <RulerForm form={form} className="flex flex-col gap-4">
+              <RulerForm key={step} form={form} className="flex flex-col gap-4">
                 <DoneRulers planned={parts} start={numbers} last={last} paces={paces} onChange={change} />
               </RulerForm>
             </Block>
