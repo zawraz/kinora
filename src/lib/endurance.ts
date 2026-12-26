@@ -60,6 +60,8 @@ export const effortName = ({ role, interval }: Effort, t: TFunction) =>
 const PULSE_AT: Record<Level, number> = { easy: 140, threshold: 165, mas: 180 }
 /** Seconds for a kilometre, for someone nothing is known about yet. */
 const USUAL_PACE = 360
+/** The same in tenths of a kilometre an hour. */
+const USUAL_SPEED = 100
 
 /**
  * Where a ruler rests while it is empty: at the last time, and without one at what is most likely, so
@@ -69,6 +71,7 @@ export function restingAt(
   about: { last: number | undefined } & (
     | { what: 'pulse'; level: Level; planned?: Part['pulse'] }
     | { what: 'seconds'; planned: number }
+    | { what: 'speed' }
     | { what: 'meters'; efforts: Pick<Effort, 'level' | 'seconds'>[]; paces: Paces; step: number }
   ),
 ): number {
@@ -76,6 +79,7 @@ export function restingAt(
   // #110: the client's latest test for the level goes here, before what is only usual.
   if (about.what === 'pulse') return about.planned ? Math.round((about.planned.from + about.planned.to) / 2) : PULSE_AT[about.level]
   if (about.what === 'seconds') return about.planned
+  if (about.what === 'speed') return USUAL_SPEED
   const meters = about.efforts.reduce((sum, { level, seconds }) => sum + (seconds * 1000) / (about.paces[level] ?? USUAL_PACE), 0)
   return Math.round(meters / about.step) * about.step
 }

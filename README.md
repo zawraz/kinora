@@ -92,6 +92,8 @@ The **body map** has a page of its own, for the client at `/body`: tapping a par
 
 **Sizes** are on the same page, at `/sizes` after its address: chest, shoulders, arm, waist, hips, thigh and calf, in centimetres. They are entered at `/measure`, on a deck of cards like the weekly report's, one for each and a last one to check them all. What is skipped is missing from that day: no old value is kept or repeated, there is no dot for it, and its card opens empty when it is come back to. There is one entry a day, and saving for a day that has one replaces the whole entry. One graph has them all laid over each other: every line shows the change since that measurement's own first value, so all begin at one point. One first measured later goes level from there to its first dot, and the list says which day that was. The entries work as those of the weight do.
 
+**Tests** are on a page of their own, for the client at `/tests` and for the coach at `/clients/<id>/tests`: the talk test, 30 minutes at threshold and 5 minutes MAS. Each has its instructions, its latest result with how it compares to the one before, and its earlier results: a graph of the number that decides whether it got better, higher when it is, and a list to correct them in. The client and the coach both enter, change and delete them.
+
 Only the client and their current coach can see any of it, and private visits only the coach who wrote them. `trainingClient` in `convex/model/trainings.ts` is the one place that decides, and `MAY` next to it says who may do what:
 
 | | Coach | Client |

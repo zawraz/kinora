@@ -22,18 +22,22 @@ export type EntryActions = {
  * that opens its form. One whose form is open stays until it is closed.
  */
 export function EntryList<Entry extends { id: string; date: string; at: number }>({
+  title,
   paged: { results, status, loadMore },
   textOf,
   remove,
   sheetOf,
 }: {
+  /** What the list is called in a sheet, under the title of that; "Entries" of a page without it. */
+  title?: string
   paged: { results: Entry[]; status: PaginationStatus; loadMore: (count: number) => void }
   /** The two lines of an entry. */
-  textOf: (entry: Entry) => { title: string; about: string }
+  textOf: (entry: Entry) => { title: string; about: ReactNode }
   remove: (id: Entry['id']) => Promise<unknown>
   sheetOf: (entry: Entry, actions: EntryActions) => ReactNode
 }) {
   const { t } = useTranslation()
+  const Heading = title === undefined ? 'h2' : 'h3'
   const { list, rest, leave, keep } = useFocusAfterLeaving<HTMLElement>()
   const [openId, setOpenId] = useState<Entry['id'] | null>(null)
   const [said, setSaid] = useState('')
@@ -48,7 +52,7 @@ export function EntryList<Entry extends { id: string; date: string; at: number }
   return (
     <section ref={rest} tabIndex={-1} className="flex flex-col gap-3 outline-none">
       <Said text={said} />
-      <h2 className="text-xl font-extrabold md:text-2xl">{t('measurements.entries')}</h2>
+      <Heading className="text-xl font-extrabold md:text-2xl">{title ?? t('measurements.entries')}</Heading>
       {shown.length === 0 && status === 'Exhausted' && <p className="text-lg">{t('measurements.none')}</p>}
       {shown.length > 0 && (
         <ul ref={list} className="flex flex-col gap-2">

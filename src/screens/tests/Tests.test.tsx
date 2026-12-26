@@ -1,0 +1,205 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { getFunctionName, type FunctionReference } from 'convex/server'
+import { ConvexError } from 'convex/values'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Id } from '../../../convex/_generated/dataModel'
+import { addDays } from '../../../convex/model/dates'
+import type { Numbers } from '../../../convex/model/tests'
+import { formatPastDay, today } from '../../lib/dates'
+import { t } from '../../test/t'
+import { ClientTests, Tests } from './Tests'
+
+type Result = { id: string; test: string; date: string; numbers: Numbers; at: number }
+const backend = vi.hoisted(() => ({ about: undefined as unknown, results: [] as Result[], mutate: vi.fn() }))
+const cache = vi.hoisted(() => new Map<string, unknown>())
+/** One answer for the same question, as from the real backend. */
+const once = <T,>(name: string, value: T): T => {
+  const key = `${name} ${JSON.stringify(value)}`
+  if (!cache.has(key)) cache.set(key, value)
+  return cache.get(key) as T
+}
+const of = (test: string) => backend.results.filter((each) => each.test === test).sort((a, b) => (a.date < b.date ? 1 : -1))
+vi.mock('convex/react', async (original) => ({
+  ...(await original<object>()),
+  useQuery: (query: FunctionReference<'query'>, args: { id: string; test: string; date: string } | 'skip') => {
+    if (args === 'skip') return undefined
+    const name = getFunctionName(query)
+    if (name === 'weights:about') return backend.about
+    if (name === 'tests:latest')
+      return ['talk', 'threshold', 'mas'].map((test) => ({ test, last: of(test)[0] ?? null, before: of(test)[1] ?? null }))
+    if (name === 'tests:onDay') return of(args.test).find(({ date }) => date === args.date) ?? null
+    if (name === 'tests:byId') return backend.results.find(({ id }) => id === args.id) ?? null
+    if (name === 'tests:graph') return once(name, of(args.test).map(({ date, numbers }) => ({ day: date, numbers })).reverse())
+    throw new Error(name)
+  },
+  usePaginatedQuery: (_: unknown, { test }: { test: string }) => ({ results: of(test), status: 'Exhausted', loadMore: vi.fn() }),
+  useMutation: (mutation: FunctionReference<'mutation'>) => (args: unknown) => backend.mutate(getFunctionName(mutation), args),
+}))
+
+const id = 'u2' as Id<'users'>
+const now = today()
+const ago = (days: number) => addDays(now, -days)
+const dayText = (day: string) => formatPastDay(day, now, 'pl')
+const name = (test: 'talk' | 'threshold' | 'mas') => t(`tests.builtIn.${test}.name`)
+const card = (test: 'talk' | 'threshold' | 'mas') => within(screen.getByRole('region', { name: name(test) }))
+const sheet = (title: string) => within(screen.getByRole('dialog', { name: title }))
+const open = async (test: 'talk' | 'threshold' | 'mas', button: 'newResult' | 'earlier') => {
+  await userEvent.click(card(test).getByRole('button', { name: t(`tests.${button}`) }))
+  return sheet(name(test))
+}
+const save = () => ({ name: t('client.save') })
+
+beforeEach(() => {
+  backend.about = { id, name: 'Marek Lis', firstName: 'Marek' }
+  backend.results = [
+    { id: 'a', test: 'mas', date: ago(20), numbers: { distance: 1420 }, at: 2 },
+    { id: 'b', test: 'mas', date: ago(80), numbers: { distance: 1360 }, at: 1 },
+    { id: 'c', test: 'threshold', date: ago(10), numbers: { pulse: 168, distance: 6316 }, at: 3 },
+  ]
+  backend.mutate.mockReset().mockResolvedValue('new')
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+})
+
+describe('the tests', () => {
+  it('have their instructions, the latest result and how it changed', () => {
+    render(<Tests clientId={id} />)
+    expect(screen.getByRole('heading', { level: 1, name: 'Testy' })).toBeInTheDocument()
+    expect(card('mas').getByText(t('tests.builtIn.mas.how'))).toBeInTheDocument()
+    expect(card('mas').getByText('1420 m')).toBeInTheDocument()
+    expect(card('mas').getByText('17,0 km/h')).toBeInTheDocument()
+    expect(card('mas').getByText(t('report.better'))).toBeInTheDocument()
+    expect(card('mas').getByText('+60 m')).toBeInTheDocument()
+    // The first result has nothing to be better than.
+    expect(card('threshold').getByText('4:45 /km')).toBeInTheDocument()
+    expect(card('threshold').getByText('Tętno, ostatnie 20 min')).toBeInTheDocument()
+    expect(card('threshold').queryByText(t('report.better'))).not.toBeInTheDocument()
+    expect(card('talk').getByText(t('tests.none'))).toBeInTheDocument()
+    expect(card('talk').queryByRole('button', { name: t('tests.earlier') })).not.toBeInTheDocument()
+  })
+
+  it('say about each level only what was measured', () => {
+    const { unmount } = render(<Tests clientId={id} />)
+    expect(screen.getByText(t('tests.levelsClient'))).toBeInTheDocument()
+    const [threshold, mas, ...others] = screen.getAllByRole('listitem')
+    expect(others).toEqual([])
+    expect(threshold).toHaveTextContent('Tętno: 168 bpmTempo: 4:45 /km z testu 30 minut')
+    expect(mas).toHaveTextContent('Prędkość: 17,0 km/h z testu 5 minut')
+    expect(mas).not.toHaveTextContent('1420')
+    unmount()
+    backend.results = []
+    render(<ClientTests clientId={id} />)
+    expect(screen.queryByText(t('tests.levels'))).not.toBeInTheDocument()
+  })
+
+  it('are the client’s own for their coach, and nobody else’s', () => {
+    const { rerender } = render(<ClientTests clientId={id} />)
+    expect(screen.getByText('Marek Lis')).toBeInTheDocument()
+    expect(screen.getByText(t('tests.levelsCoach'))).toBeInTheDocument()
+    backend.about = null
+    rerender(<ClientTests clientId={id} />)
+    expect(screen.queryByText('Marek Lis')).not.toBeInTheDocument()
+  })
+})
+
+describe('a new result', () => {
+  it('is empty, marks the last time and works out the speed', async () => {
+    render(<Tests clientId={id} />)
+    const form = await open('mas', 'newResult')
+    const field = form.getByLabelText('Dystans')
+    expect(field).toHaveValue(null)
+    expect(form.getByRole('slider')).toHaveAttribute('aria-valuetext', '–, ostatnio: 1420')
+    expect(form.getByLabelText(t('measurements.date'))).toHaveValue(now)
+    fireEvent.submit(field.closest('form')!)
+    expect(backend.mutate).not.toHaveBeenCalled()
+    fireEvent.change(field, { target: { value: '1450' } })
+    expect(form.getByText('17,4 km/h')).toBeInTheDocument()
+    await userEvent.click(form.getByRole('button', save()))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('tests:save', { clientId: id, test: 'mas', date: now, numbers: { distance: 1450 }, seen: null })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByText(`Zapisano: 1450 m, 17,4 km/h, ${dayText(now)}.`)).toBeInTheDocument()
+  })
+
+  it('needs everything the test measures, and stores the speed in tenths', async () => {
+    render(<Tests clientId={id} />)
+    const form = await open('talk', 'newResult')
+    fireEvent.change(form.getByLabelText('Tętno'), { target: { value: '148' } })
+    fireEvent.submit(form.getByLabelText('Tętno').closest('form')!)
+    expect(backend.mutate).not.toHaveBeenCalled()
+    fireEvent.change(form.getByLabelText('Prędkość'), { target: { value: '10.5' } })
+    await userEvent.click(form.getByRole('button', save()))
+    expect(backend.mutate).toHaveBeenCalledWith('tests:save', expect.objectContaining({ numbers: { pulse: 148, speed: 105 } }))
+  })
+
+  it('says before saving that it replaces the one of that day', async () => {
+    render(<Tests clientId={id} />)
+    const form = await open('mas', 'newResult')
+    fireEvent.change(form.getByLabelText(t('measurements.date')), { target: { value: ago(20) } })
+    expect(form.getByText(t('tests.replaces', { result: '1420 m, 17,0 km/h' }))).toBeInTheDocument()
+    fireEvent.change(form.getByLabelText('Dystans'), { target: { value: '1450' } })
+    backend.mutate.mockRejectedValueOnce(new ConvexError({ code: 'DAY_TAKEN' }))
+    await userEvent.click(form.getByRole('button', save()))
+    expect(form.getByText(t('measurements.justTaken'))).toBeInTheDocument()
+    expect(form.getByLabelText('Dystans')).toHaveValue(1450)
+    await userEvent.click(form.getByRole('button', save()))
+    expect(backend.mutate).toHaveBeenLastCalledWith('tests:save', expect.objectContaining({ date: ago(20), seen: { id: 'a', numbers: { distance: 1420 } } }))
+  })
+})
+
+describe('earlier results', () => {
+  it('are a graph that never breaks, and a list', async () => {
+    render(<Tests clientId={id} />)
+    const history = await open('mas', 'earlier')
+    const graph = history.getByRole('img', { name: /^Dystans od/ })
+    expect(graph.querySelectorAll('[data-dot]')).toHaveLength(2)
+    expect(graph.querySelectorAll('line')).toHaveLength(1)
+    const rows = within(history.getByRole('list')).getAllByRole('button')
+    expect(rows[0]).toHaveTextContent(`${dayText(ago(20))} Dystans: 1420 mPrędkość: 17,0 km/h`)
+    expect(rows).toHaveLength(2)
+  })
+
+  it('are corrected there, only in what was changed', async () => {
+    render(<ClientTests clientId={id} />)
+    const history = await open('threshold', 'earlier')
+    await userEvent.click(within(history.getByRole('list')).getByRole('button'))
+    const form = sheet(t('tests.changeTitle'))
+    expect(form.getByLabelText('Tętno, ostatnie 20 min')).toHaveValue(168)
+    fireEvent.change(form.getByLabelText('Dystans'), { target: { value: '' } })
+    fireEvent.submit(form.getByLabelText('Dystans').closest('form')!)
+    expect(form.getByText(t('tests.invalid'))).toBeInTheDocument()
+    fireEvent.change(form.getByLabelText('Dystans'), { target: { value: '6400' } })
+    await userEvent.click(form.getByRole('button', save()))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('tests:update', {
+      id: 'c',
+      numbers: { pulse: 168, distance: 6400 },
+      seen: { date: ago(10), numbers: { pulse: 168, distance: 6316 } },
+    })
+    // Back in the history.
+    expect(screen.queryByRole('dialog', { name: t('tests.changeTitle') })).not.toBeInTheDocument()
+    expect(sheet(name('threshold')).getByText(new RegExp('^Zapisano'))).toBeInTheDocument()
+  })
+
+  it('keep what was set when they change elsewhere, and say so', async () => {
+    const { rerender } = render(<Tests clientId={id} />)
+    const history = await open('threshold', 'earlier')
+    await userEvent.click(within(history.getByRole('list')).getByRole('button'))
+    const form = sheet(t('tests.changeTitle'))
+    fireEvent.change(form.getByLabelText('Dystans'), { target: { value: '6400' } })
+    backend.results = [{ id: 'c', test: 'threshold', date: ago(10), numbers: { pulse: 170, distance: 6300 }, at: 3 }]
+    act(() => rerender(<Tests clientId={id} />))
+    expect(form.getByText(t('tests.changed', { result: '170 bpm, 4:46 /km', date: dayText(ago(10)) }))).toBeInTheDocument()
+    expect(form.getByLabelText('Tętno, ostatnie 20 min')).toHaveValue(170)
+    expect(form.getByLabelText('Dystans')).toHaveValue(6400)
+  })
+
+  it('can be deleted after a second press', async () => {
+    render(<Tests clientId={id} />)
+    const history = await open('threshold', 'earlier')
+    await userEvent.click(within(history.getByRole('list')).getByRole('button'))
+    const form = sheet(t('tests.changeTitle'))
+    await userEvent.click(form.getByRole('button', { name: t('measurements.remove') }))
+    expect(backend.mutate).not.toHaveBeenCalled()
+    await userEvent.click(form.getByRole('button', { name: t('measurements.remove') }))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('tests:remove', { id: 'c' })
+  })
+})

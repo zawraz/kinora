@@ -25,6 +25,6 @@ export function LevelName({ level, className = '' }: { level: Level; className?:
   )
 }
 
-export const LevelMark = ({ level }: { level: Level }) => (
-  <span aria-hidden data-mark className={`size-4 flex-none border-2 border-ink ${LEVEL_COLORS[level]}`} />
+export const LevelMark = ({ level, isBig = false }: { level: Level; isBig?: boolean }) => (
+  <span aria-hidden data-mark className={`${isBig ? 'size-9' : 'size-4'} flex-none border-2 border-ink ${LEVEL_COLORS[level]}`} />
 )

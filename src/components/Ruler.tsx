@@ -78,7 +78,7 @@ export function Ruler({
   isWhole?: boolean
   /** Whether a form can be sent while it is empty. */
   isOptional?: boolean
-  /** The finest that can be typed, such as 0.1, when that matters; the browser refuses anything between. */
+  /** The finest that can be typed, such as 0.1 or 10, when that matters; the browser refuses anything between. */
   precision?: number
   /** The number after a change, and at the start; null while there is none that will do. */
   onChange?: (value: number | null) => void
@@ -162,7 +162,7 @@ export function Ruler({
           inputMode={isWhole ? 'numeric' : undefined}
           min={scale.min}
           max={scale.max}
-          step={isWhole ? 1 : (precision ?? 'any')}
+          step={precision ?? (isWhole ? 1 : 'any')}
           required={!isOptional}
           placeholder="–"
           value={text}

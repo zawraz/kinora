@@ -1,6 +1,7 @@
 import { Gauge, HeartPulse, Repeat, Route, Timer } from 'lucide-react'
 import type { ComponentType } from 'react'
 import { Barbell } from '../components/Barbell'
+import type { ShownQuantity } from '../../convex/model/tests'
 import type { Quantity } from './progress'
 
 type Icon = ComponentType<{ className?: string }>
@@ -19,4 +20,15 @@ export const ENDURANCE_ICONS: Record<'count' | 'time' | 'pulse' | 'distance' | '
   pulse: HeartPulse,
   distance: Route,
   pace: Gauge,
+}
+
+/** The same for what a test measures. The speed is the pace said another way. */
+export const TEST_ICONS: Record<ShownQuantity, Icon> = {
+  distance: ENDURANCE_ICONS.distance,
+  time: ENDURANCE_ICONS.time,
+  weight: QUANTITY_ICONS.kg,
+  reps: QUANTITY_ICONS.reps,
+  pulse: ENDURANCE_ICONS.pulse,
+  speed: ENDURANCE_ICONS.pace,
+  pace: ENDURANCE_ICONS.pace,
 }

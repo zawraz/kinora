@@ -60,6 +60,8 @@ export const VISITS = '/visits'
 export const BODY = '/body'
 /** The client's own weight, and their other measurements. */
 export const MEASUREMENTS = '/measurements'
+/** The client's own tests and their results. */
+export const TESTS = '/tests'
 /** After the address of a body map, the client's own or for their coach: its points instead of the sets. */
 export const POINTS = '/points'
 /** After the address of the weight, the client's own or for their coach: the other measurements instead. */
@@ -87,6 +89,7 @@ const CLIENT_PAGES = {
   visits: 'about',
   body: 'about',
   measurements: 'about',
+  tests: 'about',
   endurance: 'plan',
 } as const satisfies Record<string, 'about' | 'plan' | 'comments'>
 export type ClientPageName = keyof typeof CLIENT_PAGES
