@@ -16,7 +16,7 @@ import { Fact } from '../../components/Quantity'
 import { Said } from '../../components/Said'
 import { currentLanguage } from '../../i18n'
 import { formatPastDay } from '../../lib/dates'
-import { settle, type Run } from '../../lib/enduranceTimer'
+import { leftOf, settle, type Run } from '../../lib/enduranceTimer'
 import { clientPath, goBack, goTo, TESTS, testTimerPath, timedTest, usePath } from '../../lib/path'
 import { TEST_ICONS } from '../../lib/quantityIcons'
 import { testRunId } from '../../lib/testRuns'
@@ -131,7 +131,7 @@ function TestsPage({
             key={test.id}
             test={test}
             results={resultsOf(test)}
-            isTimed={isRunning(runOf(test))}
+            run={runOf(test)}
             onTimer={() => openTimer(test)}
             onOpen={(sheet) => setOpened({ id: test.id, sheet })}
           />
@@ -154,22 +154,31 @@ function TestsPage({
   )
 }
 
-/** Whether its time isn't up yet. Once it is, the result is to be entered. */
-const isRunning = (run: Run | undefined) => !!run && settle(run, Date.now()).endedAt === null
+/** Whether its time isn't up yet; says so as soon as it is. */
+function useIsRunning(run: Run | undefined): boolean {
+  const [, setChecks] = useState(0)
+  const isRunning = !!run && settle(run, Date.now()).endedAt === null
+  useEffect(() => {
+    if (!run || !isRunning) return
+    const timer = setTimeout(() => setChecks((checks) => checks + 1), leftOf(run, Date.now()) * 1000)
+    return () => clearTimeout(timer)
+  }, [run, isRunning])
+  return isRunning
+}
 
 const CARD_BUTTON = 'min-h-12.5! px-3! flex-auto text-lg! md:text-xl!'
 
 function TestCard({
   test,
   results,
-  isTimed,
+  run,
   onTimer,
   onOpen,
 }: {
   test: Test
   results: Latest | undefined
-  /** Whether its timer is on. */
-  isTimed: boolean
+  /** Its timer, until its result is saved. */
+  run: Run | undefined
   onTimer: () => void
   onOpen: (sheet: 'new' | 'earlier') => void
 }) {
@@ -177,6 +186,7 @@ function TestCard({
   const language = currentLanguage()
   const now = useToday()
   const titleId = useId()
+  const isTimed = useIsRunning(run)
   const { last = null, before = null } = results ?? {}
   const change = last && before && changeSince(test, last.numbers, before.numbers)
   return (
@@ -208,7 +218,7 @@ function TestCard({
       )}
       <div className="flex flex-wrap gap-3">
         <Button className={CARD_BUTTON} onClick={isTimed ? onTimer : () => onOpen('new')}>
-          {t(isTimed ? 'endurance.toTimer' : 'tests.newResult')}
+          {t(isTimed ? 'endurance.toTimer' : run ? 'tests.enterResult' : 'tests.newResult')}
         </Button>
         {last && (
           <Button look="quiet" className={CARD_BUTTON} onClick={() => onOpen('earlier')}>

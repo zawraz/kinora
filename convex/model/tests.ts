@@ -146,7 +146,7 @@ export const resultOn = (ctx: QueryCtx, clientId: Id<'users'>, test: TestKey, da
 
 /** The result, for the client or their current coach to change; null for anyone else, as for none. */
 export const resultToChange = async (ctx: QueryCtx, id: Id<'testResults'>): Promise<Doc<'testResults'> | null> =>
-  await measurementToChange(ctx, await ctx.db.get('testResults', id))
+  await measurementToChange(ctx, await ctx.db.get('testResults', id), 'changeTestResults')
 
 const vLevelTest = v.object({
   test: vTestKey,

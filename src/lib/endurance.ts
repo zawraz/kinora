@@ -38,7 +38,7 @@ export const formatPulse = ({ from, to }: { from: number; to: number }, t: TFunc
 export const amountOf = ({ seconds, intervals }: Pick<Part, 'seconds' | 'intervals'>) =>
   intervals ? `${intervals.count} × ${formatTime(seconds)}` : formatTime(seconds)
 
-export const mainParts = (parts: Part[]) => parts.filter(({ role }) => role === 'main')
+export const mainParts = <Each extends Pick<Part, 'role'>>(parts: Each[]) => parts.filter(({ role }) => role === 'main')
 
 /** What a training is about, in a few words: "5 × 6 min at threshold". */
 export const headlineOf = (parts: Part[], t: TFunction) =>
@@ -103,7 +103,7 @@ export function sameEffort(last: Pick<Done, 'planned' | 'parts'> | null, planned
 export const isTooFar = (error: unknown) => error instanceof ConvexError && error.data?.code === 'INVALID_RESULT'
 
 /** The hardest level of the main parts: what the training is for. */
-export function mainLevel(parts: Part[]): Level {
+export function mainLevel(parts: Pick<Part, 'role' | 'level'>[]): Level {
   const levels = mainParts(parts).map(({ level }) => level)
   return levels.includes('mas') ? 'mas' : levels.includes('threshold') ? 'threshold' : 'easy'
 }

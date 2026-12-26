@@ -138,6 +138,13 @@ describe('a new result', () => {
     expect(backend.mutate).toHaveBeenCalledWith('tests:save', expect.objectContaining({ numbers: { pulse: 148, speed: 105 } }))
   })
 
+  it('has the name of a ruler above it once, which is also the field’s', async () => {
+    render(<Tests clientId={id} />)
+    const form = await open('threshold', 'newResult')
+    expect(form.getByText('Tętno, ostatnie 20 min')).not.toHaveClass('sr-only')
+    expect(form.getByLabelText('Tętno, ostatnie 20 min')).toHaveRole('spinbutton')
+  })
+
   it('says before saving that it replaces the one of that day', async () => {
     render(<Tests clientId={id} />)
     const form = await open('mas', 'newResult')
@@ -259,13 +266,63 @@ describe('the timer of a test', () => {
     expect(backend.mutate).not.toHaveBeenCalled()
     // Closing the form keeps it, and discarding it leaves room for another try.
     press(t('client.cancel'))
-    fireEvent.click(card('mas').getByRole('button', { name: t('tests.newResult') }))
+    expect(card('mas').queryByRole('button', { name: t('tests.newResult') })).not.toBeInTheDocument()
+    fireEvent.click(card('mas').getByRole('button', { name: 'Wpisz wynik' }))
     expect(screen.getByText('Przerwano po 3:12')).toBeInTheDocument()
     press(t('endurance.discard'))
     wait(1)
     press(t('endurance.discardSure'))
     expect(screen.getByRole('button', { name: startMas() })).toHaveFocus()
     expect(localStorage).toHaveLength(0)
+  })
+
+  it('says what its result needs', () => {
+    render(<Tests clientId={id} />)
+    begin()
+    expect(screen.getByText(/wpisz przebyty dystans$/)).toBeInTheDocument()
+    wait(1)
+    press(t('tests.stop'))
+    press(t('client.cancel'))
+    fireEvent.click(card('threshold').getByRole('button', { name: t('tests.newResult') }))
+    press(t('tests.startTimer', { time: '30 min' }))
+    expect(screen.getByText(/wpisz tętno i przebyty dystans$/)).toBeInTheDocument()
+  })
+
+  it('waits for its result on the card, also when it ends while the page is open', () => {
+    render(<ClientTests clientId={id} userId={COACH} />)
+    begin()
+    press(t('client.back'))
+    expect(card('mas').getByRole('button', { name: t('endurance.toTimer') })).toBeInTheDocument()
+    wait(301)
+    fireEvent.click(card('mas').getByRole('button', { name: 'Wpisz wynik' }))
+    expect(sheet(name('mas')).getByText('Minęło 5 min')).toBeInTheDocument()
+  })
+
+  describe('that is discarded a day later', () => {
+    const discardLater = (day?: string) => {
+      render(<Tests clientId={id} />)
+      begin()
+      wait(192)
+      press(t('tests.stop'))
+      press(t('client.cancel'))
+      vi.setSystemTime(new Date(2027, 0, 14, 9, 0))
+      fireEvent.click(card('mas').getByRole('button', { name: /wynik$/ }))
+      const date = screen.getByLabelText(t('measurements.date'))
+      expect(date).toHaveValue('2027-01-13')
+      if (day) fireEvent.change(date, { target: { value: day } })
+      press(t('endurance.discard'))
+      wait(1)
+      press(t('endurance.discardSure'))
+      return date
+    }
+
+    it('leaves the form at today', () => {
+      expect(discardLater()).toHaveValue('2027-01-14')
+    })
+
+    it('leaves a day that was chosen', () => {
+      expect(discardLater('2027-01-10')).toHaveValue('2027-01-10')
+    })
   })
 
   it('goes on while the page is left, and is right after the app was closed', () => {

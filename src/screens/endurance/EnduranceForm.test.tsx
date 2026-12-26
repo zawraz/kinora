@@ -158,6 +158,47 @@ describe('a new endurance training', () => {
     expect(window.history.state?.draft ?? null).toBeNull()
   })
 
+  describe('quotes the test of the level that is being set', () => {
+    const TESTS = {
+      easy: { test: 'talk', date: '2026-12-05', pulse: 148, pace: 343 },
+      threshold: { test: 'threshold', date: '2026-12-12', pulse: 168, pace: 285 },
+    }
+    /** The screen again, for a client with results. */
+    const openTested = (trainings: unknown[], path: string) => {
+      const page = open(trainings, path)
+      Object.assign(backend.queries['trainings:ofClient'] as object, { tests: TESTS })
+      page.unmount()
+      render(<Screen />)
+    }
+    const expectThreshold = () => {
+      expect(screen.getByText('168 bpm, 4:45 /km')).toBeInTheDocument()
+      expect(screen.queryByText('148 bpm, 5:43 /km')).not.toBeInTheDocument()
+    }
+
+    it('with a complete warm-up beside unfinished intervals', async () => {
+      openTested([], '/clients/u2/endurance')
+      await userEvent.click(button(t('endurance.shapes.intervals')))
+      await userEvent.click(button(t('endurance.addPart')))
+      await userEvent.click(button(t('endurance.roles.warmUp')))
+      fireEvent.keyDown(ruler(time()), { key: 'ArrowRight' })
+      expectThreshold()
+    })
+
+    it('with only the start of the pulse range set', () => {
+      const { pulse: _, ...withoutPulse } = INTERVALS
+      openTested([{ ...RUN, endurance: { ...RUN.endurance, parts: [PARTS[0], withoutPulse] } }], '/clients/u2/endurance/t2?step=1')
+      expectThreshold()
+      fireEvent.keyDown(ruler(pulse('pulseFrom')), { key: 'ArrowRight' })
+      expectThreshold()
+    })
+
+    it('in a section too', () => {
+      openTested([{ ...STRENGTH, endurance: { parts: [{ role: 'main', level: 'threshold', seconds: 1200 }], done: null, last: null } }], '/clients/u2/endurance/t1?step=1')
+      fireEvent.keyDown(ruler(pulse('pulseFrom')), { key: 'ArrowRight' })
+      expectThreshold()
+    })
+  })
+
   it('has nothing about tests in a template, which is nobody’s', () => {
     const { container } = render(<TestHint plan={{ client: null, tests: {} }} level="easy" onLeave={() => {}} />)
     expect(container).toBeEmptyDOMElement()

@@ -71,7 +71,7 @@ export const sizesOn = (ctx: QueryCtx, clientId: Id<'users'>, date: string): Pro
 
 /** The entry, for the client or their current coach to change; null for anyone else, as for none. */
 export const sizesToChange = async (ctx: QueryCtx, id: Id<'sizes'>): Promise<Doc<'sizes'> | null> =>
-  await measurementToChange(ctx, await ctx.db.get('sizes', id))
+  await measurementToChange(ctx, await ctx.db.get('sizes', id), 'changeMeasurements')
 
 /** Refuses a day for the entry that is there, with how much is in it, to say it. */
 export const dayHasSizes = (entry: Doc<'sizes'>) => new ConvexError({ code: 'DAY_TAKEN', count: countSizes(entry.tenths) })

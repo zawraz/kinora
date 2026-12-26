@@ -95,7 +95,8 @@ function Form({
     (error) => (error instanceof ConvexError && error.data?.code === 'INVALID_PARTS' ? t('endurance.tooLong') : null),
   )
   const place = plan.steps.findIndex(({ key }) => key === plan.shown)
-  const test = <TestHint plan={plan} level={filled.length > 0 ? mainLevel(filled) : main.level} onLeave={() => keepDraft({ name, drafts })} />
+  // Of what is being set, whether or not the part is complete.
+  const test = <TestHint plan={plan} level={mainLevel(drafts)} onLeave={() => keepDraft({ name, drafts })} />
   const step = t(plan.cycle.kind === 'simple' ? 'cycle.round' : 'cycle.week', { number: place + 1, all: plan.steps.length })
 
   return (

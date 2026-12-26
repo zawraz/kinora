@@ -57,6 +57,7 @@ export function NewResult({
   const run = kept && settle(kept, Date.now())
   // The day the timer was started, else today; still that day when it is filled in past midnight.
   const [date, setDate] = useState(run?.date ?? now)
+  const [isDayChosen, setIsDayChosen] = useState(false)
   const [isDiscarded, setIsDiscarded] = useState(false)
   const [typed, setTyped] = useState<Typed>({})
   const numbers = numbersOf(typed)
@@ -100,6 +101,9 @@ export function NewResult({
                     onDiscard={() => {
                       discard()
                       setIsDiscarded(true)
+                      if (isDayChosen) return
+                      setDate(today())
+                      forget()
                     }}
                   />
                 </>
@@ -125,6 +129,7 @@ export function NewResult({
               date={date}
               onChange={(day) => {
                 setDate(day)
+                setIsDayChosen(true)
                 forget()
               }}
               note={taken && t('tests.replaces', { result: resultText(test, taken.numbers, t, language) })}

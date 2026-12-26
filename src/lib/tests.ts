@@ -71,6 +71,10 @@ export const resultText = (test: TestShape, numbers: Numbers, t: TFunction, lang
     .map(({ text }) => text)
     .join(', ')
 
+/** What comes after the timer: "enter your pulse and how far you got". */
+export const nextText = ({ measures }: TestShape, t: TFunction, language: Language) =>
+  t('tests.enter', { what: new Intl.ListFormat(language).format(measures.map(({ what }) => t(`tests.toEnter.${what}`))) })
+
 /** How a result compares to the one before: "+60 m", "8 s/km faster". */
 export function changeText(test: TestShape, { is, by }: NonNullable<ReturnType<typeof changeSince>>, t: TFunction, language: Language): string {
   const { what, isLessBetter = false } = test.decides

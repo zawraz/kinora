@@ -46,33 +46,27 @@ function ResultRuler({
   const { isTouched, ruler } = useRulerStart(saved === undefined ? null : saved / base)
   const name = quantityName(test, what, t)
   return (
-    <div className="flex flex-col gap-1">
-      {/* The icon says only what it is, not which minutes count. */}
-      {name !== t(`tests.quantities.${what}`) && (
-        <span aria-hidden className="font-semibold">
-          {name}
-        </span>
-      )}
-      <Ruler
-        name={what}
-        label={name}
-        icon={TEST_ICONS[what]}
-        unit={unit}
-        rulerLabel={t('workout.ruler', { what: name })}
-        scale={scale}
-        precision={precision}
-        start={ruler.start ?? undefined}
-        round={ruler.round}
-        rest={ruler.start ?? rest}
-        last={last === undefined ? undefined : last / base}
-        lastLabel={t('workout.lastTime')}
-        isWhole={Number.isInteger(precision)}
-        onTouch={ruler.onTouch}
-        onChange={(value) => {
-          ruler.onChange(value)
-          if (isTouched) onType(value === null ? null : Math.round(value * base))
-        }}
-      />
-    </div>
+    <Ruler
+      name={what}
+      label={name}
+      // The icon says only what it is, not which minutes count.
+      isLabelShown={name !== t(`tests.quantities.${what}`)}
+      icon={TEST_ICONS[what]}
+      unit={unit}
+      rulerLabel={t('workout.ruler', { what: name })}
+      scale={scale}
+      precision={precision}
+      start={ruler.start ?? undefined}
+      round={ruler.round}
+      rest={ruler.start ?? rest}
+      last={last === undefined ? undefined : last / base}
+      lastLabel={t('workout.lastTime')}
+      isWhole={Number.isInteger(precision)}
+      onTouch={ruler.onTouch}
+      onChange={(value) => {
+        ruler.onChange(value)
+        if (isTouched) onType(value === null ? null : Math.round(value * base))
+      }}
+    />
   )
 }
