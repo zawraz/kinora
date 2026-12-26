@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { getFunctionName, type FunctionReference } from 'convex/server'
 import { ConvexError } from 'convex/values'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { addDays } from '../../../convex/model/dates'
 import type { Numbers } from '../../../convex/model/tests'
@@ -38,6 +38,7 @@ vi.mock('convex/react', async (original) => ({
 }))
 
 const id = 'u2' as Id<'users'>
+const COACH = 'u1' as Id<'users'>
 const now = today()
 const ago = (days: number) => addDays(now, -days)
 const dayText = (day: string) => formatPastDay(day, now, 'pl')
@@ -51,6 +52,8 @@ const open = async (test: 'talk' | 'threshold' | 'mas', button: 'newResult' | 'e
 const save = () => ({ name: t('client.save') })
 
 beforeEach(() => {
+  localStorage.clear()
+  window.history.replaceState(null, '', '/tests')
   backend.about = { id, name: 'Marek Lis', firstName: 'Marek' }
   backend.results = [
     { id: 'a', test: 'mas', date: ago(20), numbers: { distance: 1420 }, at: 2 },
@@ -59,6 +62,10 @@ beforeEach(() => {
   ]
   backend.mutate.mockReset().mockResolvedValue('new')
   vi.spyOn(console, 'error').mockImplementation(() => {})
+})
+
+afterEach(() => {
+  vi.useRealTimers()
 })
 
 describe('the tests', () => {
@@ -88,16 +95,16 @@ describe('the tests', () => {
     expect(mas).not.toHaveTextContent('1420')
     unmount()
     backend.results = []
-    render(<ClientTests clientId={id} />)
+    render(<ClientTests clientId={id} userId={COACH} />)
     expect(screen.queryByText(t('tests.levels'))).not.toBeInTheDocument()
   })
 
   it('are the client’s own for their coach, and nobody else’s', () => {
-    const { rerender } = render(<ClientTests clientId={id} />)
+    const { rerender } = render(<ClientTests clientId={id} userId={COACH} />)
     expect(screen.getByText('Marek Lis')).toBeInTheDocument()
     expect(screen.getByText(t('tests.levelsCoach'))).toBeInTheDocument()
     backend.about = null
-    rerender(<ClientTests clientId={id} />)
+    rerender(<ClientTests clientId={id} userId={COACH} />)
     expect(screen.queryByText('Marek Lis')).not.toBeInTheDocument()
   })
 })
@@ -159,7 +166,7 @@ describe('earlier results', () => {
   })
 
   it('are corrected there, only in what was changed', async () => {
-    render(<ClientTests clientId={id} />)
+    render(<ClientTests clientId={id} userId={COACH} />)
     const history = await open('threshold', 'earlier')
     await userEvent.click(within(history.getByRole('list')).getByRole('button'))
     const form = sheet(t('tests.changeTitle'))
@@ -201,5 +208,96 @@ describe('earlier results', () => {
     expect(backend.mutate).not.toHaveBeenCalled()
     await userEvent.click(form.getByRole('button', { name: t('measurements.remove') }))
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('tests:remove', { id: 'c' })
+  })
+})
+
+describe('the timer of a test', () => {
+  const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }))
+  const wait = (seconds: number) => act(() => vi.advanceTimersByTime(seconds * 1000))
+  const startMas = () => t('tests.startTimer', { time: '5 min' })
+  const begin = () => {
+    fireEvent.click(card('mas').getByRole('button', { name: t('tests.newResult') }))
+    press(startMas())
+  }
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date(2027, 0, 13, 17, 30) })
+  })
+
+  it('is only for a test with a set time', () => {
+    render(<Tests clientId={id} />)
+    fireEvent.click(card('talk').getByRole('button', { name: t('tests.newResult') }))
+    expect(screen.queryByRole('button', { name: /^Uruchom stoper/ })).not.toBeInTheDocument()
+  })
+
+  it('asks for the result once the time is up, for the day it began, and is gone when that is saved', async () => {
+    render(<Tests clientId={id} />)
+    begin()
+    expect(window.location.pathname).toBe('/tests/mas/timer')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByText('ostatnio 1420 m')).toBeInTheDocument()
+    wait(192)
+    expect(screen.getByRole('timer')).toHaveTextContent('1:48')
+    wait(109)
+    expect(window.location.pathname).toBe('/tests')
+    const form = sheet(name('mas'))
+    expect(form.getByText('Minęło 5 min')).toHaveFocus()
+    expect(form.queryByRole('button', { name: startMas() })).not.toBeInTheDocument()
+    expect(form.getByLabelText(t('measurements.date'))).toHaveValue('2027-01-13')
+    fireEvent.change(form.getByLabelText('Dystans'), { target: { value: '1450' } })
+    vi.useRealTimers()
+    await userEvent.click(form.getByRole('button', save()))
+    expect(backend.mutate).toHaveBeenCalledWith('tests:save', expect.objectContaining({ date: '2027-01-13', numbers: { distance: 1450 } }))
+    expect(localStorage).toHaveLength(0)
+  })
+
+  it('asks for it also when it is stopped, and saves nothing by itself', () => {
+    render(<Tests clientId={id} />)
+    begin()
+    wait(192)
+    press(t('tests.stop'))
+    expect(sheet(name('mas')).getByText('Przerwano po 3:12')).toBeInTheDocument()
+    expect(backend.mutate).not.toHaveBeenCalled()
+    // Closing the form keeps it, and discarding it leaves room for another try.
+    press(t('client.cancel'))
+    fireEvent.click(card('mas').getByRole('button', { name: t('tests.newResult') }))
+    expect(screen.getByText('Przerwano po 3:12')).toBeInTheDocument()
+    press(t('endurance.discard'))
+    wait(1)
+    press(t('endurance.discardSure'))
+    expect(screen.getByRole('button', { name: startMas() })).toHaveFocus()
+    expect(localStorage).toHaveLength(0)
+  })
+
+  it('goes on while the page is left, and is right after the app was closed', () => {
+    const page = render(<Tests clientId={id} />)
+    begin()
+    wait(60)
+    press(t('client.back'))
+    expect(window.location.pathname).toBe('/tests')
+    fireEvent.click(card('mas').getByRole('button', { name: t('endurance.toTimer') }))
+    expect(screen.getByRole('timer')).toHaveTextContent('4:00')
+    page.unmount()
+    vi.setSystemTime(Date.now() + 3_600_000)
+    render(<Tests clientId={id} />)
+    expect(sheet(name('mas')).getByText('Minęło 5 min')).toBeInTheDocument()
+  })
+
+  it('is one for each client of a coach', () => {
+    window.history.replaceState(null, '', '/clients/u2/tests')
+    const page = render(<ClientTests clientId={id} userId={COACH} />)
+    begin()
+    expect(window.location.pathname).toBe('/clients/u2/tests/mas/timer')
+    page.unmount()
+    window.history.replaceState(null, '', '/clients/u3/tests')
+    backend.about = { id: 'u3', name: 'Ewa', firstName: 'Ewa' }
+    render(<ClientTests clientId="u3" userId={COACH} />)
+    expect(card('mas').getByRole('button', { name: t('tests.newResult') })).toBeInTheDocument()
+  })
+
+  it('leads nowhere without one', () => {
+    window.history.replaceState(null, '', '/tests/mas/timer')
+    render(<Tests clientId={id} />)
+    expect(window.location.pathname).toBe('/tests')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 })

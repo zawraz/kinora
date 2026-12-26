@@ -68,7 +68,7 @@ function SignedIn() {
     if (page === 'visits') return <ClientVisits key={id} clientId={id} />
     if (page === 'body') return <ClientBody key={id} clientId={id} />
     if (page === 'measurements') return <ClientMeasurements key={id} clientId={id} />
-    if (page === 'tests') return <ClientTests key={id} clientId={id} />
+    if (page === 'tests') return <ClientTests key={id} clientId={id} userId={me.id} />
     return <Client key={id} id={id} part={page} />
   }
   const plan = planId(path)

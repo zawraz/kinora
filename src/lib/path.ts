@@ -73,6 +73,10 @@ export const BODY = '/body'
 export const MEASUREMENTS = '/measurements'
 /** The client's own tests and their results. */
 export const TESTS = '/tests'
+/** The timer of a test, below the address of someone's tests. */
+export const testTimerPath = (tests: string, test: string) => `${tests}/${test}/timer`
+/** The test whose timer an address below someone's tests opens; null on any other screen. */
+export const timedTest = (path: string): string | null => /\/tests\/([^/]+)\/timer$/.exec(path)?.[1] ?? null
 /** After the address of a body map, the client's own or for their coach: its points instead of the sets. */
 export const POINTS = '/points'
 /** After the address of the weight, the client's own or for their coach: the other measurements instead. */

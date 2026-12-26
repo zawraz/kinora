@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BODY, clientPath, endurancePath, enduranceStart, MEASURE, MEASUREMENTS, measurementsShown, openedClient, openedEndurance, openedRecordings, planId, planPath, POINTS, recordingsPath, showsPoints, SIZES } from './path'
+import { BODY, clientPath, endurancePath, enduranceStart, MEASURE, MEASUREMENTS, measurementsShown, openedClient, openedEndurance, openedRecordings, planId, planPath, POINTS, recordingsPath, showsPoints, SIZES, TESTS, testTimerPath, timedTest, timerPath } from './path'
 
 describe('the addresses of a client', () => {
   it('open About without a page, and each page by its own', () => {
@@ -60,4 +60,11 @@ describe('the addresses of a client', () => {
     expect(openedClient('/clients/u2/toString')).toEqual({ id: 'u2', page: 'about' })
     for (const path of ['/', '/clients/', '/clients', '/plans/p1']) expect(openedClient(path)).toBeNull()
   })
+})
+
+it('knows the timer of a test, a client’s own and at the coach’s', () => {
+  expect(timedTest(testTimerPath(TESTS, 'mas'))).toBe('mas')
+  expect(timedTest(testTimerPath(clientPath('u2', 'tests'), 'threshold'))).toBe('threshold')
+  expect(openedClient(testTimerPath(clientPath('u2', 'tests'), 'mas'))).toEqual({ id: 'u2', page: 'tests' })
+  for (const path of [TESTS, clientPath('u2', 'tests'), timerPath('t1')]) expect(timedTest(path)).toBeNull()
 })

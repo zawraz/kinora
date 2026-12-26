@@ -1,6 +1,6 @@
 import { useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
-import { useId, useState } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
@@ -16,28 +16,35 @@ import { Fact } from '../../components/Quantity'
 import { Said } from '../../components/Said'
 import { currentLanguage } from '../../i18n'
 import { formatPastDay } from '../../lib/dates'
-import { goBack } from '../../lib/path'
+import { settle, type Run } from '../../lib/enduranceTimer'
+import { clientPath, goBack, goTo, TESTS, testTimerPath, timedTest, usePath } from '../../lib/path'
 import { TEST_ICONS } from '../../lib/quantityIcons'
+import { testRunId } from '../../lib/testRuns'
 import { builtInTests, changeText, quantityName, resultFacts, type Test } from '../../lib/tests'
+import { useRun, useRuns } from '../../lib/useRun'
 import { useToday } from '../../lib/useToday'
 import { ClientHeader } from '../client/ClientHeader'
 import { ClientNotFound } from '../client/ClientNotFound'
 import { EarlierResults } from './EarlierResults'
 import { NewResult } from './NewResult'
+import { TestTimer } from './TestTimer'
 
 type Latest = FunctionReturnType<typeof api.tests.latest>[number]
 
 /** A client's tests for their coach, who can enter results too. */
-export function ClientTests({ clientId }: { clientId: string }) {
+export function ClientTests({ clientId, userId }: { clientId: string; userId: Id<'users'> }) {
   const { t } = useTranslation()
   const about = useQuery(api.weights.about, { clientId })
   if (about === undefined) return <Message>{t('backend.connecting')}</Message>
   if (about === null) return <ClientNotFound onBack={goBack} />
   return (
-    <Page>
-      <ClientHeader name={t('tests.title')} text={about.name ?? t('home.noName')} onBack={goBack} />
-      <Cards clientId={about.id} viewer="coach" />
-    </Page>
+    <TestsPage
+      clientId={about.id}
+      userId={userId}
+      viewer="coach"
+      home={clientPath(clientId, 'tests')}
+      header={<ClientHeader name={t('tests.title')} text={about.name ?? t('home.noName')} onBack={goBack} />}
+    />
   )
 }
 
@@ -45,45 +52,127 @@ export function ClientTests({ clientId }: { clientId: string }) {
 export function Tests({ clientId }: { clientId: Id<'users'> }) {
   const { t } = useTranslation()
   return (
-    <Page>
-      <PageHeader title={t('tests.title')} />
-      <Cards clientId={clientId} viewer="client" />
-    </Page>
+    <TestsPage clientId={clientId} userId={clientId} viewer="client" home={TESTS} header={<PageHeader title={t('tests.title')} />} />
   )
 }
 
-/** A card for each test with its latest result, then what the results say about each level. */
-function Cards({ clientId, viewer }: { clientId: Id<'users'>; viewer: Role }) {
+/**
+ * A card for each test with its latest result, then what the results say about each level. The timer of
+ * a test takes their place at an address of its own; it replaces theirs, so that "Back" leaves both.
+ */
+function TestsPage({
+  clientId,
+  userId,
+  viewer,
+  home,
+  header,
+}: {
+  clientId: Id<'users'>
+  /** Who is signed in, whose timers they are. */
+  userId: Id<'users'>
+  viewer: Role
+  /** The page's own address. */
+  home: string
+  header: ReactNode
+}) {
   const { t } = useTranslation()
   const latest = useQuery(api.tests.latest, { clientId })
   const [opened, setOpened] = useState<{ id: string; sheet: 'new' | 'earlier' } | null>(null)
   const [said, setSaid] = useState('')
-  if (latest === undefined) return <p role="status">{t('backend.connecting')}</p>
   const tests = builtInTests(t)
-  const resultsOf = (test: Test) => latest.find((each) => each.test === test.id)
+  const resultsOf = (test: Test) => latest?.find((each) => each.test === test.id)
+  const path = usePath()
+  const timed = tests.find(({ id }) => id === timedTest(path))
+  const runs = useRuns(userId)
+  const runOf = (test: Test) => runs.find(({ trainingId }) => trainingId === testRunId(clientId, test.id))?.run
+  const { change } = useRun(userId, timed ? testRunId(clientId, timed.id) : '')
+  const run = timed && runOf(timed)
+  const isAstray = path !== home && !run
+  useEffect(() => {
+    if (isAstray) goTo(home, { replace: true })
+  }, [isAstray, home])
   const open = tests.find(({ id }) => id === opened?.id)
   const close = () => setOpened(null)
 
+  if (timed && run) {
+    return (
+      <TestTimer
+        test={timed}
+        run={run}
+        change={change}
+        last={resultsOf(timed)?.last?.numbers}
+        onBack={() => goTo(home, { replace: true })}
+        onEnd={() => {
+          setOpened({ id: timed.id, sheet: 'new' })
+          goTo(home, { replace: true })
+        }}
+      />
+    )
+  }
+  const openTimer = (test: Test) => {
+    close()
+    goTo(testTimerPath(home, test.id), { replace: true })
+  }
+  if (latest === undefined) {
+    return (
+      <Page>
+        {header}
+        <p role="status">{t('backend.connecting')}</p>
+      </Page>
+    )
+  }
   return (
-    <>
+    <Page>
+      {header}
       <Said text={said} />
       <div className="grid gap-4 md:grid-cols-2">
         {tests.map((test) => (
-          <TestCard key={test.id} test={test} results={resultsOf(test)} onOpen={(sheet) => setOpened({ id: test.id, sheet })} />
+          <TestCard
+            key={test.id}
+            test={test}
+            results={resultsOf(test)}
+            isTimed={isRunning(runOf(test))}
+            onTimer={() => openTimer(test)}
+            onOpen={(sheet) => setOpened({ id: test.id, sheet })}
+          />
         ))}
       </div>
       <Levels tests={tests} latest={latest} viewer={viewer} />
       {open && opened?.sheet === 'new' && (
-        <NewResult clientId={clientId} test={open} last={resultsOf(open)?.last?.numbers} onSaved={setSaid} onClose={close} />
+        <NewResult
+          clientId={clientId}
+          userId={userId}
+          test={open}
+          last={resultsOf(open)?.last?.numbers}
+          onTimer={() => openTimer(open)}
+          onSaved={setSaid}
+          onClose={close}
+        />
       )}
       {open && opened?.sheet === 'earlier' && <EarlierResults clientId={clientId} test={open} onClose={close} />}
-    </>
+    </Page>
   )
 }
 
+/** Whether its time isn't up yet. Once it is, the result is to be entered. */
+const isRunning = (run: Run | undefined) => !!run && settle(run, Date.now()).endedAt === null
+
 const CARD_BUTTON = 'min-h-12.5! px-3! flex-auto text-lg! md:text-xl!'
 
-function TestCard({ test, results, onOpen }: { test: Test; results: Latest | undefined; onOpen: (sheet: 'new' | 'earlier') => void }) {
+function TestCard({
+  test,
+  results,
+  isTimed,
+  onTimer,
+  onOpen,
+}: {
+  test: Test
+  results: Latest | undefined
+  /** Whether its timer is on. */
+  isTimed: boolean
+  onTimer: () => void
+  onOpen: (sheet: 'new' | 'earlier') => void
+}) {
   const { t } = useTranslation()
   const language = currentLanguage()
   const now = useToday()
@@ -118,8 +207,8 @@ function TestCard({ test, results, onOpen }: { test: Test; results: Latest | und
         <p className="mt-auto">{t('tests.none')}</p>
       )}
       <div className="flex flex-wrap gap-3">
-        <Button className={CARD_BUTTON} onClick={() => onOpen('new')}>
-          {t('tests.newResult')}
+        <Button className={CARD_BUTTON} onClick={isTimed ? onTimer : () => onOpen('new')}>
+          {t(isTimed ? 'endurance.toTimer' : 'tests.newResult')}
         </Button>
         {last && (
           <Button look="quiet" className={CARD_BUTTON} onClick={() => onOpen('earlier')}>

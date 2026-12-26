@@ -11,6 +11,7 @@ export function DateField({
   onChange,
   note,
   startsHere = false,
+  isWide = false,
 }: {
   date: string
   /** The last day that can be chosen, when it is after today. */
@@ -19,6 +20,8 @@ export function DateField({
   note: ReactNode
   /** Whether the keyboard focus starts here, in a sheet. */
   startsHere?: boolean
+  /** As wide as what it is in, for one in a column. */
+  isWide?: boolean
 }) {
   const { t } = useTranslation()
   const now = useToday()
@@ -34,7 +37,7 @@ export function DateField({
         onChange={(event) => onChange(event.target.value)}
         required
         aria-describedby={id}
-        className="md:max-w-xs"
+        className={isWide ? '' : 'md:max-w-xs'}
         data-autofocus={startsHere || undefined}
       />
       {/* Always there, so that a screen reader says what comes. */}

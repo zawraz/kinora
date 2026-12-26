@@ -1,6 +1,6 @@
 import { useMutation } from 'convex/react'
 import { CircleCheck, Pause, Play, Timer } from 'lucide-react'
-import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { api } from '../../../convex/_generated/api'
@@ -15,7 +15,6 @@ import { EffortBlocks } from '../../components/EffortBlocks'
 import { EnduranceFact, LevelName } from '../../components/EnduranceFacts'
 import { Page, PageHeader } from '../../components/Page'
 import { Runner } from '../../components/Runner'
-import { Title } from '../../components/Title'
 import {
   effortName,
   formatClock,
@@ -56,6 +55,7 @@ import { PartRulers } from './DoneRulers'
 import { NumbersSheet } from './NumbersSheet'
 import { RulerForm } from './RulerForm'
 import type { Saved } from './RunScreen'
+import { CountDown, TimerButtons, TimerPage } from './TimerFrame'
 
 type Change = (next: (run: Run, now: number) => Run) => void
 
@@ -144,15 +144,7 @@ function LiveScreen({
   }, [shown])
 
   return (
-    <main className="mx-auto flex h-[calc(100dvh-theme(--spacing-header)-var(--footer,0px))] w-full max-w-[100rem] flex-none flex-col gap-4 overflow-hidden p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:gap-6 md:px-12 md:py-6 short:gap-3 tiny:gap-2 tiny:pt-2 tiny:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-      <div className="flex flex-none items-start justify-between gap-4">
-        <div className="min-w-0 tiny:max-md:[&_h1]:text-2xl short:md:[&_h1]:text-5xl">
-          <Title>{run.name}</Title>
-        </div>
-        <Button look="quiet" className="flex-none tiny:max-md:min-h-11" onClick={() => goBackOr(home)}>
-          {t('client.back')}
-        </Button>
-      </div>
+    <TimerPage title={run.name} onBack={() => goBackOr(home)}>
       {/* The clock is never read out by itself, only that something has ended. */}
       <p aria-live="polite" className="sr-only">
         {isBetween && [t('endurance.ended', { name }), restLeft === 0 && t('endurance.restOver')].filter(Boolean).join(' ')}
@@ -195,7 +187,7 @@ function LiveScreen({
           )}
         </article>
       </div>
-      <div className="flex flex-none gap-3 flex-wrap *:flex-1 max-md:*:px-3! tiny:max-md:*:min-h-12">
+      <TimerButtons>
         {!isBetween ? (
           <>
             <Button look="quiet" className="flex items-center justify-center gap-2.5" onClick={() => change(phase === 'paused' ? resume : pause)}>
@@ -223,8 +215,8 @@ function LiveScreen({
           </Button>
         )}
         {onDiscard && <DiscardTimer className="basis-full!" onDiscard={onDiscard} />}
-      </div>
-    </main>
+      </TimerButtons>
+    </TimerPage>
   )
 }
 
@@ -232,42 +224,23 @@ function LiveScreen({
 function Clock({ run, now, effort, next, pace }: { run: Run; now: number; effort: Effort; next: Effort | undefined; pace: number | undefined }) {
   const { t } = useTranslation()
   const { seconds, level, pulse, rest } = effort
-  const left = leftOf(run, now)
-  const clock = formatClock(left)
   const nextName = next && (next.interval ? t('endurance.intervalNumber', { number: next.interval.number }) : partName(next, t))
   return (
-    <>
-      <p className="flex flex-none flex-wrap items-center gap-x-4 gap-y-1 text-lg font-bold md:text-2xl short:max-md:text-base">
-        <EnduranceFact what="time">{formatTime(seconds)}</EnduranceFact>
-        <LevelName level={level} />
-        {pulse && <EnduranceFact what="pulse">{formatPulse(pulse, t)}</EnduranceFact>}
-      </p>
-      <div className="@container my-auto flex flex-none flex-col gap-3 md:gap-6 short:gap-2">
-        <span
-          role="timer"
-          aria-label={t('endurance.timeLeft')}
-          // As large as it can be: a longer time has smaller digits.
-          style={{ '--fit': `${135 / clock.length}cqw` } as CSSProperties}
-          className="self-center text-[min(6rem,var(--fit))] leading-none font-extrabold tabular-nums md:text-[min(10rem,var(--fit))] short:text-[min(5rem,var(--fit))] short:md:text-[min(7rem,var(--fit))]"
-        >
-          {clock}
-        </span>
-        <span aria-hidden className="flex h-5 border-3 border-ink bg-white">
-          <span className="bg-ink" style={{ width: `${100 - (100 * left) / seconds}%` }} />
-        </span>
-        {pace !== undefined && (
-          <p className="flex justify-center text-xl font-semibold short:text-lg">
-            <EnduranceFact what="pace">{t('endurance.aboutPace', { pace: formatPace(pace) })}</EnduranceFact>
-          </p>
-        )}
-      </div>
-      {next && nextName && (
-        <p className="flex-none border-t-2 border-ink pt-3 md:pt-4 md:text-lg short:pt-2">
-          <strong>{t('endurance.nextUp')}</strong>{' '}
-          {rest ? t(`endurance.restThen.${rest.kind}`, { time: formatTime(rest.seconds), number: next.interval?.number }) : nextName}
-        </p>
-      )}
-    </>
+    <CountDown
+      facts={
+        <>
+          <EnduranceFact what="time">{formatTime(seconds)}</EnduranceFact>
+          <LevelName level={level} />
+          {pulse && <EnduranceFact what="pulse">{formatPulse(pulse, t)}</EnduranceFact>}
+        </>
+      }
+      left={leftOf(run, now)}
+      seconds={seconds}
+      under={pace !== undefined && <EnduranceFact what="pace">{t('endurance.aboutPace', { pace: formatPace(pace) })}</EnduranceFact>}
+      next={
+        next && nextName && (rest ? t(`endurance.restThen.${rest.kind}`, { time: formatTime(rest.seconds), number: next.interval?.number }) : nextName)
+      }
+    />
   )
 }
 

@@ -3,6 +3,7 @@ import { getFunctionName, type FunctionReference } from 'convex/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Id } from '../../../convex/_generated/dataModel'
 import type { Part } from '../../../convex/model/endurance'
+import { startTest } from '../../lib/testRuns'
 import { t } from '../../test/t'
 import { ClientHome } from '../ClientHome'
 import { Workout } from '../Workout'
@@ -330,6 +331,16 @@ describe('a timer no card leads to', () => {
   }
   const unfinished = () => screen.queryByRole('button', { name: /Niedokończony: Bieg/ })
   const start = () => begin().unmount()
+
+  it('of a test is there for the client whose it is, also beside another step', () => {
+    const run = startTest({ name: '5 minutes MAS', level: 'mas' }, 300, '2027-01-13', Date.now())
+    localStorage.setItem('kinora.timer.u2.test.u2.mas', JSON.stringify(run))
+    localStorage.setItem('kinora.timer.u2.test.u3.threshold', JSON.stringify(run))
+    setPage({}, { shown: '2' })
+    home()
+    fireEvent.click(screen.getByRole('button', { name: /^Niedokończony/ }))
+    expect(window.location.pathname).toBe('/tests/mas/timer')
+  })
 
   it.each([
     ['the training was removed', () => setPage({ id: 't2' })],
