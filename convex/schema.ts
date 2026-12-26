@@ -12,6 +12,7 @@ import { vReportAnswers } from './model/reports'
 import { vRole } from './model/roles'
 import { vPlanChange } from './model/planChanges'
 import { vSizes } from './model/sizes'
+import { vNumbers, vTestKey } from './model/tests'
 import { vExerciseFields, vOwnInPlan, vSet, vTrainingColor } from './model/trainings'
 import { vVisitKind } from './model/visits'
 
@@ -341,6 +342,18 @@ export default defineSchema({
     /** Who entered them, or replaced the ones before. It stays when someone else corrects them. */
     authorId: v.id('users'),
   }).index('by_clientId_and_date', ['clientId', 'date']),
+
+  // Results of a client's tests, one a day of each test at most: `convex/tests.ts`. The pace and speed that
+  // can be worked out are not here; `convex/model/tests.ts` says what each test measures.
+  testResults: defineTable({
+    clientId: v.id('users'),
+    test: vTestKey,
+    /** The day it was done, `YYYY-MM-DD`. */
+    date: v.string(),
+    numbers: vNumbers,
+    /** Who entered it, or replaced the one before. It stays when someone else corrects it. */
+    authorId: v.id('users'),
+  }).index('by_clientId_and_test_and_date', ['clientId', 'test', 'date']),
 
   // Videos a client sent of themselves doing an exercise. When one was sent is its `_creationTime`; 30
   // days later `convex/crons.ts` deletes it with its file. The rules are in model/recordings.ts.

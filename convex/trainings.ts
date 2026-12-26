@@ -22,6 +22,7 @@ import {
 import { pacesOf } from './model/enduranceResults'
 import { vPaces } from './model/endurance'
 import { noteTraining } from './model/planChanges'
+import { levelTestsOf, pacesWith, vLevelTests } from './model/tests'
 import { newRecordings } from './model/recordings'
 import { vRole } from './model/roles'
 import { showTrainings, vShownTraining, vStep } from './model/shownTrainings'
@@ -64,8 +65,10 @@ export const ofClient = query({
       draft: v.union(v.id('programs'), v.null()),
       next: v.union(v.id('programs'), v.null()),
       trainings: v.array(vShownTraining),
-      /** The client's latest pace at each level, in seconds for a kilometre; missing without any endurance to do. */
+      /** The pace to go by at each level, in seconds for a kilometre; missing without any endurance to do. */
       paces: v.optional(vPaces),
+      /** What the client's latest tests say about each level. */
+      tests: vLevelTests,
       week: v.object({ sets: v.number(), bodyParts: v.array(v.object({ part: vBodyPart, sets: v.number() })) }),
       /**
        * A step the client finished and hasn't looked back on yet: where it was in its cycle, and
@@ -105,6 +108,7 @@ export const ofClient = query({
       // One left by an earlier coach isn't this one's to open.
       return plan && plan.coachId === coachId ? plan._id : null
     }
+    const tests = await levelTestsOf(ctx, client._id)
     return {
       id: client._id,
       name: client.name ?? null,
@@ -119,7 +123,8 @@ export const ofClient = query({
       shown,
       week: await weekOf(ctx, client._id, args.weekStart),
       summary: viewer === 'client' ? await unseenSummary(ctx, client._id) : null,
-      paces: trainings.some(({ parts }) => parts) ? await pacesOf(ctx, client._id) : undefined,
+      paces: trainings.some(({ parts }) => parts) ? pacesWith(tests, await pacesOf(ctx, client._id)) : undefined,
+      tests,
       draft: await prepared('draft'),
       next: await prepared('next'),
       trainings: await showTrainings(ctx, trainings, {
