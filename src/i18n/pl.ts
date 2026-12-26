@@ -562,7 +562,7 @@ export const pl = {
     lost: { sending: 'Nagranie jeszcze się wysyła i przepadnie.', unsent: 'Nagranie nie zostało wysłane i przepadnie.' },
     play: 'Odtwórz: {{what}}',
     playAgain: 'Spróbuj jeszcze raz',
-    cantPlay: 'Nie da się tu odtworzyć tego filmu. Spróbuj na innym urządzeniu.',
+    cantPlay: 'Nie da się odtworzyć filmu. Sprawdź połączenie albo spróbuj na innym urządzeniu.',
     noFile: 'Ten film został usunięty.',
     placesUsed: 'Brak miejsca na nowe nagrania: {{used}} z {{limit}}.',
     placesUsedText: 'Każde usuwa się po 30 dniach.',

@@ -568,7 +568,7 @@ export const en: Messages = {
     lost: { sending: 'A recording is still uploading and will be lost.', unsent: 'A recording hasn’t been sent and will be lost.' },
     play: 'Play: {{what}}',
     playAgain: 'Try again',
-    cantPlay: 'This video can’t be played here. Try another device.',
+    cantPlay: 'This video can’t be played. Check your connection or try another device.',
     noFile: 'This video has been deleted.',
     placesUsed: 'No room for new recordings: {{used}} of {{limit}}.',
     placesUsedText: 'Each is deleted after 30 days.',
