@@ -26,7 +26,8 @@ export const create = mutation({
   args: { trainingId: v.id('trainings'), fields: vSentExercise },
   returns: v.id('exercises'),
   handler: async (ctx, { trainingId, fields }) => {
-    await requireTraining(ctx, trainingId, 'changePlan')
+    const { kind } = await requireTraining(ctx, trainingId, 'changePlan')
+    if (kind === 'endurance') throw new ConvexError({ code: 'ENDURANCE_TRAINING' })
     if ('ownId' in fields) await requireOwn(ctx, fields.ownId)
     const exercises = await activeExercises(ctx, trainingId)
     if (exercises.length >= MAX_EXERCISES) throw new ConvexError({ code: 'TOO_MANY_EXERCISES' })

@@ -5,6 +5,7 @@ import { vStoredBodyPart } from './model/bodyParts'
 import { vBodyPlace } from './model/bodyPlaces'
 import { vCycle } from './model/cycles'
 import { vEffortScale } from './model/effort'
+import { vDone, vPart } from './model/endurance'
 import { vLibraryFields } from './model/library'
 import { vOwnFields } from './model/ownExercises'
 import { vReportAnswers } from './model/reports'
@@ -153,7 +154,14 @@ export default defineSchema({
      * they were added. The client may change it too.
      */
     exerciseOrder: v.optional(v.array(v.id('exercises'))),
+    /** An endurance training has no exercises; missing on strength trainings. */
+    kind: v.optional(v.literal('endurance')),
+    /** The endurance in it: all of an endurance training, or a section after a strength training's exercises. */
+    parts: v.optional(v.array(vPart)),
+    /** The training this one goes on from, of the same client: they share their endurance results. */
+    lineId: v.optional(v.id('trainings')),
   })
+    .index('by_clientId_and_kind', ['clientId', 'kind'])
     .index('by_programId_and_endedAt_and_microcycle', ['programId', 'endedAt', 'microcycle'])
     .index('by_clientId_and_programId_and_endedAt', ['clientId', 'programId', 'endedAt']),
   exercises: defineTable(
@@ -197,6 +205,25 @@ export default defineSchema({
     .index('by_clientId_and_date', ['clientId', 'date'])
     // In the order they were entered.
     .index('by_clientId', ['clientId']),
+
+  // What a client did of a training's endurance on one day of a step, `YYYY-MM-DD`: one row for each.
+  // The next step may begin on the same day, with the same training, so the day alone won't do.
+  enduranceResults: defineTable({
+    clientId: v.id('users'),
+    trainingId: v.id('trainings'),
+    /** The first training of the line that one is in, itself when there is no other. */
+    lineId: v.id('trainings'),
+    /** Missing when the step had left the plan by the time it was saved. */
+    step: v.optional(v.string()),
+    date: v.string(),
+    /** Whether it was at the end of a strength training. */
+    isSection: v.boolean(),
+    ...vDone.fields,
+  })
+    .index('by_trainingId_and_step_and_date', ['trainingId', 'step', 'date'])
+    .index('by_clientId_and_lineId_and_date', ['clientId', 'lineId', 'date'])
+    .index('by_clientId_and_isSection_and_date', ['clientId', 'isSection', 'date'])
+    .index('by_clientId_and_date', ['clientId', 'date']),
 
   // Which trainings a client completed or skipped in a step of their plan, and on what day,
   // `YYYY-MM-DD`. Results alone don't say it: an interrupted training has some too. One for each

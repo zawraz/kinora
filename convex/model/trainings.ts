@@ -212,9 +212,9 @@ export async function requireExercise(
   return exercise
 }
 
-/** The colour the fewest of the client's trainings have, so that neighbours differ. */
-export function nextColor(trainings: Pick<Doc<'trainings'>, 'color'>[]): TrainingColor {
-  const uses = (color: TrainingColor) => trainings.filter((training) => training.color === color).length
+/** The colour the fewest of the client's trainings have, so that neighbours differ. Endurance trainings are all white and don't count. */
+export function nextColor(trainings: Pick<Doc<'trainings'>, 'color' | 'kind'>[]): TrainingColor {
+  const uses = (color: TrainingColor) => trainings.filter((training) => !training.kind && training.color === color).length
   return COLORS.reduce((best, color) => (uses(color) < uses(best) ? color : best))
 }
 
