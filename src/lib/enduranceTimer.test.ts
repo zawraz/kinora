@@ -68,9 +68,16 @@ describe('a part', () => {
     expect(end(run, at(0.9)).parts[0]).toEqual({ seconds: 1 })
   })
 
-  it('counts nothing when the clock of the phone goes back', () => {
+  it('can still be paused, ended and gone on from when the clock of the phone goes back', () => {
     expect(leftOf(begin(), at(-3600))).toBe(600)
-    expect(end(begin(), at(-3600)).parts[0]).toBeNull()
+    expect(end(begin(), at(-3600))).toMatchObject({ endedAt: at(-3600), parts: [{ seconds: 1 }, null, null] })
+    const paused = pause(begin(), at(-3600))
+    expect(phaseOf(paused, at(-3500))).toBe('paused')
+    expect(leftOf(resume(paused, at(-3500)), at(-3490))).toBe(590)
+    const later = pause(begin(), at(100))
+    expect(leftOf(resume(later, at(-50)), at(-40))).toBe(490)
+    const ended = settle(begin(), at(600))
+    expect(startNext(ended, at(-100))).toMatchObject({ place: 1, startedAt: at(-100), parts: [{ seconds: 600, restSeconds: 0 }, null, null] })
   })
 })
 
@@ -208,7 +215,7 @@ describe('what is kept on the device', () => {
       JSON.stringify({ ...run, place: 3 }),
       JSON.stringify({ ...run, place: -1 }),
       JSON.stringify({ ...run, startedAt: null }),
-      JSON.stringify({ ...run, paused: 'x' }),
+      JSON.stringify({ ...run, pausedAt: 'x' }),
       JSON.stringify({ ...run, step: 5 }),
       JSON.stringify({ ...run, endedAt: 5 }),
       JSON.stringify({ ...run, isClosed: true }),

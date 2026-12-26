@@ -1,10 +1,10 @@
 import { useMutation } from 'convex/react'
 import { CircleCheck, Pause, Play, Timer } from 'lucide-react'
-import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { api } from '../../../convex/_generated/api'
-import { effortsOf, type Effort, type Paces } from '../../../convex/model/endurance'
+import { effortsOf, MAX_METERS, type Effort, type Paces } from '../../../convex/model/endurance'
 import { ActionBar } from '../../components/ActionBar'
 import { Alert } from '../../components/Alert'
 import { Block } from '../../components/Block'
@@ -42,14 +42,19 @@ import {
   type Run,
 } from '../../lib/enduranceTimer'
 import { goBackOr, goTo, HOME, trainingPath } from '../../lib/path'
+import { forgetDoneDraft } from '../../lib/useDoneDraft'
 import { useFit } from '../../lib/useFit'
 import { useNow } from '../../lib/useRun'
+import { useOnce } from '../../lib/useOnce'
 import { useSaving } from '../../lib/useSaving'
 import { useWakeLock } from '../../lib/useWakeLock'
 import { useWhileHere } from '../../lib/useWhileHere'
+import { DiscardTimer } from './DiscardTimer'
 import { EachPart, Totals } from './DoneNumbers'
 import { PartRulers } from './DoneRulers'
 import { NumbersSheet } from './NumbersSheet'
+import { RulerForm } from './RulerForm'
+import type { Saved } from './RunScreen'
 
 type Change = (next: (run: Run, now: number) => Run) => void
 
@@ -62,6 +67,8 @@ export function TimerScreen({
   last,
   paces = {},
   isThere,
+  onDiscard,
+  onSaved,
 }: {
   id: Id<'trainings'>
   /** As it is kept on the device. */
@@ -71,8 +78,12 @@ export function TimerScreen({
   /** The last time; null until it is known, or without one. */
   last: EnduranceDone | null
   paces?: Paces
-  /** Whether the training is still in the plan, to go back to. */
+  /** Whether the training's own screen leads here, to go back to. */
   isThere: boolean
+  /** Throws the timer away; only where that can't be done from the training. */
+  onDiscard?: () => void
+  /** Once a training, not a section, is saved. */
+  onSaved: (saved: Saved) => void
 }) {
   const now = useNow()
   const run = settle(kept, now)
@@ -80,8 +91,8 @@ export function TimerScreen({
   const home = isThere ? trainingPath(id) : HOME
   useWakeLock(phase === 'running' || (phase === 'between' && !!restLeftOf(run, now)))
 
-  if (phase === 'over') return <EndScreen id={id} run={kept} change={change} discard={discard} last={last} paces={paces} home={home} />
-  return <LiveScreen run={run} now={now} change={change} last={last} paces={paces} home={home} />
+  if (phase === 'over') return <EndScreen id={id} run={kept} change={change} discard={discard} last={last} paces={paces} home={home} onDiscard={onDiscard} onSaved={onSaved} />
+  return <LiveScreen run={run} now={now} change={change} last={last} paces={paces} home={home} onDiscard={onDiscard} />
 }
 
 /** The effort that is on, or the one that has just ended. The page is as tall as the window. */
@@ -92,6 +103,7 @@ function LiveScreen({
   last,
   paces,
   home,
+  onDiscard,
 }: {
   run: Run
   now: number
@@ -99,8 +111,14 @@ function LiveScreen({
   last: EnduranceDone | null
   paces: Paces
   home: string
+  onDiscard?: () => void
 }) {
   const { t } = useTranslation()
+  const form = useRef<HTMLFormElement>(null)
+  /** Goes on unless a typed number can't be true, which the browser then says. */
+  const goOn = (next: Parameters<Change>[0]) => {
+    if (form.current?.reportValidity() ?? true) change(next)
+  }
   const { box, card } = useFit<HTMLDivElement, HTMLElement>()
   const phase = phaseOf(run, now)
   const isBetween = phase === 'between'
@@ -166,13 +184,13 @@ function LiveScreen({
             {name}
           </h2>
           {isBetween ? (
-            <Numbers key={run.place} run={run} effort={effort} last={last} paces={paces} change={change} />
+            <PartNumbers key={run.place} form={form} run={run} effort={effort} last={last} paces={paces} change={change} />
           ) : (
             <Clock run={run} now={now} effort={effort} next={next} pace={effort.role === 'main' ? paces[effort.level] : undefined} />
           )}
         </article>
       </div>
-      <div className="flex flex-none gap-3 *:flex-1 max-md:*:px-3! tiny:max-md:*:min-h-12">
+      <div className="flex flex-none gap-3 flex-wrap *:flex-1 max-md:*:px-3! tiny:max-md:*:min-h-12">
         {!isBetween ? (
           <>
             <Button look="quiet" className="flex items-center justify-center gap-2.5" onClick={() => change(phase === 'paused' ? resume : pause)}>
@@ -185,20 +203,21 @@ function LiveScreen({
           </>
         ) : next ? (
           <>
-            <Button look="quiet" className="flex-none!" onClick={() => change(close)}>
+            <Button look="quiet" className="flex-none!" onClick={() => goOn(close)}>
               {t('endurance.finishHere')}
             </Button>
-            <Button look="action" onClick={() => change(startNext)}>
+            <Button look="action" onClick={() => goOn(startNext)}>
               {next.interval
                 ? t('endurance.start.interval', { number: next.interval.number })
                 : t(`endurance.start.${next.role}`)}
             </Button>
           </>
         ) : (
-          <Button look="action" onClick={() => change(close)}>
+          <Button look="action" onClick={() => goOn(close)}>
             {t('workout.finish')}
           </Button>
         )}
+        {onDiscard && <DiscardTimer className="basis-full!" onDiscard={onDiscard} />}
       </div>
     </main>
   )
@@ -248,13 +267,15 @@ function Clock({ run, now, effort, next, pace }: { run: Run; now: number; effort
 }
 
 /** The effort that has ended, and what the client can say about it. */
-function Numbers({
+function PartNumbers({
+  form,
   run,
   effort,
   last,
   paces,
   change,
 }: {
+  form: RefObject<HTMLFormElement | null>
   run: Run
   effort: Effort
   last: EnduranceDone | null
@@ -276,7 +297,7 @@ function Numbers({
         <p aria-hidden className="font-semibold md:text-lg short:max-md:text-sm">
           {t('endurance.howDidItGo')}
         </p>
-        <div className="grid gap-4 md:grid-cols-2 md:gap-8 short:gap-2">
+        <RulerForm form={form} className="grid gap-4 md:grid-cols-2 md:gap-8 short:gap-2">
           <PartRulers
             effort={effort}
             start={start ?? {}}
@@ -284,7 +305,7 @@ function Numbers({
             paces={paces}
             onChange={(numbers) => change((run) => addNumbers(run, place, numbers))}
           />
-        </div>
+        </RulerForm>
       </div>
     </>
   )
@@ -299,6 +320,8 @@ function EndScreen({
   last,
   paces,
   home,
+  onDiscard,
+  onSaved,
 }: {
   id: Id<'trainings'>
   run: Run
@@ -307,26 +330,23 @@ function EndScreen({
   last: EnduranceDone | null
   paces: Paces
   home: string
+  onDiscard?: () => void
+  onSaved: (saved: Saved) => void
 }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState<number | null>(null)
   const saveDone = useMutation(api.endurance.save)
   const { step, date, isSection } = run
   const done = doneOf(run)
-  const leave = useWhileHere(() => goTo(isSection ? home : HOME, { replace: true }))
-  // Not only a disabled button: a double tap comes before it is drawn.
-  const isSending = useRef(false)
+  const isTooLong = (done.meters ?? 0) > MAX_METERS
+  const leave = useWhileHere((saved: Saved) => (isSection ? goTo(home, { replace: true }) : onSaved(saved)))
   const { save, state } = useSaving(async () => {
-    if (isSending.current) return
-    isSending.current = true
-    try {
-      await saveDone({ id, step, date, done, isComplete: !isSection })
-    } finally {
-      isSending.current = false
-    }
-    leave()
+    const saved = await saveDone({ id, step, date, done, isComplete: !isSection })
+    forgetDoneDraft(id, step)
+    leave(saved)
     discard(run)
   })
+  const send = useOnce(save)
   const isShort = hasMore(run)
 
   return (
@@ -345,12 +365,12 @@ function EndScreen({
         </div>
       </div>
       <ActionBar label={t('workout.actions')}>
-        {state === 'failed' && (
+        {(isTooLong || state === 'failed') && (
           <div className="basis-full">
-            <Alert>{t('client.failed')}</Alert>
+            <Alert>{isTooLong ? t('endurance.tooFar', { km: MAX_METERS / 1000 }) : t('client.failed')}</Alert>
           </div>
         )}
-        <Button look="action" className={`flex-1 md:flex-none ${BAR_BUTTON}`} disabled={state === 'saving'} onClick={() => void save()}>
+        <Button look="action" className={`flex-1 md:flex-none ${BAR_BUTTON}`} disabled={state === 'saving' || isTooLong} onClick={() => void send()}>
           {t(isSection ? 'endurance.done' : 'endurance.finish')}
         </Button>
         {isShort && (
@@ -358,6 +378,7 @@ function EndScreen({
             {t('endurance.goOn')}
           </Button>
         )}
+        {onDiscard && state !== 'saving' && <DiscardTimer className={`flex-1 md:flex-none ${BAR_BUTTON}`} onDiscard={onDiscard} />}
       </ActionBar>
       {open !== null && (
         <NumbersSheet

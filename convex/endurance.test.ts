@@ -84,12 +84,52 @@ describe('planning endurance', () => {
   })
 })
 
+describe('a former coach', () => {
+  it('can neither plan it nor read or change what was done', async () => {
+    const { t, coach, clientId, plan, run, save } = await setup()
+    await save(run, { meters: 5000 })
+    await t.run(async (ctx) => ctx.db.patch('coachings', (await ctx.db.query('coachings').unique())!._id, { endedAt: 1 }))
+    expect(await coach.as.query(api.endurance.last, { plan })).toBeNull()
+    expect(await coach.as.query(api.trainings.ofClient, { clientId, weekStart: DAY, step: '1' })).toBeNull()
+    expect(await coach.as.query(api.reviews.pending, { clientId })).toBeNull()
+    await expect(coach.as.mutation(api.endurance.create, { plan, name: 'X', parts: STEADY })).rejects.toThrow('NOT_YOUR_CLIENT')
+    await expect(coach.as.mutation(api.endurance.update, { id: run, parts: STEADY })).rejects.toThrow('NOT_YOUR_CLIENT')
+    const done = { planned: INTERVALS }
+    await expect(coach.as.mutation(api.endurance.save, { id: run, step: '1', date: DAY, done, isComplete: false })).rejects.toThrow('NOT_YOUR_CLIENT')
+  })
+})
+
+describe('the review of a step with endurance', () => {
+  it('has what was done of it, a training or a section, and nothing of what wasn’t', async () => {
+    const { coach, client, clientId, plan, run, save } = await setup()
+    const pending = async () => (await coach.as.query(api.reviews.pending, { clientId }))!
+    const progress = (from = '') => coach.as.query(api.reviews.progress, { clientId, from })
+    const [a, b] = [await coach.as.mutation(api.trainings.create, { plan, name: 'A' }), await coach.as.mutation(api.trainings.create, { plan, name: 'B' })]
+    for (const id of [a, b]) await coach.as.mutation(api.endurance.update, { id, parts: STEADY })
+    expect(await progress()).toMatchObject({ hasEndurance: false })
+    await save(run, { meters: 5000, seconds: 1500 })
+    expect((await pending()).endurance).toEqual([])
+    const done = { planned: STEADY, meters: 3000 }
+    await client.as.mutation(api.endurance.save, { id: a, step: '1', date: DAY, done, isComplete: false })
+    // Its section was left out in B.
+    for (const id of [a, b]) await client.as.mutation(api.trainings.complete, { id, step: '1', date: DAY })
+    expect((await pending()).endurance).toMatchObject([
+      { trainingId: run, step: '1', name: 'Bieg', isInPlan: true, done: { meters: 5000, seconds: 1500 } },
+      { trainingId: a, name: 'A', done: { meters: 3000 } },
+    ])
+    expect(await progress()).toMatchObject({ exercises: [], hasEndurance: true })
+    expect(await progress('2026-12-15')).toMatchObject({ hasEndurance: false })
+    await coach.as.mutation(api.trainings.remove, { id: run })
+    expect((await pending()).endurance).toMatchObject([{ trainingId: run, isInPlan: false }, { isInPlan: true }])
+  })
+})
+
 describe('doing endurance', () => {
   it('completes the training with nothing filled in, and the round goes on', async () => {
     const { run, page, save } = await setup()
-    expect(await save(run)).toEqual({ isCompleted: true })
+    expect(await save(run)).toEqual({ isCompleted: true, isGone: false })
     // Sent again, as when the answer got lost: nothing more happens.
-    expect(await save(run)).toEqual({ isCompleted: true })
+    expect(await save(run)).toEqual({ isCompleted: true, isGone: false })
     const now = await page()
     expect(now).toMatchObject({ current: '2', trainings: [{ decision: null, endurance: { done: null, last: { date: DAY } } }] })
     expect(await page('1')).toMatchObject({ trainings: [{ decision: { isSkipped: false }, endurance: { done: { date: DAY }, last: null } }] })
@@ -110,6 +150,8 @@ describe('doing endurance', () => {
     expect((await page()).paces).toEqual({ easy: 400, threshold: 300 })
     // The next round on the same day is another one.
     await save(run, { meters: 6000 }, '2')
+    // It came later that day, so it is no last time of the first one.
+    expect((await page('1')).trainings[0]!.endurance!.last).toBeNull()
     expect(await rows()).toHaveLength(2)
     expect((await page('2')).trainings[0]!.endurance).toMatchObject({ done: { meters: 6000 }, last: { meters: 2700 } })
     await expect(save(run, { meters: -1 })).rejects.toThrow('INVALID_RESULT')
@@ -120,12 +162,22 @@ describe('doing endurance', () => {
     await coach.as.mutation(api.trainings.create, { plan, name: 'A' })
     await coach.as.mutation(api.endurance.update, { id: run, parts: STEADY })
     await coach.as.mutation(api.trainings.remove, { id: run })
-    expect(await save(run, { meters: 5000 })).toEqual({ isCompleted: false })
+    expect(await save(run, { meters: 5000 })).toEqual({ isCompleted: false, isGone: true })
     expect(await rows()).toMatchObject([{ meters: 5000, planned: INTERVALS, step: '1', isSection: false }])
     // Of a step that isn't there any more, the day still tells when it was.
-    expect(await save(run, { meters: 7000 }, 'gone')).toEqual({ isCompleted: false })
+    expect(await save(run, { meters: 7000 }, 'gone')).toEqual({ isCompleted: false, isGone: true })
     expect((await rows())[1]!.step).toBeUndefined()
     expect((await page()).current).toBe('1')
+  })
+
+  it('says when only the step has passed or left the plan, or a new plan was started', async () => {
+    const { coach, client, clientId, run, save } = await setup()
+    expect(await save(run, {}, 'gone')).toEqual({ isCompleted: false, isGone: false })
+    await client.as.mutation(api.trainings.skip, { id: run, step: '1', date: DAY })
+    expect(await save(run)).toEqual({ isCompleted: false, isGone: false })
+    const draft = await coach.as.mutation(api.programs.prepare, { clientId, from: { kind: 'client', clientId } })
+    await coach.as.mutation(api.programs.confirm, { id: draft, start: 'now', today: '2026-12-15' })
+    expect(await save(run, {}, '2')).toEqual({ isCompleted: false, isGone: true })
   })
 
   it('doesn’t complete a strength training with its section', async () => {

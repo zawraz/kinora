@@ -87,7 +87,11 @@ export const update = mutation({
  */
 export const save = mutation({
   args: { id: v.id('trainings'), step: v.string(), date: v.string(), done: vDone, isComplete: v.boolean() },
-  returns: v.object({ isCompleted: v.boolean() }),
+  returns: v.object({
+    isCompleted: v.boolean(),
+    /** Whether the training is no longer in the plan the client follows. */
+    isGone: v.boolean(),
+  }),
   handler: async (ctx, { id, step, date, done, isComplete }) => {
     const training = await ctx.db.get('trainings', id)
     // In a plan being prepared there is nothing to do yet.
@@ -125,6 +129,9 @@ export const save = mutation({
     if (isComplete && isOpen) await decide(ctx, { id, step, date, isSkipped: false })
     // Sent again after an answer that got lost, it may be completed already.
     const decisions = isStep ? await completionsIn(ctx, program._id, step) : []
-    return { isCompleted: decisions.some(({ trainingId, isSkipped }) => trainingId === id && !isSkipped) }
+    return {
+      isCompleted: decisions.some(({ trainingId, isSkipped }) => trainingId === id && !isSkipped),
+      isGone: training.endedAt !== undefined || program?.state !== 'active',
+    }
   },
 })

@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { getFunctionName, type FunctionReference } from 'convex/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -49,7 +49,7 @@ const slider = (what: string) => screen.getByRole('slider', { name: t('workout.r
 
 beforeEach(() => {
   backend.asked = []
-  backend.mutate.mockReset().mockResolvedValue(null)
+  backend.mutate.mockReset().mockResolvedValue({ isCompleted: true, isGone: false })
   vi.spyOn(console, 'error').mockImplementation(() => {})
   window.history.replaceState(null, '', '/trainings/t1')
 })
@@ -95,6 +95,57 @@ describe('an endurance training of the client', () => {
     await userEvent.click(button(t('endurance.markDone')))
     expect(screen.getByRole('alert')).toHaveTextContent(t('client.failed'))
     expect(button(t('endurance.markDone'))).toBeEnabled()
+  })
+
+  it('is sent once, however often it is tapped, and leaves whoever has gone elsewhere alone', async () => {
+    let answer = (_: object) => {}
+    backend.mutate.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const { unmount } = run()
+    const markDone = button(t('endurance.markDone'))
+    act(() => {
+      markDone.click()
+      markDone.click()
+    })
+    expect(backend.mutate).toHaveBeenCalledOnce()
+    unmount()
+    window.history.replaceState(null, '', '/goals')
+    await act(async () => answer({ isCompleted: true, isGone: false }))
+    expect(window.location.pathname).toBe('/goals')
+  })
+
+  it('is not marked as done with a number that can’t be true', async () => {
+    run()
+    const pulse = screen.getByRole('spinbutton', { name: t('endurance.totals.pulse') })
+    await userEvent.type(pulse, '999')
+    const invalid = vi.fn()
+    pulse.addEventListener('invalid', invalid)
+    await userEvent.click(button(t('endurance.markDone')))
+    // The browser says what is wrong.
+    expect(invalid).toHaveBeenCalled()
+    expect(backend.mutate).not.toHaveBeenCalled()
+    await userEvent.click(button(t('endurance.startTimer')))
+    expect(window.location.pathname).toBe('/trainings/t1')
+    await userEvent.clear(pulse)
+    await userEvent.type(pulse, '150{Enter}')
+    // Enter only closes the phone's keyboard.
+    expect(backend.mutate).not.toHaveBeenCalled()
+    await userEvent.click(button(t('endurance.markDone')))
+    expect(backend.mutate.mock.calls[0][1].done).toEqual({ planned: PARTS, pulse: 150 })
+  })
+
+  it('says when it is saved without being completed', async () => {
+    backend.mutate.mockResolvedValue({ isCompleted: false, isGone: true })
+    const { unmount } = run()
+    await userEvent.click(button(t('endurance.markDone')))
+    expect(screen.getByRole('status')).toHaveTextContent('Wynik zapisany. Trening nie jest już w planie.')
+    await userEvent.click(button(t('workout.home')))
+    expect(window.location.pathname).toBe('/')
+    unmount()
+    window.history.replaceState(null, '', '/trainings/t1')
+    backend.mutate.mockResolvedValue({ isCompleted: false, isGone: false })
+    run()
+    await userEvent.click(button(t('endurance.markDone')))
+    expect(screen.getByRole('status')).toHaveTextContent(/^Wynik zapisany\.$/)
   })
 
   it('can only be looked at when the cycle is over', () => {
@@ -149,6 +200,14 @@ describe('endurance at the end of a strength training', () => {
       isComplete: false,
     })
     expect(button(t('workout.complete'))).toBeVisible()
+  })
+
+  it('is not done with a number that can’t be true', async () => {
+    section()
+    await userEvent.type(screen.getByRole('spinbutton', { name: t('endurance.totals.pulse') }), '999')
+    await userEvent.click(button(t('endurance.done')))
+    expect(backend.mutate).not.toHaveBeenCalled()
+    expect(button(t('endurance.done'))).toBeVisible()
   })
 
   it('can be skipped, and gone back to', async () => {

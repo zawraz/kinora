@@ -1,5 +1,6 @@
 import { useMutation } from 'convex/react'
-import { useState } from 'react'
+import type { FunctionReturnType } from 'convex/server'
+import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import { plannedSeconds } from '../../../convex/model/endurance'
@@ -11,12 +12,15 @@ import { BAR_BUTTON } from '../../components/classes'
 import { Page, PageHeader } from '../../components/Page'
 import { today } from '../../lib/dates'
 import type { Endurance } from '../../lib/endurance'
-import { goTo, HOME } from '../../lib/path'
 import type { ClientPage, Training } from '../../lib/progress'
+import { forgetDoneDraft, useDoneDraft } from '../../lib/useDoneDraft'
+import { useOnce } from '../../lib/useOnce'
 import { useSaving } from '../../lib/useSaving'
+import { useWhileHere } from '../../lib/useWhileHere'
 import { DiscardTimer } from './DiscardTimer'
-import { DoneRulers, type Numbers } from './DoneRulers'
+import { DoneRulers } from './DoneRulers'
 import { PlannedCard } from './PlannedCard'
+import { RulerForm } from './RulerForm'
 
 /** The live timer, as the screens that lead to it see it. */
 export type Timer = {
@@ -27,6 +31,9 @@ export type Timer = {
   onDiscard: () => void
 }
 
+/** What the server said about a result it has saved. */
+export type Saved = FunctionReturnType<typeof api.endurance.save>
+
 /** An endurance training as the client opens it: what is planned, and one tap to say it is done. */
 export function RunScreen({
   training: { id, name },
@@ -34,6 +41,7 @@ export function RunScreen({
   step,
   paces,
   timer,
+  onSaved,
 }: {
   training: Training
   endurance: Endurance
@@ -41,14 +49,21 @@ export function RunScreen({
   step: string | null
   paces: ClientPage['paces']
   timer: Timer
+  onSaved: (saved: Saved) => void
 }) {
   const { t } = useTranslation()
-  const [numbers, setNumbers] = useState<Numbers>({})
+  const { numbers, change } = useDoneDraft(id, step, null)
+  const form = useRef<HTMLFormElement>(null)
+  /** Goes on unless a typed number can't be true, which the browser then says. */
+  const isRight = () => form.current?.reportValidity() ?? true
+  const leave = useWhileHere(onSaved)
   const saveDone = useMutation(api.endurance.save)
   const { save, state } = useSaving(async (step: string) => {
-    await saveDone({ id, step, date: today(), done: { planned: parts, ...numbers }, isComplete: true })
-    goTo(HOME)
+    const saved = await saveDone({ id, step, date: today(), done: { planned: parts, ...numbers }, isComplete: true })
+    forgetDoneDraft(id, step)
+    leave(saved)
   })
+  const send = useOnce(save)
   return (
     <Page>
       <PageHeader title={name} text={t('endurance.minutesInAll', { count: Math.round(plannedSeconds(parts) / 60) })} />
@@ -59,13 +74,9 @@ export function RunScreen({
         {step !== null && !timer.isOn && (
           <div className="lg:w-88 lg:flex-none">
             <Block title={t('endurance.withoutTimer')}>
-              <DoneRulers
-                planned={parts}
-                start={{}}
-                last={last}
-                paces={paces}
-                onChange={(fields) => setNumbers((before) => ({ ...before, ...fields }))}
-              />
+              <RulerForm form={form} className="flex flex-col gap-4">
+                <DoneRulers planned={parts} start={numbers} last={last} paces={paces} onChange={change} />
+              </RulerForm>
             </Block>
           </div>
         )}
@@ -77,14 +88,14 @@ export function RunScreen({
               <Alert>{t('client.failed')}</Alert>
             </div>
           )}
-          <Button look="action" className={`flex-1 md:flex-none ${BAR_BUTTON}`} onClick={timer.onOpen}>
+          <Button look="action" className={`flex-1 md:flex-none ${BAR_BUTTON}`} onClick={() => isRight() && timer.onOpen()}>
             {t(timer.isOn ? 'endurance.toTimer' : 'endurance.startTimer')}
           </Button>
           {timer.isOn ? (
             <DiscardTimer className={`flex-1 md:flex-none ${BAR_BUTTON}`} onDiscard={timer.onDiscard} />
           ) : (
             step !== null && (
-              <Button look="quiet" className={`flex-1 md:flex-none ${BAR_BUTTON}`} disabled={state === 'saving'} onClick={() => void save(step)}>
+              <Button look="quiet" className={`flex-1 md:flex-none ${BAR_BUTTON}`} disabled={state === 'saving'} onClick={() => isRight() && void send(step)}>
                 {t('endurance.markDone')}
               </Button>
             )

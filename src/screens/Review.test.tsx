@@ -31,7 +31,7 @@ const STEP = {
 let refresh: () => void
 const show = (pending: object = {}, client: object = {}, onDone = vi.fn()) => {
   backend.queries['reviews:pending'] = {
-    id: 'u2', name: 'Marek', steps: [STEP], changes: [], cycleFrom: '2026-01-01', programFrom: '', ...pending,
+    id: 'u2', name: 'Marek', steps: [STEP], endurance: [], changes: [], cycleFrom: '2026-01-01', programFrom: '', ...pending,
   }
   backend.queries['trainings:ofClient'] = { id: 'u2', steps: [{ key: '1', trainings: 1 }], trainings: [{ id: 't1' }], current: '2', draft: null, next: null, ...client }
   const { rerender } = render(<Review clientId="u2" onDone={onDone} />)
@@ -74,6 +74,37 @@ it('shows the round and the progress over a chosen time', async () => {
   expect(from()).toBe(weekStart(today()))
   await userEvent.click(button(t('review.spans.ever')))
   expect(from()).toBe('')
+})
+
+describe('the endurance of a review', () => {
+  const PARTS = [{ role: 'main', level: 'easy', seconds: 1200 }]
+  const done = { id: 'd1', date: '2026-01-04', planned: PARTS, meters: 5000, seconds: 1500, pulse: 150 }
+  const none = { completed: 1, skipped: 0, sets: 0, bodyParts: [], exercises: [] }
+
+  it('has a line for each training, which leads to how it went', async () => {
+    backend.queries['reviews:progress'] = { ...none, hasEndurance: true }
+    show({
+      endurance: [
+        { trainingId: 't1', step: '1', name: 'Bieg', isInPlan: true, done },
+        { trainingId: 't2', step: '1', name: 'Rower', isInPlan: false, done: { ...done, id: 'd2', meters: undefined, pulse: undefined } },
+      ],
+    })
+    expect(screen.queryByText(t('review.nothing'))).not.toBeInTheDocument()
+    const line = screen.getByRole('button', { name: /^Bieg/ })
+    for (const fact of ['5,0 km', '25 min', '5:00 /km', '150 bpm']) expect(line).toHaveTextContent(fact)
+    // Its screen is about the plan, where this one no longer is.
+    expect(screen.queryByRole('button', { name: /Rower/ })).toBeNull()
+    expect(screen.getByText('Rower').closest('li')).toHaveTextContent(/25 min/)
+    await userEvent.click(line)
+    expect(window.location.pathname + window.location.search).toBe('/clients/u2/endurance/t1/done?step=1')
+  })
+
+  it('is no lack of results without a step to review either', () => {
+    backend.queries['reviews:progress'] = { ...none, hasEndurance: true }
+    show({ steps: [] })
+    expect(screen.queryByText(t('review.nothing'))).not.toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: t('review.nothing') })).not.toBeInTheDocument()
+  })
 })
 
 describe('the exercises of a review', () => {

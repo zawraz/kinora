@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
-import { ChevronDown, CircleCheck, CircleSlash } from 'lucide-react'
+import { ChevronDown, ChevronRight, CircleCheck, CircleSlash } from 'lucide-react'
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
@@ -13,9 +13,10 @@ import { Message } from '../components/Message'
 import { Page, PageHeader } from '../components/Page'
 import { ProgressChart } from '../components/ProgressChart'
 import { QuantityName } from '../components/Quantity'
+import { Runner } from '../components/Runner'
 import { currentLanguage } from '../i18n'
 import { formatDay, formatFullDay, today, weekStart } from '../lib/dates'
-import { clientPath, goBack, goTo, HOME } from '../lib/path'
+import { clientPath, endurancePath, goBack, goTo, HOME } from '../lib/path'
 import { hasTrainings } from '../lib/plan'
 import { changeOf, nameOf, pointsOf, quantitiesOf } from '../lib/progress'
 import { useIsPhone } from '../lib/useIsPhone'
@@ -24,6 +25,7 @@ import { ChangeList } from './ChangeList'
 import { ClientNotFound } from './client/ClientNotFound'
 import { NewComments } from './client/Comments'
 import { PreparedNotice } from './client/PreparedNotice'
+import { DoneFacts } from './endurance/EnduranceBox'
 import { NewPlan } from './NewPlan'
 import { INPUT } from '../components/classes'
 import { levelOf, setsInWords } from '../lib/bodyMap'
@@ -126,6 +128,8 @@ function Progress({ pending }: { pending: Pending }) {
     setOpened(shown.includes(id) ? shown.filter((each) => each !== id) : isPhone ? [id] : [...shown, id])
   const setsOf = new Map(progress?.bodyParts.map(({ part, sets }) => [part, sets]))
   const parts = setsInWords(progress?.bodyParts ?? [], t)
+  // What was done in the step is here whatever time is chosen.
+  const hasEndurance = pending.endurance.length > 0 || !!progress?.hasEndurance
   const most = Math.max(...setsOf.values(), 1)
 
   return (
@@ -150,14 +154,14 @@ function Progress({ pending }: { pending: Pending }) {
             </dl>
             <div className="mx-auto">
               <BodyMap
-                label={parts ? t('review.mapLabel', { parts }) : t('review.nothing')}
+                label={parts ? t('review.mapLabel', { parts }) : t(hasEndurance ? 'review.noSets' : 'review.nothing')}
                 // Next to the part worked most, whatever the time chosen: seven steps to the darkest.
                 fillOf={(part) => levelOf(Math.ceil((7 * (setsOf.get(part) ?? 0)) / most))}
                 className="h-56 md:h-72"
               />
             </div>
           </div>
-          {progress.exercises.length === 0 ? (
+          {progress.exercises.length === 0 && !hasEndurance ? (
             <p className="flex-1 self-start slab bg-quiet p-6 text-lg md:text-xl">{t('review.nothing')}</p>
           ) : (
             <ul className="grid min-w-0 flex-1 content-start items-start gap-3 md:grid-cols-[repeat(auto-fill,minmax(18rem,1fr))]">
@@ -169,11 +173,55 @@ function Progress({ pending }: { pending: Pending }) {
                   onToggle={() => toggle(exercise.id)}
                 />
               ))}
+              {pending.endurance.map((each) => (
+                <EnduranceLine key={each.trainingId} clientId={pending.id} endurance={each} />
+              ))}
             </ul>
           )}
         </div>
       )}
     </section>
+  )
+}
+
+const LINE = 'px-4 py-3 md:px-5 md:py-4'
+
+/** The endurance of a training in the step, which opens how it went while the training is in the plan. */
+function EnduranceLine({
+  clientId,
+  endurance: { trainingId, step, name, isInPlan, done },
+}: {
+  clientId: Pending['id']
+  endurance: Pending['endurance'][number]
+}) {
+  const line = (
+    <span className="flex min-w-0 flex-col gap-1">
+      <span className="flex items-center gap-2 text-lg md:text-xl">
+        <Runner className="size-6 flex-none" />
+        <span className="min-w-0 wrap-anywhere">{name}</span>
+      </span>{' '}
+      <span className="flex flex-wrap items-center gap-x-4 gap-y-1 font-sans text-base font-bold">
+        <DoneFacts done={done} />
+      </span>
+    </span>
+  )
+  return (
+    <li className="min-w-0 slab bg-quiet">
+      <h3>
+        {isInPlan ? (
+          <button
+            type="button"
+            onClick={() => goTo(endurancePath({ clientId }, { step }, { id: trainingId, isDone: true }))}
+            className={`flex w-full cursor-pointer items-center justify-between gap-4 text-left focus-visible:outline-3 focus-visible:outline-action ${LINE}`}
+          >
+            {line}
+            <ChevronRight aria-hidden strokeWidth={2.5} className="size-6 flex-none" />
+          </button>
+        ) : (
+          <span className={`block ${LINE}`}>{line}</span>
+        )}
+      </h3>
+    </li>
   )
 }
 
@@ -197,7 +245,6 @@ function ExerciseProgress({ exercise, isOpen, onToggle }: { exercise: Worked; is
       </span>
     </span>
   )
-  const space = 'px-4 py-3 md:px-5 md:py-4'
 
   return (
     <li className="min-w-0 slab bg-quiet">
@@ -208,13 +255,13 @@ function ExerciseProgress({ exercise, isOpen, onToggle }: { exercise: Worked; is
             aria-expanded={isOpen}
             aria-controls={graphId}
             onClick={onToggle}
-            className={`flex w-full cursor-pointer items-center justify-between gap-4 text-left focus-visible:outline-3 focus-visible:outline-action ${space}`}
+            className={`flex w-full cursor-pointer items-center justify-between gap-4 text-left focus-visible:outline-3 focus-visible:outline-action ${LINE}`}
           >
             {line}
             <ChevronDown aria-hidden strokeWidth={2.5} className={`size-6 flex-none ${isOpen ? 'rotate-180' : ''}`} />
           </button>
         ) : (
-          <span className={`block ${space}`}>{line}</span>
+          <span className={`block ${LINE}`}>{line}</span>
         )}
       </h3>
       <div id={graphId} hidden={!isOpen} className="px-4 pb-4 md:px-5 md:pb-5">

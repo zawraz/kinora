@@ -96,3 +96,9 @@ export const isStartedOn = ({ exercises, endurance }: Pick<Training, 'exercises'
 /** The trainings of the round the client is at that are neither completed nor skipped yet. */
 export const leftOf = ({ trainings, current, shown }: Pick<ClientPage, 'trainings' | 'current' | 'shown'>) =>
   current !== null && current === shown ? trainings.filter(({ decision }) => !decision).map(({ name }) => name) : []
+
+/** Whether a client's card on their start screen opens this training, card by card or to run it. */
+export function opensTraining({ trainings, current, shown }: Pick<ClientPage, 'trainings' | 'current' | 'shown'>, id: string): boolean {
+  const training = trainings.find((each) => each.id === id)
+  return !!training && hasWork(training) && current !== null && shown === current && training.decision?.isSkipped !== false
+}

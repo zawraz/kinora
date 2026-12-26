@@ -1,6 +1,6 @@
 import { useMutation } from 'convex/react'
 import { ChevronLeft } from 'lucide-react'
-import { useState } from 'react'
+import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import type { Paces } from '../../../convex/model/endurance'
@@ -11,13 +11,16 @@ import { Runner } from '../../components/Runner'
 import type { Endurance } from '../../lib/endurance'
 import type { Training } from '../../lib/progress'
 import { TRAINING_COLORS } from '../../lib/trainingColors'
+import { forgetDoneDraft, useDoneDraft } from '../../lib/useDoneDraft'
 import { useFit } from '../../lib/useFit'
+import { useOnce } from '../../lib/useOnce'
 import { useSaving } from '../../lib/useSaving'
 import { useWhileHere } from '../../lib/useWhileHere'
 import { Totals } from './DoneNumbers'
 import { DiscardTimer } from './DiscardTimer'
-import { DoneRulers, type Numbers } from './DoneRulers'
+import { DoneRulers } from './DoneRulers'
 import { PlannedFacts } from './EnduranceBox'
+import { RulerForm } from './RulerForm'
 import type { Timer } from './RunScreen'
 
 const TIMER_BUTTON = 'short:min-h-12 tight:max-md:min-h-10 max-md:px-4!'
@@ -46,13 +49,18 @@ export function SectionCard({
 }) {
   const { t } = useTranslation()
   const { box, card } = useFit<HTMLDivElement, HTMLElement>()
-  const [numbers, setNumbers] = useState<Numbers>({ meters: done?.meters, seconds: done?.seconds, pulse: done?.pulse })
+  const { numbers, change } = useDoneDraft(id, step, done)
+  const form = useRef<HTMLFormElement>(null)
+  /** Goes on unless a typed number can't be true, which the browser then says. */
+  const isRight = () => form.current?.reportValidity() ?? true
   const saveDone = useMutation(api.endurance.save)
   const next = useWhileHere(onNext)
   const { save, state } = useSaving(async (step: string) => {
     await saveDone({ id, step, date: done?.date ?? day, done: { planned: done?.planned ?? parts, ...numbers }, isComplete: false })
+    forgetDoneDraft(id, step)
     next()
   })
+  const send = useOnce(save)
   // Parts done with the timer are corrected one by one, where it says how it went.
   const isTimed = !!done?.parts
 
@@ -73,7 +81,7 @@ export function SectionCard({
           <EffortBlocks parts={parts} className="h-10 flex-none short:max-md:h-7 tight:max-md:h-3" />
           {(timer.isOn || (!done && step !== null)) && (
             <div className="flex flex-none flex-wrap gap-3 max-md:*:flex-1">
-              <Button look="action" className={TIMER_BUTTON} onClick={timer.onOpen}>
+              <Button look="action" className={TIMER_BUTTON} onClick={() => isRight() && timer.onOpen()}>
                 {t(timer.isOn ? 'endurance.toTimer' : 'endurance.startTimer')}
               </Button>
               {timer.isOn && <DiscardTimer className={TIMER_BUTTON} onDiscard={timer.onDiscard} />}
@@ -88,15 +96,9 @@ export function SectionCard({
                 <p aria-hidden className="font-semibold md:text-lg tight:max-md:text-sm">
                   {t('endurance.howDidItGo')}
                 </p>
-                <div className="grid gap-4 md:grid-cols-3 md:gap-8 short:gap-1 tight:max-md:gap-0">
-                  <DoneRulers
-                    planned={parts}
-                    start={done ?? {}}
-                    last={last}
-                    paces={paces}
-                    onChange={(fields) => setNumbers((before) => ({ ...before, ...fields }))}
-                  />
-                </div>
+                <RulerForm form={form} className="grid gap-4 md:grid-cols-3 md:gap-8 short:gap-1 tight:max-md:gap-0">
+                  <DoneRulers planned={parts} start={numbers} last={last} paces={paces} onChange={change} />
+                </RulerForm>
               </div>
             )
           )}
@@ -119,7 +121,7 @@ export function SectionCard({
               {t('workout.skip')}
             </Button>
             {!timer.isOn && (
-              <Button look="action" className="flex-1 max-md:px-4!" disabled={state === 'saving'} onClick={() => void save(step)}>
+              <Button look="action" className="flex-1 max-md:px-4!" disabled={state === 'saving'} onClick={() => isRight() && void send(step)}>
                 {t('endurance.done')}
               </Button>
             )}

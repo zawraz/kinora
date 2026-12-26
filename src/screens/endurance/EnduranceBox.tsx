@@ -94,7 +94,8 @@ export function PlannedFacts({ parts, hasLevel = false }: { parts: Part[]; hasLe
   )
 }
 
-function DoneFacts({ done }: { done: EnduranceDone }) {
+/** What was done, as far as it is known. */
+export function DoneFacts({ done }: { done: EnduranceDone }) {
   const { t } = useTranslation()
   const pace = paceOfDone(done)
   return (

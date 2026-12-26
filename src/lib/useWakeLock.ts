@@ -10,7 +10,8 @@ export function useWakeLock(isOn: boolean) {
       if (document.visibilityState !== 'visible' || (lock && !lock.released)) return
       try {
         const given = await navigator.wakeLock.request('screen')
-        if (isOver) void given.release()
+        // Asked twice before the first answer, there may be two: one is enough.
+        if (isOver || (lock && !lock.released)) void given.release().catch(() => {})
         else lock = given
       } catch {
         // Not allowed now, for example with a low battery.

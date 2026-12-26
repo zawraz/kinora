@@ -41,6 +41,29 @@ export async function doneInStep(ctx: QueryCtx, trainingId: Id<'trainings'>, ste
     .first()
 }
 
+/** What the client did of a training the time before `done`, or last without it. Several can be of one day. */
+async function lastOf(ctx: QueryCtx, clientId: Id<'users'>, training: Doc<'trainings'>, done: Doc<'enduranceResults'> | null) {
+  const lineId = lineOfTraining(training)
+  const sameDay =
+    done &&
+    (await ctx.db
+      .query('enduranceResults')
+      .withIndex('by_clientId_and_lineId_and_date', (q) =>
+        q.eq('clientId', clientId).eq('lineId', lineId).eq('date', done.date).lt('_creationTime', done._creationTime),
+      )
+      .order('desc')
+      .first())
+  if (sameDay) return sameDay
+  return await ctx.db
+    .query('enduranceResults')
+    .withIndex('by_clientId_and_lineId_and_date', (q) => {
+      const line = q.eq('clientId', clientId).eq('lineId', lineId)
+      return done ? line.lt('date', done.date) : line
+    })
+    .order('desc')
+    .first()
+}
+
 /** A training's endurance as a screen shows it; undefined when it has none. */
 export async function showEndurance(
   ctx: QueryCtx,
@@ -49,17 +72,7 @@ export async function showEndurance(
 ) {
   if (!training.parts) return undefined
   const done = step === undefined ? null : await doneInStep(ctx, training._id, step)
-  const newest = clientId
-    ? await ctx.db
-        .query('enduranceResults')
-        .withIndex('by_clientId_and_lineId_and_date', (q) => {
-          const line = q.eq('clientId', clientId).eq('lineId', lineOfTraining(training))
-          return done ? line.lte('date', done.date) : line
-        })
-        .order('desc')
-        .take(2)
-    : []
-  const last = newest.find(({ _id }) => _id !== done?._id)
+  const last = clientId ? await lastOf(ctx, clientId, training, done) : null
   return { parts: training.parts, done: done && showDone(done), last: last ? showDone(last) : null }
 }
 

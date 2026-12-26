@@ -27,9 +27,8 @@ export type Run = {
   planned: Part[]
   /** Which of `effortsOf(planned)` is on, or was the last one. */
   place: number
+  /** When it began; later by as much as its finished pauses took. */
   startedAt: number
-  /** How long all its finished pauses took. */
-  paused: number
   /** When the pause that is on began. */
   pausedAt: number | null
   /** When it ended; null while it is on. */
@@ -51,7 +50,6 @@ export function startRun(about: Pick<Run, 'planned' | 'step' | 'date' | 'name' |
     version: VERSION,
     place: 0,
     startedAt: now,
-    paused: 0,
     pausedAt: null,
     endedAt: null,
     parts: effortsOf(about.planned).map(() => null),
@@ -60,7 +58,9 @@ export function startRun(about: Pick<Run, 'planned' | 'step' | 'date' | 'name' |
 }
 
 /** How long the effort that is on has been going, without the pauses. */
-const elapsed = (run: Run, now: number) => Math.max(0, (run.pausedAt ?? now) - run.startedAt - run.paused)
+const elapsed = (run: Run, now: number) => Math.max(0, (run.pausedAt ?? now) - run.startedAt)
+/** Whether a tap is still the one of that moment. Not when the phone's clock has gone back since. */
+const isSlip = (since: number, now: number) => now >= since && now - since < SLIP_MS
 
 const ended = (run: Run, endedAt: number, seconds: number): Run => ({
   ...run,
@@ -73,7 +73,7 @@ const ended = (run: Run, endedAt: number, seconds: number): Run => ({
 export function settle(run: Run, now: number): Run {
   if (run.endedAt !== null || run.pausedAt !== null) return run
   const { seconds } = effortAt(run)
-  return elapsed(run, now) < seconds * 1000 ? run : ended(run, run.startedAt + run.paused + seconds * 1000, seconds)
+  return elapsed(run, now) < seconds * 1000 ? run : ended(run, run.startedAt + seconds * 1000, seconds)
 }
 
 export function phaseOf(before: Run, now: number): Phase {
@@ -96,33 +96,32 @@ export function restLeftOf(before: Run, now: number): number | null {
 
 export function pause(before: Run, now: number): Run {
   const run = settle(before, now)
-  if (run.endedAt !== null || run.pausedAt !== null || elapsed(run, now) < SLIP_MS) return run
-  return { ...run, pausedAt: now }
+  if (run.endedAt !== null || run.pausedAt !== null || isSlip(run.startedAt, now)) return run
+  return { ...run, startedAt: now - elapsed(run, now), pausedAt: now }
 }
 
 export function resume(run: Run, now: number): Run {
   if (run.pausedAt === null) return run
-  return { ...run, pausedAt: null, paused: run.paused + Math.max(0, now - run.pausedAt) }
+  return { ...run, startedAt: now - elapsed(run, now), pausedAt: null }
 }
 
 /** Ends the effort that is on now, with the time it got. */
 export function end(before: Run, now: number): Run {
   const run = settle(before, now)
-  if (run.endedAt !== null || elapsed(run, now) < SLIP_MS) return run
+  if (run.endedAt !== null || (run.pausedAt === null && isSlip(run.startedAt, now))) return run
   return ended(run, now, Math.max(1, Math.floor(elapsed(run, now) / 1000)))
 }
 
 /** Starts the effort after the one that ended. */
 export function startNext(before: Run, now: number): Run {
   const run = settle(before, now)
-  if (run.endedAt === null || isLast(run) || now - run.endedAt < SLIP_MS) return run
+  if (run.endedAt === null || isLast(run) || isSlip(run.endedAt, now)) return run
   const most = (effortAt(run).rest?.seconds ?? 0) + MAX_OVERRUN_SECONDS
-  const restSeconds = Math.min(most, Math.round((now - run.endedAt) / 1000))
+  const restSeconds = Math.min(most, Math.max(0, Math.round((now - run.endedAt) / 1000)))
   return {
     ...run,
     place: run.place + 1,
     startedAt: now,
-    paused: 0,
     endedAt: null,
     isClosed: false,
     parts: run.parts.map((part, place) => (place === run.place && part ? { ...part, restSeconds } : part)),
@@ -167,7 +166,6 @@ export function readRun(text: string | null): Run | null {
     const isRight =
       [run.step, run.date, run.name].every((each) => typeof each === 'string') &&
       isMoment(run.startedAt) &&
-      isMoment(run.paused) &&
       (endedAt === null || isMoment(endedAt)) &&
       (pausedAt === null || isMoment(pausedAt)) &&
       Array.isArray(parts) &&

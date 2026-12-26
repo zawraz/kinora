@@ -4,7 +4,8 @@ import { readRun, settle, type Run } from './enduranceTimer'
 // Where the live timer is kept: on this device, for each user and training. Outside the components, so
 // that every screen sees the same one.
 
-const keyOf = (userId: string, trainingId: string) => `kinora.timer.${userId}.${trainingId}`
+const prefixOf = (userId: string) => `kinora.timer.${userId}.`
+const keyOf = (userId: string, trainingId: string) => `${prefixOf(userId)}${trainingId}`
 /** The last text read under each key, so that the same text is the same run. */
 const read = new Map<string, { text: string | null; run: Run | null }>()
 /** Where the browser keeps nothing, it lasts until the app is closed. */
@@ -74,6 +75,26 @@ export function useRun(userId: string, trainingId: string) {
     [key],
   )
   return { run, start, change, discard }
+}
+
+function keysOf(prefix: string) {
+  try {
+    const kept = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index) ?? '')
+    return [...new Set([...kept, ...unsaved.keys()])].filter((key) => key.startsWith(prefix)).sort()
+  } catch {
+    return [...unsaved.keys()].filter((key) => key.startsWith(prefix))
+  }
+}
+
+/** All the timers a user has on this device; broken ones aren't there. */
+export function useRuns(userId: string): { trainingId: string; run: Run }[] {
+  const prefix = prefixOf(userId)
+  // As text, so that the same ones are the same answer.
+  const keys = useSyncExternalStore(subscribe, () => keysOf(prefix).filter(get).join(' '))
+  return keys.split(' ').flatMap((key) => {
+    const run = key ? get(key) : null
+    return run ? [{ trainingId: key.slice(prefix.length), run }] : []
+  })
 }
 
 /** The time now, a few times a second and as soon as the page is seen again. */

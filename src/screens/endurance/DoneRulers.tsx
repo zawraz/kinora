@@ -4,9 +4,8 @@ import { Ruler } from '../../components/Ruler'
 import { mainLevel, mainPulse, restingAt } from '../../lib/endurance'
 import { KM, METERS, PULSE, TOTAL_MINUTES } from '../../lib/enduranceScales'
 import { ENDURANCE_ICONS } from '../../lib/quantityIcons'
+import type { Numbers } from '../../lib/useDoneDraft'
 import { MinutesRuler } from './MinutesRuler'
-
-export type Numbers = Pick<Done, 'meters' | 'seconds' | 'pulse'>
 
 /** What the client can enter about a whole training. Every ruler may stay empty. */
 export function DoneRulers({

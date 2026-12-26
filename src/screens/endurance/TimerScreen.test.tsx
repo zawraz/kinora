@@ -4,11 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Id } from '../../../convex/_generated/dataModel'
 import type { Part } from '../../../convex/model/endurance'
 import { t } from '../../test/t'
+import { ClientHome } from '../ClientHome'
 import { Workout } from '../Workout'
 
 const backend = vi.hoisted(() => ({ page: undefined as unknown, mutate: vi.fn() }))
 vi.mock('convex/react', () => ({
-  useQuery: (query: FunctionReference<'query'>) => (getFunctionName(query) === 'trainings:ofClient' ? backend.page : []),
+  useQuery: (query: FunctionReference<'query'>) =>
+    ({ 'trainings:ofClient': backend.page, 'comments:list': [] })[getFunctionName(query)],
   useMutation: (mutation: FunctionReference<'mutation'>) => (args: unknown) =>
     backend.mutate(getFunctionName(mutation), args),
 }))
@@ -53,7 +55,7 @@ const interval = (number: number) => t('endurance.interval', { number, all: 2 })
 
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date(2027, 0, 13, 17, 30) })
-  backend.mutate.mockReset().mockResolvedValue({ isCompleted: true })
+  backend.mutate.mockReset().mockResolvedValue({ isCompleted: true, isGone: false })
   vi.spyOn(console, 'error').mockImplementation(() => {})
   window.history.replaceState(null, '', '/trainings/t1')
 })
@@ -244,6 +246,48 @@ describe('the end of the timer', () => {
     expect(backend.mutate.mock.calls[0][1].done.parts).toEqual([{ seconds: 60 }, null, null])
   })
 
+  it('waits for a number that can’t be true to be corrected, while the rest runs on', () => {
+    begin()
+    wait(61)
+    press(t('endurance.start.interval', { number: 1 }))
+    wait(121)
+    const pulse = screen.getByRole('spinbutton', { name: t('endurance.totals.pulse') })
+    fireEvent.change(pulse, { target: { value: '999' } })
+    press(t('endurance.start.interval', { number: 2 }))
+    press(t('endurance.finishHere'))
+    expect(pulse).toBeVisible()
+    wait(30)
+    expect(screen.getByRole('timer', { name: t('endurance.restLeft') })).toHaveTextContent('0:29')
+    fireEvent.change(pulse, { target: { value: '160' } })
+    press(t('endurance.start.interval', { number: 2 }))
+    wait(121)
+    fireEvent.change(screen.getByRole('spinbutton', { name: t('endurance.totals.pulse') }), { target: { value: '3' } })
+    press(t('workout.finish'))
+    expect(screen.queryByText(t('endurance.allDone'))).toBeNull()
+  })
+
+  it('says when the distance is too long to be saved', () => {
+    begin()
+    wait(61)
+    const distance = () => screen.getByRole('spinbutton', { name: t('endurance.quantities.distance') })
+    fireEvent.change(distance(), { target: { value: '150000' } })
+    press(t('endurance.start.interval', { number: 1 }))
+    wait(121)
+    fireEvent.change(distance(), { target: { value: '150000' } })
+    press(t('endurance.finishHere'))
+    expect(screen.getByRole('alert')).toHaveTextContent('200 km')
+    expect(button(t('endurance.finish'))).toBeDisabled()
+  })
+
+  it('says when the training was no longer in the plan', async () => {
+    backend.mutate.mockResolvedValue({ isCompleted: false, isGone: true })
+    toEnd()
+    press(t('endurance.finish'))
+    await act(async () => {})
+    expect(screen.getByRole('status')).toHaveTextContent('Wynik zapisany. Trening nie jest już w planie.')
+    expect(localStorage.getItem(KEY)).toBeNull()
+  })
+
   it('can still be sent when the coach has removed the training', async () => {
     begin().unmount()
     vi.setSystemTime(Date.now() + 61_000)
@@ -278,7 +322,90 @@ describe('the end of the timer', () => {
   })
 })
 
+describe('a timer no card leads to', () => {
+  const home = () => {
+    window.history.replaceState(null, '', '/')
+    return render(<ClientHome id={ME} firstName="Marek" />)
+  }
+  const unfinished = () => screen.queryByRole('button', { name: /Niedokończony: Bieg/ })
+  const start = () => begin().unmount()
+
+  it.each([
+    ['the training was removed', () => setPage({ id: 't2' })],
+    ['that was the only one', () => setPage(null, { steps: [{ key: '1', finishedOn: null, trainings: 0 }] })],
+    ['a new plan was started', () => setPage({ id: 't9' }, { steps: [{ key: '1', finishedOn: null, trainings: 1 }] })],
+    ['it was completed elsewhere', () => setPage({ decision: { isSkipped: false, date: '2027-01-13' } })],
+    ['the cycle is over', () => setPage({}, { current: null })],
+  ])('is on the start screen when %s', (_, change) => {
+    start()
+    change()
+    const page = home()
+    fireEvent.click(unfinished()!)
+    expect(window.location.pathname).toBe('/trainings/t1/timer')
+    page.unmount()
+    open()
+    expect(clock()).toBeVisible()
+    press(t('endurance.discard'))
+    wait(1)
+    press(t('endurance.discardSure'))
+    expect(localStorage.getItem(KEY)).toBeNull()
+    expect(window.location.pathname).toBe('/')
+  })
+
+  it('is not there while its card is, for another account, or when it is broken', () => {
+    start()
+    setPage({})
+    let page = home()
+    expect(unfinished()).toBeNull()
+    page.unmount()
+    setPage({ id: 't2' }, { id: 'u3' })
+    page = render(<ClientHome id={'u3' as Id<'users'>} firstName="Ewa" />)
+    expect(unfinished()).toBeNull()
+    page.unmount()
+    setPage({ id: 't2' })
+    localStorage.setItem(KEY, '{"version":1')
+    home()
+    expect(screen.queryByText(/Niedokończony/)).toBeNull()
+  })
+
+  it('has no way to be discarded from the timer while its card is there', () => {
+    begin()
+    expect(screen.queryByRole('button', { name: t('endurance.discard') })).toBeNull()
+  })
+})
+
+describe('the numbers entered without the timer', () => {
+  it('are there again when the timer is discarded', () => {
+    setPage({})
+    open()
+    fireEvent.change(screen.getByRole('spinbutton', { name: t('endurance.totals.pulse') }), { target: { value: '150' } })
+    press(t('endurance.startTimer'))
+    act(() => {
+      window.history.pushState(null, '', '/trainings/t1')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    press(t('endurance.discard'))
+    wait(1)
+    press(t('endurance.discardSure'))
+    expect(screen.getByRole('spinbutton', { name: t('endurance.totals.pulse') })).toHaveValue(150)
+  })
+})
+
 describe('the screen', () => {
+  it('leaves no lock behind when two are given at once', async () => {
+    const release = vi.fn().mockResolvedValue(undefined)
+    const given: ((lock: object) => void)[] = []
+    const request = vi.fn(() => new Promise((resolve) => given.push(resolve)))
+    Object.defineProperty(navigator, 'wakeLock', { value: { request }, configurable: true })
+    const page = begin()
+    act(() => void document.dispatchEvent(new Event('visibilitychange')))
+    expect(given).toHaveLength(2)
+    await act(async () => given.forEach((give) => give({ released: false, release })))
+    expect(release).toHaveBeenCalledOnce()
+    page.unmount()
+    expect(release).toHaveBeenCalledTimes(2)
+  })
+
   it('is kept on while a part or a rest runs, and asked for again', async () => {
     const release = vi.fn().mockResolvedValue(undefined)
     const locks: { released: boolean; release: typeof release }[] = []

@@ -1,3 +1,4 @@
+import { ConvexError } from 'convex/values'
 import type { TFunction } from 'i18next'
 import { effortsOf, type Done, type Effort, type EffortDone, type Level, type Part, type Paces } from '../../convex/model/endurance'
 import type { Language } from '../i18n'
@@ -89,6 +90,9 @@ export function sameEffort(last: Pick<Done, 'planned' | 'parts'> | null, planned
   const places = effortsOf(last.planned).flatMap((each, index) => (isLike(each) ? [index] : []))
   return last.parts[places[nth] ?? -1] ?? null
 }
+
+/** Whether the server refused a result. The rulers let through nothing else it would: only their sum can be too long. */
+export const isTooFar = (error: unknown) => error instanceof ConvexError && error.data?.code === 'INVALID_RESULT'
 
 /** The hardest level of the main parts: what the training is for. */
 export function mainLevel(parts: Part[]): Level {

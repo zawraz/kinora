@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { effortsOf, type Done, type EffortDone, type Paces } from '../../../convex/model/endurance'
+import { effortsOf, MAX_METERS, type Done, type EffortDone, type Paces } from '../../../convex/model/endurance'
+import { Alert } from '../../components/Alert'
 import { SaveButtons } from '../../components/SaveButtons'
 import { Sheet } from '../../components/Sheet'
-import { effortName, sameEffort, type EnduranceDone } from '../../lib/endurance'
+import { effortName, isTooFar, sameEffort, type EnduranceDone } from '../../lib/endurance'
 import { useSaving } from '../../lib/useSaving'
 import { useWhileHere } from '../../lib/useWhileHere'
-import { DoneRulers, PartRulers, type Numbers } from './DoneRulers'
+import type { Numbers } from '../../lib/useDoneDraft'
+import { DoneRulers, PartRulers } from './DoneRulers'
 
 /** Corrects what was entered: about one part done with the timer, or, without a `place`, about the whole training. */
 export function NumbersSheet({
@@ -30,7 +32,7 @@ export function NumbersSheet({
   const [numbers, setNumbers] = useState<Numbers & Partial<EffortDone>>(part ?? done)
   const change = (fields: Numbers) => setNumbers((before) => ({ ...before, ...fields }))
   const close = useWhileHere(onClose)
-  const { save, state } = useSaving(async () => {
+  const { save, state, problem } = useSaving(async () => {
     const { meters, seconds, pulse } = numbers
     await onSave(
       part
@@ -38,7 +40,7 @@ export function NumbersSheet({
         : { planned: done.planned, meters, seconds, pulse },
     )
     close()
-  })
+  }, (error) => (isTooFar(error) ? t('endurance.tooFar', { km: MAX_METERS / 1000 }) : null))
   return (
     <Sheet title={effort ? effortName(effort, t) : t('endurance.howItWent')} keepOpen onClose={onClose}>
       <form
@@ -55,6 +57,7 @@ export function NumbersSheet({
             <DoneRulers planned={done.planned} start={done} last={last} paces={paces} onChange={change} />
           )}
         </div>
+        {problem && <Alert>{problem}</Alert>}
         <SaveButtons state={state} onCancel={onClose} />
       </form>
     </Sheet>

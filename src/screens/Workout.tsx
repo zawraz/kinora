@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from 'convex/react'
 import { ChevronLeft, CircleCheck, History, MessageSquareText, Video } from 'lucide-react'
-import { useCallback, useId, useRef, useState } from 'react'
+import { useCallback, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Id } from '../../convex/_generated/dataModel'
 import { api } from '../../convex/_generated/api'
@@ -26,6 +26,7 @@ import {
   formatSets,
   hasWork,
   nameOf,
+  opensTraining,
   weightOf,
   type ClientPage,
   type Exercise,
@@ -45,7 +46,7 @@ import { Guide } from './client/Guide'
 import { RecordingsSheet } from './client/RecordingsSheet'
 import { WeekMap } from './client/WeekMap'
 import { ResultScreen } from './endurance/ResultScreen'
-import { RunScreen, type Timer } from './endurance/RunScreen'
+import { RunScreen, type Saved, type Timer } from './endurance/RunScreen'
 import { SectionCard } from './endurance/SectionCard'
 import { TimerScreen } from './endurance/TimerScreen'
 import { ActionBar } from '../components/ActionBar'
@@ -66,6 +67,20 @@ export function Workout({ id, clientId }: { id: string; clientId: Id<'users'> })
   const { run, start, change, discard } = useRun(clientId, id)
   const training = page?.trainings.find((each) => each.id === id)
   const isThere = !!training && hasWork(training)
+  // Without a connection nobody knows, and then it is.
+  const isOpen = !page || opensTraining(page, id)
+  // Its result is saved, but it didn't complete the training: the client is told before they go on.
+  const [saved, setSaved] = useState<Saved | null>(null)
+  const onSaved = (answer: Saved) => (answer.isCompleted ? goTo(HOME, { replace: true }) : setSaved(answer))
+  if (saved) {
+    return (
+      <Said text={t(saved.isGone ? 'endurance.savedGone' : 'endurance.saved')} isStatus>
+        <Button look="quiet" onClick={() => goTo(HOME, { replace: true })}>
+          {t('workout.home')}
+        </Button>
+      </Said>
+    )
+  }
   // The timer goes by what is kept on the device: it needs no connection, and it is there to be
   // finished also when the coach has taken the training out meanwhile.
   if (run && (showsTimer(path) || (page !== undefined && !isThere && !isAboutDone))) {
@@ -77,19 +92,27 @@ export function Workout({ id, clientId }: { id: string; clientId: Id<'users'> })
         discard={discard}
         last={training?.endurance?.last ?? null}
         paces={page?.paces}
-        isThere={page === undefined || isThere}
+        isThere={isOpen}
+        onDiscard={
+          isOpen
+            ? undefined
+            : () => {
+                goTo(HOME, { replace: true })
+                discard()
+              }
+        }
+        onSaved={onSaved}
       />
     )
   }
   if (page === undefined) return <Message>{t('backend.connecting')}</Message>
   if (!page || !training || !isThere) {
     return (
-      <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-4 p-6 text-lg md:max-w-xl md:text-2xl">
-        <p>{t('workout.notFound')}</p>
+      <Said text={t('workout.notFound')}>
         <Button look="quiet" onClick={goBack}>
           {t('client.back')}
         </Button>
-      </main>
+      </Said>
     )
   }
   const { endurance, decision } = training
@@ -113,9 +136,19 @@ export function Workout({ id, clientId }: { id: string; clientId: Id<'users'> })
     onDiscard: () => discard(),
   }
   if (isEndurance && endurance) {
-    return <RunScreen training={training} endurance={endurance} step={here} paces={page.paces} timer={timer} />
+    return <RunScreen training={training} endurance={endurance} step={here} paces={page.paces} timer={timer} onSaved={onSaved} />
   }
   return <Deck page={page} training={training} day={day} timer={timer} />
+}
+
+/** One sentence in place of the training, and where to go from it. */
+function Said({ text, isStatus = false, children }: { text: string; isStatus?: boolean; children: ReactNode }) {
+  return (
+    <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-4 p-6 text-lg md:max-w-xl md:text-2xl">
+      <p role={isStatus ? 'status' : undefined}>{text}</p>
+      {children}
+    </main>
+  )
 }
 
 /** What to do now, an icon for the sets and one for the weight, and below it what was done the round before. */
