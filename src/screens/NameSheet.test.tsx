@@ -6,11 +6,12 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import type { PlanView } from '../lib/plan'
 import type { Training } from '../lib/progress'
 import { t } from '../test/t'
-import { TrainingSheet } from './client/TrainingSheet'
+import { NewTrainingSheet, TrainingSheet } from './client/TrainingSheet'
 import { NameSheet } from './NameSheet'
 
 const backend = vi.hoisted(() => ({ mutate: vi.fn() }))
 vi.mock('convex/react', () => ({
+  useQuery: () => null,
   useMutation: (mutation: FunctionReference<'mutation'>) => (args: unknown) => backend.mutate(getFunctionName(mutation), args),
 }))
 beforeEach(() => void backend.mutate.mockReset())
@@ -70,7 +71,9 @@ it('is the same for a training, saved, added or removed', async () => {
   ] as const) {
     const { promise, resolve } = Promise.withResolvers<null>()
     backend.mutate.mockReturnValueOnce(promise)
-    const { unmount } = render(<Opener>{(close) => <TrainingSheet plan={PLAN} training={training} onClose={close} />}</Opener>)
+    const { unmount } = render(<Opener>{(close) =>
+          training ? <TrainingSheet training={training} onClose={close} /> : <NewTrainingSheet plan={PLAN} onClose={close} />
+        }</Opener>)
     const field = () => screen.getByLabelText(t('client.trainingName'))
     await press('Open')
     await userEvent.type(field(), 'X')

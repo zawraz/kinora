@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BODY, clientPath, MEASURE, MEASUREMENTS, measurementsShown, openedClient, openedRecordings, POINTS, recordingsPath, showsPoints, SIZES } from './path'
+import { BODY, clientPath, endurancePath, enduranceStart, MEASURE, MEASUREMENTS, measurementsShown, openedClient, openedEndurance, openedRecordings, planId, planPath, POINTS, recordingsPath, showsPoints, SIZES } from './path'
 
 describe('the addresses of a client', () => {
   it('open About without a page, and each page by its own', () => {
@@ -39,6 +39,20 @@ describe('the addresses of a client', () => {
     for (const path of ['/', clientPath('u2'), clientPath('u2', 'plan'), clientPath('u2', 'body') + POINTS]) {
       expect(openedRecordings(path)).toBeNull()
     }
+  })
+
+  it('of endurance work for a client and for a prepared plan, and keep what a new one starts with', () => {
+    const start = { step: 'm1-2', name: 'Bieg & rower', isCopy: true }
+    const [path, search] = endurancePath({ clientId: 'u2' }, start).split('?')
+    expect(openedEndurance(path!)).toEqual({ trainingId: null, isDone: false })
+    expect(openedClient(path!)).toEqual({ id: 'u2', page: 'endurance' })
+    expect(enduranceStart(search)).toEqual(start)
+
+    const [done] = endurancePath({ programId: 'p1' }, {}, { id: 't1', isDone: true }).split('?')
+    expect(openedEndurance(done!)).toEqual({ trainingId: 't1', isDone: true })
+    expect(planId(done!)).toBe('p1')
+    expect(planId(planPath('p1'))).toBe('p1')
+    for (const path of ['/', clientPath('u2', 'plan'), planPath('p1'), '/trainings/t1']) expect(openedEndurance(path)).toBeNull()
   })
 
   it('open About when the page is unknown, and nothing without a client', () => {

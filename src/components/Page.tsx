@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { goBack } from '../lib/path'
+import { goBackOr, HOME } from '../lib/path'
 import { Button } from './Button'
 import { Title } from './Title'
 
@@ -36,6 +36,7 @@ export function PageHeader({
   text,
   more,
   isCompact = false,
+  backTo = HOME,
 }: {
   title: string
   text?: ReactNode
@@ -43,6 +44,8 @@ export function PageHeader({
   more?: string
   /** The same as the page's: "Back" stays beside the title also on a narrow phone. */
   isCompact?: boolean
+  /** Where "Back" goes when the screen was opened by its address. */
+  backTo?: string
 }) {
   const { t } = useTranslation()
   return (
@@ -52,7 +55,7 @@ export function PageHeader({
         {text && <p className="pt-1 text-lg md:text-2xl">{text}</p>}
         {more && <p className="text-lg">{more}</p>}
       </div>
-      <Button look="quiet" className={isCompact ? 'flex-none max-[23rem]:px-3!' : ''} onClick={goBack}>
+      <Button look="quiet" className={isCompact ? 'flex-none max-[23rem]:px-3!' : ''} onClick={() => goBackOr(backTo)}>
         {t('client.back')}
       </Button>
     </div>

@@ -6,6 +6,8 @@ export type DeckCard = {
   /** A short name for the plate above the deck, such as "A", or an icon. */
   short: ReactNode
   name: string
+  /** The plate shows `short` also when the card is in view; the name is only for screen readers. */
+  isShortOnly?: boolean
   isDone: boolean
   content: ReactNode
 }
@@ -90,7 +92,7 @@ export function Deck({
     // The deck reaches the window's edges: `--edge` is the page's own padding, which it undoes.
     <div className="flex flex-1 flex-col gap-4 [--edge:1.5rem] md:[--edge:3rem]">
       <div role="group" aria-label={label} className="flex gap-1.5">
-        {cards.map(({ key, short, name, isDone }, index) => {
+        {cards.map(({ key, short, name, isShortOnly, isDone }, index) => {
           const isHere = index === shown
           return (
             <button
@@ -109,7 +111,7 @@ export function Deck({
                 aria-hidden
                 className={`max-w-full truncate transition-opacity duration-200 [grid-area:1/1] motion-reduce:transition-none ${isHere ? 'opacity-100' : 'opacity-0'}`}
               >
-                {name}
+                {isShortOnly ? short : name}
               </span>
               <span
                 aria-hidden

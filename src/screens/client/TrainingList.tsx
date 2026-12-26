@@ -7,14 +7,15 @@ import type { Role } from '../../../convex/model/roles'
 import { MAX_TRAININGS } from '../../../convex/model/trainings'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
+import { Runner } from '../../components/Runner'
 import { Sheet } from '../../components/Sheet'
 import { hasTrainings, isPrepared, type PlanView } from '../../lib/plan'
-import type { Training } from '../../lib/progress'
+import { hasWork, isStartedOn, type Training } from '../../lib/progress'
 import { useSaving } from '../../lib/useSaving'
 import { CalendarDays, CircleCheck, CircleSlash } from 'lucide-react'
 import { currentLanguage } from '../../i18n'
 import { formatDay, today } from '../../lib/dates'
-import { goTo, trainingPath } from '../../lib/path'
+import { endurancePath, goTo, trainingPath } from '../../lib/path'
 import { Comments } from './Comments'
 import { CycleBar } from './CycleBar'
 import { Deck, type DeckCard } from './Deck'
@@ -23,7 +24,7 @@ import { SkipTraining } from './SkipTraining'
 import { ExerciseSheet, NewExerciseSheet } from './ExerciseSheet'
 import { StepPicker } from './StepPicker'
 import { TrainingCard } from './TrainingCard'
-import { TrainingSheet } from './TrainingSheet'
+import { NewTrainingSheet, TrainingSheet } from './TrainingSheet'
 import { BAR_BUTTON } from '../../components/classes'
 
 /** What is open over the page. Ids only: what they name comes from the page's live data. */
@@ -78,6 +79,7 @@ export function TrainingList({
       isPrepared={isPrepared(plan)}
       inDeck={!!deck}
       onOpen={setOpen}
+      onEndurance={(isDone) => goTo(endurancePath(plan.of, { step: shown }, { id: training.id, isDone }))}
     />
   )
 
@@ -157,8 +159,9 @@ function TrainingDeck({
   const cards: DeckCard[] = [
     ...trainings.map((training, index) => ({
       key: training.id,
-      short: String.fromCharCode(65 + index),
+      short: training.kind === 'endurance' ? <Runner className="size-5 flex-none" /> : String.fromCharCode(65 + index),
       name: training.name,
+      isShortOnly: training.kind === 'endurance',
       isDone: !!training.decision && !training.decision.isSkipped,
       content: card(training),
     })),
@@ -185,13 +188,13 @@ function TrainingDeck({
 }
 
 /** Whether the footer has anything to say about a training. */
-const hasActions = ({ decision, exercises }: Training, step: string | null) =>
-  decision ? !decision.isSkipped || step === null || exercises.length > 0 : step !== null && exercises.length > 0
+const hasActions = (training: Training, step: string | null) =>
+  training.decision ? !training.decision.isSkipped || step === null || hasWork(training) : step !== null && hasWork(training)
 
 /** What the client can do with a training from the deck's footer, or when they did it. */
 function TrainingActions({ training, step, isNamed = false }: { training: Training; step: string | null; isNamed?: boolean }) {
   const { t } = useTranslation()
-  const { id, name, exercises, decision } = training
+  const { id, name, decision } = training
   if (decision && (!decision.isSkipped || step === null)) {
     const Icon = decision.isSkipped ? CircleSlash : CircleCheck
     // Results are corrected from each exercise's sheet.
@@ -204,8 +207,8 @@ function TrainingActions({ training, step, isNamed = false }: { training: Traini
       </p>
     )
   }
-  if (step === null || exercises.length === 0) return null
-  const isStarted = exercises.some(({ done }) => done?.date === today())
+  if (step === null || !hasWork(training)) return null
+  const isStarted = isStartedOn(training, today())
   return (
     <>
       <Button look="action" className="flex-[2_1_auto]" onClick={() => goTo(trainingPath(id))}>
@@ -233,7 +236,7 @@ function CopyPrevious({ plan: { of, shown } }: { plan: PlanView }) {
 }
 
 /** The open sheet; nothing when what it was about is gone. */
-function OpenSheet({ plan, open, onClose }: { plan: PlanView; open: Open; onClose: () => void }) {
+export function OpenSheet({ plan, open, onClose }: { plan: PlanView; open: Open; onClose: () => void }) {
   const { trainings, viewer } = plan
   switch (open.kind) {
     case 'exercise': {
@@ -254,10 +257,10 @@ function OpenSheet({ plan, open, onClose }: { plan: PlanView; open: Open; onClos
       return <NewExerciseSheet trainingId={open.trainingId} onClose={onClose} />
     case 'training': {
       const training = trainings.find(({ id }) => id === open.id)
-      return training ? <TrainingSheet plan={plan} training={training} onClose={onClose} /> : null
+      return training ? <TrainingSheet training={training} onClose={onClose} /> : null
     }
     case 'newTraining':
-      return <TrainingSheet plan={plan} onClose={onClose} />
+      return <NewTrainingSheet plan={plan} onClose={onClose} />
     case 'comments': {
       const training = trainings.find(({ id }) => id === open.id)
       return training ? <CommentsSheet training={training} viewer={viewer} onClose={onClose} /> : null

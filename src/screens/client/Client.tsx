@@ -11,12 +11,13 @@ import { Page } from '../../components/Page'
 import { WayIn, WaysIn } from '../../components/WayIn'
 import { currentLanguage } from '../../i18n'
 import { formatWeek, weekStart } from '../../lib/dates'
-import { clientPath, goTo, HOME, openedRecordings, usePath, type ClientPart } from '../../lib/path'
-import { hasTrainings } from '../../lib/plan'
+import { clientPath, enduranceStart, goTo, HOME, openedEndurance, openedRecordings, usePath, type ClientPart } from '../../lib/path'
+import { hasTrainings, planOfClient } from '../../lib/plan'
 import type { ClientPage } from '../../lib/progress'
 import { remarkCount } from '../../lib/remarks'
 import { useKept } from '../../lib/useKept'
 import { useToday } from '../../lib/useToday'
+import { EnduranceScreen } from '../endurance/EnduranceScreen'
 import { NewPlan } from '../NewPlan'
 import { ClientPicker } from '../PreparedPlan'
 import { BodyWayIn } from './BodyWayIn'
@@ -30,17 +31,23 @@ import { ClientLastVisit } from './Visits'
 import { WeightWayIn } from './WeightWayIn'
 
 /** A client as their coach sees them, one part of the navigation at a time. */
-export function Client({ id, part }: { id: string; part: ClientPart }) {
+export function Client({ id, part }: { id: string; part: ClientPart | 'endurance' }) {
   const { t } = useTranslation()
   const week = weekStart(useToday())
   // The week a recording is in, when a client's card led here.
-  const opened = openedRecordings(usePath())
-  const [step, setStep] = useState(opened?.step)
+  const path = usePath()
+  const opened = openedRecordings(path)
+  const endurance = openedEndurance(path)
+  const [step, setStep] = useState(() => (endurance ? enduranceStart().step : opened?.step))
   const client = useKept(useQuery(api.trainings.ofClient, { clientId: id, weekStart: week, step }))
 
   if (client === undefined) return <Message>{t('backend.connecting')}</Message>
   if (client === null) return <ClientNotFound onBack={() => goTo(HOME)} />
 
+  if (endurance) {
+    const who = client.name ?? t('home.noName')
+    return <EnduranceScreen plan={planOfClient(client)} who={who} home={clientPath(id, 'plan')} opened={endurance} />
+  }
   return (
     <Page
       // On a phone the plan is as tall as the room for it, so that only the training scrolls.

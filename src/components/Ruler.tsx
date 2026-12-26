@@ -45,6 +45,7 @@ export function Ruler({
   range,
   outsideLabel,
   isWhole = false,
+  isOptional = false,
   precision,
   onChange,
   onTouch,
@@ -75,6 +76,8 @@ export function Ruler({
   outsideLabel?: string
   /** Whole numbers only, such as reps; otherwise decimals and a minus. */
   isWhole?: boolean
+  /** Whether a form can be sent while it is empty. */
+  isOptional?: boolean
   /** The finest that can be typed, such as 0.1, when that matters; the browser refuses anything between. */
   precision?: number
   /** The number after a change, and at the start; null while there is none that will do. */
@@ -160,7 +163,7 @@ export function Ruler({
           min={scale.min}
           max={scale.max}
           step={isWhole ? 1 : (precision ?? 'any')}
-          required
+          required={!isOptional}
           placeholder="–"
           value={text}
           onChange={(event) => enter(event.target.value)}

@@ -22,6 +22,8 @@ import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
 import { ProgressChart } from '../../components/ProgressChart'
 import { Fact, QuantityName, SetsDone } from '../../components/Quantity'
+import { Runner } from '../../components/Runner'
+import { ADD_BUTTON } from '../../components/classes'
 import { currentLanguage } from '../../i18n'
 import { forgetFailed, useAdding } from '../../lib/adding'
 import { formatDay, today } from '../../lib/dates'
@@ -33,6 +35,8 @@ import {
   aimOf,
   changeOf,
   formatSets,
+  hasWork,
+  isStartedOn,
   nameOf,
   pointsOf,
   quantitiesOf,
@@ -41,6 +45,7 @@ import {
   type Training,
 } from '../../lib/progress'
 import { TRAINING_COLORS } from '../../lib/trainingColors'
+import { EnduranceBox } from '../endurance/EnduranceBox'
 import type { Open } from './TrainingList'
 import { SkipTraining } from './SkipTraining'
 
@@ -58,6 +63,7 @@ export function TrainingCard({
   isPrepared,
   inDeck = false,
   onOpen,
+  onEndurance,
 }: {
   training: Training
   viewer: Role
@@ -68,17 +74,23 @@ export function TrainingCard({
   /** In the deck on a phone: as tall as the deck, and the start and skip buttons are in its footer. */
   inDeck?: boolean
   onOpen: (open: Open) => void
+  /** Opens the training's endurance to change it, or, with `isDone`, to see how it went. None where it is open already. */
+  onEndurance?: (isDone: boolean) => void
 }) {
   const { t } = useTranslation()
-  const { id, name, color, exercises, hasComments, decision } = training
+  const { id, name, color, exercises, hasComments, decision, endurance } = training
+  const isEndurance = training.kind === 'endurance'
   const isCoach = viewer === 'coach'
   const adding = useAdding(id)
-  const isStarted = exercises.some(({ done }) => done?.date === today())
+  const isStarted = isStartedOn(training, today())
 
   return (
     <article className={`flex min-w-0 flex-col gap-3 slab p-4 md:p-5 ${inDeck ? 'h-full min-h-0' : ''} ${TRAINING_COLORS[color]}`}>
       <header className="flex items-center justify-between gap-3 pl-2">
-        <h3 className="min-w-0 text-2xl font-extrabold wrap-anywhere md:text-3xl">{name}</h3>
+        <h3 className="flex min-w-0 items-center gap-2.5 text-2xl font-extrabold wrap-anywhere md:text-3xl">
+          {isEndurance && <Runner className="size-7 flex-none md:size-8" />}
+          <span className="min-w-0">{name}</span>
+        </h3>
         <div className="flex flex-none gap-2">
           {/* The coach only answers comments, so there is nothing to open without any. */}
           {(!isCoach || hasComments) && (
@@ -95,7 +107,7 @@ export function TrainingCard({
             <button
               type="button"
               aria-label={t('client.changeTraining', { name })}
-              onClick={() => onOpen({ kind: 'training', id })}
+              onClick={() => (isEndurance ? onEndurance?.(false) : onOpen({ kind: 'training', id }))}
               className={ICON_BUTTON}
             >
               <Pencil aria-hidden className="size-5" />
@@ -115,25 +127,36 @@ export function TrainingCard({
           })}
         </p>
       )}
-      {exercises.length > 0 && (
-        <Exercises
-          training={training}
-          className={inDeck ? 'min-h-0 flex-1 overflow-y-auto' : ''}
-          row={(exercise, canMove) => (
-            <ExerciseRow
-              key={exercise.id}
-              exercise={exercise}
-              isPrepared={isPrepared}
-              isCompleted={!!decision && !decision.isSkipped}
-              canMove={canMove}
-              onOpen={() => onOpen({ kind: 'exercise', id: exercise.id })}
+      {hasWork(training) && (
+        <div className={`flex flex-col gap-3 ${inDeck ? 'min-h-0 flex-1 overflow-y-auto' : ''}`}>
+          {exercises.length > 0 && (
+            <Exercises
+              training={training}
+              row={(exercise, canMove) => (
+                <ExerciseRow
+                  key={exercise.id}
+                  exercise={exercise}
+                  isPrepared={isPrepared}
+                  isCompleted={!!decision && !decision.isSkipped}
+                  canMove={canMove}
+                  onOpen={() => onOpen({ kind: 'exercise', id: exercise.id })}
+                />
+              )}
             />
           )}
-        />
+          {endurance && (
+            <EnduranceBox
+              endurance={endurance}
+              isSection={!isEndurance}
+              onChange={onEndurance && isCoach && !isEndurance ? () => onEndurance(false) : undefined}
+              onDone={onEndurance && (() => onEndurance(true))}
+            />
+          )}
+        </div>
       )}
       {!inDeck && !isCoach && step !== null && (!decision || decision.isSkipped) && (
         <div className="flex flex-wrap gap-3">
-          {exercises.length > 0 && (
+          {hasWork(training) && (
             <Button look="action" className="flex-[2_1_auto]" onClick={() => goTo(trainingPath(id))}>
               {t(isStarted ? 'workout.resume' : 'workout.start')}
             </Button>
@@ -141,24 +164,31 @@ export function TrainingCard({
           {!decision && <SkipTraining id={id} step={step} />}
         </div>
       )}
-      {isCoach && exercises.length < MAX_EXERCISES && (
-        <>
-          {adding?.state === 'failed' && <Alert>{t('client.notAdded', { name: adding.name })}</Alert>}
-          <button
-            type="button"
-            // One at a time, so that the same one isn't added again while it is on its way. Not
-            // `disabled`: the closed sheet returns the keyboard focus here.
-            aria-disabled={adding?.state === 'saving'}
-            onClick={() => {
-              if (adding?.state === 'saving') return
-              forgetFailed(id)
-              onOpen({ kind: 'newExercise', trainingId: id })
-            }}
-            className={`min-h-12 cursor-pointer rounded-2xl border-3 border-dashed border-ink px-4 text-lg font-semibold wrap-anywhere aria-disabled:cursor-default aria-disabled:opacity-60 ${FOCUS}`}
-          >
-            {adding?.state === 'saving' ? t('client.adding', { name: adding.name }) : t('client.addExercise')}
-          </button>
-        </>
+      {isCoach && adding?.state === 'failed' && <Alert>{t('client.notAdded', { name: adding.name })}</Alert>}
+      {isCoach && !isEndurance && (
+        <div className="flex gap-2 empty:hidden max-md:*:px-1 max-md:*:text-base max-[24rem]:*:text-sm">
+          {exercises.length < MAX_EXERCISES && (
+            <button
+              type="button"
+              // One at a time, so that the same one isn't added again while it is on its way. Not
+              // `disabled`: the closed sheet returns the keyboard focus here.
+              aria-disabled={adding?.state === 'saving'}
+              onClick={() => {
+                if (adding?.state === 'saving') return
+                forgetFailed(id)
+                onOpen({ kind: 'newExercise', trainingId: id })
+              }}
+              className={`flex-1 ${ADD_BUTTON} aria-disabled:cursor-default aria-disabled:opacity-60`}
+            >
+              {adding?.state === 'saving' ? t('client.adding', { name: adding.name }) : t('client.addExercise')}
+            </button>
+          )}
+          {!endurance && onEndurance && (
+            <button type="button" onClick={() => onEndurance(false)} className={`flex-1 ${ADD_BUTTON}`}>
+              {t('endurance.addSection')}
+            </button>
+          )}
+        </div>
       )}
     </article>
   )
@@ -173,11 +203,9 @@ type ExerciseId = Exercise['id']
  */
 function Exercises({
   training: { id, exercises },
-  className,
   row,
 }: {
   training: Training
-  className: string
   row: (exercise: Exercise, canMove: boolean) => ReactNode
 }) {
   const { t } = useTranslation()
@@ -235,7 +263,7 @@ function Exercises({
         accessibility={{ announcements, screenReaderInstructions: { draggable: t('client.moveHint') } }}
       >
         <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-          <ul className={`flex flex-col gap-2 ${className}`}>{shown.map((exercise) => row(exercise, shown.length > 1))}</ul>
+          <ul className="flex flex-col gap-2">{shown.map((exercise) => row(exercise, shown.length > 1))}</ul>
         </SortableContext>
       </DndContext>
     </>

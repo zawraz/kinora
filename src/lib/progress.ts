@@ -86,6 +86,13 @@ export function changeOf(points: Point[], quantity: Quantity, language: Language
   }
 }
 
+/** Whether there is anything to do in a training. */
+export const hasWork = ({ exercises, endurance }: Pick<Training, 'exercises' | 'endurance'>) => exercises.length > 0 || !!endurance
+
+/** Whether the client has begun a training on a day. */
+export const isStartedOn = ({ exercises, endurance }: Pick<Training, 'exercises' | 'endurance'>, day: string) =>
+  exercises.some(({ done }) => done?.date === day) || endurance?.done?.date === day
+
 /** The trainings of the round the client is at that are neither completed nor skipped yet. */
 export const leftOf = ({ trainings, current, shown }: Pick<ClientPage, 'trainings' | 'current' | 'shown'>) =>
   current !== null && current === shown ? trainings.filter(({ decision }) => !decision).map(({ name }) => name) : []

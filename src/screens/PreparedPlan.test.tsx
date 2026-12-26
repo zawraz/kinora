@@ -160,3 +160,13 @@ it('lists the templates, and adds one', async () => {
   expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('programs:createTemplate', { name: 'Masa' })
   expect(window.location.pathname).toBe('/plans/p9')
 })
+
+it('can confirm a plan with only endurance in it, planned at an address of the plan', async () => {
+  const run = { ...TRAINING, name: 'Bieg', exercises: [], kind: 'endurance', endurance: { parts: [{ role: 'main', level: 'easy', seconds: 1800 }], done: null, last: null } }
+  const { unmount } = open({ trainings: [run] })
+  expect(button(t('plans.confirm'))).toBeEnabled()
+  await userEvent.click(button(t('client.changeTraining', { name: 'Bieg' })))
+  expect(window.location.pathname).toBe('/plans/p1/endurance/t1')
+  expect(screen.getByText('Marek')).toBeInTheDocument()
+  unmount()
+})
