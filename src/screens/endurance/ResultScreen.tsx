@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import type { Paces } from '../../../convex/model/endurance'
 import type { Role } from '../../../convex/model/roles'
+import type { LevelTests } from '../../../convex/model/tests'
 import { Block } from '../../components/Block'
 import { Button } from '../../components/Button'
 import { Page, PageHeader } from '../../components/Page'
@@ -21,6 +22,7 @@ export function ResultScreen({
   training: { id, name, endurance },
   step,
   paces,
+  tests,
   viewer,
   text,
   home,
@@ -29,6 +31,7 @@ export function ResultScreen({
   /** The step of the plan it was done in. */
   step: string
   paces?: Paces
+  tests?: LevelTests
   viewer: Role
   /** The line under the training's name. */
   text?: string
@@ -80,6 +83,7 @@ export function ResultScreen({
           place={open === 'all' ? undefined : open}
           last={endurance.last}
           paces={paces}
+          tests={tests}
           onSave={({ planned, meters, seconds, pulse, parts }) =>
             save({ id, step, date: done.date, done: { planned, meters, seconds, pulse, parts }, isComplete: false })
           }

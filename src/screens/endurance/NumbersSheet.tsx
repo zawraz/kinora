@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { effortsOf, MAX_METERS, type Done, type EffortDone, type Paces } from '../../../convex/model/endurance'
+import type { LevelTests } from '../../../convex/model/tests'
 import { Alert } from '../../components/Alert'
 import { SaveButtons } from '../../components/SaveButtons'
 import { Sheet } from '../../components/Sheet'
@@ -16,6 +17,7 @@ export function NumbersSheet({
   place,
   last,
   paces,
+  tests,
   onSave,
   onClose,
 }: {
@@ -23,6 +25,7 @@ export function NumbersSheet({
   place?: number
   last: EnduranceDone | null
   paces?: Paces
+  tests?: LevelTests
   onSave: (done: Done) => Promise<unknown>
   onClose: () => void
 }) {
@@ -52,9 +55,9 @@ export function NumbersSheet({
       >
         <div className={`grid gap-4 md:gap-6 ${effort ? 'md:grid-cols-2' : 'md:grid-cols-3'}`}>
           {effort ? (
-            <PartRulers effort={effort} start={part ?? {}} last={sameEffort(last, done.planned, place!)} paces={paces} onChange={change} />
+            <PartRulers effort={effort} start={part ?? {}} last={sameEffort(last, done.planned, place!)} paces={paces} tests={tests} onChange={change} />
           ) : (
-            <DoneRulers planned={done.planned} start={done} last={last} paces={paces} onChange={change} />
+            <DoneRulers planned={done.planned} start={done} last={last} paces={paces} tests={tests} onChange={change} />
           )}
         </div>
         {problem && <Alert>{problem}</Alert>}

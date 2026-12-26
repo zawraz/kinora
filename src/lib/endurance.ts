@@ -1,6 +1,7 @@
 import { ConvexError } from 'convex/values'
 import type { TFunction } from 'i18next'
 import { effortsOf, type Done, type Effort, type EffortDone, type Level, type Part, type Paces } from '../../convex/model/endurance'
+import type { LevelTests } from '../../convex/model/tests'
 import type { Language } from '../i18n'
 import type { Training } from './progress'
 
@@ -65,19 +66,22 @@ const USUAL_SPEED = 100
 
 /**
  * Where a ruler rests while it is empty: at the last time, and without one at what is most likely, so
- * that nobody has to drag it far.
+ * that nobody has to drag it far. That is what the coach asked for, else what the client's latest test of
+ * the level says, else what is usual.
  */
 export function restingAt(
   about: { last: number | undefined } & (
-    | { what: 'pulse'; level: Level; planned?: Part['pulse'] }
+    | { what: 'pulse'; level: Level; planned?: Part['pulse']; tests?: LevelTests }
     | { what: 'seconds'; planned: number }
     | { what: 'speed' }
     | { what: 'meters'; efforts: Pick<Effort, 'level' | 'seconds'>[]; paces: Paces; step: number }
   ),
 ): number {
   if (about.last !== undefined) return about.last
-  // #110: the client's latest test for the level goes here, before what is only usual.
-  if (about.what === 'pulse') return about.planned ? Math.round((about.planned.from + about.planned.to) / 2) : PULSE_AT[about.level]
+  if (about.what === 'pulse') {
+    if (about.planned) return Math.round((about.planned.from + about.planned.to) / 2)
+    return about.tests?.[about.level]?.pulse ?? PULSE_AT[about.level]
+  }
   if (about.what === 'seconds') return about.planned
   if (about.what === 'speed') return USUAL_SPEED
   const meters = about.efforts.reduce((sum, { level, seconds }) => sum + (seconds * 1000) / (about.paces[level] ?? USUAL_PACE), 0)

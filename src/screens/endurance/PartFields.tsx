@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LEVELS, type Part } from '../../../convex/model/endurance'
+import type { LevelTests } from '../../../convex/model/tests'
 import { Alert } from '../../components/Alert'
 import { LevelMark } from '../../components/EnduranceFacts'
 import { Options } from '../../components/Options'
@@ -22,6 +23,7 @@ export function PartFields({
   last,
   isUnfinished,
   isNarrow = false,
+  tests,
   onChange,
 }: {
   draft: PartDraft
@@ -31,6 +33,8 @@ export function PartFields({
   isUnfinished: boolean
   /** One ruler under another also on a computer. */
   isNarrow?: boolean
+  /** What the client's latest tests say about each level. */
+  tests?: LevelTests
   onChange: (fields: Partial<PartDraft>) => void
 }) {
   const { t } = useTranslation()
@@ -57,7 +61,7 @@ export function PartFields({
           rulerLabel={t('workout.ruler', { what: label })}
           scale={PULSE}
           start={draft[which] ?? undefined}
-          rest={Math.max(lowest, restingAt({ what: 'pulse', level, last: lastPulse?.[which] }))}
+          rest={Math.max(lowest, restingAt({ what: 'pulse', level, last: lastPulse?.[which], tests }))}
           last={lastPulse?.[which]}
           lastLabel={t('workout.lastTime')}
           isWhole

@@ -16,7 +16,7 @@ export const onScreenChange = (onChange: () => void) => {
 export const usePath = () => useSyncExternalStore(onScreenChange, () => window.location.pathname)
 
 /** Marks the screens opened from another one, so that there is something to go back to. */
-type Entry = { hasPrevious?: boolean } | null
+type Entry = { hasPrevious?: boolean; draft?: unknown } | null
 
 /**
  * Opens another screen from its top, however far the one before was scrolled; the browser's back
@@ -37,6 +37,17 @@ export function goBackOr(path: string): void {
   if ((window.history.state as Entry)?.hasPrevious) window.history.back()
   else goTo(path, { replace: true })
 }
+
+/**
+ * Keeps what is filled in on this screen with its place in the browser's history, before another one
+ * is opened from it, so that going back finds it. Null forgets it.
+ */
+export function keepDraft(draft: unknown): void {
+  window.history.replaceState({ ...(window.history.state as Entry), draft } satisfies Entry, '')
+}
+
+/** What was kept here, if anything. */
+export const keptDraft = <T>(): T | null => ((window.history.state as Entry)?.draft as T | null | undefined) ?? null
 
 /** The same, or home. */
 export const goBack = () => goBackOr(HOME)

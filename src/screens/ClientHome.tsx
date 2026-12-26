@@ -9,7 +9,7 @@ import { Title } from '../components/Title'
 import { WaysIn } from '../components/WayIn'
 import { currentLanguage } from '../i18n'
 import { formatWeek, weekStart } from '../lib/dates'
-import { BODY, MEASUREMENTS } from '../lib/path'
+import { BODY, MEASUREMENTS, TESTS } from '../lib/path'
 import { hasTrainings } from '../lib/plan'
 import { useKept } from '../lib/useKept'
 import { useToday } from '../lib/useToday'
@@ -17,6 +17,7 @@ import { BodyWayIn } from './client/BodyWayIn'
 import { GoalsNow } from './client/Goals'
 import { Plan } from './client/Plan'
 import { LastVisit } from './client/Visits'
+import { TestsWayIn } from './client/TestsWayIn'
 import { WeightWayIn } from './client/WeightWayIn'
 import { ReviewToast } from './ReviewToast'
 import { UnfinishedTimers } from './UnfinishedTimers'
@@ -58,6 +59,7 @@ export function ClientHome({ id, firstName }: { id: Id<'users'>; firstName: stri
             <WaysIn>
               <WeightWayIn clientId={id} path={MEASUREMENTS} />
               <BodyWayIn clientId={id} path={BODY} />
+              <TestsWayIn clientId={id} path={TESTS} />
             </WaysIn>
             <Blocks>
               <GoalsNow clientId={id} />

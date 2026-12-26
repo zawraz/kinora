@@ -6,6 +6,7 @@ import type { Part } from '../../../convex/model/endurance'
 import { openedClient, usePath } from '../../lib/path'
 import { t } from '../../test/t'
 import { Client } from '../client/Client'
+import { TestHint } from './TestHint'
 
 const backend = vi.hoisted(() => ({ queries: {} as Record<string, unknown>, mutate: vi.fn() }))
 vi.mock('convex/react', () => ({
@@ -125,6 +126,41 @@ describe('a new endurance training', () => {
       from: undefined,
       parts: [{ role: 'main', level: 'easy', seconds: 31 * 60 }],
     })
+  })
+
+  it('goes by the client’s tests, and leads to them without losing what is filled in', async () => {
+    const page = open([], '/clients/u2/endurance')
+    Object.assign(backend.queries['trainings:ofClient'] as object, {
+      tests: { threshold: { test: 'threshold', date: '2026-12-12', pulse: 168, pace: 285 } },
+    })
+    page.unmount()
+    const again = render(<Screen />)
+    expect(screen.queryByText(/bpm, /)).not.toBeInTheDocument()
+    await userEvent.click(button(t('endurance.levels.threshold')))
+    expect(screen.getByText('168 bpm, 4:45 /km').parentElement).toHaveTextContent('Marek, test 30 minut, 12 grudnia:')
+    // Only a suggestion: the ruler rests there and stays empty.
+    expect(ruler(pulse('pulseFrom'))).toHaveAttribute('aria-valuetext', '–')
+    expect(ruler(pulse('pulseFrom'))).toHaveAttribute('aria-valuenow', '168')
+    await userEvent.type(screen.getByLabelText(t('client.trainingName')), 'Próg')
+    fireEvent.keyDown(ruler(time()), { key: 'ArrowRight' })
+    await userEvent.click(button('Testy'))
+    expect(window.location.pathname).toBe('/clients/u2/tests')
+    again.unmount()
+    await act(async () => {
+      window.history.back()
+      await new Promise((done) => window.addEventListener('popstate', done, { once: true }))
+    })
+    render(<Screen />)
+    expect(screen.getByLabelText(t('client.trainingName'))).toHaveValue('Próg')
+    await save()
+    expect(backend.mutate).toHaveBeenCalledWith('endurance:create', expect.objectContaining({ name: 'Próg', parts: [{ role: 'main', level: 'threshold', seconds: 31 * 60 }] }))
+    // Kept for that one time only.
+    expect(window.history.state?.draft ?? null).toBeNull()
+  })
+
+  it('has nothing about tests in a template, which is nobody’s', () => {
+    const { container } = render(<TestHint plan={{ client: null, tests: {} }} level="easy" onLeave={() => {}} />)
+    expect(container).toBeEmptyDOMElement()
   })
 
   it('gets more parts, and opens the one that isn’t filled in', async () => {

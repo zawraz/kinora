@@ -3,9 +3,13 @@ import type { Part } from '../../convex/model/endurance'
 import { draftOf, emptyDraft, partOf, withPart, type PartDraft } from './partDrafts'
 
 /** The parts of an endurance form while they are filled in, one of them open at a time. */
-export function usePartDrafts(parts: Part[] | undefined) {
+export function usePartDrafts(
+  parts: Part[] | undefined,
+  /** What was filled in here before, instead of the `parts`. */
+  kept?: PartDraft[],
+) {
   const [drafts, setDrafts] = useState<PartDraft[]>(() =>
-    parts ? parts.map(draftOf) : [emptyDraft(0, 'main')],
+    kept ?? (parts ? parts.map(draftOf) : [emptyDraft(0, 'main')]),
   )
   const firstMain = drafts.findIndex(({ role }) => role === 'main')
   const main = drafts[firstMain]!

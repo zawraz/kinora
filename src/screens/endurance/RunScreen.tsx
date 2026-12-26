@@ -40,6 +40,7 @@ export function RunScreen({
   endurance: { parts, last },
   step,
   paces,
+  tests,
   timer,
   onSaved,
 }: {
@@ -48,6 +49,7 @@ export function RunScreen({
   /** The step the client is at; null when their cycle is over. */
   step: string | null
   paces: ClientPage['paces']
+  tests: ClientPage['tests']
   timer: Timer
   onSaved: (saved: Saved) => void
 }) {
@@ -75,7 +77,7 @@ export function RunScreen({
           <div className="lg:w-88 lg:flex-none">
             <Block title={t('endurance.withoutTimer')}>
               <RulerForm key={step} form={form} className="flex flex-col gap-4">
-                <DoneRulers planned={parts} start={numbers} last={last} paces={paces} onChange={change} />
+                <DoneRulers planned={parts} start={numbers} last={last} paces={paces} tests={tests} onChange={change} />
               </RulerForm>
             </Block>
           </div>

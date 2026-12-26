@@ -52,6 +52,11 @@ describe('where an empty ruler rests', () => {
   it('is what is planned or usual the first time', () => {
     expect((['easy', 'threshold', 'mas'] as const).map((level) => restingAt({ what: 'pulse', level, last: undefined }))).toEqual([140, 165, 180])
     expect(restingAt({ what: 'pulse', level: 'easy', last: undefined, planned: { from: 150, to: 155 } })).toBe(153)
+    // A test says it for its own level, unless the coach asked for something else.
+    const tests = { easy: { test: 'talk' as const, date: '2027-01-09', pulse: 148, pace: 343 }, mas: { test: 'mas' as const, date: '2027-01-09', pace: 211 } }
+    expect((['easy', 'threshold', 'mas'] as const).map((level) => restingAt({ what: 'pulse', level, last: undefined, tests }))).toEqual([148, 165, 180])
+    expect(restingAt({ what: 'pulse', level: 'easy', last: undefined, planned: { from: 150, to: 155 }, tests })).toBe(153)
+    expect(restingAt({ what: 'pulse', level: 'easy', last: 151, tests })).toBe(151)
     expect(restingAt({ what: 'seconds', last: undefined, planned: 1200 })).toBe(1200)
     const efforts = [{ level: 'easy' as const, seconds: 600 }, { level: 'threshold' as const, seconds: 360 }]
     expect(restingAt({ what: 'meters', last: undefined, efforts, paces: { threshold: 300 }, step: 100 })).toBe(2900)

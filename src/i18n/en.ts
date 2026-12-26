@@ -924,16 +924,25 @@ export const en: Messages = {
         name: 'Talk test',
         how: 'Treadmill. Every 4 minutes say the same sentence and speed up by 0.5 km/h, until talking gets slightly hard.',
         from: 'from the talk test',
+        /** Goes on with the numbers. */
+        hint: 'From {{name}}’s talk test on {{date}}:',
+        hintNoName: 'From the client’s talk test on {{date}}:',
       },
       threshold: {
         name: '30 minutes at threshold',
         how: 'Track. The fastest steady pace you can hold for 30 minutes.',
         from: 'from the 30-minute test',
+        /** Goes on with the numbers. */
+        hint: 'From {{name}}’s 30-minute test on {{date}}:',
+        hintNoName: 'From the client’s 30-minute test on {{date}}:',
       },
       mas: {
         name: '5 minutes MAS',
         how: 'Track. As far as you can in exactly 5 minutes, to the nearest 10 m.',
         from: 'from the 5-minute test',
+        /** Goes on with the numbers. */
+        hint: 'From {{name}}’s 5-minute test on {{date}}:',
+        hintNoName: 'From the client’s 5-minute test on {{date}}:',
       },
     },
     quantities: { distance: 'Distance', time: 'Time', weight: 'Weight', reps: 'Reps', pulse: 'Pulse', speed: 'Speed', pace: 'Pace' },

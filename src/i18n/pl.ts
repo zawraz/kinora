@@ -918,16 +918,25 @@ export const pl = {
         name: 'Test rozmowy',
         how: 'Bieżnia. Co 4 minuty powiedz to samo zdanie i przyspiesz o 0,5 km/h, aż mówienie stanie się trochę trudne.',
         from: 'z testu rozmowy',
+        /** Goes on with the numbers. */
+        hint: '{{name}}, test rozmowy, {{date}}:',
+        hintNoName: 'Test rozmowy, {{date}}:',
       },
       threshold: {
         name: '30 minut na progu',
         how: 'Stadion. Najszybsze równe tempo, jakie utrzymasz przez 30 minut.',
         from: 'z testu 30 minut',
+        /** Goes on with the numbers. */
+        hint: '{{name}}, test 30 minut, {{date}}:',
+        hintNoName: 'Test 30 minut, {{date}}:',
       },
       mas: {
         name: '5 minut MAS',
         how: 'Stadion. Jak najdalej w równe 5 minut, z dokładnością do 10 m.',
         from: 'z testu 5 minut',
+        /** Goes on with the numbers. */
+        hint: '{{name}}, test 5 minut, {{date}}:',
+        hintNoName: 'Test 5 minut, {{date}}:',
       },
     },
     quantities: { distance: 'Dystans', time: 'Czas', weight: 'Ciężar', reps: 'Powtórzenia', pulse: 'Tętno', speed: 'Prędkość', pace: 'Tempo' },

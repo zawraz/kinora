@@ -7,10 +7,11 @@ import { Page, PageHeader } from '../../components/Page'
 import { Remove } from '../../components/Remove'
 import { Runner } from '../../components/Runner'
 import { SaveButtons } from '../../components/SaveButtons'
-import { sameLastTime } from '../../lib/partDrafts'
-import { goBackOr } from '../../lib/path'
+import { sameLastTime, type PartDraft } from '../../lib/partDrafts'
+import { goBackOr, keepDraft } from '../../lib/path'
 import { isPrepared, type PlanView } from '../../lib/plan'
 import type { Training } from '../../lib/progress'
+import { useKeptDraft } from '../../lib/useKeptDraft'
 import { usePartDrafts } from '../../lib/usePartDrafts'
 import { useSaving } from '../../lib/useSaving'
 import { useWhileHere } from '../../lib/useWhileHere'
@@ -18,13 +19,14 @@ import { TrainingCard } from '../client/TrainingCard'
 import { OpenSheet, type Open } from '../client/TrainingList'
 import { ShapeChoice } from './EnduranceForm'
 import { PartFields } from './PartFields'
+import { TestHint } from './TestHint'
 
 /** The coach's form for the endurance at the end of a strength training, which is one part. */
 export function SectionForm({ plan, training, who, home }: { plan: PlanView; training: Training; who: string; home: string }) {
   const { t } = useTranslation()
   const { id, name, endurance } = training
   const [open, setOpen] = useState<Open | null>(null)
-  const parts = usePartDrafts(endurance?.parts)
+  const parts = usePartDrafts(endurance?.parts, useKeptDraft<PartDraft[]>() ?? undefined)
   const { drafts, main, filled } = parts
   const update = useMutation(api.endurance.update)
   const leave = useWhileHere(() => goBackOr(home))
@@ -67,8 +69,10 @@ export function SectionForm({ plan, training, who, home }: { plan: PlanView; tra
               last={sameLastTime(drafts, main, endurance?.last?.planned)}
               isUnfinished={parts.isUnfinished}
               isNarrow
+              tests={plan.tests}
               onChange={(fields) => parts.change(main.key, fields)}
             />
+            <TestHint plan={plan} level={main.level} onLeave={() => keepDraft(drafts)} />
             <SaveButtons state={state} onCancel={() => goBackOr(home)} />
           </form>
           {endurance && (

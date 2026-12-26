@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { api } from '../../../convex/_generated/api'
 import { effortsOf, MAX_METERS, type Effort, type Paces } from '../../../convex/model/endurance'
+import type { LevelTests } from '../../../convex/model/tests'
 import { ActionBar } from '../../components/ActionBar'
 import { Alert } from '../../components/Alert'
 import { Block } from '../../components/Block'
@@ -66,6 +67,7 @@ export function TimerScreen({
   discard,
   last,
   paces = {},
+  tests = {},
   isThere,
   onDiscard,
   onSaved,
@@ -78,6 +80,7 @@ export function TimerScreen({
   /** The last time; null until it is known, or without one. */
   last: EnduranceDone | null
   paces?: Paces
+  tests?: LevelTests
   /** Whether the training's own screen leads here, to go back to. */
   isThere: boolean
   /** Throws the timer away; only where that can't be done from the training. */
@@ -91,8 +94,8 @@ export function TimerScreen({
   const home = isThere ? trainingPath(id) : HOME
   useWakeLock(phase === 'running' || (phase === 'between' && !!restLeftOf(run, now)))
 
-  if (phase === 'over') return <EndScreen id={id} run={kept} change={change} discard={discard} last={last} paces={paces} home={home} onDiscard={onDiscard} onSaved={onSaved} />
-  return <LiveScreen run={run} now={now} change={change} last={last} paces={paces} home={home} onDiscard={onDiscard} />
+  if (phase === 'over') return <EndScreen id={id} run={kept} change={change} discard={discard} last={last} paces={paces} tests={tests} home={home} onDiscard={onDiscard} onSaved={onSaved} />
+  return <LiveScreen run={run} now={now} change={change} last={last} paces={paces} tests={tests} home={home} onDiscard={onDiscard} />
 }
 
 /** The effort that is on, or the one that has just ended. The page is as tall as the window. */
@@ -102,6 +105,7 @@ function LiveScreen({
   change,
   last,
   paces,
+  tests,
   home,
   onDiscard,
 }: {
@@ -110,6 +114,7 @@ function LiveScreen({
   change: Change
   last: EnduranceDone | null
   paces: Paces
+  tests: LevelTests
   home: string
   onDiscard?: () => void
 }) {
@@ -184,7 +189,7 @@ function LiveScreen({
             {name}
           </h2>
           {isBetween ? (
-            <PartNumbers key={run.place} form={form} run={run} effort={effort} last={last} paces={paces} change={change} />
+            <PartNumbers key={run.place} form={form} run={run} effort={effort} last={last} paces={paces} tests={tests} change={change} />
           ) : (
             <Clock run={run} now={now} effort={effort} next={next} pace={effort.role === 'main' ? paces[effort.level] : undefined} />
           )}
@@ -273,6 +278,7 @@ function PartNumbers({
   effort,
   last,
   paces,
+  tests,
   change,
 }: {
   form: RefObject<HTMLFormElement | null>
@@ -280,6 +286,7 @@ function PartNumbers({
   effort: Effort
   last: EnduranceDone | null
   paces: Paces
+  tests: LevelTests
   change: Change
 }) {
   const { t } = useTranslation()
@@ -303,6 +310,7 @@ function PartNumbers({
             start={start ?? {}}
             last={sameEffort(last, planned, place)}
             paces={paces}
+            tests={tests}
             onChange={(numbers) => change((run) => addNumbers(run, place, numbers))}
           />
         </RulerForm>
@@ -319,6 +327,7 @@ function EndScreen({
   discard,
   last,
   paces,
+  tests,
   home,
   onDiscard,
   onSaved,
@@ -329,6 +338,7 @@ function EndScreen({
   discard: (sent: Run) => void
   last: EnduranceDone | null
   paces: Paces
+  tests: LevelTests
   home: string
   onDiscard?: () => void
   onSaved: (saved: Saved) => void
@@ -387,6 +397,7 @@ function EndScreen({
           place={open}
           last={last}
           paces={paces}
+          tests={tests}
           onSave={async ({ parts }) => {
             const { meters, pulse } = parts?.[open] ?? {}
             change((run) => addNumbers(run, open, { meters, pulse }))
