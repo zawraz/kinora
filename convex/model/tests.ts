@@ -155,11 +155,11 @@ export function changeSince(shape: TestShape, numbers: Numbers, before: Numbers)
 
 export const areSameNumbers = (a: Numbers, b: Numbers): boolean => QUANTITIES.every((what) => a[what] === b[what])
 
-/** What a test of the client measures; null when they have no such test, also when someone else has. */
+/** What a test of the client measures; null when they have no such test, as when it was taken off or is someone else's. */
 export async function shapeOf(ctx: QueryCtx, clientId: Id<'users'>, test: TestId): Promise<TestShape | null> {
   if (isBuiltIn(test)) return BUILT_IN[test]
   const own = await ctx.db.get('clientTests', test)
-  return own?.clientId === clientId ? own : null
+  return own?.clientId === clientId && own.takenOffAt === undefined ? own : null
 }
 
 /** A client's results of a test, the newest day first. There is one a day at most. */
@@ -176,9 +176,14 @@ export const resultOn = (ctx: QueryCtx, clientId: Id<'users'>, test: TestId, dat
     .withIndex('by_clientId_and_test_and_date', (q) => q.eq('clientId', clientId).eq('test', test).eq('date', date))
     .unique()
 
-/** The result, for the client or their current coach to change; null for anyone else, as for none. */
-export const resultToChange = async (ctx: QueryCtx, id: Id<'testResults'>): Promise<Doc<'testResults'> | null> =>
-  await measurementToChange(ctx, await ctx.db.get('testResults', id), 'changeTestResults')
+/**
+ * The result, for the client or their current coach to change; null for anyone else, as for none. One of a
+ * test that was taken off is out of reach until that comes back.
+ */
+export async function resultToChange(ctx: QueryCtx, id: Id<'testResults'>): Promise<Doc<'testResults'> | null> {
+  const result = await measurementToChange(ctx, await ctx.db.get('testResults', id), 'changeTestResults')
+  return result && (await shapeOf(ctx, result.clientId, result.test)) && result
+}
 
 const vLevelTest = v.object({
   test: vTestKey,

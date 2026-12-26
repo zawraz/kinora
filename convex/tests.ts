@@ -1,8 +1,9 @@
 import { paginationOptsValidator, paginationResultValidator } from 'convex/server'
 import { ConvexError, v } from 'convex/values'
-import { mutation, query } from './_generated/server'
+import type { Id } from './_generated/dataModel'
+import { mutation, query, type QueryCtx } from './_generated/server'
 import { checkPastDate } from './model/dates'
-import { testsOfClient, vOwnTest } from './model/ownTests'
+import { shownTest, testsOfClient, vShownTest } from './model/ownTests'
 import {
   areSameNumbers,
   checkNumbers,
@@ -13,6 +14,7 @@ import {
   TEST_KEYS,
   vNumbers,
   vTestId,
+  type TestId,
 } from './model/tests'
 import { clientOf, requireTrainingClient } from './model/trainings'
 import { currentUser, requireUser } from './model/users'
@@ -21,6 +23,12 @@ import { currentUser, requireUser } from './model/users'
 const MAX_ON_GRAPH = 1040
 
 const vResult = v.object({ id: v.id('testResults'), date: v.string(), numbers: vNumbers })
+
+/** The client, when the signed-in user may see them and they have this test now; else null. */
+async function clientWith(ctx: QueryCtx, clientId: string, test: TestId): Promise<Id<'users'> | null> {
+  const access = await clientOf(ctx, clientId)
+  return access && (await shapeOf(ctx, access.client._id, test)) && access.client._id
+}
 
 // Every query answers only the client and their current coach, and anyone else as if there was nothing.
 
@@ -35,18 +43,14 @@ export const latest = query({
       test: vTestId,
       last: v.union(v.null(), vResult),
       before: v.union(v.null(), vResult),
-      /** `isMine` when the signed-in coach is the one who added it. */
-      own: v.union(v.null(), vOwnTest.extend({ isMine: v.boolean() })),
+      own: v.union(v.null(), vShownTest),
     }),
   ),
   handler: async (ctx, { clientId }) => {
     const access = await clientOf(ctx, clientId)
     if (!access) return []
     const viewerId = (await currentUser(ctx))?._id
-    const own = (await testsOfClient(ctx, access.client._id)).map(({ _id, _creationTime, clientId, authorId, ...test }) => ({
-      test: _id,
-      own: { ...test, isMine: authorId === viewerId },
-    }))
+    const own = (await testsOfClient(ctx, access.client._id)).map((test) => ({ test: test._id, own: shownTest(test, viewerId) }))
     return await Promise.all(
       [...TEST_KEYS.map((test) => ({ test, own: null })), ...own].map(async ({ test, own }) => {
         const [last = null, before = null] = (await resultsOf(ctx, access.client._id, test).take(2)).map(
@@ -58,19 +62,17 @@ export const latest = query({
   },
 })
 
-/** The day of the newest result of any test. */
+/** The day of the newest result of any test the client has. */
 export const lastDay = query({
   args: { clientId: v.string() },
   returns: v.union(v.null(), v.string()),
   handler: async (ctx, { clientId }) => {
     const access = await clientOf(ctx, clientId)
     if (!access) return null
-    const newest = await ctx.db
-      .query('testResults')
-      .withIndex('by_clientId_and_date', (q) => q.eq('clientId', access.client._id))
-      .order('desc')
-      .first()
-    return newest?.date ?? null
+    // Of each test, because a test that was taken off may have any number of newer ones.
+    const tests: TestId[] = [...TEST_KEYS, ...(await testsOfClient(ctx, access.client._id)).map(({ _id }) => _id)]
+    const newest = await Promise.all(tests.map((test) => resultsOf(ctx, access.client._id, test).first()))
+    return newest.reduce<string | null>((last, result) => (result && (last === null || result.date > last) ? result.date : last), null)
   },
 })
 
@@ -79,8 +81,8 @@ export const onDay = query({
   args: { clientId: v.string(), test: vTestId, date: v.string() },
   returns: v.union(v.null(), vResult),
   handler: async (ctx, { clientId, test, date }) => {
-    const access = await clientOf(ctx, clientId)
-    const result = access && (await resultOn(ctx, access.client._id, test, date))
+    const of = await clientWith(ctx, clientId, test)
+    const result = of && (await resultOn(ctx, of, test, date))
     return result && { id: result._id, date, numbers: result.numbers }
   },
 })
@@ -100,9 +102,9 @@ export const entries = query({
   args: { clientId: v.string(), test: vTestId, paginationOpts: paginationOptsValidator },
   returns: paginationResultValidator(vResult.extend({ at: v.number() })),
   handler: async (ctx, { clientId, test, paginationOpts }) => {
-    const access = await clientOf(ctx, clientId)
-    if (!access) return { page: [], isDone: true, continueCursor: '' }
-    const { page, ...rest } = await resultsOf(ctx, access.client._id, test).paginate(paginationOpts)
+    const of = await clientWith(ctx, clientId, test)
+    if (!of) return { page: [], isDone: true, continueCursor: '' }
+    const { page, ...rest } = await resultsOf(ctx, of, test).paginate(paginationOpts)
     return { ...rest, page: page.map(({ _id, _creationTime, date, numbers }) => ({ id: _id, date, numbers, at: _creationTime })) }
   },
 })
@@ -112,9 +114,9 @@ export const graph = query({
   args: { clientId: v.string(), test: vTestId },
   returns: v.array(v.object({ day: v.string(), numbers: vNumbers })),
   handler: async (ctx, { clientId, test }) => {
-    const access = await clientOf(ctx, clientId)
-    if (!access) return []
-    const newest = await resultsOf(ctx, access.client._id, test).take(MAX_ON_GRAPH)
+    const of = await clientWith(ctx, clientId, test)
+    if (!of) return []
+    const newest = await resultsOf(ctx, of, test).take(MAX_ON_GRAPH)
     return newest.reverse().map(({ date, numbers }) => ({ day: date, numbers }))
   },
 })

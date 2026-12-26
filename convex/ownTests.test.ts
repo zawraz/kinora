@@ -7,7 +7,8 @@ import { setupTest, signInAs } from './test.setup'
 
 type Caller = Awaited<ReturnType<typeof signInAs>>['as']
 const DAY = '2026-12-05'
-const FIELDS: TestFields = {
+const WALK: TestFields = {
+  name: 'Spacer farmera',
   how: 'Dwa odważniki po 32 kg.',
   measures: [
     { what: 'distance', unit: 'm' },
@@ -15,8 +16,7 @@ const FIELDS: TestFields = {
   ],
   decides: { what: 'distance', isLessBetter: false },
 }
-const WALK = { name: 'Spacer farmera', ...FIELDS }
-const LIGHTER = { ...FIELDS, how: 'Dwa odważniki po 28 kg.' }
+const LIGHTER = { ...WALK, how: 'Dwa odważniki po 28 kg.' }
 
 async function setup() {
   const t = setupTest()
@@ -90,7 +90,7 @@ describe('a client’s copy', () => {
     const { t, coach, create, add, ofClient } = await setup()
     const ownId = await create()
     const id = await add(ownId)
-    expect(await ofClient()).toEqual([{ test: id, last: null, before: null, own: { name: WALK.name, ...LIGHTER, isMine: false } }])
+    expect(await ofClient()).toEqual([{ test: id, last: null, before: null, own: { ...LIGHTER, isMine: false } }])
     expect(await ofClient(coach.as)).toMatchObject([{ own: { isMine: true } }])
     expect(await coach.as.query(api.ownTests.list, {})).toEqual([{ id: ownId, ...WALK }])
 
@@ -108,11 +108,11 @@ describe('a client’s copy', () => {
     const ownId = await create()
     const id = await add(ownId)
     await save(id, DAY, { distance: 85, time: 72 })
-    const update = (as: Caller, fields = FIELDS, seen = LIGHTER) => as.mutation(api.clientTests.update, { id, fields, seen })
+    const update = (as: Caller, fields = WALK, seen = LIGHTER) => as.mutation(api.clientTests.update, { id, fields, seen })
     await expect(update(client.as)).rejects.toThrow('TEST_NOT_FOUND')
     await expect(add(ownId, LIGHTER, client.as)).rejects.toThrow('NOT_ALLOWED')
-    await expect(update(coach.as, FIELDS, FIELDS)).rejects.toThrow('TEST_CHANGED')
-    await expect(update(coach.as, { ...FIELDS, measures: [] })).rejects.toThrow('INVALID_TEST')
+    await expect(update(coach.as, WALK, WALK)).rejects.toThrow('TEST_CHANGED')
+    await expect(update(coach.as, { ...WALK, measures: [] })).rejects.toThrow('INVALID_TEST')
 
     const next = await changeCoach()
     const stranger = await signInAs(t, { name: 'Ewa Kot', role: 'coach' })
@@ -125,7 +125,7 @@ describe('a client’s copy', () => {
     expect(await ofClient(next.as)).toMatchObject([{ last: { numbers: { distance: 85 } }, own: { isMine: false } }])
     await expect(add(ownId, LIGHTER, next.as)).rejects.toThrow('TEST_NOT_FOUND')
     await update(next.as)
-    expect(await ofClient()).toMatchObject([{ own: FIELDS }])
+    expect(await ofClient()).toMatchObject([{ own: WALK }])
   })
 
   it('is limited in number, and the page reads two results of each', async () => {
@@ -140,6 +140,142 @@ describe('a client’s copy', () => {
     })
     await expect(add(ownId)).rejects.toThrow('TOO_MANY_TESTS')
     expect(await ofClient()).toHaveLength(MAX_CLIENT_TESTS)
+  })
+})
+
+describe('a coach’s own test', () => {
+  it('is changed by them alone, unless it changed meanwhile, and copies stay as they are', async () => {
+    const { t, coach, client, create, add, ofClient } = await setup()
+    const id = await create()
+    await add(id)
+    const changed = { ...WALK, name: ' Spacer z odważnikami ', how: 'Dwa odważniki po 40 kg.' }
+    const update = (as: Caller, fields = changed, seen = WALK) => as.mutation(api.ownTests.update, { id, fields, seen })
+    const stranger = await signInAs(t, { name: 'Jan Kos', role: 'coach' })
+    await expect(update(stranger.as)).rejects.toThrow('TEST_NOT_FOUND')
+    await expect(update(client.as)).rejects.toThrow('NOT_A_COACH')
+    await expect(update(coach.as, { ...changed, name: ' ' })).rejects.toThrow('NAME_MISSING')
+    await expect(update(coach.as, changed, LIGHTER)).rejects.toThrow('TEST_CHANGED')
+    await expect(update(coach.as, changed, { ...WALK, name: 'Sanki' })).rejects.toThrow('TEST_CHANGED')
+    await update(coach.as)
+    expect(await coach.as.query(api.ownTests.list, {})).toEqual([{ id, ...changed, name: 'Spacer z odważnikami' }])
+    expect(await ofClient()).toMatchObject([{ own: LIGHTER }])
+  })
+
+  it('is deleted by them alone, and copies stay with their results', async () => {
+    const { t, coach, client, create, add, save, ofClient } = await setup()
+    const id = await create()
+    const copy = await add(id)
+    await save(copy, DAY, { distance: 85, time: 72 })
+    const remove = (as: Caller) => as.mutation(api.ownTests.remove, { id })
+    await remove((await signInAs(t, { name: 'Jan Kos', role: 'coach' })).as)
+    await expect(remove(client.as)).rejects.toThrow('NOT_A_COACH')
+    expect(await coach.as.query(api.ownTests.list, {})).toHaveLength(1)
+    await remove(coach.as)
+    // Twice is no more than once.
+    await remove(coach.as)
+    expect(await coach.as.query(api.ownTests.list, {})).toEqual([])
+    expect(await ofClient()).toMatchObject([{ test: copy, last: { numbers: { distance: 85 } } }])
+    await expect(coach.as.mutation(api.ownTests.update, { id, fields: WALK, seen: WALK })).rejects.toThrow('TEST_NOT_FOUND')
+  })
+})
+
+describe('a test taken off a client', () => {
+  const takenOffIn = async (as: Caller, clientId: string) => as.query(api.clientTests.takenOff, { clientId })
+
+  it('is gone for good when it has no results', async () => {
+    const { t, coach, client, clientId, create, add, ofClient } = await setup()
+    const id = await add(await create())
+    const remove = (as: Caller) => as.mutation(api.clientTests.remove, { id })
+    // Nobody else can, and it looks to them as if there was none.
+    await remove(client.as)
+    await remove((await signInAs(t, { name: 'Jan Kos', role: 'coach' })).as)
+    expect(await ofClient()).toHaveLength(1)
+    await remove(coach.as)
+    await remove(coach.as)
+    expect(await ofClient()).toEqual([])
+    expect(await takenOffIn(coach.as, clientId)).toEqual([])
+    expect(await t.run((ctx) => ctx.db.get('clientTests', id))).toBeNull()
+  })
+
+  it('is hidden with its results, which nobody can see or change', async () => {
+    const { t, coach, client, clientId, create, add, save, ofClient } = await setup()
+    const id = await add(await create())
+    const numbers = { distance: 85, time: 72 }
+    const result = await save(id, DAY, numbers)
+    await save('talk', '2026-12-01', { pulse: 140, speed: 100 })
+    await coach.as.mutation(api.clientTests.remove, { id })
+    for (const { as } of [coach, client]) {
+      expect(await ofClient(as)).toEqual([])
+      expect(await as.query(api.tests.lastDay, { clientId })).toBe('2026-12-01')
+      expect(await as.query(api.tests.byId, { id: result })).toBeNull()
+      expect(await as.query(api.tests.onDay, { clientId, test: id, date: DAY })).toBeNull()
+      expect(await as.query(api.tests.graph, { clientId, test: id })).toEqual([])
+      const page = await as.query(api.tests.entries, { clientId, test: id, paginationOpts: { numItems: 5, cursor: null } })
+      expect(page.page).toEqual([])
+      await expect(save(id, '2026-12-06', numbers, as)).rejects.toThrow('TEST_NOT_FOUND')
+      await expect(as.mutation(api.tests.update, { id: result, numbers, seen: { date: DAY, numbers } })).rejects.toThrow('RESULT_NOT_FOUND')
+      await as.mutation(api.tests.remove, { id: result })
+    }
+    await expect(coach.as.mutation(api.clientTests.update, { id, fields: WALK, seen: LIGHTER })).rejects.toThrow('TEST_NOT_FOUND')
+    expect(await t.run((ctx) => ctx.db.get('testResults', result))).toMatchObject({ numbers })
+  })
+
+  it('comes back with its results, adjusted, also by a new coach', async () => {
+    const { t, coach, client, clientId, create, add, save, ofClient, changeCoach } = await setup()
+    const id = await add(await create())
+    await save(id, DAY, { distance: 85, time: 72 })
+    const restore = (as: Caller, seen = LIGHTER) => as.mutation(api.clientTests.restore, { id, fields: { ...LIGHTER, name: 'Spacer' }, seen })
+    // It is there.
+    await expect(restore(coach.as)).rejects.toThrow('TEST_NOT_FOUND')
+    await coach.as.mutation(api.clientTests.remove, { id })
+    expect(await takenOffIn(coach.as, clientId)).toEqual([{ id, ...LIGHTER, isMine: true }])
+    expect(await takenOffIn(client.as, clientId)).toEqual([])
+    const next = await changeCoach()
+    expect(await takenOffIn(coach.as, clientId)).toEqual([])
+    expect(await takenOffIn(next.as, clientId)).toEqual([{ id, ...LIGHTER, isMine: false }])
+    for (const { as } of [coach, client, await signInAs(t, { name: 'Ewa Kot', role: 'coach' })]) {
+      await expect(restore(as)).rejects.toThrow('TEST_NOT_FOUND')
+    }
+    await expect(restore(next.as, WALK)).rejects.toThrow('TEST_CHANGED')
+    await restore(next.as)
+    expect(await ofClient()).toMatchObject([{ test: id, last: { numbers: { distance: 85 } }, own: { ...LIGHTER, name: 'Spacer' } }])
+    expect(await takenOffIn(next.as, clientId)).toEqual([])
+    expect(await client.as.query(api.tests.lastDay, { clientId })).toBe(DAY)
+  })
+
+  it('doesn’t count for the limit, which holds when it comes back', async () => {
+    const { t, coach, clientId, create, add, save, ofClient } = await setup()
+    const ownId = await create()
+    const id = await add(ownId)
+    await save(id, DAY, { distance: 85, time: 72 })
+    await t.run(async (ctx) => {
+      for (let i = 1; i < MAX_CLIENT_TESTS; i++) await ctx.db.insert('clientTests', { clientId, authorId: coach.userId, ...WALK })
+    })
+    await coach.as.mutation(api.clientTests.remove, { id })
+    expect(await ofClient()).toHaveLength(MAX_CLIENT_TESTS - 1)
+    const added = await add(ownId)
+    const restore = () => coach.as.mutation(api.clientTests.restore, { id, fields: LIGHTER, seen: LIGHTER })
+    await expect(restore()).rejects.toThrow('TOO_MANY_TESTS')
+    await coach.as.mutation(api.clientTests.remove, { id: added })
+    await restore()
+    expect(await ofClient()).toHaveLength(MAX_CLIENT_TESTS)
+  })
+})
+
+describe('the name of a client’s copy', () => {
+  it('is the client’s own, checked like any other', async () => {
+    const { coach, create, add, ofClient } = await setup()
+    const ownId = await create()
+    const id = await add(ownId, { ...LIGHTER, name: ' Spacer 28 kg ' })
+    const named = { ...LIGHTER, name: 'Spacer 28 kg' }
+    expect(await ofClient()).toMatchObject([{ own: named }])
+    const update = (name: string, seen = named) => coach.as.mutation(api.clientTests.update, { id, fields: { ...LIGHTER, name }, seen })
+    await expect(update('  ')).rejects.toThrow('NAME_MISSING')
+    await expect(update('a'.repeat(81))).rejects.toThrow('TOO_LONG')
+    await expect(update('Spacer', LIGHTER)).rejects.toThrow('TEST_CHANGED')
+    await update('Spacer')
+    expect(await ofClient()).toMatchObject([{ own: { name: 'Spacer' } }])
+    expect(await coach.as.query(api.ownTests.list, {})).toEqual([{ id: ownId, ...WALK }])
   })
 })
 

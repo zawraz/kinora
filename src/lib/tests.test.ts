@@ -159,7 +159,7 @@ describe('a result from before the test changed', () => {
 })
 
 describe('making a test', () => {
-  const fields: TestFields = { how: 'Hala.', measures: [{ what: 'distance', unit: 'm' }, { what: 'time', unit: 's' }], decides: { what: 'time', isLessBetter: true } }
+  const fields: TestFields = { name: 'Sanki', how: 'Hala.', measures: [{ what: 'distance', unit: 'm' }, { what: 'time', unit: 's' }], decides: { what: 'time', isLessBetter: true } }
 
   it('offers more and less of everything that is ticked', () => {
     expect(betterChoices(fields.measures, t).map(({ text }) => text)).toEqual([

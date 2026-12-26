@@ -1,7 +1,7 @@
 import { useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import { Pencil } from 'lucide-react'
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
@@ -20,7 +20,7 @@ import { Said } from '../../components/Said'
 import { currentLanguage } from '../../i18n'
 import { formatPastDay } from '../../lib/dates'
 import { leftOf, settle, type Run } from '../../lib/enduranceTimer'
-import { clientPath, goBack, goTo, newTestPath, TESTS, testTimerPath, timedTest, usePath } from '../../lib/path'
+import { clientPath, goBack, goTo, newTestPath, openedOwnTest, ownTestPath, TESTS, testTimerPath, timedTest, usePath } from '../../lib/path'
 import { TEST_ICONS } from '../../lib/quantityIcons'
 import { testRunId } from '../../lib/testRuns'
 import { builtInTests, changeText, ownTestsOf, quantityName, resultFacts, type Adding, type BuiltInTest, type Test } from '../../lib/tests'
@@ -32,13 +32,13 @@ import { AddTest } from './AddTest'
 import { AdjustTest } from './AdjustTest'
 import { EarlierResults } from './EarlierResults'
 import { NewResult } from './NewResult'
-import { OwnTestForm } from './OwnTestForm'
+import { ChangeOwnTest, OwnTestForm } from './OwnTestForm'
 import { TestTimer } from './TestTimer'
 
 type OpenedSheet = 'new' | 'earlier' | 'adjust'
 type Latest = FunctionReturnType<typeof api.tests.latest>[number]
 
-/** What only the coach does with a client's tests: adds and adjusts them. */
+/** What only the coach does with a client's tests: adds and adjusts them, and takes them off. */
 type Coaching = {
   /** The client's, as the coach calls them. */
   firstName: string | null
@@ -51,13 +51,16 @@ type Coaching = {
 export function ClientTests({ clientId, userId }: { clientId: string; userId: Id<'users'> }) {
   const { t } = useTranslation()
   const about = useQuery(api.weights.about, { clientId })
-  // Here, so that it is still there after a visit to the form for a new test.
+  // Here, so that it is still there after a visit to the form for a test of the coach's own.
   const [adding, setAdding] = useState<Adding | null>(null)
   const home = clientPath(clientId, 'tests')
-  const isNew = usePath() === newTestPath(home)
+  const path = usePath()
+  const ownId = openedOwnTest(path)
+  const choose = (chosenId: Adding['chosenId']) => setAdding({ changes: {}, ...adding, chosenId })
   if (about === undefined) return <Message>{t('backend.connecting')}</Message>
   if (about === null) return <ClientNotFound onBack={goBack} />
-  if (isNew) return <OwnTestForm home={home} onSaved={(ownId) => setAdding({ changed: {}, ...adding, ownId })} />
+  if (path === newTestPath(home)) return <OwnTestForm home={home} onSaved={choose} />
+  if (ownId !== null) return <ChangeOwnTest key={ownId} home={home} id={ownId} onSaved={choose} onRemoved={() => choose(undefined)} />
   return (
     <TestsPage
       clientId={about.id}
@@ -68,7 +71,7 @@ export function ClientTests({ clientId, userId }: { clientId: string; userId: Id
         <ClientHeader
           name={t('tests.title')}
           text={about.name ?? t('home.noName')}
-          action={<Button onClick={() => setAdding({ changed: {} })}>{t('tests.add')}</Button>}
+          action={<Button onClick={() => setAdding({ changes: {} })}>{t('tests.add')}</Button>}
           onBack={goBack}
         />
       }
@@ -109,7 +112,14 @@ function TestsPage({
 }) {
   const { t } = useTranslation()
   const latest = useQuery(api.tests.latest, { clientId })
-  const [opened, setOpened] = useState<{ id: string; sheet: OpenedSheet } | null>(null)
+  // The test as it was then, for a sheet that is open when the test is taken off the client.
+  const [opened, setOpened] = useState<{ test: Test; sheet: OpenedSheet } | null>(null)
+  const cards = useRef<HTMLDivElement>(null)
+  // The card that opened the form is gone then, and with it the keyboard focus.
+  const [timesTakenOff, setTimesTakenOff] = useState(0)
+  useEffect(() => {
+    if (timesTakenOff > 0) cards.current?.focus({ preventScroll: true })
+  }, [timesTakenOff])
   const [said, setSaid] = useState('')
   const builtIn = builtInTests(t)
   const tests: Test[] = [...builtIn, ...ownTestsOf(latest ?? [])]
@@ -124,7 +134,9 @@ function TestsPage({
   useEffect(() => {
     if (isAstray) goTo(home, { replace: true })
   }, [isAstray, home])
-  const open = tests.find(({ id }) => id === opened?.id)
+  const live = opened && tests.find(({ id }) => id === opened.test.id)
+  const open = live ?? opened?.test
+  const isGone = !live
   const close = () => setOpened(null)
 
   if (timed && run) {
@@ -136,7 +148,7 @@ function TestsPage({
         last={resultsOf(timed)?.last?.numbers}
         onBack={() => goTo(home, { replace: true })}
         onEnd={() => {
-          setOpened({ id: timed.id, sheet: 'new' })
+          setOpened({ test: timed, sheet: 'new' })
           goTo(home, { replace: true })
         }}
       />
@@ -158,7 +170,7 @@ function TestsPage({
     <Page>
       {header}
       <Said text={said} />
-      <div className="grid gap-4 md:grid-cols-2">
+      <div ref={cards} tabIndex={-1} className="grid gap-4 outline-none md:grid-cols-2">
         {tests.map((test) => (
           <TestCard
             key={test.id}
@@ -167,7 +179,7 @@ function TestsPage({
             run={runOf(test)}
             coaching={coaching}
             onTimer={() => openTimer(test)}
-            onOpen={(sheet) => setOpened({ id: test.id, sheet })}
+            onOpen={(sheet) => setOpened({ test, sheet })}
           />
         ))}
       </div>
@@ -178,14 +190,23 @@ function TestsPage({
           userId={userId}
           test={open}
           last={resultsOf(open)?.last?.numbers}
+          isGone={isGone}
           onTimer={() => openTimer(open)}
           onSaved={setSaid}
           onClose={close}
         />
       )}
-      {open && opened?.sheet === 'earlier' && <EarlierResults clientId={clientId} test={open} onClose={close} />}
+      {open && opened?.sheet === 'earlier' && <EarlierResults clientId={clientId} test={open} isGone={isGone} onClose={close} />}
       {coaching && open && 'isMine' in open && opened?.sheet === 'adjust' && (
-        <AdjustTest test={open} firstName={coaching.firstName} onSaved={setSaid} onClose={close} />
+        <AdjustTest
+          test={open}
+          firstName={coaching.firstName}
+          hasResults={!!resultsOf(open)?.last}
+          isGone={isGone}
+          onSaved={setSaid}
+          onTakenOff={() => setTimesTakenOff(timesTakenOff + 1)}
+          onClose={close}
+        />
       )}
       {coaching?.adding && (
         <AddTest
@@ -194,6 +215,7 @@ function TestsPage({
           adding={coaching.adding}
           onChange={coaching.onAdding}
           onNew={() => goTo(newTestPath(home))}
+          onChangeOwn={(id) => goTo(ownTestPath(home, id))}
           onAdded={setSaid}
           onClose={() => coaching.onAdding(null)}
         />

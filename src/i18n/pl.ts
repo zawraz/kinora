@@ -1022,6 +1022,18 @@ export const pl = {
       pulse: { more: 'Średnie tętno jest wyższe', less: 'Średnie tętno jest niższe' },
       speed: { more: 'Prędkość jest większa', less: 'Prędkość jest mniejsza' },
     },
+    /** What a coach does with a test of their own. */
+    changeOwn: 'Zmień swój test: {{test}}',
+    copiesStay: 'Kopie podopiecznych się nie zmienią.',
+    removeOwn: 'Usuń test',
+    removeOwnWarning: 'Nie da się tego cofnąć. Podopieczni zachowają swoje kopie.',
+    /** Taking a test off a client, and bringing it back. */
+    takeOff: 'Zdejmij test',
+    takeOffWarning: 'Nie da się tego cofnąć.',
+    takeOffWithResults: 'Wyniki wrócą, gdy dodasz go ponownie.',
+    wasTakenOff: 'Zdjęto: {{test}}.',
+    takenOff: 'Zdjęte wcześniej',
+    gone: 'Tego testu już tu nie ma.',
     changedMeanwhile: 'W międzyczasie test się zmienił.',
     justChanged: 'Ten test został właśnie zmieniony. Sprawdź go i zapisz jeszcze raz.',
     tooManyOwn: 'Możesz mieć najwyżej {{max}} testów.',

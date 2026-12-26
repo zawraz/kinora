@@ -34,6 +34,7 @@ export function NewResult({
   userId,
   test,
   last,
+  isGone,
   onTimer,
   onSaved,
   onClose,
@@ -44,6 +45,8 @@ export function NewResult({
   test: Test
   /** The numbers of the last result, if any. */
   last: Numbers | undefined
+  /** Whether the client doesn't have the test any more; what is typed stays all the same. */
+  isGone: boolean
   /** Once the timer has been started. */
   onTimer: () => void
   /** Gets what to say to a screen reader. */
@@ -65,7 +68,7 @@ export function NewResult({
   const taken = useQuery(api.tests.onDay, date === '' ? 'skip' : { clientId, test: test.id, date })
   const create = useMutation(api.tests.save)
   const close = useWhileHere(onClose)
-  const { save, state, problem, forget } = useSaving(
+  const { save, state, problem: refusal, forget } = useSaving(
     async () => {
       await create({ clientId, test: test.id, date, numbers, seen: taken ? { id: taken.id, numbers: taken.numbers } : null })
       onSaved(t('tests.saved', { result: resultText(test, numbers, t, language), date: formatPastDay(date, now, language) }))
@@ -74,6 +77,7 @@ export function NewResult({
     },
     (error) => resultProblem(error, t),
   )
+  const problem = isGone ? t('tests.gone') : refusal
 
   return (
     <Sheet title={test.name} keepOpen onClose={onClose}>
@@ -81,7 +85,7 @@ export function NewResult({
         onSubmit={(event) => {
           event.preventDefault()
           // The browser has said by now what is missing.
-          if (isFull) void save()
+          if (isFull && !isGone) void save()
         }}
         className="flex flex-col gap-6"
       >

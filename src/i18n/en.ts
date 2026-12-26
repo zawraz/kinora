@@ -1029,6 +1029,18 @@ export const en: Messages = {
       pulse: { more: 'The average pulse is higher', less: 'The average pulse is lower' },
       speed: { more: 'The speed is higher', less: 'The speed is lower' },
     },
+    /** What a coach does with a test of their own. */
+    changeOwn: 'Change your test: {{test}}',
+    copiesStay: 'Clients’ copies stay as they are.',
+    removeOwn: 'Delete the test',
+    removeOwnWarning: 'This can’t be undone. Clients keep their copies.',
+    /** Taking a test off a client, and bringing it back. */
+    takeOff: 'Take the test off',
+    takeOffWarning: 'This can’t be undone.',
+    takeOffWithResults: 'The results come back if you add it again.',
+    wasTakenOff: 'Taken off: {{test}}.',
+    takenOff: 'Taken off earlier',
+    gone: 'This test is no longer here.',
     changedMeanwhile: 'The test has changed meanwhile.',
     justChanged: 'This test has just been changed. Check it and save again.',
     tooManyOwn: 'You can have {{max}} tests at most.',

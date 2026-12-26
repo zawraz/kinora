@@ -22,7 +22,18 @@ import { WorkedOut } from './WorkedOut'
 type Result = { date: string; numbers: Numbers }
 
 /** Every result of a test: the graph of the number that decides whether it got better, and the list to correct them in. */
-export function EarlierResults({ clientId, test, onClose }: { clientId: Id<'users'>; test: Test; onClose: () => void }) {
+export function EarlierResults({
+  clientId,
+  test,
+  isGone,
+  onClose,
+}: {
+  clientId: Id<'users'>
+  test: Test
+  /** Whether the client doesn't have the test any more. */
+  isGone: boolean
+  onClose: () => void
+}) {
   const { t } = useTranslation()
   const language = currentLanguage()
   const now = useToday()
@@ -35,6 +46,7 @@ export function EarlierResults({ clientId, test, onClose }: { clientId: Id<'user
         <Graph clientId={clientId} test={test} />
         <EntryList
           title={t('tests.earlier')}
+          none={isGone ? t('tests.gone') : undefined}
           paged={paged}
           textOf={({ date, numbers }) => ({
             title: formatPastDay(date, now, language),
@@ -55,6 +67,7 @@ export function EarlierResults({ clientId, test, onClose }: { clientId: Id<'user
               clientId={clientId}
               test={test}
               entry={entry}
+              isTestGone={isGone}
               onSave={(changes, seen) =>
                 onSave(async () => {
                   await update({ id: entry.id, ...changes, seen })
@@ -111,6 +124,7 @@ function ResultSheet({
   clientId,
   test,
   entry,
+  isTestGone,
   onSave,
   onRemove,
   onClose,
@@ -119,6 +133,7 @@ function ResultSheet({
   test: Test
   /** As it is in the list. */
   entry: Result & { id: Id<'testResults'> }
+  isTestGone: boolean
   /** Gets only what was changed here, and the result as it was `seen` when that was saved. */
   onSave: (changes: Partial<Result>, seen: Result) => Promise<unknown>
   onRemove: () => Promise<unknown>
@@ -153,7 +168,8 @@ function ResultSheet({
       changedNote={
         isChanged ? t('tests.changed', { result: textOf(seen.numbers), date: formatPastDay(seen.date, now, language) }) : null
       }
-      isGone={stored === null}
+      isGone={stored === null || isTestGone}
+      goneNote={isTestGone ? t('tests.gone') : undefined}
       problemOf={(error) => resultProblem(error, t)}
       onSave={() => onSave({ ...(date !== seen.date && { date }), ...(!areSameNumbers(numbers, seen.numbers) && { numbers }) }, seen)}
       onRemove={onRemove}

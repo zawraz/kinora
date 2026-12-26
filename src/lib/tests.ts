@@ -243,6 +243,7 @@ export function testGraph(test: Test, results: { day: string; numbers: Numbers }
 /** Why a change to a result failed, when trying again wouldn't help; null for anything else. */
 export function resultProblem(error: unknown, t: TFunction): string | null {
   const code = error instanceof ConvexError ? error.data?.code : null
+  if (code === 'TEST_NOT_FOUND') return t('tests.gone')
   if (code === 'RESULT_NOT_FOUND') return t('measurements.gone')
   if (code === 'RESULT_CHANGED') return t('measurements.justChanged')
   if (code === 'DAY_TAKEN') return t('measurements.justTaken')
@@ -252,13 +253,24 @@ export function resultProblem(error: unknown, t: TFunction): string | null {
 }
 
 /** Only what a coach can adjust. */
-export const fieldsOf = ({ how, measures, decides }: TestFields): TestFields => ({ how, measures, decides })
+export const fieldsOf = ({ name, how, measures, decides }: TestFields): TestFields => ({ name, how, measures, decides })
 
-/** What is being added to a client: the chosen one of the coach's tests, and how any of them was adjusted so far. */
-export type Adding = { ownId?: Id<'ownTests'>; changed: Record<Id<'ownTests'>, TestFields> }
+/** `changes` with what is different in `next` than in the `fields` shown. What decides is one of what is measured, so the two go together. */
+export const withChanges = (changes: Partial<TestFields>, fields: TestFields, next: TestFields): Partial<TestFields> => ({
+  ...changes,
+  ...(next.name !== fields.name && { name: next.name }),
+  ...(next.how !== fields.how && { how: next.how }),
+  ...((next.measures !== fields.measures || next.decides !== fields.decides) && { measures: next.measures, decides: next.decides }),
+})
+
+/**
+ * What is being added to a client: the chosen one of the coach's tests, or of those taken off the client
+ * before, and what was adjusted in any of them so far.
+ */
+export type Adding = { chosenId?: Id<'ownTests'> | Id<'clientTests'>; changes: Record<string, Partial<TestFields>> }
 
 /** A test before anything is filled in. */
-export const NO_FIELDS: TestFields = { how: '', measures: [], decides: { what: 'distance', isLessBetter: false } }
+export const NO_FIELDS: TestFields = { name: '', how: '', measures: [], decides: { what: 'distance', isLessBetter: false } }
 
 /** What is still missing in a test, which the browser doesn't say: it lets spaces through. */
 export const missingIn = ({ how, measures }: TestFields, t: TFunction): string | null =>
@@ -271,6 +283,7 @@ export const isTestChanged = (error: unknown) => error instanceof ConvexError &&
 export function testProblem(error: unknown, of: 'coach' | 'client', t: TFunction): string | null {
   const code = error instanceof ConvexError ? error.data?.code : null
   if (code === 'HOW_MISSING') return t('tests.howMissing')
+  if (code === 'TEST_NOT_FOUND') return t('tests.gone')
   if (isTestChanged(error)) return t('tests.justChanged')
   if (code === 'TOO_MANY_TESTS') return of === 'coach' ? t('tests.tooManyOwn', { max: MAX_OWN_TESTS }) : t('tests.tooManyOfClient', { max: MAX_CLIENT_TESTS })
   return null

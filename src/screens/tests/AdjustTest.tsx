@@ -2,62 +2,69 @@ import { useMutation } from 'convex/react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
-import { areSameFields, type TestFields as Fields } from '../../../convex/model/ownTests'
 import { Alert } from '../../components/Alert'
+import { Remove } from '../../components/Remove'
 import { SaveButtons } from '../../components/SaveButtons'
 import { Sheet } from '../../components/Sheet'
-import { fieldsOf, isTestChanged, missingIn, testProblem, type OwnTest } from '../../lib/tests'
+import { missingIn, testProblem, type OwnTest } from '../../lib/tests'
 import { useSaving } from '../../lib/useSaving'
+import { useTestChanges } from '../../lib/useTestChanges'
 import { useWhileHere } from '../../lib/useWhileHere'
 import { ForClient } from './ForClient'
 
-/**
- * The coach's form for changing a client's copy of a test. When the copy changes elsewhere, it says so and
- * what wasn't touched follows; saving over such a change is refused once, so that the coach checks it first.
- */
+/** The coach's form for changing a client's copy of a test, or taking it off them. */
 export function AdjustTest({
   test,
   firstName,
+  hasResults,
+  isGone,
   onSaved,
+  onTakenOff,
   onClose,
 }: {
-  /** As it is now. */
+  /** As it is now, or was when the form opened if it is gone. */
   test: OwnTest
   /** The client's, as the coach calls them. */
   firstName: string | null
+  /** Then it is only hidden, with them. */
+  hasResults: boolean
+  /** Whether the client doesn't have it any more. */
+  isGone: boolean
   /** Gets what to say to a screen reader. */
   onSaved: (said: string) => void
+  /** Once the test is off. The form is closed by then. */
+  onTakenOff: () => void
   onClose: () => void
 }) {
   const { t } = useTranslation()
-  const [changes, setChanges] = useState<Partial<Fields>>({})
-  const now = fieldsOf(test)
-  // As it was when the form opened, or when the coach was last told to check it.
-  const [seen, setSeen] = useState(now)
-  const fields = { ...now, ...changes }
+  const { fields, isChanged, change, send } = useTestChanges(test)
   const [missing, setMissing] = useState<string | null>(null)
+  /** From the second tap on; the answer may come after the test is gone. */
+  const [isRemoving, setIsRemoving] = useState(false)
   const update = useMutation(api.clientTests.update)
+  const remove = useMutation(api.clientTests.remove)
   const close = useWhileHere(onClose)
+  const closeTakenOff = useWhileHere(() => {
+    onClose()
+    onTakenOff()
+  })
   const { save, state, problem, forget } = useSaving(
     async () => {
-      try {
-        await update({ id: test.id, fields, seen })
-      } catch (error) {
-        if (isTestChanged(error)) setSeen(now)
-        throw error
-      }
-      onSaved(t('tests.adjusted', { test: test.name }))
+      await send((changes) => update({ id: test.id, ...changes }))
+      onSaved(t('tests.adjusted', { test: fields.name.trim() }))
       close()
     },
     (error) => testProblem(error, 'client', t),
   )
-  const failure = missing ?? problem
+  const isGoneElsewhere = isGone && !isRemoving
+  const failure = isGoneElsewhere ? t('tests.gone') : (missing ?? problem)
 
   return (
     <Sheet title={test.name} keepOpen onClose={onClose}>
       <form
         onSubmit={(event) => {
           event.preventDefault()
+          if (isGone) return
           const missing = missingIn(fields, t)
           setMissing(missing)
           if (!missing) void save()
@@ -70,19 +77,37 @@ export function AdjustTest({
             firstName={firstName}
             fields={fields}
             hasOwn={test.isMine}
-            onChange={({ how, measures, decides }) => {
-              // What decides is one of what is measured, so the two change together.
-              setChanges(how === fields.how ? { ...changes, measures, decides } : { ...changes, how })
+            onChange={(next) => {
+              change(next)
               setMissing(null)
               forget()
             }}
           />
         </div>
         {/* While it is being saved, the change is the one made here. */}
-        {state !== 'saving' && !areSameFields(now, seen) && <Alert>{t('tests.changedMeanwhile')}</Alert>}
+        {isChanged && state !== 'saving' && !isGone && <Alert>{t('tests.changedMeanwhile')}</Alert>}
         {failure && <Alert>{failure}</Alert>}
         <SaveButtons state={state} onCancel={onClose} />
       </form>
+      {!isGoneElsewhere && (
+        <div className="flex flex-col border-t-2 border-ink pt-6">
+          <Remove
+            label={t('tests.takeOff')}
+            warning={t(hasResults ? 'tests.takeOffWithResults' : 'tests.takeOffWarning')}
+            onRemove={async () => {
+              setIsRemoving(true)
+              try {
+                await remove({ id: test.id })
+              } catch (error) {
+                setIsRemoving(false)
+                throw error
+              }
+              onSaved(t('tests.wasTakenOff', { test: test.name }))
+              closeTakenOff()
+            }}
+          />
+        </div>
+      )}
     </Sheet>
   )
 }

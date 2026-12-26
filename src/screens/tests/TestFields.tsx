@@ -3,21 +3,31 @@ import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MAX_HOW, UNITS, type TestFields as Fields, type Unit } from '../../../convex/model/ownTests'
 import { QUANTITIES, type Quantity } from '../../../convex/model/tests'
+import { MAX_NAME } from '../../../convex/model/trainings'
 import { INPUT } from '../../components/classes'
+import { Field } from '../../components/Field'
 import { TEST_ICONS } from '../../lib/quantityIcons'
 import { betterChoices, withMeasures, withUnit } from '../../lib/tests'
 
-/** What a coach's own test and a client's copy both have: how to do it, what it measures, and when it got better. */
+/** What a coach's own test and a client's copy both have: a name, how to do it, what it measures, and when it got better. */
 export function TestFields({ fields, onChange }: { fields: Fields; onChange: (fields: Fields) => void }) {
   const { t } = useTranslation()
   const id = useId()
-  const { how, measures, decides } = fields
+  const { name, how, measures, decides } = fields
   const choices = betterChoices(measures, t)
   const keyOf = ({ what, isLessBetter }: Fields['decides']) => `${what}.${isLessBetter}`
   const set = (what: Quantity, unit: Unit | undefined) =>
     onChange(withMeasures(fields, [...measures.filter((each) => each.what !== what), { what, ...(unit && { unit }) }]))
   return (
     <>
+      <Field
+        label={t('tests.name')}
+        value={name}
+        onChange={(event) => onChange({ ...fields, name: event.target.value })}
+        required
+        pattern=".*\S.*"
+        maxLength={MAX_NAME}
+      />
       <div className="flex min-w-0 flex-col gap-2">
         <label htmlFor={`${id}-how`} className="font-semibold md:text-xl">
           {t('tests.how')}

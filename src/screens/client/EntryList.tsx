@@ -23,6 +23,7 @@ export type EntryActions = {
  */
 export function EntryList<Entry extends { id: string; date: string; at: number }>({
   title,
+  none,
   paged: { results, status, loadMore },
   textOf,
   remove,
@@ -30,6 +31,8 @@ export function EntryList<Entry extends { id: string; date: string; at: number }
 }: {
   /** What the list is called in a sheet, under the title of that; "Entries" of a page without it. */
   title?: string
+  /** What it says without any; that there are none yet, when left out. */
+  none?: string
   paged: { results: Entry[]; status: PaginationStatus; loadMore: (count: number) => void }
   /** The two lines of an entry. */
   textOf: (entry: Entry) => { title: string; about: ReactNode }
@@ -53,7 +56,7 @@ export function EntryList<Entry extends { id: string; date: string; at: number }
     <section ref={rest} tabIndex={-1} className="flex flex-col gap-3 outline-none">
       <Said text={said} />
       <Heading className="text-xl font-extrabold md:text-2xl">{title ?? t('measurements.entries')}</Heading>
-      {shown.length === 0 && status === 'Exhausted' && <p className="text-lg">{t('measurements.none')}</p>}
+      {shown.length === 0 && status === 'Exhausted' && <p className="text-lg">{none ?? t('measurements.none')}</p>}
       {shown.length > 0 && (
         <ul ref={list} className="flex flex-col gap-2">
           {shown.map((entry) => {

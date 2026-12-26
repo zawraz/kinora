@@ -4,7 +4,7 @@ import { getFunctionName, type FunctionReference } from 'convex/server'
 import { ConvexError } from 'convex/values'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Id } from '../../../convex/_generated/dataModel'
-import type { OwnTestFields } from '../../../convex/model/ownTests'
+import type { TestFields } from '../../../convex/model/ownTests'
 import type { Numbers } from '../../../convex/model/tests'
 import { t } from '../../test/t'
 import { ClientTests, Tests } from './Tests'
@@ -13,6 +13,7 @@ type Result = { id: string; date: string; numbers: Numbers; at: number }
 const backend = vi.hoisted(() => ({
   own: [] as unknown[],
   test: null as unknown,
+  takenOff: [] as unknown[],
   /** The newest first. */
   results: [] as Result[],
   mutate: vi.fn(),
@@ -24,6 +25,7 @@ vi.mock('convex/react', async (original) => ({
     const name = getFunctionName(query)
     if (name === 'weights:about') return ABOUT
     if (name === 'ownTests:list') return backend.own
+    if (name === 'clientTests:takenOff') return backend.takenOff
     if (name === 'tests:latest') {
       const { results } = backend
       const own = { test: 'k1', own: backend.test, last: results[0] ?? null, before: results[1] ?? null }
@@ -44,7 +46,7 @@ const graph = () => points
 const id = 'u2' as Id<'users'>
 const COACH = 'u1' as Id<'users'>
 const HOME = '/clients/u2/tests'
-const WALK: OwnTestFields = {
+const WALK: TestFields = {
   name: 'Spacer farmera',
   how: 'Dwa odważniki po 32 kg.',
   measures: [
@@ -53,8 +55,7 @@ const WALK: OwnTestFields = {
   ],
   decides: { what: 'distance', isLessBetter: false },
 }
-const SLED: OwnTestFields = { name: 'Sanki', how: 'Hala.', measures: [{ what: 'time', unit: 'min' }, { what: 'weight' }], decides: { what: 'time', isLessBetter: true } }
-const { name: _, ...FIELDS } = WALK
+const SLED: TestFields = { name: 'Sanki', how: 'Hala.', measures: [{ what: 'time', unit: 'min' }, { what: 'weight' }], decides: { what: 'time', isLessBetter: true } }
 const setResults = (...results: Result[]) => {
   backend.results = results
   points = results.map(({ date, numbers }) => ({ day: date, numbers })).reverse()
@@ -71,6 +72,7 @@ beforeEach(() => {
   window.history.replaceState(null, '', HOME)
   backend.own = [{ id: 'o1', ...WALK }, { id: 'o2', ...SLED }]
   backend.test = { ...WALK, how: 'Dwa odważniki po 28 kg.', isMine: true }
+  backend.takenOff = []
   setResults({ id: 'b', date: '2026-12-20', numbers: { distance: 85, time: 72 }, at: 2 }, { id: 'a', date: '2026-12-05', numbers: { distance: 95, time: 80 }, at: 1 })
   backend.mutate.mockReset().mockResolvedValue('new')
   vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -120,7 +122,7 @@ describe('adding a test', () => {
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('clientTests:add', {
       clientId: id,
       ownId: 'o1',
-      fields: { ...FIELDS, how: 'Dwa odważniki po 28 kg.' },
+      fields: { ...WALK, how: 'Dwa odważniki po 28 kg.' },
     })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.getByText('Dodano: Spacer farmera.')).toBeInTheDocument()
@@ -175,6 +177,69 @@ describe('adding a test', () => {
     }
   })
 
+  it('gives it a name for the client', async () => {
+    coachPage()
+    await press(t('tests.add'))
+    await press(/^Sanki/)
+    const name = sheet().getByLabelText(t('tests.name'))
+    expect(name).toHaveValue('Sanki')
+    fireEvent.change(name, { target: { value: '  ' } })
+    await save()
+    expect(backend.mutate).not.toHaveBeenCalled()
+    fireEvent.change(name, { target: { value: 'Sanki 60 kg' } })
+    await save()
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('clientTests:add', { clientId: id, ownId: 'o2', fields: { ...SLED, name: 'Sanki 60 kg' } })
+    expect(screen.getByText('Dodano: Sanki 60 kg.')).toBeInTheDocument()
+  })
+
+  it('brings back one that was taken off, with its own fields', async () => {
+    const { unmount } = coachPage()
+    await press(t('tests.add'))
+    expect(sheet().queryByText(t('tests.takenOff'))).not.toBeInTheDocument()
+    unmount()
+    const before: TestFields = { ...WALK, name: 'Spacer 24 kg', how: 'Dwa odważniki po 24 kg.' }
+    backend.takenOff = [{ id: 'k9', ...before, isMine: true }]
+    coachPage()
+    await press(t('tests.add'))
+    expect(sheet().getAllByRole('heading', { level: 3 }).map(({ textContent }) => textContent)).toEqual([t('tests.takenOff'), t('tests.own')])
+    await press(/^Spacer 24 kg/)
+    expect(how()).toHaveValue(before.how)
+    fireEvent.change(how(), { target: { value: 'Bez pasków.' } })
+    await save()
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('clientTests:restore', { id: 'k9', fields: { ...before, how: 'Bez pasków.' }, seen: before })
+    expect(screen.getByText('Dodano: Spacer 24 kg.')).toBeInTheDocument()
+  })
+
+  it('leads to changing one of the coach’s, and goes on with it changed', async () => {
+    coachPage()
+    await press(t('tests.add'))
+    await press(/^Spacer farmera/)
+    fireEvent.change(sheet().getByLabelText(t('tests.name')), { target: { value: 'Spacer Marka' } })
+    await press('Zmień swój test: Spacer farmera')
+    expect(window.location.pathname).toBe(`${HOME}/own/o1`)
+    fireEvent.change(screen.getByLabelText(t('tests.how')), { target: { value: 'Dwa po 40 kg.' } })
+    backend.mutate.mockImplementation(async () => {
+      backend.own = [{ id: 'o1', ...WALK, how: 'Dwa po 40 kg.' }, { id: 'o2', ...SLED }]
+      return null
+    })
+    await press(t('tests.saveOwn'))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('ownTests:update', { id: 'o1', fields: { ...WALK, how: 'Dwa po 40 kg.' }, seen: WALK })
+    await waitFor(() => expect(window.location.pathname).toBe(HOME))
+    expect(sheet().getByRole('button', { name: /^Spacer farmera/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(how()).toHaveValue('Dwa po 40 kg.')
+    // What was adjusted for the client stays.
+    expect(sheet().getByLabelText(t('tests.name'))).toHaveValue('Spacer Marka')
+  })
+
+  it('says when the chosen one is gone', async () => {
+    const { rerender } = coachPage()
+    await press(t('tests.add'))
+    await press(/^Sanki/)
+    backend.own = []
+    act(() => rerender(<ClientTests clientId={id} userId={COACH} />))
+    expect(sheet().getByText(t('tests.gone'))).toBeInTheDocument()
+  })
+
   it('says when there are too many, and stays open', async () => {
     coachPage()
     await press(t('tests.add'))
@@ -197,7 +262,7 @@ describe('adjusting a client’s test', () => {
       act(() => rerender(<ClientTests clientId={id} userId={COACH} />))
     }
     expect(sheet().queryByText(t('tests.changedMeanwhile'))).not.toBeInTheDocument()
-    const now = { ...FIELDS, how: 'Trzy odważniki.', measures: [{ what: 'distance', unit: 'km' }] }
+    const now = { ...WALK, how: 'Trzy odważniki.', measures: [{ what: 'distance', unit: 'km' }] }
     changeElsewhere(now)
     expect(sheet().getByText(t('tests.changedMeanwhile'))).toBeInTheDocument()
     // What wasn't touched shows the change, and what was stays.
@@ -206,7 +271,7 @@ describe('adjusting a client’s test', () => {
     const fields = { ...now, how: 'Bez pasków.' }
     backend.mutate.mockRejectedValueOnce(new ConvexError({ code: 'TEST_CHANGED' }))
     await save()
-    expect(backend.mutate).toHaveBeenLastCalledWith('clientTests:update', { id: 'k1', fields, seen: { ...FIELDS, how: 'Dwa odważniki po 28 kg.' } })
+    expect(backend.mutate).toHaveBeenLastCalledWith('clientTests:update', { id: 'k1', fields, seen: { ...WALK, how: 'Dwa odważniki po 28 kg.' } })
     expect(sheet().getByText(t('tests.justChanged'))).toBeInTheDocument()
     expect(sheet().queryByText(t('tests.changedMeanwhile'))).not.toBeInTheDocument()
     // Another change is said again.
@@ -227,6 +292,51 @@ describe('adjusting a client’s test', () => {
     coachPage()
     await open()
     expect(sheet().queryByText(t('tests.copy', { name: 'Marek' }))).not.toBeInTheDocument()
+  })
+
+  it('gives it another name', async () => {
+    coachPage()
+    await open()
+    fireEvent.change(sheet().getByLabelText(t('tests.name')), { target: { value: 'Spacer 28 kg' } })
+    await save()
+    const seen = { ...WALK, how: 'Dwa odważniki po 28 kg.' }
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('clientTests:update', { id: 'k1', fields: { ...seen, name: 'Spacer 28 kg' }, seen })
+    expect(screen.getByText('Zmieniono: Spacer 28 kg.')).toBeInTheDocument()
+  })
+
+  it.each([
+    { has: 'results', results: 1, warning: 'tests.takeOffWithResults' as const },
+    { has: 'no results', results: 0, warning: 'tests.takeOffWarning' as const },
+  ])('takes one with $has off in two steps', async ({ results, warning }) => {
+    if (results === 0) setResults()
+    const { rerender } = coachPage()
+    await open()
+    expect(sheet().queryByText(t(warning))).not.toBeInTheDocument()
+    await press(t('tests.takeOff'))
+    expect(backend.mutate).not.toHaveBeenCalled()
+    expect(sheet().getByText(t(warning))).toBeInTheDocument()
+    // The card may go away before the answer comes.
+    let answer = () => {}
+    backend.mutate.mockImplementation(() => new Promise<void>((resolve) => (answer = resolve)))
+    await press(t('tests.takeOff'))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('clientTests:remove', { id: 'k1' })
+    backend.test = null
+    act(() => rerender(<ClientTests clientId={id} userId={COACH} />))
+    expect(sheet().queryByText(t('tests.gone'))).not.toBeInTheDocument()
+    await act(async () => answer())
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByText('Zdjęto: Spacer farmera.')).toBeInTheDocument()
+    expect(document.activeElement).not.toBe(document.body)
+  })
+
+  it('says when it was taken off elsewhere, and keeps what was typed', async () => {
+    const { rerender } = coachPage()
+    await open()
+    fireEvent.change(how(), { target: { value: 'Bez pasków.' } })
+    backend.test = null
+    act(() => rerender(<ClientTests clientId={id} userId={COACH} />))
+    expect(sheet().getByText(t('tests.gone'))).toBeInTheDocument()
+    expect(how()).toHaveValue('Bez pasków.')
   })
 
   it('says when it has just been changed', async () => {
@@ -251,6 +361,43 @@ describe('its results', () => {
     await save()
     expect(backend.mutate).toHaveBeenCalledWith('tests:save', expect.objectContaining({ test: 'k1', numbers: { distance: 100, time: 90 } }))
     expect(screen.getByText(/^Zapisano: 100 m, 90 s/)).toBeInTheDocument()
+  })
+
+  it('are kept in the form when the test is taken off meanwhile', async () => {
+    const { rerender } = render(<Tests clientId={id} />)
+    await userEvent.click(card().getByRole('button', { name: t('tests.newResult') }))
+    fireEvent.change(sheet().getByLabelText('Dystans'), { target: { value: '100' } })
+    fireEvent.change(sheet().getByLabelText('Czas'), { target: { value: '90' } })
+    const taken = backend.test
+    backend.test = null
+    act(() => rerender(<Tests clientId={id} />))
+    expect(sheet().getByText(t('tests.gone'))).toBeInTheDocument()
+    expect(sheet().getByLabelText('Dystans')).toHaveValue(100)
+    await save()
+    expect(backend.mutate).not.toHaveBeenCalled()
+    // It may come back while the form is open.
+    backend.test = taken
+    act(() => rerender(<Tests clientId={id} />))
+    expect(sheet().queryByText(t('tests.gone'))).not.toBeInTheDocument()
+    backend.mutate.mockRejectedValueOnce(new ConvexError({ code: 'TEST_NOT_FOUND' }))
+    await save()
+    expect(sheet().getByText(t('tests.gone'))).toBeInTheDocument()
+    await save()
+    expect(backend.mutate).toHaveBeenLastCalledWith('tests:save', expect.objectContaining({ numbers: { distance: 100, time: 90 } }))
+  })
+
+  it('stay open for a correction when the test is taken off, which it says', async () => {
+    const { rerender } = render(<Tests clientId={id} />)
+    await userEvent.click(card().getByRole('button', { name: t('tests.earlier') }))
+    await userEvent.click(within(sheet().getByRole('list')).getAllByRole('button')[0]!)
+    fireEvent.change(sheet().getByLabelText('Czas'), { target: { value: '73' } })
+    backend.test = null
+    setResults()
+    act(() => rerender(<Tests clientId={id} />))
+    expect(sheet().getByText(t('tests.gone'))).toBeInTheDocument()
+    expect(sheet().getByLabelText('Czas')).toHaveValue(73)
+    await userEvent.click(sheet().getByRole('button', { name: t('client.cancel') }))
+    expect(sheet().getByText(t('tests.gone'))).toBeInTheDocument()
   })
 
   it('leave out what was unticked while the form was open', async () => {
