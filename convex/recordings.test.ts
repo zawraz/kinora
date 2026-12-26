@@ -72,6 +72,7 @@ describe('who gets a recording', () => {
       }],
       places: { used: 1, limit: FREE, isFull: false, canUpgrade: false },
       elsewhere: [],
+      isGone: false,
     })
     const [mine] = (await read())!.recordings
     expect(mine!.until - mine!.at).toBe(30 * DAY)
@@ -113,6 +114,48 @@ describe('who gets a recording', () => {
     expect(await attach(await store())).toEqual({ problem: 'NO_COACH' })
     await client.as.mutation(api.recordings.remove, { id })
     expect(await files()).toEqual([])
+  })
+})
+
+describe('a client’s other recordings', () => {
+  it('are with an exercise when their own has left the plan, for the client only', async () => {
+    const { coach, client, exerciseId, add, send, read, files } = await setup()
+    const gone = await add('Dipy')
+    await send()
+    const id = await send({ exerciseId: gone })
+    const elsewhere = async (who = client.as, exercise = exerciseId) =>
+      (await read(who, exercise))!.elsewhere.map((each) => [each.id, each.exercise.name])
+    expect(await elsewhere()).toEqual([])
+    await coach.as.mutation(api.exercises.remove, { id: gone })
+    expect((await read())!.places).toMatchObject({ isFull: false })
+    expect(await elsewhere()).toEqual([[id, 'Dipy']])
+    expect(await elsewhere(coach.as)).toEqual([])
+    // Opened from an upload that was refused, the one that is gone says so.
+    expect(await read(client.as, gone)).toMatchObject({ isGone: true, recordings: [{ id }], elsewhere: [] })
+    await client.as.mutation(api.recordings.remove, { id })
+    expect(await elsewhere()).toEqual([])
+    expect(await files()).toHaveLength(1)
+  })
+
+  it('aren’t there while a copy of their exercise is in the plan', async () => {
+    const { t, coach, clientId, exerciseId, add, send, read, client } = await setup()
+    const other = await add('Dipy')
+    await send()
+    const draft = await coach.as.mutation(api.programs.prepare, { clientId, from: { kind: 'client', clientId } })
+    await coach.as.mutation(api.programs.confirm, { id: draft, start: 'now', today: '2026-12-01' })
+    const copyOf = async (id: Id<'exercises'>) =>
+      (await t.run((ctx) => ctx.db.query('exercises').collect())).find(({ lineId }) => lineId === id)!._id
+    const copy = await copyOf(other)
+    expect(await read(client.as, copy)).toMatchObject({ isGone: false, elsewhere: [] })
+    await coach.as.mutation(api.exercises.remove, { id: await copyOf(exerciseId) })
+    expect(await read(client.as, copy)).toMatchObject({ elsewhere: [{ exercise: { name: 'RDL' } }] })
+  })
+
+  it('are all there without a coach', async () => {
+    const { add, send, read, changeCoach } = await setup()
+    const id = await send({ exerciseId: await add('Dipy') })
+    await changeCoach()
+    expect(await read()).toMatchObject({ places: null, recordings: [], elsewhere: [{ id, exercise: { name: 'Dipy' } }] })
   })
 })
 
@@ -329,6 +372,29 @@ describe('an exercise in a later plan', () => {
     const copy = (await t.run((ctx) => ctx.db.query('exercises').collect())).find(({ lineId }) => lineId === exerciseId)!
     expect((await card()).newest).toEqual({ exerciseId: copy._id, step: '2' })
     expect(await client.as.query(api.recordings.ofExercise, { exerciseId: copy._id })).toMatchObject({ recordings: [{}] })
+  })
+
+  it('is found on the coach’s home for many clients at once', async () => {
+    const t = setupTest(true)
+    const coach = await signInAs(t, { name: 'Ola', role: 'coach' })
+    const storageId = await t.run((ctx) => ctx.storage.store(video()))
+    for (let place = 0; place < 15; place++) {
+      await t.run(async (ctx) => {
+        const clientId = await ctx.db.insert('users', { name: `Klient ${place}`, role: 'client' })
+        await ctx.db.insert('coachings', { coachId: coach.userId, clientId })
+        const training = (ended: object = {}) => ctx.db.insert('trainings', { clientId, name: 'A', color: 'a', ...ended })
+        const old = await training({ endedAt: START })
+        const lines: Id<'exercises'>[] = []
+        for (let line = 0; line < 20; line++) lines.push(await ctx.db.insert('exercises', { ...FIELDS, trainingId: old }))
+        for (let week = 0; week < 40; week++) {
+          const trainingId = await training()
+          for (const lineId of lines) await ctx.db.insert('exercises', { ...FIELDS, trainingId, lineId })
+        }
+        for (const lineId of lines) await ctx.db.insert('recordings', { clientId, exerciseId: lineId, lineId, storageId })
+      })
+    }
+    const cards = await coach.as.query(api.coachings.board, { weekStart: '2026-11-30' })
+    expect(cards.map(({ recordings }) => recordings.new)).toEqual(Array(15).fill(20))
   })
 
   it('can’t get a recording while the plan is only being prepared', async () => {

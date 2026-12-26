@@ -4,7 +4,7 @@ import { hasPlanWithMore, hasRoomFor } from './model/billingPlans'
 import { setupTest, signInAs } from './test.setup'
 
 describe('billing', () => {
-  it.each(['coach', 'client'] as const)('puts a %s on the free, unlimited plan by default', async (role) => {
+  it.each(['coach', 'client'] as const)('puts a %s on the free plan by default', async (role) => {
     const { as } = await signInAs(setupTest(), { role })
     expect(await as.query(api.billing.current, {})).toEqual({
       id: 'free',

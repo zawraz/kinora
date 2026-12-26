@@ -534,6 +534,7 @@ export const pl = {
     private: 'Obejrzycie je tylko Ty i Twój trener. Usuniemy je po 30 dniach, {{day}}.',
     sent: 'Wysłane',
     none: 'Nie ma jeszcze nagrań tego ćwiczenia.',
+    gone: 'Tego ćwiczenia nie ma już w Twoim planie.',
     elsewhere: 'Z innych ćwiczeń',
     until: 'do {{day}}',
     deletedOn: 'Zostanie usunięte {{day}}',

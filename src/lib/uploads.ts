@@ -111,6 +111,9 @@ export function chooseVideo(about: Pick<Upload, 'exerciseId' | 'clientId' | 'nam
 export const changeUpload = (exerciseId: string, fields: Partial<Pick<Upload, 'question' | 'seconds'>>) =>
   change(exerciseId, fields)
 
+/** The exercise has left the plan, so the video can't be sent. */
+export const refuseGone = (exerciseId: string) => change(exerciseId, { problem: 'EXERCISE_GONE' })
+
 /** Forgets the video and the question. */
 export function discardUpload(exerciseId: string) {
   stop(exerciseId)
@@ -172,7 +175,13 @@ export async function sendUpload(exerciseId: string, server: Server): Promise<bo
     })
     if (answer.id !== undefined) {
       if (run.isCancelled) {
-        await server.remove({ id: answer.id })
+        try {
+          await server.remove({ id: answer.id })
+        } catch (error) {
+          // It is among their recordings, so it must not look as if it could still be sent.
+          console.error('Deleting a cancelled recording failed:', error)
+          if (!runs.has(exerciseId) && uploads.get(exerciseId)?.file === file) set(exerciseId, null)
+        }
         return false
       }
       runs.delete(exerciseId)

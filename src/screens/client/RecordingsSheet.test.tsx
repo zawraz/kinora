@@ -26,10 +26,10 @@ const recording = (id: string, daysAgo: number, fields: object = {}) => ({
   id, at: Date.now() - daysAgo * DAY, until: Date.now() + (30 - daysAgo) * DAY,
   seconds: 24, url: `https://files.test/${id}`, isNew: false, question: null, answer: null, ...fields,
 })
-const setPage = (recordings: object[], places: object | null = {}, elsewhere: object[] = []) => {
+const setPage = (recordings: object[], places: object | null = {}, elsewhere: object[] = [], isGone = false) => {
   const used = recordings.length + elsewhere.length
   backend.queries['recordings:ofExercise'] = {
-    clientName: 'Marek', recordings, elsewhere,
+    clientName: 'Marek', recordings, elsewhere, isGone,
     places: places && { used, limit: 5, isFull: used >= 5, canUpgrade: false, ...places },
   }
 }
@@ -203,6 +203,63 @@ describe('sending', () => {
     expect(screen.getByLabelText(t('recordings.question'))).toBeInTheDocument()
   })
 
+  it('has it in the list, and no video to send again, when cancelled too late and deleting it fails', async () => {
+    const { rerender } = render(sheet())
+    await save()
+    let answer = (_: unknown) => {}
+    backend.mutate.mockImplementation((name: string) =>
+      name === 'recordings:attach' ? new Promise((resolve) => (answer = resolve)) : Promise.reject(new Error('Down')),
+    )
+    await FakeRequest.last().answer('s1')
+    await userEvent.click(button(t('client.cancel')))
+    setPage([recording('n9', 0)])
+    await act(async () => answer({ id: 'n9' }))
+    rerender(sheet())
+    expect(console.error).toHaveBeenCalled()
+    expect(screen.queryByLabelText(t('recordings.question'))).not.toBeInTheDocument()
+    expect(button(t('recordings.remove'))).toBeInTheDocument()
+  })
+
+  it.each([
+    ['PLACES_USED', () => setPage([1, 2, 3, 4, 5].map((ago) => recording(`r${ago}`, ago)))],
+    ['EXERCISE_GONE', () => setPage([], {}, [], true)],
+  ] as const)('refused after the sheet is closed (%s), can be opened to see why and to give the video up', async (problem, meanwhile) => {
+    const reload = vi.fn()
+    const { unmount } = render(sheet())
+    await save()
+    unmount()
+    render(<UploadStatus />)
+    backend.mutate.mockResolvedValue({ problem })
+    meanwhile()
+    await FakeRequest.last().answer('s1')
+    whenNoUploads(reload)
+    const label = t('recordings.failedOf', { name: 'Przysiad' })
+    expect(screen.getByRole('status')).toHaveTextContent(label)
+    expect(button(label)).toHaveClass('bg-signal')
+    await userEvent.click(button(label))
+    expect(
+      screen.getByText(problem === 'PLACES_USED' ? t('recordings.full', { used: 5, limit: 5 }) : t('recordings.problems.EXERCISE_GONE')),
+    ).toBeInTheDocument()
+    expect(button(t('client.save'))).toHaveAttribute('aria-disabled', 'true')
+    expect(reload).not.toHaveBeenCalled()
+    await userEvent.click(button(t('client.cancel')))
+    expect(reload).toHaveBeenCalledOnce()
+    expect(maybe(t('recordings.choose'))).not.toBeInTheDocument()
+    await userEvent.click(button(t('sheet.close')))
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('says so when the exercise leaves the plan before the video is sent, also with the sheet closed', () => {
+    const { unmount } = render(sheet())
+    choose(fileOf(17))
+    unmount()
+    const { rerender } = render(<UploadStatus />)
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    setPage([], {}, [], true)
+    rerender(<UploadStatus />)
+    expect(button(t('recordings.failedOf', { name: 'Przysiad' }))).toBeInTheDocument()
+  })
+
   it('goes on after the sheet is closed, and then says when it fails', async () => {
     const { unmount } = render(sheet())
     await save()
@@ -327,6 +384,19 @@ describe('without a place for a new one', () => {
     rerender(sheet())
     await userEvent.click(button(t('client.save')))
     expect(calls('recordings:start')).toHaveLength(1)
+  })
+
+  it('has those of exercises that left the plan, also with free places or without a coach', () => {
+    const others = [recording('r3', 3, { exercise: { name: 'Dipy' } })]
+    setPage([], {}, others)
+    const { rerender } = render(sheet())
+    expect(button(t('recordings.choose'))).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: t('recordings.elsewhere') })).toBeInTheDocument()
+    expect(button(t('recordings.remove'))).toBeInTheDocument()
+    setPage([], null, others)
+    rerender(sheet())
+    expect(screen.getByText(t('recordings.noCoachStay'))).toBeInTheDocument()
+    expect(button(t('recordings.remove'))).toBeInTheDocument()
   })
 
   it('without a coach shows those sent, and no way to send another', () => {

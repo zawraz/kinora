@@ -86,12 +86,12 @@ export function RecordingsSheet({
           <>
             {page && places?.isFull && <Full places={places} all={[...page.recordings, ...page.elsewhere]} />}
             {page && !places && (
-              <Notice title={t('recordings.noCoach')} text={t(page.recordings.length > 0 ? 'recordings.noCoachStay' : 'recordings.noCoachText')} />
+              <Notice title={t('recordings.noCoach')} text={t(page.recordings.length + page.elsewhere.length > 0 ? 'recordings.noCoachStay' : 'recordings.noCoachText')} />
             )}
             {upload ? (
-              <Draft upload={upload} canSave={!places?.isFull} onChoose={choose} onSave={send} />
+              <Draft upload={upload} isGone={!!page?.isGone} isFull={!!places?.isFull} onChoose={choose} onSave={send} />
             ) : (
-              canSend && places && !places.isFull && <NewRecording onChoose={choose} />
+              canSend && places && !places.isFull && !page?.isGone && <NewRecording onChoose={choose} />
             )}
             {page && (!upload || places?.isFull) && (
               <>
@@ -101,7 +101,10 @@ export function RecordingsSheet({
                     <RecordingList recordings={page.recordings} beside={(recording) => <Mine recording={recording} />} />
                   </section>
                 ) : (
-                  !upload && places && !places.isFull && <p className="text-lg">{t('recordings.none')}</p>
+                  !upload &&
+                  (page.isGone || (places && !places.isFull)) && (
+                    <p className="text-lg">{t(page.isGone ? 'recordings.gone' : 'recordings.none')}</p>
+                  )
                 )}
                 {page.elsewhere.length > 0 && (
                   <section className="flex flex-col gap-4">
@@ -248,12 +251,15 @@ function useAddress(file: File) {
 /** The video chosen, to look at before it is sent, and a question to go with it. */
 function Draft({
   upload,
-  canSave,
+  isGone,
+  isFull,
   onChoose,
   onSave,
 }: {
   upload: Upload
-  canSave: boolean
+  /** The exercise has left the plan: the video can only be given up. */
+  isGone: boolean
+  isFull: boolean
   onChoose: (file: File) => void
   onSave: () => void
 }) {
@@ -262,6 +268,9 @@ function Draft({
   const hintId = useId()
   const address = useAddress(file)
   const { problem, take } = useChoosing(onChoose)
+  const canSave = !isGone && !isFull
+  // When all places are used, that is said above, for as long as it is so.
+  const refused = isGone ? 'EXERCISE_GONE' : upload.problem === 'PLACES_USED' ? null : upload.problem
   return (
     <form
       className="grid gap-6 md:grid-cols-2 md:gap-10"
@@ -282,7 +291,7 @@ function Draft({
         )}
         {problem}
         <p className="text-lg">{t('recordings.size', { max: MAX_MB, size: megabytes(file.size) })}</p>
-        <VideoInput onFile={take}>{t('recordings.chooseAnother')}</VideoInput>
+        {!isGone && <VideoInput onFile={take}>{t('recordings.chooseAnother')}</VideoInput>}
       </div>
       <div className="flex min-w-0 flex-col gap-6">
         <label className="flex flex-col gap-2 font-semibold md:text-xl">
@@ -299,9 +308,8 @@ function Draft({
           <Lock aria-hidden className="mt-1 size-5 flex-none" />
           {t('recordings.private', { day: formatDayOf(Date.now() + RECORDING_KEPT_MS, currentLanguage()) })}
         </p>
-        {/* When all places are used, that is said above, for as long as it is so. */}
-        {upload.problem && upload.problem !== 'PLACES_USED' && (
-          <Refusal>{t(`recordings.problems.${upload.problem}`, { size: megabytes(file.size), max: MAX_MB })}</Refusal>
+        {refused && (
+          <Refusal>{t(`recordings.problems.${refused}`, { size: megabytes(file.size), max: MAX_MB })}</Refusal>
         )}
         <div className="flex flex-wrap gap-3">
           <Button

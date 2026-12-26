@@ -139,10 +139,19 @@ export async function recordingPlaceFinder(ctx: QueryCtx, clientId: Id<'users'>)
     .unique()
   const current = program ? currentStep(program.cycle, await finishedSteps(ctx, program._id)) : null
   const found = new Map<Id<'exercises'>, RecordingPlace | null>()
+  // Copies of different exercises are in the same trainings.
+  const trainings = new Map<Id<'trainings'>, Doc<'trainings'> | null>()
+  const trainingOf = async ({ trainingId }: Doc<'exercises'>) => {
+    const known = trainings.get(trainingId)
+    if (known !== undefined) return known
+    const training = await ctx.db.get('trainings', trainingId)
+    trainings.set(trainingId, training)
+    return training
+  }
 
   const placeOf = async (exercise: Doc<'exercises'> | null): Promise<RecordingPlace | null> => {
     if (!exercise || exercise.endedAt !== undefined) return null
-    const training = await ctx.db.get('trainings', exercise.trainingId)
+    const training = await trainingOf(exercise)
     if (!training || training.endedAt !== undefined || training.clientId !== clientId) return null
     if (training.programId !== program?._id) return null
     return { exerciseId: exercise._id, step: training.microcycle ?? null }

@@ -13,6 +13,7 @@ import {
   lineOf,
   MAX_RECORDING_SIZE,
   RECORDING_KEPT_MS,
+  recordingPlaceFinder,
   recordingPlaces,
   recordingsOf,
   recordingUntil,
@@ -72,7 +73,12 @@ export const ofExercise = query({
           canUpgrade: v.boolean(),
         }),
       ),
-      /** The client's recordings of other exercises, only for them and only once all places are used: to make room. */
+      /** Whether the exercise has left the plan, so that nothing can be sent. Only the client is told. */
+      isGone: v.boolean(),
+      /**
+       * The client's recordings of other exercises, only for them: those of exercises that have left the
+       * plan, which have no other place, and all once they can't send any, to make room or without a coach.
+       */
       elsewhere: v.array(
         vRecording.extend({
           exercise: v.object({
@@ -92,10 +98,7 @@ export const ofExercise = query({
     const { _id: userId } = await requireUser(ctx)
     const lineId = lineOf(exercise)
     const places = await recordingPlaces(ctx, client._id)
-    const others =
-      viewer === 'client' && places?.isFull
-        ? (await storedRecordings(ctx, client._id)).filter((recording) => recording.lineId !== lineId)
-        : []
+    const others = viewer === 'client' ? await otherRecordings(ctx, client._id, lineId, !places || places.isFull) : []
     const coachId = (await activeCoaching(ctx, client._id))?.coachId
     return {
       clientName: client.name ?? null,
@@ -103,6 +106,7 @@ export const ofExercise = query({
         (await recordingsOf(ctx, client._id, lineId)).map((recording) => show(ctx, access, userId, recording)),
       ),
       places: places && { ...places, canUpgrade: viewer === 'coach' && places.canUpgrade },
+      isGone: viewer === 'client' && !(await exerciseToFilm(ctx, exerciseId)),
       elsewhere: await Promise.all(
         others.map(async (recording) => {
           const about = await ctx.db.get('exercises', recording.exerciseId)
@@ -116,6 +120,16 @@ export const ofExercise = query({
     }
   },
 })
+
+/** The client's recordings of other exercises: all, or those whose exercise can't be opened in the plan any more. */
+async function otherRecordings(ctx: QueryCtx, clientId: Id<'users'>, lineId: Id<'exercises'>, isAll: boolean) {
+  const others = (await storedRecordings(ctx, clientId)).filter((recording) => recording.lineId !== lineId)
+  if (isAll || others.length === 0) return others
+  const find = await recordingPlaceFinder(ctx, clientId)
+  const left: Doc<'recordings'>[] = []
+  for (const recording of others) if (!(await find(recording))) left.push(recording)
+  return left
+}
 
 /** A recording with its link, for someone `trainingClient` has let see this client. */
 async function show(ctx: QueryCtx, { viewer }: ClientAccess, userId: Id<'users'>, recording: Doc<'recordings'>) {
