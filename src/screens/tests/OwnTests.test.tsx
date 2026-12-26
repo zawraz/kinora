@@ -147,6 +147,21 @@ describe('adding a test', () => {
     expect(how()).toHaveValue('Hala.')
   })
 
+  it('brings the form into sight, also in browsers that answer with a promise', async () => {
+    // jsdom has none. An effect would take the promise for its cleanup, and closing the form would fail.
+    const scroll = vi.fn(() => Promise.resolve())
+    Object.assign(Element.prototype, { scrollIntoView: scroll })
+    try {
+      const { unmount } = coachPage()
+      await press(t('tests.add'))
+      await press(/^Sanki/)
+      expect(scroll).toHaveBeenCalledOnce()
+      expect(unmount).not.toThrow()
+    } finally {
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+    }
+  })
+
   it('says when there are too many, and stays open', async () => {
     coachPage()
     await press(t('tests.add'))

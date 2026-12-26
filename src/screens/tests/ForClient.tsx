@@ -21,7 +21,10 @@ export function ForClient({
   const { t } = useTranslation()
   const heading = useRef<HTMLHeadingElement>(null)
   // It may open below a long list, out of sight.
-  useEffect(() => heading.current?.scrollIntoView?.({ block: 'nearest' }), [])
+  useEffect(() => {
+    // Not returned: newer browsers give a promise here, which the effect would take for its cleanup.
+    heading.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [])
   return (
     <>
       <h3 ref={heading} className="text-xl font-extrabold wrap-anywhere md:text-2xl">
