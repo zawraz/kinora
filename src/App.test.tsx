@@ -66,6 +66,7 @@ const card = (id: string, name: string | null, fields: object = {}) => ({
   completedThisWeek: 0,
   toReview: 0,
   remarks: { new: 0, current: 0, newest: null },
+  recordings: { new: 0, newest: null },
   ...fields,
 })
 

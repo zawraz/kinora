@@ -20,12 +20,14 @@ import {
   GripVertical,
   MessageCircle,
   Settings,
+  Video,
   type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
 import { MAX_CARD_REMARKS } from '../../convex/model/comments'
+import { MAX_CARD_RECORDINGS } from '../../convex/model/recordings'
 import { Alert } from '../components/Alert'
 import { BadgeLine, TipBadge } from '../components/Badge'
 import { Button } from '../components/Button'
@@ -34,7 +36,7 @@ import { Choice } from '../components/Choice'
 import { currentLanguage } from '../i18n'
 import { formatWeek } from '../lib/dates'
 import { upAndDownInOneColumn } from '../lib/dragging'
-import { clientPath, goTo, type ClientPageName } from '../lib/path'
+import { clientPath, goTo, recordingsPath, type ClientPageName } from '../lib/path'
 import { remarkCount } from '../lib/remarks'
 import { answerText } from '../lib/report'
 import { REPORT_ICONS } from '../lib/reportIcons'
@@ -115,7 +117,7 @@ const FOCUS = 'focus-visible:outline-3 focus-visible:outline-offset-3 focus-visi
 export type Span = 'cycle' | 'week'
 
 /** What a client's card can point out, most important first. Only the first one gets a button. */
-const KINDS = ['remark', 'plan', 'noPlan', 'week', 'review', 'remarks'] as const
+const KINDS = ['remark', 'plan', 'noPlan', 'week', 'review', 'recording', 'remarks'] as const
 type Kind = (typeof KINDS)[number]
 
 type CardBadge = { kind: Kind; icon: LucideIcon; label: string; tip: string; count?: number | string; isUrgent: boolean }
@@ -141,7 +143,7 @@ function ClientCard({
   tips: ReturnType<typeof useOpenTip>
 }) {
   const { t } = useTranslation()
-  const { id, step, steps, completed, completedThisWeek, skipped, all, toReview, remarks, hasPlan } = client
+  const { id, step, steps, completed, completedThisWeek, skipped, all, toReview, remarks, recordings, hasPlan } = client
   const { isStepEmpty, isPeriodized, mesocycle } = client
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id })
   const name = client.name ?? t('home.noName')
@@ -151,6 +153,7 @@ function ClientCard({
 
   const newCount = remarkCount(remarks.new, undefined, MAX_CARD_REMARKS)
   const currentCount = remarkCount(remarks.current, undefined, MAX_CARD_REMARKS)
+  const recordingCount = remarkCount(recordings.new, undefined, MAX_CARD_RECORDINGS)
 
   const shown: Record<Kind, boolean> = {
     remark: remarks.new > 0,
@@ -158,6 +161,7 @@ function ClientCard({
     noPlan: !hasPlan,
     week: isStepEmpty,
     review: toReview > 0,
+    recording: recordings.new > 0,
     remarks: remarks.current > 0,
   }
   const badges = KINDS.filter((kind) => shown[kind]).map((kind): CardBadge => {
@@ -172,6 +176,8 @@ function ClientCard({
         return { kind, icon: CircleAlert, label: t('home.emptyWeek'), tip: t('home.emptyWeekTip'), isUrgent: true }
       case 'review':
         return { kind, icon: ClipboardCheck, label: t('home.toReview', { number: toReview }), tip: t('home.toReviewTip'), count: toReview, isUrgent: false }
+      case 'recording':
+        return { kind, icon: Video, label: t('home.newRecordings', { number: recordingCount }), tip: t('home.newRecordingsTip'), count: recordingCount, isUrgent: false }
       case 'remarks':
         return { kind, icon: MessageCircle, label: t('remarks.currentCount', { number: currentCount }), tip: t('home.currentRemarksTip'), count: currentCount, isUrgent: false }
     }
@@ -281,7 +287,13 @@ function ClientCard({
           look={isUrgent ? 'dark' : 'quiet'}
           className={`relative z-10 mt-auto min-h-12! py-2 ${isUrgent ? '' : 'bg-signal!'}`}
           aria-label={t('home.actionOf', { action: t(action.label, { count: remarks.new }), name })}
-          onClick={() => goTo(clientPath(id, action.page))}
+          onClick={() =>
+            goTo(
+              top === 'recording' && recordings.newest
+                ? recordingsPath(id, recordings.newest.exerciseId, recordings.newest.step)
+                : clientPath(id, action.page),
+            )
+          }
         >
           {t(action.label, { count: remarks.new })}
         </Button>
@@ -298,6 +310,8 @@ const ACTIONS = {
   noPlan: { label: 'home.actions.plan', page: 'plan' },
   week: { label: 'home.actions.week', page: 'plan' },
   review: { label: 'home.actions.review', page: 'review' },
+  // At the exercise the newest one is of.
+  recording: { label: 'home.actions.recording', page: 'plan' },
 } as const satisfies Record<Exclude<Kind, 'remarks'>, { label: string; page: ClientPageName }>
 
 /**

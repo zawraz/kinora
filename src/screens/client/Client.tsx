@@ -11,7 +11,7 @@ import { Page } from '../../components/Page'
 import { WayIn, WaysIn } from '../../components/WayIn'
 import { currentLanguage } from '../../i18n'
 import { formatWeek, weekStart } from '../../lib/dates'
-import { clientPath, goTo, HOME, type ClientPart } from '../../lib/path'
+import { clientPath, goTo, HOME, openedRecordings, usePath, type ClientPart } from '../../lib/path'
 import { hasTrainings } from '../../lib/plan'
 import type { ClientPage } from '../../lib/progress'
 import { remarkCount } from '../../lib/remarks'
@@ -33,7 +33,9 @@ import { WeightWayIn } from './WeightWayIn'
 export function Client({ id, part }: { id: string; part: ClientPart }) {
   const { t } = useTranslation()
   const week = weekStart(useToday())
-  const [step, setStep] = useState<string>()
+  // The week a recording is in, when a client's card led here.
+  const opened = openedRecordings(usePath())
+  const [step, setStep] = useState(opened?.step)
   const client = useKept(useQuery(api.trainings.ofClient, { clientId: id, weekStart: week, step }))
 
   if (client === undefined) return <Message>{t('backend.connecting')}</Message>
@@ -62,7 +64,7 @@ export function Client({ id, part }: { id: string; part: ClientPart }) {
           </Blocks>
         </>
       )}
-      {part === 'plan' && <CurrentPlan client={client} onShow={setStep} />}
+      {part === 'plan' && <CurrentPlan client={client} onShow={setStep} recordingsOf={opened?.exerciseId} />}
       {part === 'comments' && <ClientComments clientId={client.id} />}
     </Page>
   )
@@ -117,7 +119,16 @@ function About({ clientId, week }: { clientId: string; week: string }) {
 }
 
 /** What the client trains now, and what is prepared for them or still has to be. */
-function CurrentPlan({ client, onShow }: { client: ClientPage; onShow: (step: string) => void }) {
+function CurrentPlan({
+  client,
+  onShow,
+  recordingsOf,
+}: {
+  client: ClientPage
+  onShow: (step: string) => void
+  /** The exercise open at its recordings, by the address. */
+  recordingsOf?: string
+}) {
   const { t } = useTranslation()
   const [isCopying, setIsCopying] = useState(false)
   // Nothing repeats by itself: after the last step the client waits for the coach.
@@ -132,6 +143,8 @@ function CurrentPlan({ client, onShow }: { client: ClientPage; onShow: (step: st
       <Plan
         client={client}
         onShow={onShow}
+        recordingsOf={recordingsOf}
+        onRecordingsClosed={() => goTo(clientPath(client.id, 'plan'), { replace: true })}
         heading={{
           title: t('client.parts.plan'),
           action: hasTrainings(client) && (

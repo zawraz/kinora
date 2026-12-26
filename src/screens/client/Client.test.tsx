@@ -15,6 +15,7 @@ const backend = vi.hoisted(() => ({
   ownInFull: undefined as unknown,
   favorites: [] as string[],
   comments: undefined as unknown,
+  recordings: undefined as unknown,
   newest: null as unknown,
   asked: {} as Record<string, unknown>,
   remarks: undefined as unknown,
@@ -37,6 +38,7 @@ vi.mock('convex/react', () => ({
     if (name === 'comments:fresh') return backend.fresh
     if (name === 'comments:earlierCount') return backend.earlierCount
     if (name === 'comments:currentCount') return backend.remarks
+    if (name === 'recordings:ofExercise') return backend.recordings
     if (name === 'goals:ofClient') return { id: 'u2', name: 'Marek', current: [], hasReached: false }
     if (name === 'visits:last') return null
     if (name === 'reports:newest') return backend.newest
@@ -122,6 +124,7 @@ beforeEach(() => {
   backend.favorites = []
   backend.library = [BENCH_PRESS, { ...BENCH_PRESS, id: 'l2', name: 'Plank', primary: ['abs'], equipment: 'body only' }]
   backend.comments = []
+  backend.recordings = { clientName: 'Marek', recordings: [], places: null, elsewhere: [] }
   backend.newest = null
   backend.remarks = { new: 0, current: 0 }
   backend.fresh = []

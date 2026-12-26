@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BODY, clientPath, MEASURE, MEASUREMENTS, measurementsShown, openedClient, POINTS, showsPoints, SIZES } from './path'
+import { BODY, clientPath, MEASURE, MEASUREMENTS, measurementsShown, openedClient, openedRecordings, POINTS, recordingsPath, showsPoints, SIZES } from './path'
 
 describe('the addresses of a client', () => {
   it('open About without a page, and each page by its own', () => {
@@ -27,6 +27,17 @@ describe('the addresses of a client', () => {
     }
     for (const part of [SIZES, MEASURE]) {
       expect(openedClient(clientPath('u2', 'measurements') + part)).toEqual({ id: 'u2', page: 'measurements' })
+    }
+  })
+
+  it('of the plan can open the recordings of an exercise, in its week', () => {
+    for (const [step, opened] of [[null, { exerciseId: 'e1' }], ['3', { exerciseId: 'e1', step: '3' }]] as const) {
+      const path = recordingsPath('u2', 'e1', step)
+      expect(openedRecordings(path)).toEqual(opened)
+      expect(openedClient(path)).toEqual({ id: 'u2', page: 'plan' })
+    }
+    for (const path of ['/', clientPath('u2'), clientPath('u2', 'plan'), clientPath('u2', 'body') + POINTS]) {
+      expect(openedRecordings(path)).toBeNull()
     }
   })
 
