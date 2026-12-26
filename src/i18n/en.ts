@@ -916,7 +916,7 @@ export const en: Messages = {
     noneText: 'No sets for any body part in this time.',
     tooMuch: 'There are too many results in this cycle to count them all.',
   },
-  /** Weight and sizes: the page, and what an entry of either has. */
+  /** A client's tests: the page, the forms and the timer. */
   tests: {
     title: 'Tests',
     builtIn: {
@@ -972,6 +972,7 @@ export const en: Messages = {
     levelsCoach: 'Suggested in endurance trainings.',
     levelsClient: 'Your endurance trainings go by these.',
   },
+  /** Weight and sizes: the page, and what an entry of either has. */
   measurements: {
     title: 'Weight and sizes',
     shown: 'Shown',

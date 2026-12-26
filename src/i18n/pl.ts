@@ -910,7 +910,7 @@ export const pl = {
     noneText: 'W tym czasie nie ma serii na żadną partię ciała.',
     tooMuch: 'W tym cyklu jest za dużo wyników, żeby policzyć je wszystkie.',
   },
-  /** Weight and sizes: the page, and what an entry of either has. */
+  /** A client's tests: the page, the forms and the timer. */
   tests: {
     title: 'Testy',
     builtIn: {
@@ -966,6 +966,7 @@ export const pl = {
     levelsCoach: 'Podpowiadane w treningach wytrzymałości.',
     levelsClient: 'Według nich są Twoje treningi wytrzymałości.',
   },
+  /** Weight and sizes: the page, and what an entry of either has. */
   measurements: {
     title: 'Waga i wymiary',
     shown: 'Pokazane',
