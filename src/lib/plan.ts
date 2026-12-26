@@ -9,7 +9,8 @@ export type PlanOf = FunctionArgs<typeof api.trainings.create>['plan']
 export type PreparedPlan = NonNullable<FunctionReturnType<typeof api.programs.prepared>>
 
 /** What the plan's cards need to know, whichever plan it is. */
-export type PlanView = Pick<ClientPage, 'cycle' | 'steps' | 'current' | 'shown' | 'trainings' | 'viewer'> & { of: PlanOf }
+export type PlanView = Pick<ClientPage, 'cycle' | 'steps' | 'current' | 'shown' | 'trainings' | 'viewer'> &
+  Partial<Pick<ClientPage, 'paces'>> & { of: PlanOf }
 
 export const planOfClient = (page: ClientPage): PlanView => ({ ...page, of: { clientId: page.id } })
 

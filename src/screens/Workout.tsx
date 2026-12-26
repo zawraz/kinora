@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from 'convex/react'
 import { ChevronLeft, CircleCheck, History, MessageSquareText, Video } from 'lucide-react'
-import { useCallback, useId, useRef, useState } from 'react'
+import { useCallback, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Id } from '../../convex/_generated/dataModel'
 import { api } from '../../convex/_generated/api'
@@ -18,12 +18,15 @@ import { Message } from '../components/Message'
 import { Title } from '../components/Title'
 import { currentLanguage } from '../i18n'
 import { today, weekStart } from '../lib/dates'
+import { startRun } from '../lib/enduranceTimer'
 import { formatRatings, useEffortScale } from '../lib/effort'
-import { goBack, goTo, HOME } from '../lib/path'
+import { enduranceStart, goBack, goTo, HOME, showsTimer, showsTrainingDone, timerPath, usePath } from '../lib/path'
 import {
   aimOf,
   formatSets,
+  hasWork,
   nameOf,
+  opensTimer,
   weightOf,
   type ClientPage,
   type Exercise,
@@ -34,6 +37,7 @@ import { TRAINING_COLORS, TRAINING_TINTS } from '../lib/trainingColors'
 import { QUANTITY_ICONS } from '../lib/quantityIcons'
 import { useFit } from '../lib/useFit'
 import { useGuide } from '../lib/useGuide'
+import { useRun } from '../lib/useRun'
 import { useSaving } from '../lib/useSaving'
 import { aimRange, isOutside, startFrom, weightRange } from '../lib/targets'
 import { Comments } from './client/Comments'
@@ -41,6 +45,10 @@ import { ExerciseSheet } from './client/ExerciseSheet'
 import { Guide } from './client/Guide'
 import { RecordingsSheet } from './client/RecordingsSheet'
 import { WeekMap } from './client/WeekMap'
+import { ResultScreen } from './endurance/ResultScreen'
+import { RunScreen, type Saved, type Timer } from './endurance/RunScreen'
+import { SectionCard } from './endurance/SectionCard'
+import { TimerScreen } from './endurance/TimerScreen'
 import { ActionBar } from '../components/ActionBar'
 import { BAR_BUTTON } from '../components/classes'
 
@@ -51,22 +59,96 @@ const CARD_BUTTON = `flex size-11 flex-none cursor-pointer items-center justify-
 /** A client doing one of their trainings, card by card. */
 export function Workout({ id, clientId }: { id: string; clientId: Id<'users'> }) {
   const { t } = useTranslation()
-  const page = useQuery(api.trainings.ofClient, { clientId, weekStart: weekStart(today()) })
-  if (page === undefined) return <Message>{t('backend.connecting')}</Message>
+  const path = usePath()
+  const isAboutDone = showsTrainingDone(path)
+  // How it went may be asked of a step before, which the address says then.
+  const step = isAboutDone ? enduranceStart().step : undefined
+  const page = useQuery(api.trainings.ofClient, { clientId, weekStart: weekStart(today()), step })
+  const { run, start, change, discard } = useRun(clientId, id)
   const training = page?.trainings.find((each) => each.id === id)
-  if (!page || !training || training.exercises.length === 0) {
+  const isThere = !!training && hasWork(training)
+  // Without a connection nobody knows, and then it is.
+  const isOpen = !page || opensTimer(page, id)
+  // Its result is saved, but it didn't complete the training: the client is told before they go on.
+  const [saved, setSaved] = useState<Saved | null>(null)
+  const onSaved = (answer: Saved) => (answer.isCompleted ? goTo(HOME, { replace: true }) : setSaved(answer))
+  if (saved) {
     return (
-      <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-4 p-6 text-lg md:max-w-xl md:text-2xl">
-        <p>{t('workout.notFound')}</p>
+      <Said text={t(saved.isGone ? 'endurance.savedGone' : 'endurance.saved')} isStatus>
+        <Button look="quiet" onClick={() => goTo(HOME, { replace: true })}>
+          {t('workout.home')}
+        </Button>
+      </Said>
+    )
+  }
+  // The timer goes by what is kept on the device: it needs no connection, and it is there to be
+  // finished also when the coach has taken the training out meanwhile.
+  if (run && (showsTimer(path) || (page !== undefined && !isThere && !isAboutDone))) {
+    return (
+      <TimerScreen
+        id={id as Id<'trainings'>}
+        run={run}
+        change={change}
+        discard={discard}
+        last={training?.endurance?.last ?? null}
+        paces={page?.paces}
+        isThere={isOpen}
+        onDiscard={
+          isOpen
+            ? undefined
+            : () => {
+                goTo(HOME, { replace: true })
+                discard()
+              }
+        }
+        onSaved={onSaved}
+      />
+    )
+  }
+  if (page === undefined) return <Message>{t('backend.connecting')}</Message>
+  if (!page || !training || !isThere) {
+    return (
+      <Said text={t('workout.notFound')}>
         <Button look="quiet" onClick={goBack}>
           {t('client.back')}
         </Button>
-      </main>
+      </Said>
     )
   }
+  const { endurance, decision } = training
+  const isEndurance = training.kind === 'endurance'
+  if (isAboutDone || (isEndurance && endurance?.done && decision?.isSkipped === false)) {
+    return <ResultScreen training={training} step={page.shown} paces={page.paces} viewer="client" home={HOME} />
+  }
   // A completed training opens on the day it was done, for its sets to be corrected.
-  const day = training.decision && !training.decision.isSkipped ? training.decision.date : today()
-  return <Deck page={page} training={training} day={day} />
+  const day = decision && !decision.isSkipped ? decision.date : today()
+  const { current: here } = page
+  const timer: Timer = {
+    isOn: run !== null,
+    onOpen: () => {
+      if (!run) {
+        if (!endurance || here === null) return
+        const about = { planned: endurance.parts, step: here, date: day, name: training.name, isSection: !isEndurance }
+        start(startRun(about, Date.now()))
+      }
+      goTo(timerPath(id))
+    },
+    onDiscard: () => discard(),
+  }
+  if (isEndurance && endurance) {
+    return <RunScreen training={training} endurance={endurance} step={here} paces={page.paces} timer={timer} onSaved={onSaved} />
+  }
+  return <Deck page={page} training={training} day={day} timer={timer} />
+}
+
+/** One sentence in place of the training, and where to go from it. */
+function Said({ text, isStatus = false, children }: { text: string; isStatus?: boolean; children: ReactNode }) {
+  return (
+    <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-4 p-6 text-lg md:max-w-xl md:text-2xl">
+      <p role={isStatus ? 'status' : undefined}>{text}</p>
+      {children}
+    </main>
+  )
 }
 
 /** What to do now, an icon for the sets and one for the weight, and below it what was done the round before. */
@@ -147,34 +229,41 @@ const REPS: Scale = { step: 1, gap: 30, labelEvery: 1, longEvery: 5, min: 1, max
 const SECONDS: Scale = { step: 5, gap: 12, labelEvery: 30, longEvery: 30, midEvery: 15, min: 5, max: MAX_AMOUNT }
 const KG: Scale = { step: 0.5, gap: 12, labelEvery: 10, longEvery: 10, midEvery: 5, min: -MAX_KG, max: MAX_KG }
 
-/** The training as a deck: a card for each exercise, then the summary. */
-function Deck({ page, training, day }: { page: ClientPage; training: Training; day: string }) {
+/** How many cards come before the summary: the exercises, and the endurance after them. */
+const cardsOf = ({ exercises, endurance }: Training) => exercises.length + (endurance ? 1 : 0)
+const doneCards = ({ exercises, endurance }: Training, day: string) =>
+  exercises.filter((each) => isDone(each, day)).length + (endurance?.done ? 1 : 0)
+
+/** The training as a deck: a card for each exercise and one for the endurance, then the summary. */
+function Deck({ page, training, day, timer }: { page: ClientPage; training: Training; day: string; timer: Timer }) {
   const { t } = useTranslation()
-  const { exercises, name, color } = training
+  const { exercises, endurance, name, color } = training
+  const all = cardsOf(training)
   // Coming back during a training opens the first card not done yet.
   const [chosen, setChosen] = useState(() => {
     const next = exercises.findIndex((exercise) => !isDone(exercise, day))
-    return next === -1 ? exercises.length : next
+    return next !== -1 ? next : endurance?.done ? all : exercises.length
   })
   // The coach can take exercises out meanwhile.
-  const index = Math.min(chosen, exercises.length)
+  const index = Math.min(chosen, all)
   const exercise = exercises[index]
-
-  const finished = exercises.filter((each) => isDone(each, day)).length
+  const isOnCard = index < all
+  // The endurance has the whole width, for its rulers.
+  const isOnSection = isOnCard && !exercise
 
   return (
     // On an exercise the page is as tall as the window and never scrolls; the end can be longer.
     <main
-      className={`mx-auto flex w-full max-w-[100rem] flex-col gap-3 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:gap-8 md:px-12 md:py-6 ${exercise ? 'tiny:gap-2 tiny:pt-2 tiny:pb-[max(0.75rem,env(safe-area-inset-bottom))] short:md:gap-4 short:md:py-4 h-[calc(100dvh-theme(--spacing-header)-var(--footer,0px))] flex-none overflow-hidden' : 'flex-1'}`}
+      className={`mx-auto flex w-full max-w-[100rem] flex-col gap-3 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:gap-8 md:px-12 md:py-6 ${isOnCard ? 'tiny:gap-2 tiny:pt-2 tiny:pb-[max(0.75rem,env(safe-area-inset-bottom))] short:md:gap-4 short:md:py-4 h-[calc(100dvh-theme(--spacing-header)-var(--footer,0px))] flex-none overflow-hidden' : 'flex-1'}`}
     >
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 tiny:max-md:[&_h1]:text-2xl short:md:[&_h1]:text-5xl">
           <Title>{name}</Title>
-          <p aria-live="polite" className={exercise ? 'sr-only' : 'pt-1 text-lg md:text-2xl'}>
-            {exercise ? t('workout.exercise', { number: index + 1, all: exercises.length }) : t('workout.end')}
+          <p aria-live="polite" className={isOnCard ? 'sr-only' : 'pt-1 text-lg md:text-2xl'}>
+            {isOnCard ? t('workout.exercise', { number: index + 1, all }) : t('workout.end')}
           </p>
-          {exercise && (
-            <ProgressBar label={t('workout.progress')} done={finished} all={exercises.length} className="mt-2 md:mt-3 tiny:mt-1.5" />
+          {isOnCard && (
+            <ProgressBar label={t('workout.progress')} done={doneCards(training, day)} all={all} className="mt-2 md:mt-3 tiny:mt-1.5" />
           )}
         </div>
         <Button look="quiet" className="flex-none tiny:max-md:min-h-11" onClick={goBack}>
@@ -182,7 +271,7 @@ function Deck({ page, training, day }: { page: ClientPage; training: Training; d
         </Button>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-8 lg:flex-row lg:gap-10">
-        <nav aria-label={t('workout.exercises')} className="hidden w-64 flex-none flex-col gap-2 overflow-y-auto lg:flex">
+        <nav aria-label={t('workout.exercises')} className={`hidden w-64 flex-none flex-col gap-2 overflow-y-auto ${isOnSection ? '' : 'lg:flex'}`}>
           {exercises.map((each, position) => (
             <button
               key={each.id}
@@ -199,21 +288,32 @@ function Deck({ page, training, day }: { page: ClientPage; training: Training; d
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {exercise ? (
             <Card key={exercise.id} training={training} day={day} index={index} exercise={exercise} onGo={setChosen} />
+          ) : isOnSection && endurance ? (
+            <SectionCard
+              training={training}
+              endurance={endurance}
+              day={day}
+              step={page.current}
+              paces={page.paces}
+              timer={timer}
+              onBack={index > 0 ? () => setChosen(index - 1) : undefined}
+              onNext={() => setChosen(all)}
+            />
           ) : (
             <Summary training={training} day={day} step={page.current} />
           )}
         </div>
-        <div className={exercise ? 'hidden overflow-y-auto xl:block' : ''}>
+        <div className={isOnSection ? 'hidden' : exercise ? 'hidden overflow-y-auto xl:block' : ''}>
           <WeekMap client={page} isBrief />
         </div>
       </div>
-      {!exercise && <EndBar training={training} step={page.current} onGo={setChosen} />}
+      {!isOnCard && <EndBar training={training} step={page.current} onGo={setChosen} />}
     </main>
   )
 }
 
 function Card({
-  training: { id: trainingId, color, exercises },
+  training: { id: trainingId, color, exercises, endurance },
   day,
   index,
   exercise,
@@ -243,7 +343,7 @@ function Card({
   const before = results.findLast((result) => result.id !== now?.id && result.date <= day)
   const done = now?.sets ?? []
   const isFull = isDone(exercise, day)
-  const isLast = index === exercises.length - 1
+  const isLast = index === exercises.length - 1 && !endurance
   // The exercises still to do lie under this one, in the order they come after it.
   const pending = [...exercises.slice(index + 1), ...exercises.slice(0, index)].filter((each) => !isDone(each, day))
   const under = pending.slice(0, 3).reverse()
@@ -503,7 +603,11 @@ function Summary({ training, step, day }: { training: Training; day: string; ste
       done: sum((each) => Math.min(doneOn(each, day).length, each.sets)),
       all: sum(({ sets }) => sets),
     },
-    { label: t('workout.exercisesDone'), done: exercises.filter((each) => isDone(each, day)).length, all: exercises.length },
+    {
+      label: t('workout.exercisesDone'),
+      done: exercises.filter((each) => isDone(each, day)).length + (training.endurance?.done ? 1 : 0),
+      all: exercises.length + (training.endurance ? 1 : 0),
+    },
   ]
   return (
     <div className="flex flex-col gap-8">
@@ -544,7 +648,7 @@ function EndBar({ training, step, onGo }: { training: Training; step: string | n
     <>
       {state === 'failed' && <Alert>{t('client.failed')}</Alert>}
       <ActionBar label={t('workout.actions')}>
-        <Button look="quiet" className={`flex-1 md:flex-none ${BAR_BUTTON}`} onClick={() => onGo(training.exercises.length - 1)}>
+        <Button look="quiet" className={`flex-1 md:flex-none ${BAR_BUTTON}`} onClick={() => onGo(cardsOf(training) - 1)}>
           {t('workout.previous')}
         </Button>
         {isCompleted ? (

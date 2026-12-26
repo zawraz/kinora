@@ -2,6 +2,7 @@ import { v } from 'convex/values'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
 import { hasComments } from './comments'
+import { showEndurance, vShownEndurance } from './enduranceResults'
 import { whatIs } from './ownExercises'
 import { lineOf } from './recordings'
 import { isInSpan, type StepSpan } from './steps'
@@ -45,6 +46,10 @@ export const vShownTraining = v.object({
   /** On the training itself, not on its exercises. */
   hasComments: v.boolean(),
   exercises: v.array(vExercise),
+  /** Missing on strength trainings. */
+  kind: v.optional(v.literal('endurance')),
+  /** Missing without any; in a strength training it comes after the exercises. */
+  endurance: v.optional(vShownEndurance),
 })
 
 /**
@@ -58,15 +63,18 @@ export async function showTrainings(
     clientId?: Id<'users'>
     coachId: Id<'users'> | undefined
     completions?: Doc<'completions'>[]
+    /** The step shown, for what was done of the endurance in it. */
+    step?: string
     /** The span of the step shown; without one, nothing is done. */
     span?: StepSpan | null
     /** The lines of exercises with new recordings, for the coach. */
     newRecordings?: Set<Id<'exercises'>>
   },
 ) {
-  const { clientId, coachId, completions = [], span = null, newRecordings } = about
+  const { clientId, coachId, completions = [], step, span = null, newRecordings } = about
   return await Promise.all(
-    trainings.map(async ({ _id, name, color }) => {
+    trainings.map(async (training) => {
+      const { _id, name, color, kind } = training
       const decided = completions.find(({ trainingId }) => trainingId === _id)
       return {
         id: _id,
@@ -74,6 +82,8 @@ export async function showTrainings(
         color,
         decision: decided ? { isSkipped: decided.isSkipped ?? false, date: decided.date } : null,
         hasComments: await hasComments(ctx, _id),
+        kind,
+        endurance: await showEndurance(ctx, training, { clientId, step }),
         exercises: await Promise.all(
           (await activeExercises(ctx, _id)).map(async (exercise) => {
             const { sets, measure, target, weight, rir, note } = exercise

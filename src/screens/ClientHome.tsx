@@ -19,6 +19,7 @@ import { Plan } from './client/Plan'
 import { LastVisit } from './client/Visits'
 import { WeightWayIn } from './client/WeightWayIn'
 import { ReviewToast } from './ReviewToast'
+import { UnfinishedTimers } from './UnfinishedTimers'
 import { WeekAndBody } from './WeekAndBody'
 
 /** Where a client lands: their trainings, or how to get them. */
@@ -47,6 +48,7 @@ export function ClientHome({ id, firstName }: { id: Id<'users'>; firstName: stri
               {yourCoach}
             </section>
           )}
+          <UnfinishedTimers client={page} />
           <ReviewToast />
         </div>
         {coach && <WeekAndBody clientId={id} hasCoach />}
@@ -84,6 +86,7 @@ export function ClientHome({ id, firstName }: { id: Id<'users'>; firstName: stri
         {page && page.current === null && (
           <p className="slab bg-card-b p-6 text-lg md:p-8 md:text-2xl">{t(coach ? 'home.cycleOver' : 'home.cycleOverNoCoach')}</p>
         )}
+        {page && <UnfinishedTimers client={page} />}
         <ReviewToast />
         {page && <Plan client={page} onShow={setStep} />}
       </div>

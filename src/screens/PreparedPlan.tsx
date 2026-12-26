@@ -13,12 +13,14 @@ import { Sheet } from '../components/Sheet'
 import { Page } from '../components/Page'
 import { Title } from '../components/Title'
 import { today } from '../lib/dates'
-import { clientPath, goBack, goTo, PLANS } from '../lib/path'
+import { clientPath, enduranceStart, goBack, goTo, openedEndurance, planPath, PLANS, usePath } from '../lib/path'
 import { hasTrainings, planPrepared, type PreparedPlan as Prepared } from '../lib/plan'
+import { hasWork } from '../lib/progress'
 import { useKept } from '../lib/useKept'
 import { usePrepare } from '../lib/usePrepare'
 import { useSaving } from '../lib/useSaving'
 import { TrainingList } from './client/TrainingList'
+import { EnduranceScreen } from './endurance/EnduranceScreen'
 import { NameSheet } from './NameSheet'
 import { BAR_BUTTON } from '../components/classes'
 
@@ -28,7 +30,8 @@ import { BAR_BUTTON } from '../components/classes'
  */
 export function PreparedPlan({ id }: { id: string }) {
   const { t } = useTranslation()
-  const [step, setStep] = useState<string>()
+  const endurance = openedEndurance(usePath())
+  const [step, setStep] = useState(() => (endurance ? enduranceStart().step : undefined))
   const plan = useKept(useQuery(api.programs.prepared, { id, step }))
   const [isLeaving, setIsLeaving] = useState(false)
 
@@ -43,6 +46,10 @@ export function PreparedPlan({ id }: { id: string }) {
         </Button>
       </main>
     )
+  }
+  if (endurance) {
+    const who = plan.client ? (plan.client.name ?? t('home.noName')) : (plan.name ?? t('home.noName'))
+    return <EnduranceScreen plan={planPrepared(plan)} who={who} home={planPath(id)} opened={endurance} />
   }
   return <Preparing plan={plan} onShow={setStep} onLeave={setIsLeaving} />
 }
@@ -150,7 +157,7 @@ function Confirm({
   })
   // Only one week of a periodized plan is here, and it may be an empty one.
   const isEmpty =
-    cycle.kind === 'periodized' ? !hasTrainings(plan) : trainings.every(({ exercises }) => exercises.length === 0)
+    cycle.kind === 'periodized' ? !hasTrainings(plan) : !trainings.some(hasWork)
   const isDisabled = isEmpty || saving === 'saving'
 
   // In the bar: the hint and a failure take its whole width, the buttons share a row on a phone.

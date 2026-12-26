@@ -7,6 +7,7 @@ import { arrangedClients } from './model/coachings'
 import { MAX_COMMENTS_SHOWN, newComments } from './model/comments'
 import { mesocycleOf, stepsOf } from './model/cycles'
 import { addDays, checkDate } from './model/dates'
+import { doneInStep, showDone, vShownDone } from './model/enduranceResults'
 import { bodyPartsOf, ownFinder, whatIs } from './model/ownExercises'
 import { showChange, untoldChanges, vPlanChange } from './model/planChanges'
 import { activeProgram, unreviewedSteps } from './model/programs'
@@ -67,6 +68,29 @@ async function mesocycleStart(ctx: QueryCtx, program: Doc<'programs'>, reviewed?
   return last ? addDays(last.finishedOn, 1) : null
 }
 
+/** What was decided about the trainings of a finished step. */
+const completionsOf = (ctx: QueryCtx, { programId, step }: Doc<'finishedSteps'>) =>
+  ctx.db
+    .query('completions')
+    .withIndex('by_programId_and_step', (q) => q.eq('programId', programId).eq('step', step))
+    .take(50)
+
+/** The endurance done in the completed trainings of a finished step. */
+async function enduranceOf(ctx: QueryCtx, finished: Doc<'finishedSteps'>) {
+  const { programId, step } = finished
+  const isFollowed = (await ctx.db.get('programs', programId))?.state === 'active'
+  const lines = await Promise.all(
+    (await completionsOf(ctx, finished)).map(async ({ trainingId, isSkipped }) => {
+      const done = isSkipped ? null : await doneInStep(ctx, trainingId, step)
+      const training = done && (await ctx.db.get('trainings', trainingId))
+      if (!training) return null
+      const isInPlan = isFollowed && training.endedAt === undefined
+      return { trainingId, step, name: training.name, isInPlan, done: showDone(done) }
+    }),
+  )
+  return lines.filter((line) => line !== null)
+}
+
 /** What a coach reviews: the steps waiting, oldest first, and what they changed since the last review. */
 export const pending = query({
   args: { clientId: v.string() },
@@ -81,6 +105,17 @@ export const pending = query({
           place: vPlace,
           finishedOn: v.string(),
           trainings: v.array(v.object({ name: v.string(), date: v.string(), isSkipped: v.boolean() })),
+        }),
+      ),
+      /** The endurance done in the oldest step, a whole training or the section of one, in the order it was completed. */
+      endurance: v.array(
+        v.object({
+          trainingId: v.id('trainings'),
+          step: v.string(),
+          name: v.string(),
+          /** Whether it is still in the plan the client follows, where its screen is. */
+          isInPlan: v.boolean(),
+          done: vShownDone,
         }),
       ),
       changes: v.array(vPlanChange),
@@ -103,10 +138,7 @@ export const pending = query({
       name: client.name ?? null,
       steps: await Promise.all(
         steps.map(async (finished) => {
-          const completions = await ctx.db
-            .query('completions')
-            .withIndex('by_programId_and_step', (q) => q.eq('programId', finished.programId).eq('step', finished.step))
-            .take(50)
+          const completions = await completionsOf(ctx, finished)
           return {
             id: finished._id,
             place: await placeOf(ctx, finished),
@@ -121,6 +153,7 @@ export const pending = query({
           }
         }),
       ),
+      endurance: steps[0] ? await enduranceOf(ctx, steps[0]) : [],
       changes: (await untoldChanges(ctx, client._id)).map(showChange),
       cycleFrom: (program && (await mesocycleStart(ctx, program, steps[0]))) ?? startedOn,
       programFrom: program?.seriesStartedOn ?? startedOn,
@@ -140,6 +173,8 @@ export const progress = query({
       completed: v.number(),
       skipped: v.number(),
       sets: v.number(),
+      /** Whether there is any endurance, which isn't among the exercises. */
+      hasEndurance: v.boolean(),
       bodyParts: v.array(v.object({ part: vBodyPart, sets: v.number() })),
       exercises: v.array(
         v.object({
@@ -169,6 +204,11 @@ export const progress = query({
       .order('desc')
       .take(MAX_RESULTS)
 
+    const endurance = await ctx.db
+      .query('enduranceResults')
+      .withIndex('by_clientId_and_date', (q) => q.eq('clientId', client._id).gte('date', from))
+      .first()
+
     const results = new Map<Id<'exercises'>, Doc<'results'>[]>()
     for (const result of newest.reverse()) {
       const same = results.get(result.exerciseId)
@@ -196,6 +236,7 @@ export const progress = query({
       completed: completions.length - skipped,
       skipped,
       sets: newest.reduce((sum, result) => sum + result.sets.length, 0),
+      hasEndurance: endurance !== null,
       bodyParts: countSets(work),
       exercises: [...exercises.values()].map(({ results, ...exercise }) => ({
         ...exercise,

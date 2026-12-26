@@ -87,6 +87,7 @@ const CLIENT_PAGES = {
   visits: 'about',
   body: 'about',
   measurements: 'about',
+  endurance: 'plan',
 } as const satisfies Record<string, 'about' | 'plan' | 'comments'>
 export type ClientPageName = keyof typeof CLIENT_PAGES
 export type ClientPart = (typeof CLIENT_PAGES)[ClientPageName]
@@ -130,13 +131,54 @@ export const partOf = (page: ClientPageName): ClientPart => CLIENT_PAGES[page]
 export const planPath = (id: string) => `${PLANS}/${id}`
 
 /** The prepared plan an address shows; null on any other screen. */
-export const planId = (path: string) => (path.startsWith(`${PLANS}/`) && path.slice(PLANS.length + 1)) || null
+export const planId = (path: string) => (path.startsWith(`${PLANS}/`) && path.slice(PLANS.length + 1).split('/')[0]) || null
+
+/** What a new endurance training starts with, and the step of the plan it is in. */
+export type EnduranceStart = { step?: string; name?: string; isCopy?: boolean }
+
+/**
+ * Where the coach plans endurance in a plan, a client's or a prepared one: a new training, or the
+ * endurance of the given one. With `isDone`, how that went.
+ */
+export function endurancePath(
+  of: { clientId: string } | { programId: string },
+  { step, name, isCopy }: EnduranceStart,
+  training?: { id: string; isDone?: boolean },
+): string {
+  const plan = 'clientId' in of ? clientPath(of.clientId, 'endurance') : `${planPath(of.programId)}/endurance`
+  const asked = new URLSearchParams({ ...(step && { step }), ...(name && { name }), ...(isCopy && { copy: '1' }) })
+  return `${[plan, ...(training ? [training.id] : []), ...(training?.isDone ? ['done'] : [])].join('/')}?${asked}`
+}
+
+/** What an address made by `endurancePath` is about; null on any other screen. */
+export function openedEndurance(path: string): { trainingId: string | null; isDone: boolean } | null {
+  const found = /^\/(?:clients|plans)\/[^/]+\/endurance(?:\/([^/]+)(\/done)?)?\/?$/.exec(path)
+  return found && { trainingId: found[1] ?? null, isDone: !!found[2] }
+}
+
+/** The rest of that address, which `usePath` leaves out. */
+export function enduranceStart(search = window.location.search): EnduranceStart {
+  const asked = new URLSearchParams(search)
+  return { step: asked.get('step') ?? undefined, name: asked.get('name') ?? undefined, isCopy: asked.has('copy') }
+}
 
 /** One of the client's own trainings, card by card. */
 export const trainingPath = (id: string) => `${TRAINING}${id}`
 
+/** How the endurance of one of them went, in a step of the plan. */
+export const trainingDonePath = (id: string, step: string) => `${trainingPath(id)}/done?${new URLSearchParams({ step })}`
+
 /** The training whose cards an address shows; null on any other screen. */
-export const trainingId = (path: string) => (path.startsWith(TRAINING) && path.slice(TRAINING.length)) || null
+export const trainingId = (path: string) => (path.startsWith(TRAINING) && path.slice(TRAINING.length).split('/')[0]) || null
+
+/** The live timer of its endurance. */
+export const timerPath = (id: string) => `${trainingPath(id)}/timer`
+
+/** Whether that address is of the timer. */
+export const showsTimer = (path: string) => path.startsWith(TRAINING) && path.endsWith('/timer')
+
+/** Whether that address is of how it went. */
+export const showsTrainingDone = (path: string) => path.startsWith(TRAINING) && path.endsWith('/done')
 
 /** The link a coach shares, also as a QR code. */
 export const invitationLink = (code: string) => `${window.location.origin}${JOIN}${code}`
