@@ -75,6 +75,8 @@ export const MEASUREMENTS = '/measurements'
 export const TESTS = '/tests'
 /** The timer of a test, below the address of someone's tests. */
 export const testTimerPath = (tests: string, test: string) => `${tests}/${test}/timer`
+/** The coach's form for a test of their own, below the address of a client's tests. */
+export const newTestPath = (tests: string) => `${tests}/new`
 /** The test whose timer an address below someone's tests opens; null on any other screen. */
 export const timedTest = (path: string): string | null => /\/tests\/([^/]+)\/timer$/.exec(path)?.[1] ?? null
 /** After the address of a body map, the client's own or for their coach: its points instead of the sets. */

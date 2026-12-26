@@ -20,7 +20,7 @@ import { leftOf, settle, type Run } from '../../lib/enduranceTimer'
 import { clientPath, goBack, goTo, TESTS, testTimerPath, timedTest, usePath } from '../../lib/path'
 import { TEST_ICONS } from '../../lib/quantityIcons'
 import { testRunId } from '../../lib/testRuns'
-import { builtInTests, changeText, quantityName, resultFacts, type Test } from '../../lib/tests'
+import { builtInTests, changeText, quantityName, resultFacts, type BuiltInTest, type Test } from '../../lib/tests'
 import { useRun, useRuns } from '../../lib/useRun'
 import { useToday } from '../../lib/useToday'
 import { ClientHeader } from '../client/ClientHeader'
@@ -231,7 +231,7 @@ function TestCard({
 }
 
 /** The pulse and the pace or speed of each level, as its latest test measured them. A level without one is left out. */
-function Levels({ tests, latest, viewer }: { tests: Test[]; latest: Latest[]; viewer: Role }) {
+function Levels({ tests, latest, viewer }: { tests: BuiltInTest[]; latest: Latest[]; viewer: Role }) {
   const { t } = useTranslation()
   const language = currentLanguage()
   const known = tests.flatMap((test) => {

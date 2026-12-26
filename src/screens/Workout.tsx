@@ -4,13 +4,12 @@ import { useCallback, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Id } from '../../convex/_generated/dataModel'
 import { api } from '../../convex/_generated/api'
-import { MAX_AMOUNT, MAX_KG } from '../../convex/model/trainings'
 import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
 import { EffortRating } from '../components/EffortRating'
 import { Peek } from '../components/Peek'
 import { ProgressBar } from '../components/ProgressBar'
-import { Ruler, type Scale } from '../components/Ruler'
+import { Ruler } from '../components/Ruler'
 import { QuestionMark } from '../components/QuestionMark'
 import { Sheet } from '../components/Sheet'
 import { Warning } from '../components/Warning'
@@ -20,6 +19,7 @@ import { currentLanguage } from '../i18n'
 import { today, weekStart } from '../lib/dates'
 import { startRun } from '../lib/enduranceTimer'
 import { formatRatings, useEffortScale } from '../lib/effort'
+import { KG, REPS, SECONDS } from '../lib/workoutScales'
 import { enduranceStart, goBack, goTo, HOME, showsTimer, showsTrainingDone, timerPath, usePath } from '../lib/path'
 import {
   aimOf,
@@ -221,14 +221,6 @@ function startOf(exercise: Exercise, set: TrainingSet | undefined, latest: Resul
     kg: startFrom(weights, last && (isFull || !weights) ? kgOf(last) : undefined),
   }
 }
-
-/**
- * How the rulers are marked. Reps are far apart with a number each, as few sets go past 14; weights
- * go to half a kilo, and a minus is for assisted sets.
- */
-const REPS: Scale = { step: 1, gap: 30, labelEvery: 1, longEvery: 5, min: 1, max: MAX_AMOUNT }
-const SECONDS: Scale = { step: 5, gap: 12, labelEvery: 30, longEvery: 30, midEvery: 15, min: 5, max: MAX_AMOUNT }
-const KG: Scale = { step: 0.5, gap: 12, labelEvery: 10, longEvery: 10, midEvery: 5, min: -MAX_KG, max: MAX_KG }
 
 /** How many cards come before the summary: the exercises, and the endurance after them. */
 const cardsOf = ({ exercises, endurance }: Training) => exercises.length + (endurance ? 1 : 0)
