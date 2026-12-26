@@ -18,8 +18,9 @@ import { Message } from '../components/Message'
 import { Title } from '../components/Title'
 import { currentLanguage } from '../i18n'
 import { today, weekStart } from '../lib/dates'
+import { startRun } from '../lib/enduranceTimer'
 import { formatRatings, useEffortScale } from '../lib/effort'
-import { enduranceStart, goBack, goTo, HOME, showsTrainingDone, usePath } from '../lib/path'
+import { enduranceStart, goBack, goTo, HOME, showsTimer, showsTrainingDone, timerPath, usePath } from '../lib/path'
 import {
   aimOf,
   formatSets,
@@ -35,6 +36,7 @@ import { TRAINING_COLORS, TRAINING_TINTS } from '../lib/trainingColors'
 import { QUANTITY_ICONS } from '../lib/quantityIcons'
 import { useFit } from '../lib/useFit'
 import { useGuide } from '../lib/useGuide'
+import { useRun } from '../lib/useRun'
 import { useSaving } from '../lib/useSaving'
 import { aimRange, isOutside, startFrom, weightRange } from '../lib/targets'
 import { Comments } from './client/Comments'
@@ -43,8 +45,9 @@ import { Guide } from './client/Guide'
 import { RecordingsSheet } from './client/RecordingsSheet'
 import { WeekMap } from './client/WeekMap'
 import { ResultScreen } from './endurance/ResultScreen'
-import { RunScreen } from './endurance/RunScreen'
+import { RunScreen, type Timer } from './endurance/RunScreen'
 import { SectionCard } from './endurance/SectionCard'
+import { TimerScreen } from './endurance/TimerScreen'
 import { ActionBar } from '../components/ActionBar'
 import { BAR_BUTTON } from '../components/classes'
 
@@ -55,13 +58,31 @@ const CARD_BUTTON = `flex size-11 flex-none cursor-pointer items-center justify-
 /** A client doing one of their trainings, card by card. */
 export function Workout({ id, clientId }: { id: string; clientId: Id<'users'> }) {
   const { t } = useTranslation()
-  const isAboutDone = showsTrainingDone(usePath())
+  const path = usePath()
+  const isAboutDone = showsTrainingDone(path)
   // How it went may be asked of a step before, which the address says then.
   const step = isAboutDone ? enduranceStart().step : undefined
   const page = useQuery(api.trainings.ofClient, { clientId, weekStart: weekStart(today()), step })
-  if (page === undefined) return <Message>{t('backend.connecting')}</Message>
+  const { run, start, change, discard } = useRun(clientId, id)
   const training = page?.trainings.find((each) => each.id === id)
-  if (!page || !training || !hasWork(training)) {
+  const isThere = !!training && hasWork(training)
+  // The timer goes by what is kept on the device: it needs no connection, and it is there to be
+  // finished also when the coach has taken the training out meanwhile.
+  if (run && (showsTimer(path) || (page !== undefined && !isThere && !isAboutDone))) {
+    return (
+      <TimerScreen
+        id={id as Id<'trainings'>}
+        run={run}
+        change={change}
+        discard={discard}
+        last={training?.endurance?.last ?? null}
+        paces={page?.paces}
+        isThere={page === undefined || isThere}
+      />
+    )
+  }
+  if (page === undefined) return <Message>{t('backend.connecting')}</Message>
+  if (!page || !training || !isThere) {
     return (
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-4 p-6 text-lg md:max-w-xl md:text-2xl">
         <p>{t('workout.notFound')}</p>
@@ -76,10 +97,25 @@ export function Workout({ id, clientId }: { id: string; clientId: Id<'users'> })
   if (isAboutDone || (isEndurance && endurance?.done && decision?.isSkipped === false)) {
     return <ResultScreen training={training} step={page.shown} paces={page.paces} viewer="client" home={HOME} />
   }
-  if (isEndurance && endurance) return <RunScreen training={training} endurance={endurance} step={page.current} paces={page.paces} />
   // A completed training opens on the day it was done, for its sets to be corrected.
-  const day = training.decision && !training.decision.isSkipped ? training.decision.date : today()
-  return <Deck page={page} training={training} day={day} />
+  const day = decision && !decision.isSkipped ? decision.date : today()
+  const { current: here } = page
+  const timer: Timer = {
+    isOn: run !== null,
+    onOpen: () => {
+      if (!run) {
+        if (!endurance || here === null) return
+        const about = { planned: endurance.parts, step: here, date: day, name: training.name, isSection: !isEndurance }
+        start(startRun(about, Date.now()))
+      }
+      goTo(timerPath(id))
+    },
+    onDiscard: () => discard(),
+  }
+  if (isEndurance && endurance) {
+    return <RunScreen training={training} endurance={endurance} step={here} paces={page.paces} timer={timer} />
+  }
+  return <Deck page={page} training={training} day={day} timer={timer} />
 }
 
 /** What to do now, an icon for the sets and one for the weight, and below it what was done the round before. */
@@ -166,7 +202,7 @@ const doneCards = ({ exercises, endurance }: Training, day: string) =>
   exercises.filter((each) => isDone(each, day)).length + (endurance?.done ? 1 : 0)
 
 /** The training as a deck: a card for each exercise and one for the endurance, then the summary. */
-function Deck({ page, training, day }: { page: ClientPage; training: Training; day: string }) {
+function Deck({ page, training, day, timer }: { page: ClientPage; training: Training; day: string; timer: Timer }) {
   const { t } = useTranslation()
   const { exercises, endurance, name, color } = training
   const all = cardsOf(training)
@@ -226,6 +262,7 @@ function Deck({ page, training, day }: { page: ClientPage; training: Training; d
               day={day}
               step={page.current}
               paces={page.paces}
+              timer={timer}
               onBack={index > 0 ? () => setChosen(index - 1) : undefined}
               onNext={() => setChosen(all)}
             />

@@ -15,8 +15,12 @@ import { useFit } from '../../lib/useFit'
 import { useSaving } from '../../lib/useSaving'
 import { useWhileHere } from '../../lib/useWhileHere'
 import { Totals } from './DoneNumbers'
+import { DiscardTimer } from './DiscardTimer'
 import { DoneRulers, type Numbers } from './DoneRulers'
 import { PlannedFacts } from './EnduranceBox'
+import type { Timer } from './RunScreen'
+
+const TIMER_BUTTON = 'short:min-h-12 tight:max-md:min-h-10 max-md:px-4!'
 
 /** The endurance at the end of a strength training: its last card, after the exercises. */
 export function SectionCard({
@@ -25,6 +29,7 @@ export function SectionCard({
   day,
   step,
   paces,
+  timer,
   onBack,
   onNext,
 }: {
@@ -34,6 +39,7 @@ export function SectionCard({
   day: string
   step: string | null
   paces: Paces | undefined
+  timer: Timer
   /** To the exercise before; none without any. */
   onBack?: () => void
   onNext: () => void
@@ -55,25 +61,34 @@ export function SectionCard({
       <div ref={box} className="flex min-h-0 flex-1 flex-col motion-safe:animate-card">
         <article
           ref={card}
-          className={`relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto slab p-4 md:gap-6 md:p-8 short:gap-3 short:p-3 short:md:gap-4 short:md:p-6 tight:max-md:gap-1.5 tight:max-md:p-2.5 ${TRAINING_COLORS[color]}`}
+          className={`relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto slab p-4 md:gap-6 md:p-8 short:gap-2 short:p-3 short:md:gap-4 short:md:p-6 tight:max-md:gap-1 tight:max-md:px-2.5 tight:max-md:py-1.5 ${TRAINING_COLORS[color]}`}
         >
           <h2 className="flex flex-none items-center gap-3 text-2xl font-extrabold md:text-4xl short:md:text-3xl tight:max-md:text-xl">
             <Runner className="size-8 flex-none md:size-10 tight:max-md:size-6" />
             {t('endurance.short')}
           </h2>
-          <p className="flex flex-none flex-wrap items-center gap-x-4 gap-y-1 text-lg font-bold md:text-2xl tight:max-md:text-base">
+          <p className="flex flex-none flex-wrap items-center gap-x-4 gap-y-1 text-lg font-bold md:text-2xl tight:max-md:gap-y-0 tight:max-md:text-base">
             <PlannedFacts parts={parts} hasLevel />
           </p>
-          <EffortBlocks parts={parts} className="h-10 flex-none tight:h-6" />
+          <EffortBlocks parts={parts} className="h-10 flex-none short:max-md:h-7 tight:max-md:h-3" />
+          {(timer.isOn || (!done && step !== null)) && (
+            <div className="flex flex-none flex-wrap gap-3 max-md:*:flex-1">
+              <Button look="action" className={TIMER_BUTTON} onClick={timer.onOpen}>
+                {t(timer.isOn ? 'endurance.toTimer' : 'endurance.startTimer')}
+              </Button>
+              {timer.isOn && <DiscardTimer className={TIMER_BUTTON} onDiscard={timer.onDiscard} />}
+            </div>
+          )}
           {isTimed ? (
             <Totals done={done} />
           ) : (
-            step !== null && (
-              <div role="group" aria-label={t('endurance.howDidItGo')} className="flex flex-col gap-2 md:gap-4 tight:max-md:gap-1">
+            step !== null &&
+            !timer.isOn && (
+              <div role="group" aria-label={t('endurance.howDidItGo')} className="flex flex-col gap-2 md:gap-4 short:max-md:gap-0 tight:max-md:gap-0">
                 <p aria-hidden className="font-semibold md:text-lg tight:max-md:text-sm">
                   {t('endurance.howDidItGo')}
                 </p>
-                <div className="grid gap-4 md:grid-cols-3 md:gap-8 short:gap-2 tight:max-md:gap-1">
+                <div className="grid gap-4 md:grid-cols-3 md:gap-8 short:gap-1 tight:max-md:gap-0">
                   <DoneRulers
                     planned={parts}
                     start={done ?? {}}
@@ -103,9 +118,11 @@ export function SectionCard({
             <Button look="quiet" className="flex-none max-md:px-4!" onClick={onNext}>
               {t('workout.skip')}
             </Button>
-            <Button look="action" className="flex-1 max-md:px-4!" disabled={state === 'saving'} onClick={() => void save(step)}>
-              {t('endurance.done')}
-            </Button>
+            {!timer.isOn && (
+              <Button look="action" className="flex-1 max-md:px-4!" disabled={state === 'saving'} onClick={() => void save(step)}>
+                {t('endurance.done')}
+              </Button>
+            )}
           </>
         )}
       </div>

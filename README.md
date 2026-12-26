@@ -70,6 +70,10 @@ A page opened from About gets an address below the client's too: add it to `CLIE
 
 A client sees the same trainings on their start screen, without the buttons that change the plan. Starting one opens it card by card, at `/trainings/<id>`: every set is saved as soon as it is entered, so a training can be left and picked up again the same day.
 
+**Endurance** is a training of its own, or a section at the end of a strength training. The coach plans its parts at `/clients/<id>/endurance`, and in a prepared plan at `/plans/<id>/endurance`. The client marks it as done with one tap, with the distance, time and pulse if they like, or goes part by part with a **live timer**, at `/trainings/<id>/timer`. How it went is at `/trainings/<id>/done` for the client, who can correct it, and after the coach's address for the coach.
+
+The timer (`src/lib/enduranceTimer.ts`) keeps only the moments when something happened, on the device, for each user and training. So it is right after any time in the background, it goes on without a connection, and it isn't on another device. Everything is sent at the end, and stays on the device until it is saved.
+
 A client can send their coach **recordings** of an exercise: videos of any length, up to 50 MB each, with a question. The camera button on the exercise's card opens them, with the coach's answers; so does "Recordings" in the exercise's details. The upload goes on when that is closed (`src/lib/uploads.ts`), and a button in the header leads back to it. The app doesn't reload to a newer version until it is done. Each recording is deleted 30 days after it was sent. Both sides see that date. The coach plays and answers them in the exercise's details, where the client's card and the exercise in the plan lead while there are new ones, at `/clients/<id>/plan/<exercise>`.
 
 Clients also fill in a **weekly report**, at `/report`: how they felt, recovered, slept and ate. A week goes from Monday to Sunday, and its report is open from that Sunday to the end of Wednesday, where the client is. Their earlier reports are at `/report/earlier`.

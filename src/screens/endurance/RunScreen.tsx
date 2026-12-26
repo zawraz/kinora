@@ -14,8 +14,18 @@ import type { Endurance } from '../../lib/endurance'
 import { goTo, HOME } from '../../lib/path'
 import type { ClientPage, Training } from '../../lib/progress'
 import { useSaving } from '../../lib/useSaving'
+import { DiscardTimer } from './DiscardTimer'
 import { DoneRulers, type Numbers } from './DoneRulers'
 import { PlannedCard } from './PlannedCard'
+
+/** The live timer, as the screens that lead to it see it. */
+export type Timer = {
+  /** It was started, and what it has isn't sent yet. */
+  isOn: boolean
+  /** Starts it, or goes back to the one that is on. */
+  onOpen: () => void
+  onDiscard: () => void
+}
 
 /** An endurance training as the client opens it: what is planned, and one tap to say it is done. */
 export function RunScreen({
@@ -23,12 +33,14 @@ export function RunScreen({
   endurance: { parts, last },
   step,
   paces,
+  timer,
 }: {
   training: Training
   endurance: Endurance
   /** The step the client is at; null when their cycle is over. */
   step: string | null
   paces: ClientPage['paces']
+  timer: Timer
 }) {
   const { t } = useTranslation()
   const [numbers, setNumbers] = useState<Numbers>({})
@@ -44,7 +56,7 @@ export function RunScreen({
         <div className="min-w-0 flex-1">
           <PlannedCard parts={parts} paces={paces} />
         </div>
-        {step !== null && (
+        {step !== null && !timer.isOn && (
           <div className="lg:w-88 lg:flex-none">
             <Block title={t('endurance.withoutTimer')}>
               <DoneRulers
@@ -58,16 +70,25 @@ export function RunScreen({
           </div>
         )}
       </div>
-      {step !== null && (
+      {(step !== null || timer.isOn) && (
         <ActionBar label={t('workout.actions')}>
           {state === 'failed' && (
             <div className="basis-full">
               <Alert>{t('client.failed')}</Alert>
             </div>
           )}
-          <Button look="quiet" className={`flex-1 md:flex-none ${BAR_BUTTON}`} disabled={state === 'saving'} onClick={() => void save(step)}>
-            {t('endurance.markDone')}
+          <Button look="action" className={`flex-1 md:flex-none ${BAR_BUTTON}`} onClick={timer.onOpen}>
+            {t(timer.isOn ? 'endurance.toTimer' : 'endurance.startTimer')}
           </Button>
+          {timer.isOn ? (
+            <DiscardTimer className={`flex-1 md:flex-none ${BAR_BUTTON}`} onDiscard={timer.onDiscard} />
+          ) : (
+            step !== null && (
+              <Button look="quiet" className={`flex-1 md:flex-none ${BAR_BUTTON}`} disabled={state === 'saving'} onClick={() => void save(step)}>
+                {t('endurance.markDone')}
+              </Button>
+            )
+          )}
         </ActionBar>
       )}
     </Page>

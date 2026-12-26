@@ -94,7 +94,7 @@ export function PartRulers({
         lastLabel={t('workout.lastTime')}
         isWhole
         isOptional
-        onChange={(meters) => onChange({ meters: meters ?? undefined })}
+        onChange={(meters) => onChange({ meters: meters === null ? undefined : Math.round(meters) })}
       />
       <PulseRuler
         start={start.pulse}
@@ -133,7 +133,7 @@ function PulseRuler({
       lastLabel={t('workout.lastTime')}
       isWhole
       isOptional
-      onChange={(pulse) => onChange(pulse ?? undefined)}
+      onChange={(pulse) => onChange(pulse === null ? undefined : Math.round(pulse))}
     />
   )
 }

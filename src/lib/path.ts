@@ -171,6 +171,12 @@ export const trainingDonePath = (id: string, step: string) => `${trainingPath(id
 /** The training whose cards an address shows; null on any other screen. */
 export const trainingId = (path: string) => (path.startsWith(TRAINING) && path.slice(TRAINING.length).split('/')[0]) || null
 
+/** The live timer of its endurance. */
+export const timerPath = (id: string) => `${trainingPath(id)}/timer`
+
+/** Whether that address is of the timer. */
+export const showsTimer = (path: string) => path.startsWith(TRAINING) && path.endsWith('/timer')
+
 /** Whether that address is of how it went. */
 export const showsTrainingDone = (path: string) => path.startsWith(TRAINING) && path.endsWith('/done')
 
