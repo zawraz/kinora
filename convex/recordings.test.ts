@@ -74,6 +74,7 @@ describe('who gets a recording', () => {
       places: { used: 1, limit: FREE, isFull: false, canUpgrade: false },
       elsewhere: [],
       isGone: false,
+      isInPlan: true,
     })
     const [mine] = (await read())!.recordings
     expect(mine!.until - mine!.at).toBe(30 * DAY)
@@ -279,7 +280,8 @@ describe('a plan that changes while a recording is on its way', () => {
     expect(await card()).toEqual({ new: 1, newest: { exerciseId: copy, step: null } })
     // One only chosen by then can be sent for as long as there is a copy.
     vi.setSystemTime(START + 5 * DAY)
-    expect(await read(client.as)).toMatchObject({ isGone: false })
+    expect(await read(client.as)).toMatchObject({ isGone: false, isInPlan: false })
+    expect(await read(client.as, copy)).toMatchObject({ isGone: false, isInPlan: true })
     expect(await client.as.mutation(api.recordings.start, { exerciseId })).toContain('http')
   })
 
@@ -293,7 +295,7 @@ describe('a plan that changes while a recording is on its way', () => {
     expect(await attach(storageId)).toHaveProperty('id')
     expect(await rows()).toMatchObject([{ exerciseId, lineId: exerciseId }])
     expect(await read(client.as, await inPlan(all))).toMatchObject({ recordings: [], elsewhere: [{ exercise: { name: 'RDL' } }] })
-    expect(await read()).toMatchObject({ isGone: false })
+    expect(await read()).toMatchObject({ isGone: false, isInPlan: false })
     expect(await client.as.mutation(api.recordings.start, { exerciseId })).toContain('http')
     vi.setSystemTime(START + DAY + 1)
     expect(await read()).toMatchObject({ isGone: true })

@@ -27,10 +27,10 @@ const recording = (id: string, daysAgo: number, fields: object = {}) => ({
   id, at: Date.now() - daysAgo * DAY, until: Date.now() + (30 - daysAgo) * DAY,
   seconds: 24, url: `https://files.test/${id}`, isNew: false, question: null, answer: null, ...fields,
 })
-const setPage = (recordings: object[], places: object | null = {}, elsewhere: object[] = [], isGone = false) => {
+const setPage = (recordings: object[], places: object | null = {}, elsewhere: object[] = [], isGone = false, isInPlan = !isGone) => {
   const used = recordings.length + elsewhere.length
   backend.queries['recordings:ofExercise'] = {
-    clientName: 'Marek', recordings, elsewhere, isGone,
+    clientName: 'Marek', recordings, elsewhere, isGone, isInPlan,
     places: places && { used, limit: 5, isFull: used >= 5, canUpgrade: false, ...places },
   }
 }
@@ -257,6 +257,59 @@ describe('sending', () => {
     expect(button(t('recordings.failedOf', { name: 'Przysiad' }))).toBeInTheDocument()
   })
 
+  describe('of an exercise that has left the plan, while it can still be sent', () => {
+    const label = () => t('recordings.failedOf', { name: 'Przysiad' })
+    const leave = () => setPage([], {}, [], false, false)
+
+    it('is reached from the header when it was only chosen, and sent', async () => {
+      const { unmount } = render(sheet())
+      choose(fileOf(17))
+      unmount()
+      const { rerender } = render(<UploadStatus />)
+      expect(screen.queryByRole('button')).not.toBeInTheDocument()
+      leave()
+      rerender(<UploadStatus />)
+      expect(screen.getByRole('status')).toHaveTextContent(label())
+      await userEvent.click(button(label()))
+      // Another one instead stays in reach too.
+      choose(fileOf(18), t('recordings.chooseAnother'))
+      await userEvent.click(button(t('sheet.close')))
+      await userEvent.click(button(label()))
+      await userEvent.click(button(t('client.save')))
+      await FakeRequest.last().answer('s1')
+      expect(calls('recordings:attach')).toEqual([{ exerciseId: ID, storageId: 's1', question: '' }])
+      await userEvent.click(button(t('sheet.close')))
+      expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    })
+
+    it('stays in reach after its upload is cancelled', async () => {
+      const { unmount } = render(sheet())
+      await save()
+      unmount()
+      leave()
+      render(<UploadStatus />)
+      await userEvent.click(button(t('recordings.sendingOf', { name: 'Przysiad' })))
+      await userEvent.click(button(t('client.cancel')))
+      await userEvent.click(button(t('sheet.close')))
+      expect(button(label())).toBeInTheDocument()
+    })
+
+    it('says why and can be given up when it is too late by then', async () => {
+      const { unmount } = render(sheet())
+      choose(fileOf(17))
+      unmount()
+      leave()
+      render(<UploadStatus />)
+      await userEvent.click(button(label()))
+      backend.mutate.mockRejectedValue(new ConvexError({ code: 'EXERCISE_NOT_FOUND' }))
+      await userEvent.click(button(t('client.save')))
+      expect(screen.getByRole('alert')).toHaveTextContent(t('recordings.problems.EXERCISE_GONE'))
+      await userEvent.click(button(t('client.cancel')))
+      await userEvent.click(button(t('sheet.close')))
+      expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    })
+  })
+
   it('goes on after the sheet is closed, and then says when it fails', async () => {
     const { unmount } = render(sheet())
     await save()
@@ -337,6 +390,17 @@ describe('sending', () => {
       await goToAnother('/')
       expect(reload).toHaveBeenCalledOnce()
       await goToAnother('/goals')
+      expect(reload).toHaveBeenCalledOnce()
+    })
+
+    it('stays on a training when the page is hidden, where a set may be half entered', async () => {
+      const close = await sendAll()
+      window.history.replaceState(null, '', '/trainings/t1')
+      close()
+      show('hidden')
+      expect(reload).not.toHaveBeenCalled()
+      show('visible')
+      await goToAnother('/')
       expect(reload).toHaveBeenCalledOnce()
     })
 

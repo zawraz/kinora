@@ -182,7 +182,8 @@ export const SENT_AFTER_MS = 24 * 60 * 60 * 1000
 /**
  * The exercise a new recording by the client is of, given the one they filmed: that one, or its copy
  * when the plan has changed meanwhile. Without a copy it is still that one for `SENT_AFTER_MS`, and then
- * null. Throws when it isn't the client's, with the same error as when there is none.
+ * null. `isInPlan` tells whether the one they filmed can still be opened in the plan. Throws when it isn't
+ * the client's, with the same error as when there is none.
  */
 export async function exerciseToFilm(ctx: QueryCtx, clientId: Id<'users'>, id: Id<'exercises'>) {
   const exercise = await ctx.db.get('exercises', id)
@@ -190,11 +191,13 @@ export async function exerciseToFilm(ctx: QueryCtx, clientId: Id<'users'>, id: I
   if (!exercise || training?.clientId !== clientId) throw new ConvexError({ code: 'EXERCISE_NOT_FOUND' })
   const find = recordingPlaceFinder(ctx, await followedPlan(ctx, clientId))
   const place = await find({ exerciseId: id, lineId: lineOf(exercise) })
-  if (place) return place.exerciseId === id ? exercise : await ctx.db.get('exercises', place.exerciseId)
+  if (place?.exerciseId === id) return { exercise, isInPlan: true }
+  if (place) return { exercise: await ctx.db.get('exercises', place.exerciseId), isInPlan: false }
   const program = training.programId && (await ctx.db.get('programs', training.programId))
   // When it first left: the exercise, its training or the whole plan.
   const leftAt = Math.min(...[exercise, training, program].map((each) => (each && each.endedAt) ?? Infinity))
-  return leftAt !== Infinity && leftAt > Date.now() - SENT_AFTER_MS ? exercise : null
+  const canSend = leftAt !== Infinity && leftAt > Date.now() - SENT_AFTER_MS
+  return { exercise: canSend ? exercise : null, isInPlan: false }
 }
 
 /**

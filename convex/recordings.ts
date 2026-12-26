@@ -77,6 +77,8 @@ export const ofExercise = query({
       ),
       /** Whether the exercise left the plan so long ago that nothing can be sent. Only the client is told. */
       isGone: v.boolean(),
+      /** Whether this very exercise is in the plan the client follows, where it can be opened. False only for the client. */
+      isInPlan: v.boolean(),
       /**
        * The client's recordings of other exercises, only for them: those of exercises that have left the
        * plan, which have no other place, and all once they can't send any, to make room or without a coach.
@@ -102,13 +104,15 @@ export const ofExercise = query({
     const places = await recordingPlaces(ctx, client._id)
     const others = viewer === 'client' ? await otherRecordings(ctx, client._id, lineId, !places || places.isFull) : []
     const coachId = (await activeCoaching(ctx, client._id))?.coachId
+    const filmed = viewer === 'client' ? await exerciseToFilm(ctx, client._id, exerciseId) : null
     return {
       clientName: client.name ?? null,
       recordings: await Promise.all(
         (await recordingsOf(ctx, client._id, lineId)).map((recording) => show(ctx, access, userId, recording)),
       ),
       places: places && { ...places, canUpgrade: viewer === 'coach' && places.canUpgrade },
-      isGone: viewer === 'client' && !(await exerciseToFilm(ctx, client._id, exerciseId)),
+      isGone: filmed?.exercise === null,
+      isInPlan: filmed?.isInPlan ?? true,
       elsewhere: await Promise.all(
         others.map(async (recording) => {
           const about = await ctx.db.get('exercises', recording.exerciseId)
@@ -162,7 +166,7 @@ export const start = mutation({
   handler: async (ctx, { exerciseId }) => {
     const { _id: clientId, role } = await requireUser(ctx)
     if (role !== 'client') throw new ConvexError({ code: 'NOT_ALLOWED' })
-    if (!(await exerciseToFilm(ctx, clientId, exerciseId))) throw new ConvexError({ code: 'EXERCISE_NOT_FOUND' })
+    if (!(await exerciseToFilm(ctx, clientId, exerciseId)).exercise) throw new ConvexError({ code: 'EXERCISE_NOT_FOUND' })
     const places = await recordingPlaces(ctx, clientId)
     if (!places) throw new ConvexError({ code: 'NO_COACH' })
     if (places.isFull) throw new ConvexError({ code: 'PLACES_USED' })
@@ -198,7 +202,7 @@ export const attach = mutation({
     const { _id: clientId, role } = await requireUser(ctx)
     if (role !== 'client') throw new ConvexError({ code: 'NOT_ALLOWED' })
     const text = checkText(question, MAX_COMMENT)
-    const exercise = await exerciseToFilm(ctx, clientId, exerciseId)
+    const { exercise } = await exerciseToFilm(ctx, clientId, exerciseId)
 
     const existing = await recordingWith(ctx, storageId)
     if (existing) {

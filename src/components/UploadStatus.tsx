@@ -3,20 +3,21 @@ import { Video } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
-import { refuseGone, useUploads, type Upload } from '../lib/uploads'
+import { changeUpload, useUploads, type Upload } from '../lib/uploads'
 import { RecordingsSheet } from '../screens/client/RecordingsSheet'
 import { Said } from './Said'
 import { Warning } from './Warning'
 
 /**
  * A client's video that is being sent, didn't get through or was refused, wherever in the app they went
- * meanwhile. Opens it. Nothing when there is none.
+ * meanwhile, and one not sent yet whose exercise has left the plan. Opens it. Nothing when there is none.
  */
 export function UploadStatus() {
   const { t } = useTranslation()
   const me = useQuery(api.users.me)
   const uploads = useUploads().filter(({ clientId }) => clientId === me?.id)
-  const needsClient = ({ state, problem }: Upload) => state === 'failed' || problem !== null
+  const needsClient = ({ state, problem, isOutOfReach }: Upload) =>
+    state === 'failed' || (state === 'draft' && (problem !== null || !!isOutOfReach))
   // What needs the client comes first.
   const shown = uploads.find(needsClient) ?? uploads.find(({ state }) => state === 'sending')
   const [open, setOpen] = useState<Upload | null>(null)
@@ -25,8 +26,8 @@ export function UploadStatus() {
   return (
     <>
       {uploads.map(
-        ({ exerciseId, state, problem }) =>
-          state === 'draft' && !problem && <WhileInPlan key={exerciseId} exerciseId={exerciseId} />,
+        ({ exerciseId, state, isOutOfReach }) =>
+          state === 'draft' && <Reach key={exerciseId} exerciseId={exerciseId} isOutOfReach={isOutOfReach} />,
       )}
       <Said text={hasFailed ? label! : ''} />
       {shown && (
@@ -46,11 +47,11 @@ export function UploadStatus() {
   )
 }
 
-/** Watches the exercise of a video not sent yet: once it leaves the plan, nothing there leads to the video. */
-function WhileInPlan({ exerciseId }: Pick<Upload, 'exerciseId'>) {
-  const isGone = useQuery(api.recordings.ofExercise, { exerciseId })?.isGone
+/** Keeps with a video not sent yet whether its exercise is still in the plan, where the video can be found. */
+function Reach({ exerciseId, isOutOfReach = false }: Pick<Upload, 'exerciseId' | 'isOutOfReach'>) {
+  const isInPlan = useQuery(api.recordings.ofExercise, { exerciseId })?.isInPlan
   useEffect(() => {
-    if (isGone) refuseGone(exerciseId)
-  }, [isGone, exerciseId])
+    if (isInPlan === isOutOfReach) changeUpload(exerciseId, { isOutOfReach: !isInPlan })
+  }, [isInPlan, isOutOfReach, exerciseId])
   return null
 }

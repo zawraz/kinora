@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react'
 import type { api } from '../../convex/_generated/api'
 import type { Id } from '../../convex/_generated/dataModel'
 import { MAX_RECORDING_SIZE } from '../../convex/model/recordings'
-import { onScreenChange } from './path'
+import { onScreenChange, trainingId } from './path'
 
 type Attach = typeof api.recordings.attach
 /** Why a video can't be sent, when trying again won't help. */
@@ -27,6 +27,8 @@ export type Upload = {
   /** The file is there whole, and is only not a recording yet. */
   storageId?: Id<'_storage'>
   problem: UploadProblem | null
+  /** The exercise has left the plan, so that nothing there leads to the video. */
+  isOutOfReach?: boolean
 }
 
 // Outside the components: it can take minutes, and until then the client goes on with the training.
@@ -65,7 +67,7 @@ let stopWaiting = () => {}
  * Runs `next`, a reload to a new version of the app, at once when there is no video to lose. Otherwise
  * after the last one, and not in the middle of something: once the page is hidden or another screen is
  * opened. Never under an open sheet, where something may be half written, and where choosing or filming
- * a video hides the page too.
+ * a video hides the page too, and in a training only with another screen: a set may be half entered.
  */
 export function whenNoUploads(next: () => void) {
   stopWaiting()
@@ -76,7 +78,7 @@ export function whenNoUploads(next: () => void) {
     next()
   }
   const whenHidden = () => {
-    if (document.visibilityState === 'hidden') go()
+    if (document.visibilityState === 'hidden' && trainingId(window.location.pathname) === null) go()
   }
   const stops = [
     subscribe(whenHidden),
@@ -129,11 +131,8 @@ export function chooseVideo(about: Pick<Upload, 'exerciseId' | 'clientId' | 'nam
   set(about.exerciseId, { ...about, question, state: 'draft', sent: 0, problem: null })
 }
 
-export const changeUpload = (exerciseId: string, fields: Partial<Pick<Upload, 'question' | 'seconds'>>) =>
+export const changeUpload = (exerciseId: string, fields: Partial<Pick<Upload, 'question' | 'seconds' | 'isOutOfReach'>>) =>
   change(exerciseId, fields)
-
-/** The exercise has left the plan, so the video can't be sent. */
-export const refuseGone = (exerciseId: string) => change(exerciseId, { problem: 'EXERCISE_GONE' })
 
 /** Forgets the video and the question. */
 export function discardUpload(exerciseId: string) {
