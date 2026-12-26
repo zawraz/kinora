@@ -15,7 +15,7 @@ import { useSaving } from '../../lib/useSaving'
 import { CalendarDays, CircleCheck, CircleSlash } from 'lucide-react'
 import { currentLanguage } from '../../i18n'
 import { formatDay, today } from '../../lib/dates'
-import { endurancePath, goTo, trainingPath } from '../../lib/path'
+import { endurancePath, goTo, trainingDonePath, trainingPath } from '../../lib/path'
 import { Comments } from './Comments'
 import { CycleBar } from './CycleBar'
 import { Deck, type DeckCard } from './Deck'
@@ -79,7 +79,11 @@ export function TrainingList({
       isPrepared={isPrepared(plan)}
       inDeck={!!deck}
       onOpen={setOpen}
-      onEndurance={(isDone) => goTo(endurancePath(plan.of, { step: shown }, { id: training.id, isDone }))}
+      onEndurance={(isDone) => 
+        goTo(
+          viewer === 'client' ? trainingDonePath(training.id, shown) : endurancePath(plan.of, { step: shown }, { id: training.id, isDone }),
+        )
+      }
     />
   )
 

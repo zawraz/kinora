@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next'
-import { effortsOf, type Effort, type Level, type Part, type Paces } from '../../convex/model/endurance'
+import { effortsOf, type Done, type Effort, type EffortDone, type Level, type Part, type Paces } from '../../convex/model/endurance'
 import type { Language } from '../i18n'
 import type { Training } from './progress'
 
@@ -77,6 +77,17 @@ export function restingAt(
   if (about.what === 'seconds') return about.planned
   const meters = about.efforts.reduce((sum, { level, seconds }) => sum + (seconds * 1000) / (about.paces[level] ?? USUAL_PACE), 0)
   return Math.round(meters / about.step) * about.step
+}
+
+/** What was done of the same effort the last time, when that had one at the same place in the same kind of part. */
+export function sameEffort(last: Pick<Done, 'planned' | 'parts'> | null, planned: Part[], place: number): EffortDone | null {
+  const effort = effortsOf(planned)[place]
+  if (!last?.parts || !effort) return null
+  const isLike = (each: Effort) =>
+    each.role === effort.role && each.level === effort.level && each.interval?.number === effort.interval?.number
+  const nth = effortsOf(planned).slice(0, place).filter(isLike).length
+  const places = effortsOf(last.planned).flatMap((each, index) => (isLike(each) ? [index] : []))
+  return last.parts[places[nth] ?? -1] ?? null
 }
 
 /** The hardest level of the main parts: what the training is for. */

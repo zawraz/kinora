@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Part } from '../../convex/model/endurance'
 import { t } from '../test/t'
 import i18n from '../i18n'
-import { amountOf, formatClock, formatDistance, formatPace, formatPulse, formatTime, headlineOf, mainLevel, restingAt, secondsAt } from './endurance'
+import { amountOf, formatClock, formatDistance, formatPace, formatPulse, formatTime, headlineOf, mainLevel, restingAt, sameEffort, secondsAt } from './endurance'
 
 const INTERVALS: Part = { role: 'main', level: 'threshold', seconds: 360, intervals: { count: 5, restSeconds: 120, rest: 'walk' } }
 const PARTS: Part[] = [{ role: 'warmUp', level: 'easy', seconds: 600 }, INTERVALS]
@@ -26,6 +26,19 @@ describe('endurance in words', () => {
     expect(headlineOf([INTERVALS, { role: 'main', level: 'easy', seconds: 1200 }], i18n.getFixedT('en'))).toBe('5 × 6 min at threshold + 20 min easy')
     expect(mainLevel(PARTS)).toBe('threshold')
     expect(secondsAt(PARTS, 'threshold')).toBe(1800)
+  })
+})
+
+describe('the same effort of the last time', () => {
+  it('is the one at the same place of the same kind of part', () => {
+    const parts = [600, 361, 362, 363, 364, 365].map((seconds) => ({ seconds }))
+    const last = { planned: PARTS, parts }
+    expect(sameEffort(last, PARTS, 0)).toEqual({ seconds: 600 })
+    expect(sameEffort(last, [INTERVALS], 1)).toEqual({ seconds: 362 })
+    expect(sameEffort(last, [{ ...INTERVALS, level: 'mas' }], 0)).toBeNull()
+    expect(sameEffort(last, [{ ...INTERVALS, intervals: { count: 8, restSeconds: 60, rest: 'jog' } }], 7)).toBeNull()
+    expect(sameEffort({ planned: PARTS }, PARTS, 0)).toBeNull()
+    expect(sameEffort(null, PARTS, 0)).toBeNull()
   })
 })
 

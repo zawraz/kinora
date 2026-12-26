@@ -165,8 +165,14 @@ export function enduranceStart(search = window.location.search): EnduranceStart 
 /** One of the client's own trainings, card by card. */
 export const trainingPath = (id: string) => `${TRAINING}${id}`
 
+/** How the endurance of one of them went, in a step of the plan. */
+export const trainingDonePath = (id: string, step: string) => `${trainingPath(id)}/done?${new URLSearchParams({ step })}`
+
 /** The training whose cards an address shows; null on any other screen. */
-export const trainingId = (path: string) => (path.startsWith(TRAINING) && path.slice(TRAINING.length)) || null
+export const trainingId = (path: string) => (path.startsWith(TRAINING) && path.slice(TRAINING.length).split('/')[0]) || null
+
+/** Whether that address is of how it went. */
+export const showsTrainingDone = (path: string) => path.startsWith(TRAINING) && path.endsWith('/done')
 
 /** The link a coach shares, also as a QR code. */
 export const invitationLink = (code: string) => `${window.location.origin}${JOIN}${code}`

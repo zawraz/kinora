@@ -1,70 +1,20 @@
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  LEVELS,
-  MAX_INTERVALS,
-  MAX_PART_SECONDS,
-  MAX_PULSE,
-  MAX_REST_SECONDS,
-  MIN_PULSE,
-  type Part,
-} from '../../../convex/model/endurance'
+import { LEVELS, type Part } from '../../../convex/model/endurance'
 import { Alert } from '../../components/Alert'
 import { LevelMark } from '../../components/EnduranceFacts'
 import { Options } from '../../components/Options'
-import { Ruler, type Scale } from '../../components/Ruler'
+import { Ruler } from '../../components/Ruler'
 import { restingAt } from '../../lib/endurance'
+import { COUNT, MINUTES, PULSE, SHORT_MINUTES } from '../../lib/enduranceScales'
 import { isPulseWrong, secondsOf, type PartDraft } from '../../lib/partDrafts'
 import { ENDURANCE_ICONS } from '../../lib/quantityIcons'
-
-const COUNT: Scale = { step: 1, gap: 30, labelEvery: 1, longEvery: 1, min: 1, max: MAX_INTERVALS }
-const MINUTES: Scale = { step: 1, gap: 18, labelEvery: 5, longEvery: 5, min: 0.25, max: MAX_PART_SECONDS / 60 }
-/** For what is only a few minutes long, down to a quarter of one. */
-const SHORT_MINUTES: Scale = { step: 0.5, gap: 26, labelEvery: 1, longEvery: 1, min: 0.25, max: MAX_REST_SECONDS / 60 }
-const PULSE: Scale = { step: 1, gap: 12, labelEvery: 5, longEvery: 5, min: MIN_PULSE, max: MAX_PULSE }
+import { MinutesRuler } from './MinutesRuler'
 
 // How long each kind of part usually is, for the first one.
 const USUAL_SECONDS = { warmUp: 600, steady: 1800, intervals: 360, coolDown: 600 }
 const USUAL_COUNT = 5
 const USUAL_REST = 120
-
-/** A length in minutes on a ruler; whole seconds outside it. */
-function MinutesRuler({
-  name,
-  label,
-  scale,
-  seconds,
-  last,
-  planned,
-  onChange,
-}: {
-  name: string
-  label: string
-  scale: Scale
-  seconds: number | null
-  last: number | undefined
-  /** Where it rests without a last time. */
-  planned: number
-  onChange: (seconds: number | null) => void
-}) {
-  const { t } = useTranslation()
-  const minutes = (each: number) => Number((each / 60).toFixed(2))
-  return (
-    <Ruler
-      name={name}
-      label={label}
-      icon={ENDURANCE_ICONS.time}
-      unit="min"
-      rulerLabel={t('workout.ruler', { what: label })}
-      scale={scale}
-      start={seconds === null ? undefined : minutes(seconds)}
-      rest={minutes(restingAt({ what: 'seconds', last, planned }))}
-      last={last === undefined ? undefined : minutes(last)}
-      lastLabel={t('workout.lastTime')}
-      onChange={(value) => onChange(value === null ? null : Math.round(value * 60))}
-    />
-  )
-}
 
 /** Everything about one part, set with rulers that rest at the last time and mark it. */
 export function PartFields({
@@ -128,7 +78,7 @@ export function PartFields({
             name="count"
             label={t('endurance.quantities.count')}
             icon={ENDURANCE_ICONS.count}
-            unit={t('endurance.times', { count: count ?? last?.intervals?.count ?? USUAL_COUNT })}
+            unit={t('endurance.timesUnit', { count: count ?? last?.intervals?.count ?? USUAL_COUNT })}
             rulerLabel={t('workout.ruler', { what: t('endurance.quantities.count') })}
             scale={COUNT}
             start={count ?? undefined}
@@ -145,7 +95,7 @@ export function PartFields({
           scale={isIntervals ? SHORT_MINUTES : MINUTES}
           seconds={secondsOf(draft)}
           last={last?.seconds}
-          planned={USUAL_SECONDS[shape]}
+          rest={restingAt({ what: 'seconds', last: last?.seconds, planned: USUAL_SECONDS[shape] })}
           onChange={(seconds) => onChange(isIntervals ? { intervalSeconds: seconds } : { steadySeconds: seconds })}
         />
       </div>
@@ -180,7 +130,7 @@ export function PartFields({
               scale={SHORT_MINUTES}
               seconds={restSeconds}
               last={last?.intervals?.restSeconds}
-              planned={USUAL_REST}
+              rest={restingAt({ what: 'seconds', last: last?.intervals?.restSeconds, planned: USUAL_REST })}
               onChange={(restSeconds) => onChange({ restSeconds })}
             />
           </div>

@@ -1,0 +1,172 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { getFunctionName, type FunctionReference } from 'convex/server'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Id } from '../../../convex/_generated/dataModel'
+import { totalsOf, type Part } from '../../../convex/model/endurance'
+import { today } from '../../lib/dates'
+import { t } from '../../test/t'
+import { Workout } from '../Workout'
+
+const backend = vi.hoisted(() => ({ page: undefined as unknown, asked: [] as unknown[], mutate: vi.fn() }))
+vi.mock('convex/react', () => ({
+  useQuery: (query: FunctionReference<'query'>, args: unknown) => {
+    if (getFunctionName(query) !== 'trainings:ofClient') return []
+    backend.asked.push(args)
+    return backend.page
+  },
+  useMutation: (mutation: FunctionReference<'mutation'>) => (args: unknown) =>
+    backend.mutate(getFunctionName(mutation), args),
+}))
+
+const PARTS: Part[] = [
+  { role: 'warmUp', level: 'easy', seconds: 600 },
+  { role: 'main', level: 'threshold', seconds: 360, pulse: { from: 164, to: 170 }, intervals: { count: 2, restSeconds: 120, rest: 'walk' } },
+]
+const EASY: Part[] = [{ role: 'main', level: 'easy', seconds: 1200 }]
+const EXERCISE = { id: 'e1', name: 'Dipy', sets: 1, measure: 'reps', target: '6–8', note: '', bodyParts: [], hasComments: false, results: [], done: { id: 'r1', date: today(), sets: [{ amount: 8, kg: null }] } }
+
+const open = (training: object, fields: object = {}) => {
+  backend.page = {
+    id: 'u2',
+    name: 'Marek',
+    viewer: 'client',
+    cycle: { kind: 'simple', repeats: 2 },
+    steps: [{ key: '1', finishedOn: null, trainings: 1 }],
+    current: '1',
+    shown: '1',
+    week: { sets: 0, bodyParts: [] },
+    paces: {},
+    trainings: [{ id: 't1', name: 'Bieg', color: 'a', hasComments: false, decision: null, exercises: [], ...training }],
+    ...fields,
+  }
+  return render(<Workout id="t1" clientId={'u2' as Id<'users'>} />)
+}
+const run = (endurance: object = {}, fields: object = {}, training: object = {}) =>
+  open({ kind: 'endurance', endurance: { parts: PARTS, done: null, last: null, ...endurance }, ...training }, fields)
+const button = (name: string) => screen.getByRole('button', { name })
+const slider = (what: string) => screen.getByRole('slider', { name: t('workout.ruler', { what }) })
+
+beforeEach(() => {
+  backend.asked = []
+  backend.mutate.mockReset().mockResolvedValue(null)
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  window.history.replaceState(null, '', '/trainings/t1')
+})
+
+describe('an endurance training of the client', () => {
+  it('shows every part, and the pace only when there is one', () => {
+    run({}, { paces: { threshold: 285 } })
+    expect(screen.getByText(t('endurance.minutesInAll', { count: 24 }))).toBeVisible()
+    expect(screen.getByText(/4:45/)).toHaveTextContent('Tempo około 4:45 /km. Potem 2 min marszu.')
+  })
+
+  it('leaves the pace out without a last time', () => {
+    run()
+    expect(screen.queryByText(/Tempo około/)).toBeNull()
+  })
+
+  it('is marked as done with nothing filled in', async () => {
+    run()
+    await userEvent.click(button(t('endurance.markDone')))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('endurance:save', {
+      id: 't1',
+      step: '1',
+      date: today(),
+      done: { planned: PARTS },
+      isComplete: true,
+    })
+    expect(window.location.pathname).toBe('/')
+  })
+
+  it('is marked as done with what was entered', async () => {
+    run({ last: { date: '2026-01-05', planned: PARTS, meters: 4000, seconds: 1500, pulse: 158 } })
+    slider(t('endurance.quantities.distance')).focus()
+    await userEvent.keyboard('{ArrowRight}')
+    slider(t('endurance.totals.pulse')).focus()
+    await userEvent.keyboard('{ArrowRight}')
+    await userEvent.click(button(t('endurance.markDone')))
+    expect(backend.mutate.mock.calls[0][1].done).toEqual({ planned: PARTS, meters: 4100, pulse: 159 })
+  })
+
+  it('stays with what was entered when saving fails', async () => {
+    backend.mutate.mockRejectedValue(new Error('offline'))
+    run()
+    await userEvent.click(button(t('endurance.markDone')))
+    expect(screen.getByRole('alert')).toHaveTextContent(t('client.failed'))
+    expect(button(t('endurance.markDone'))).toBeEnabled()
+  })
+
+  it('can only be looked at when the cycle is over', () => {
+    run({}, { current: null })
+    expect(screen.queryByRole('button', { name: t('endurance.markDone') })).toBeNull()
+  })
+
+  it('shows how it went once completed, and lets a part be corrected', async () => {
+    const parts = [{ seconds: 600 }, { seconds: 360, meters: 1250, pulse: 164, restSeconds: 120 }, null]
+    const done = { date: '2026-01-13', planned: PARTS, parts, ...totalsOf(parts) }
+    run({ done }, {}, { decision: { isSkipped: false, date: '2026-01-13' } })
+    expect(screen.queryByText(t('endurance.withoutTimer'))).toBeNull()
+    const each = screen.getByRole('heading', { name: t('endurance.eachPart') }).closest('section')!
+    expect(within(each).getAllByRole('listitem')).toHaveLength(2)
+    await userEvent.click(within(each).getByRole('button', { name: /Interwał 1/ }))
+    slider(t('endurance.totals.pulse')).focus()
+    await userEvent.keyboard('{ArrowRight}')
+    await userEvent.click(button(t('client.save')))
+    const [name, args] = backend.mutate.mock.calls[0]
+    expect(name).toBe('endurance:save')
+    expect(args).toMatchObject({ step: '1', date: '2026-01-13', isComplete: false })
+    expect(args.done.parts).toEqual([{ seconds: 600 }, { seconds: 360, meters: 1250, pulse: 165, restSeconds: 120 }, null])
+  })
+
+  it('shows how it went in the step the address says', () => {
+    window.history.replaceState(null, '', '/trainings/t1/done?step=1')
+    run()
+    expect(backend.asked[0]).toMatchObject({ step: '1' })
+    expect(screen.getByText(t('endurance.noResult'))).toBeVisible()
+  })
+})
+
+describe('endurance at the end of a strength training', () => {
+  const section = (endurance: object = {}, fields: object = {}) =>
+    open({ exercises: [EXERCISE], endurance: { parts: EASY, done: null, last: null, ...endurance } }, fields)
+
+  it('is the last card, counted like the others', () => {
+    section()
+    expect(screen.getByRole('heading', { level: 2, name: t('endurance.short') })).toBeVisible()
+    expect(screen.getByText(t('workout.exercise', { number: 2, all: 2 }))).toBeInTheDocument()
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1')
+  })
+
+  it('is saved without completing the training, then comes the end', async () => {
+    section()
+    await userEvent.click(button(t('endurance.done')))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('endurance:save', {
+      id: 't1',
+      step: '1',
+      date: today(),
+      done: { planned: EASY },
+      isComplete: false,
+    })
+    expect(button(t('workout.complete'))).toBeVisible()
+  })
+
+  it('can be skipped, and gone back to', async () => {
+    section()
+    await userEvent.click(button(t('workout.skip')))
+    expect(backend.mutate).not.toHaveBeenCalled()
+    await userEvent.click(button(t('workout.previous')))
+    expect(screen.getByRole('heading', { level: 2, name: t('endurance.short') })).toBeVisible()
+  })
+
+  it('opens at the end when everything is done', () => {
+    section({ done: { date: today(), planned: EASY } })
+    expect(button(t('workout.complete'))).toBeVisible()
+  })
+
+  it('is enough for a training without exercises', () => {
+    open({ endurance: { parts: EASY, done: null, last: null } })
+    expect(screen.getByRole('heading', { level: 2, name: t('endurance.short') })).toBeVisible()
+    expect(screen.queryByRole('button', { name: t('workout.previous') })).toBeNull()
+  })
+})
