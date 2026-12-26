@@ -92,6 +92,7 @@ export function Workout({ id, clientId }: { id: string; clientId: Id<'users'> })
         discard={discard}
         last={training?.endurance?.last ?? null}
         paces={page?.paces}
+        tests={page?.tests}
         isThere={isOpen}
         onDiscard={
           isOpen
@@ -118,7 +119,7 @@ export function Workout({ id, clientId }: { id: string; clientId: Id<'users'> })
   const { endurance, decision } = training
   const isEndurance = training.kind === 'endurance'
   if (isAboutDone || (isEndurance && endurance?.done && decision?.isSkipped === false)) {
-    return <ResultScreen training={training} step={page.shown} paces={page.paces} viewer="client" home={HOME} />
+    return <ResultScreen training={training} step={page.shown} paces={page.paces} tests={page.tests} viewer="client" home={HOME} />
   }
   // A completed training opens on the day it was done, for its sets to be corrected.
   const day = decision && !decision.isSkipped ? decision.date : today()
@@ -136,7 +137,7 @@ export function Workout({ id, clientId }: { id: string; clientId: Id<'users'> })
     onDiscard: () => discard(),
   }
   if (isEndurance && endurance) {
-    return <RunScreen training={training} endurance={endurance} step={here} paces={page.paces} timer={timer} onSaved={onSaved} />
+    return <RunScreen training={training} endurance={endurance} step={here} paces={page.paces} tests={page.tests} timer={timer} onSaved={onSaved} />
   }
   return <Deck page={page} training={training} day={day} timer={timer} />
 }
@@ -295,6 +296,7 @@ function Deck({ page, training, day, timer }: { page: ClientPage; training: Trai
               day={day}
               step={page.current}
               paces={page.paces}
+              tests={page.tests}
               timer={timer}
               onBack={index > 0 ? () => setChosen(index - 1) : undefined}
               onNext={() => setChosen(all)}

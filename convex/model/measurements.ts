@@ -1,7 +1,7 @@
 import { v, type Infer } from 'convex/values'
 import type { Id } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
-import { may, trainingClient, type ClientAccess } from './trainings'
+import { may, trainingClient, type ClientAccess, type TrainingAction } from './trainings'
 import { currentUser } from './users'
 
 /*
@@ -50,13 +50,14 @@ export async function addedByFinder(ctx: QueryCtx, { client }: ClientAccess) {
 }
 
 /**
- * The entry, for the client or their current coach to change, whoever entered it. Null for one that
+ * The entry, for whoever may do `action` with it, the client or their current coach, whoever entered it. Null for one that
  * isn't there and for one of someone else, which must look the same.
  */
 export async function measurementToChange<Entry extends { clientId: Id<'users'> }>(
   ctx: QueryCtx,
   entry: Entry | null,
+  action: TrainingAction,
 ): Promise<Entry | null> {
   const access = entry && (await trainingClient(ctx, entry.clientId))
-  return access && may(access.viewer, 'changeMeasurements') ? entry : null
+  return access && may(access.viewer, action) ? entry : null
 }

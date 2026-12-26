@@ -33,6 +33,7 @@ const isEvery = (value: number, every: number | undefined) =>
 export function Ruler({
   name,
   label,
+  isLabelShown = false,
   icon: Icon,
   unit,
   rulerLabel,
@@ -53,6 +54,8 @@ export function Ruler({
   name: string
   /** Said by the icon on the screen, and in words to screen readers. */
   label: string
+  /** In words above the ruler too, where the icon doesn't say it all. */
+  isLabelShown?: boolean
   /** Leave it out where there is nothing to tell apart, as with a single ruler under its title. */
   icon?: ComponentType<{ className?: string }>
   /** Shown after the number, such as "kg". */
@@ -78,7 +81,7 @@ export function Ruler({
   isWhole?: boolean
   /** Whether a form can be sent while it is empty. */
   isOptional?: boolean
-  /** The finest that can be typed, such as 0.1, when that matters; the browser refuses anything between. */
+  /** The finest that can be typed, such as 0.1 or 10, when that matters; the browser refuses anything between. */
   precision?: number
   /** The number after a change, and at the start; null while there is none that will do. */
   onChange?: (value: number | null) => void
@@ -139,13 +142,22 @@ export function Ruler({
 
   return (
     <div className="flex flex-col gap-1.5 tight:max-md:gap-0.5">
+      {isLabelShown && (
+        <label htmlFor={id} className="self-start font-semibold">
+          {label}
+        </label>
+      )}
       {/* The sides are equally wide, so the number stays over the needle. */}
       <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-x-1.5">
         <span className="flex items-center gap-0.5 pb-2 md:pb-3 short:pb-2 tiny:pb-1 tight:pb-0.5">
-          <label htmlFor={id}>
-            {Icon && <Icon className="size-6 flex-none" />}
-            <span className="sr-only">{label}</span>
-          </label>
+          {isLabelShown ? (
+            Icon && <Icon className="size-6 flex-none" />
+          ) : (
+            <label htmlFor={id}>
+              {Icon && <Icon className="size-6 flex-none" />}
+              <span className="sr-only">{label}</span>
+            </label>
+          )}
           {isWarning && (
             <span id={`${id}-outside`} title={outsideLabel}>
               <Warning className="size-6" />
@@ -162,7 +174,7 @@ export function Ruler({
           inputMode={isWhole ? 'numeric' : undefined}
           min={scale.min}
           max={scale.max}
-          step={isWhole ? 1 : (precision ?? 'any')}
+          step={precision ?? (isWhole ? 1 : 'any')}
           required={!isOptional}
           placeholder="–"
           value={text}

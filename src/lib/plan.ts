@@ -10,17 +10,27 @@ export type PreparedPlan = NonNullable<FunctionReturnType<typeof api.programs.pr
 
 /** What the plan's cards need to know, whichever plan it is. */
 export type PlanView = Pick<ClientPage, 'cycle' | 'steps' | 'current' | 'shown' | 'trainings' | 'viewer'> &
-  Partial<Pick<ClientPage, 'paces'>> & { of: PlanOf }
+  Partial<Pick<ClientPage, 'paces' | 'tests'>> & {
+    of: PlanOf
+    /** Whose it is; null for a template. */
+    client: { id: string; name: string | null } | null
+  }
 
-export const planOfClient = (page: ClientPage): PlanView => ({ ...page, of: { clientId: page.id } })
+export const planOfClient = (page: ClientPage): PlanView => ({
+  ...page,
+  of: { clientId: page.id },
+  client: { id: page.id, name: page.name },
+})
 
 /** Nobody has begun a plan that is being prepared, so it has no current step. */
-export const planPrepared = ({ id, cycle, steps, shown, trainings }: PreparedPlan): PlanView => ({
+export const planPrepared = ({ id, client, cycle, steps, shown, trainings, tests }: PreparedPlan): PlanView => ({
   of: { programId: id },
   cycle,
   steps,
   shown,
   trainings,
+  client,
+  tests,
   current: null,
   viewer: 'coach',
 })

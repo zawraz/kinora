@@ -916,6 +916,72 @@ export const en: Messages = {
     noneText: 'No sets for any body part in this time.',
     tooMuch: 'There are too many results in this cycle to count them all.',
   },
+  /** A client's tests: the page, the forms and the timer. */
+  tests: {
+    title: 'Tests',
+    builtIn: {
+      talk: {
+        name: 'Talk test',
+        how: 'Treadmill. Every 4 minutes say the same sentence and speed up by 0.5 km/h, until talking gets slightly hard.',
+        from: 'from the talk test',
+        /** Goes on with the numbers. */
+        hint: 'From {{name}}’s talk test on {{date}}:',
+        hintNoName: 'From the client’s talk test on {{date}}:',
+      },
+      threshold: {
+        name: '30 minutes at threshold',
+        how: 'Track. The fastest steady pace you can hold for 30 minutes.',
+        from: 'from the 30-minute test',
+        /** Goes on with the numbers. */
+        hint: 'From {{name}}’s 30-minute test on {{date}}:',
+        hintNoName: 'From the client’s 30-minute test on {{date}}:',
+      },
+      mas: {
+        name: '5 minutes MAS',
+        how: 'Track. As far as you can in exactly 5 minutes, to the nearest 10 m.',
+        from: 'from the 5-minute test',
+        /** Goes on with the numbers. */
+        hint: 'From {{name}}’s 5-minute test on {{date}}:',
+        hintNoName: 'From the client’s 5-minute test on {{date}}:',
+      },
+    },
+    quantities: { distance: 'Distance', time: 'Time', weight: 'Weight', reps: 'Reps', pulse: 'Pulse', speed: 'Speed', pace: 'Pace' },
+    pulseLast20: 'Pulse, last 20 min',
+    none: 'No results yet',
+    same: 'Same as before',
+    faster: '{{number}} s/km faster',
+    slower: '{{number}} s/km slower',
+    newResult: 'New result',
+    enterResult: 'Enter the result',
+    earlier: 'Earlier results',
+    result: 'Result',
+    replaces: 'This day already has a result: {{result}}. Saving replaces it.',
+    taken: 'This day already has another result: {{result}}. Choose a different day.',
+    saved: 'Saved: {{result}}, {{date}}.',
+    changeTitle: 'Change result',
+    changed: 'Changed meanwhile to {{result}}, {{date}}.',
+    invalid: 'These numbers can’t be right. Check them.',
+    graphOfOne: '{{what}} on {{day}}: {{value}}. One result.',
+    graph: '{{what}} from {{from}} to {{to}}: at first {{first}}, at last {{last}}. Results: {{number}}. Higher on the graph is better.',
+    levels: 'What the tests say about each level',
+    startTimer: 'Start the timer, {{time}}',
+    stop: 'Stop the test',
+    enter: 'enter {{what}}',
+    /** Go on after "enter", as a list. */
+    toEnter: {
+      distance: 'how far you got',
+      time: 'your time',
+      weight: 'the weight',
+      reps: 'your reps',
+      pulse: 'your pulse',
+      speed: 'your speed',
+    },
+    lastTime: '{{result}} last time',
+    timeUp: '{{time}} done',
+    stoppedAfter: 'Stopped after {{time}}',
+    levelsCoach: 'Suggested in endurance trainings.',
+    levelsClient: 'Your endurance trainings go by these.',
+  },
   /** Weight and sizes: the page, and what an entry of either has. */
   measurements: {
     title: 'Weight and sizes',

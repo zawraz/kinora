@@ -2,6 +2,7 @@ import { Pencil } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { effortsOf, paceOf, paceOfDone, type Done } from '../../../convex/model/endurance'
 import { EnduranceFact } from '../../components/EnduranceFacts'
+import { NumberRow, NumberRows } from '../../components/NumberRows'
 import { currentLanguage } from '../../i18n'
 import { formatDistance, formatPace, formatTime, partName } from '../../lib/endurance'
 import { ENDURANCE_ICONS } from '../../lib/quantityIcons'
@@ -25,18 +26,11 @@ export function Totals({ done }: { done: Done }) {
   ].filter(({ value }) => value)
   if (rows.length === 0) return <p className="text-lg">{t('endurance.noNumbers')}</p>
   return (
-    <dl className="flex flex-col gap-2">
-      {rows.map(({ what, label, value }) => {
-        const Icon = ENDURANCE_ICONS[what]
-        return (
-          <div key={what} className="flex min-h-14 items-center gap-3 bg-panel px-4 py-2 max-[24rem]:gap-2 max-[24rem]:px-2.5">
-            <Icon aria-hidden className="size-6 flex-none" />
-            <dt className="min-w-0 flex-1 leading-snug">{label}</dt>
-            <dd className="flex-none text-xl font-extrabold max-[24rem]:text-lg">{value}</dd>
-          </div>
-        )
-      })}
-    </dl>
+    <NumberRows>
+      {rows.map(({ what, label, value }) => (
+        <NumberRow key={what} icon={ENDURANCE_ICONS[what]} label={label} value={value} />
+      ))}
+    </NumberRows>
   )
 }
 

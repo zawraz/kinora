@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from 'convex/react'
 import { ConvexError } from 'convex/values'
 import { ChevronDown, X } from 'lucide-react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import { MAX_PARTS, plannedSeconds, type Part } from '../../../convex/model/endurance'
@@ -19,13 +19,15 @@ import { Page, PageHeader } from '../../components/Page'
 import { Remove } from '../../components/Remove'
 import { amountOf, formatPulse, formatTime, headlineOf, mainLevel, partName, secondsAt } from '../../lib/endurance'
 import { sameLastTime, type PartDraft } from '../../lib/partDrafts'
-import { goBackOr, type EnduranceStart } from '../../lib/path'
+import { goBackOr, keepDraft, type EnduranceStart } from '../../lib/path'
 import { isPrepared, type PlanView } from '../../lib/plan'
 import type { Training } from '../../lib/progress'
+import { useKeptDraft } from '../../lib/useKeptDraft'
 import { usePartDrafts } from '../../lib/usePartDrafts'
 import { useSaving } from '../../lib/useSaving'
 import { useWhileHere } from '../../lib/useWhileHere'
 import { PartFields } from './PartFields'
+import { TestHint } from './TestHint'
 
 type Props = {
   plan: PlanView
@@ -76,8 +78,9 @@ function Form({
   from: NonNullable<Training['id']> | undefined
 }) {
   const { t } = useTranslation()
-  const [name, setName] = useState(initialName)
-  const parts = usePartDrafts(initial)
+  const kept = useKeptDraft<{ name: string; drafts: PartDraft[] }>()
+  const [name, setName] = useState(kept?.name ?? initialName)
+  const parts = usePartDrafts(initial, kept?.drafts)
   const { drafts, filled, main, open } = parts
   const create = useMutation(api.endurance.create)
   const update = useMutation(api.endurance.update)
@@ -92,6 +95,8 @@ function Form({
     (error) => (error instanceof ConvexError && error.data?.code === 'INVALID_PARTS' ? t('endurance.tooLong') : null),
   )
   const place = plan.steps.findIndex(({ key }) => key === plan.shown)
+  // Of what is being set, whether or not the part is complete.
+  const test = <TestHint plan={plan} level={mainLevel(drafts)} onLeave={() => keepDraft({ name, drafts })} />
   const step = t(plan.cycle.kind === 'simple' ? 'cycle.round' : 'cycle.week', { number: place + 1, all: plan.steps.length })
 
   return (
@@ -123,6 +128,7 @@ function Form({
                   key={draft.key}
                   draft={draft}
                   last={sameLastTime(drafts, draft, last)}
+                  tests={plan.tests}
                   isOpen={open === draft.key}
                   isUnfinished={parts.isUnfinished && open === draft.key}
                   takesFocus={parts.takesFocus}
@@ -139,7 +145,7 @@ function Form({
             </ol>
             {drafts.length < MAX_PARTS && <AddPart drafts={drafts} onAdd={parts.add} />}
           </div>
-          {filled.length > 0 && <Overview parts={filled} />}
+          {filled.length > 0 ? <Overview parts={filled}>{test}</Overview> : <div className="slab bg-white p-4 empty:hidden md:p-5 lg:w-88 lg:flex-none">{test}</div>}
         </div>
         <ActionBar label={t('endurance.actions')}>
           {(problem || state === 'failed') && (
@@ -187,6 +193,7 @@ export function ShapeChoice({ isIntervals, onChange }: { isIntervals: boolean; o
 function PartCard({
   draft,
   last,
+  tests,
   isOpen,
   isUnfinished,
   takesFocus,
@@ -196,6 +203,7 @@ function PartCard({
 }: {
   draft: PartDraft
   last: Part | undefined
+  tests: PlanView['tests']
   isOpen: boolean
   isUnfinished: boolean
   /** Whether it gets the keyboard focus once it opens. */
@@ -256,7 +264,7 @@ function PartCard({
           </button>
         )}
       </div>
-      <PartFields draft={draft} last={last} isUnfinished={isUnfinished} onChange={onChange} />
+      <PartFields draft={draft} last={last} isUnfinished={isUnfinished} tests={tests} onChange={onChange} />
     </li>
   )
 }
@@ -309,7 +317,7 @@ function AddPart({ drafts, onAdd }: { drafts: PartDraft[]; onAdd: (role: Part['r
 }
 
 /** The training so far: its blocks, how long it is, and how long at the level it is for. */
-function Overview({ parts }: { parts: Part[] }) {
+function Overview({ parts, children }: { parts: Part[]; children: ReactNode }) {
   const { t } = useTranslation()
   const level = mainLevel(parts)
   return (
@@ -328,6 +336,7 @@ function Overview({ parts }: { parts: Part[] }) {
           </div>
         ))}
       </dl>
+      {children}
     </section>
   )
 }

@@ -28,6 +28,7 @@ import { ClientGoalsNow } from './Goals'
 import { Plan } from './Plan'
 import { PreparedNotice } from './PreparedNotice'
 import { ClientLastVisit } from './Visits'
+import { TestsWayIn } from './TestsWayIn'
 import { WeightWayIn } from './WeightWayIn'
 
 /** A client as their coach sees them, one part of the navigation at a time. */
@@ -120,6 +121,7 @@ function About({ clientId, week }: { clientId: string; week: string }) {
         />
         <WeightWayIn clientId={clientId} path={clientPath(clientId, 'measurements')} />
         <BodyWayIn clientId={clientId} path={clientPath(clientId, 'body')} />
+        <TestsWayIn clientId={clientId} path={clientPath(clientId, 'tests')} />
       </WaysIn>
     </section>
   )

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { getFunctionName, type FunctionReference } from 'convex/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { BODY_PARTS } from '../../../convex/model/bodyParts'
-import { today, weekStart } from '../../lib/dates'
+import { formatPastDay, today, weekStart } from '../../lib/dates'
 import { t } from '../../test/t'
 import { Client } from './Client'
 
@@ -17,6 +17,7 @@ const backend = vi.hoisted(() => ({
   comments: undefined as unknown,
   recordings: undefined as unknown,
   newest: null as unknown,
+  lastTest: null as string | null,
   asked: {} as Record<string, unknown>,
   remarks: undefined as unknown,
   fresh: [] as unknown[],
@@ -41,6 +42,7 @@ vi.mock('convex/react', () => ({
     if (name === 'recordings:ofExercise') return backend.recordings
     if (name === 'goals:ofClient') return { id: 'u2', name: 'Marek', current: [], hasReached: false }
     if (name === 'visits:last') return null
+    if (name === 'tests:lastDay') return backend.lastTest
     if (name === 'reports:newest') return backend.newest
     if (name === 'coachings:clients') return [{ id: 'u2', name: 'Marek' }, { id: 'u3', name: 'Ewa' }]
     return name === 'comments:list' ? backend.comments : backend.page
@@ -160,6 +162,17 @@ describe('a client’s page', () => {
     cleanup()
     showPage(undefined, 'comments')
     expect(headings()).toEqual([t('comments.new')])
+  })
+
+  it('leads to the tests, with the day of the latest result', async () => {
+    showPage([], 'about')
+    expect(screen.getByRole('button', { name: 'Testy' })).toBeInTheDocument()
+    cleanup()
+    backend.lastTest = today()
+    showPage([], 'about')
+    await userEvent.click(screen.getByRole('button', { name: new RegExp(`^Testy ?${formatPastDay(today(), today(), 'pl')}$`) }))
+    expect(window.location.pathname).toBe('/clients/u2/tests')
+    backend.lastTest = null
   })
 
   it('marks the weekly report when answers got worse, and opens it', async () => {

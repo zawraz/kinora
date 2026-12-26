@@ -1,6 +1,7 @@
 import { ConvexError } from 'convex/values'
 import type { TFunction } from 'i18next'
 import { effortsOf, type Done, type Effort, type EffortDone, type Level, type Part, type Paces } from '../../convex/model/endurance'
+import type { LevelTests } from '../../convex/model/tests'
 import type { Language } from '../i18n'
 import type { Training } from './progress'
 
@@ -37,7 +38,7 @@ export const formatPulse = ({ from, to }: { from: number; to: number }, t: TFunc
 export const amountOf = ({ seconds, intervals }: Pick<Part, 'seconds' | 'intervals'>) =>
   intervals ? `${intervals.count} × ${formatTime(seconds)}` : formatTime(seconds)
 
-export const mainParts = (parts: Part[]) => parts.filter(({ role }) => role === 'main')
+export const mainParts = <Each extends Pick<Part, 'role'>>(parts: Each[]) => parts.filter(({ role }) => role === 'main')
 
 /** What a training is about, in a few words: "5 × 6 min at threshold". */
 export const headlineOf = (parts: Part[], t: TFunction) =>
@@ -60,22 +61,29 @@ export const effortName = ({ role, interval }: Effort, t: TFunction) =>
 const PULSE_AT: Record<Level, number> = { easy: 140, threshold: 165, mas: 180 }
 /** Seconds for a kilometre, for someone nothing is known about yet. */
 const USUAL_PACE = 360
+/** The same in tenths of a kilometre an hour. */
+const USUAL_SPEED = 100
 
 /**
  * Where a ruler rests while it is empty: at the last time, and without one at what is most likely, so
- * that nobody has to drag it far.
+ * that nobody has to drag it far. That is what the coach asked for, else what the client's latest test of
+ * the level says, else what is usual.
  */
 export function restingAt(
   about: { last: number | undefined } & (
-    | { what: 'pulse'; level: Level; planned?: Part['pulse'] }
+    | { what: 'pulse'; level: Level; planned?: Part['pulse']; tests?: LevelTests }
     | { what: 'seconds'; planned: number }
+    | { what: 'speed' }
     | { what: 'meters'; efforts: Pick<Effort, 'level' | 'seconds'>[]; paces: Paces; step: number }
   ),
 ): number {
   if (about.last !== undefined) return about.last
-  // #110: the client's latest test for the level goes here, before what is only usual.
-  if (about.what === 'pulse') return about.planned ? Math.round((about.planned.from + about.planned.to) / 2) : PULSE_AT[about.level]
+  if (about.what === 'pulse') {
+    if (about.planned) return Math.round((about.planned.from + about.planned.to) / 2)
+    return about.tests?.[about.level]?.pulse ?? PULSE_AT[about.level]
+  }
   if (about.what === 'seconds') return about.planned
+  if (about.what === 'speed') return USUAL_SPEED
   const meters = about.efforts.reduce((sum, { level, seconds }) => sum + (seconds * 1000) / (about.paces[level] ?? USUAL_PACE), 0)
   return Math.round(meters / about.step) * about.step
 }
@@ -95,7 +103,7 @@ export function sameEffort(last: Pick<Done, 'planned' | 'parts'> | null, planned
 export const isTooFar = (error: unknown) => error instanceof ConvexError && error.data?.code === 'INVALID_RESULT'
 
 /** The hardest level of the main parts: what the training is for. */
-export function mainLevel(parts: Part[]): Level {
+export function mainLevel(parts: Pick<Part, 'role' | 'level'>[]): Level {
   const levels = mainParts(parts).map(({ level }) => level)
   return levels.includes('mas') ? 'mas' : levels.includes('threshold') ? 'threshold' : 'easy'
 }

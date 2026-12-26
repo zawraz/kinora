@@ -28,7 +28,7 @@ export const weightOn = (ctx: QueryCtx, clientId: Id<'users'>, date: string): Pr
 
 /** The entry, for the client or their current coach to change; null for anyone else, as for none. */
 export const weightToChange = async (ctx: QueryCtx, id: Id<'weights'>): Promise<Doc<'weights'> | null> =>
-  await measurementToChange(ctx, await ctx.db.get('weights', id))
+  await measurementToChange(ctx, await ctx.db.get('weights', id), 'changeMeasurements')
 
 /** A weight in kilograms, as the tenths it is stored in. */
 export function checkWeight(kg: number): number {

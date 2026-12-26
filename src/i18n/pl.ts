@@ -910,6 +910,72 @@ export const pl = {
     noneText: 'W tym czasie nie ma serii na żadną partię ciała.',
     tooMuch: 'W tym cyklu jest za dużo wyników, żeby policzyć je wszystkie.',
   },
+  /** A client's tests: the page, the forms and the timer. */
+  tests: {
+    title: 'Testy',
+    builtIn: {
+      talk: {
+        name: 'Test rozmowy',
+        how: 'Bieżnia. Co 4 minuty powiedz to samo zdanie i przyspiesz o 0,5 km/h, aż mówienie stanie się trochę trudne.',
+        from: 'z testu rozmowy',
+        /** Goes on with the numbers. */
+        hint: '{{name}}, test rozmowy, {{date}}:',
+        hintNoName: 'Test rozmowy, {{date}}:',
+      },
+      threshold: {
+        name: '30 minut na progu',
+        how: 'Stadion. Najszybsze równe tempo, jakie utrzymasz przez 30 minut.',
+        from: 'z testu 30 minut',
+        /** Goes on with the numbers. */
+        hint: '{{name}}, test 30 minut, {{date}}:',
+        hintNoName: 'Test 30 minut, {{date}}:',
+      },
+      mas: {
+        name: '5 minut MAS',
+        how: 'Stadion. Jak najdalej w równe 5 minut, z dokładnością do 10 m.',
+        from: 'z testu 5 minut',
+        /** Goes on with the numbers. */
+        hint: '{{name}}, test 5 minut, {{date}}:',
+        hintNoName: 'Test 5 minut, {{date}}:',
+      },
+    },
+    quantities: { distance: 'Dystans', time: 'Czas', weight: 'Ciężar', reps: 'Powtórzenia', pulse: 'Tętno', speed: 'Prędkość', pace: 'Tempo' },
+    pulseLast20: 'Tętno, ostatnie 20 min',
+    none: 'Nie ma jeszcze wyników',
+    same: 'Bez zmian',
+    faster: '{{number}} s/km szybciej',
+    slower: '{{number}} s/km wolniej',
+    newResult: 'Nowy wynik',
+    enterResult: 'Wpisz wynik',
+    earlier: 'Wcześniejsze wyniki',
+    result: 'Wynik',
+    replaces: 'Ten dzień ma już wynik: {{result}}. Zapisanie go zastąpi.',
+    taken: 'Ten dzień ma już inny wynik: {{result}}. Wybierz inny dzień.',
+    saved: 'Zapisano: {{result}}, {{date}}.',
+    changeTitle: 'Zmień wynik',
+    changed: 'W międzyczasie zmieniono na: {{result}}, {{date}}.',
+    invalid: 'Te liczby nie mogą być prawdziwe. Sprawdź je.',
+    graphOfOne: '{{what}}, {{day}}: {{value}}. Jeden wynik.',
+    graph: '{{what}} od {{from}} do {{to}}: na początku {{first}}, na końcu {{last}}. Wyniki: {{number}}. Wyżej na wykresie znaczy lepiej.',
+    levels: 'Co testy mówią o każdej intensywności',
+    startTimer: 'Uruchom stoper, {{time}}',
+    stop: 'Przerwij test',
+    enter: 'wpisz {{what}}',
+    /** Go on after "wpisz", as a list. */
+    toEnter: {
+      distance: 'przebyty dystans',
+      time: 'czas',
+      weight: 'ciężar',
+      reps: 'powtórzenia',
+      pulse: 'tętno',
+      speed: 'prędkość',
+    },
+    lastTime: 'ostatnio {{result}}',
+    timeUp: 'Minęło {{time}}',
+    stoppedAfter: 'Przerwano po {{time}}',
+    levelsCoach: 'Podpowiadane w treningach wytrzymałości.',
+    levelsClient: 'Według nich są Twoje treningi wytrzymałości.',
+  },
   /** Weight and sizes: the page, and what an entry of either has. */
   measurements: {
     title: 'Waga i wymiary',

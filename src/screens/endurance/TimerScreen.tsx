@@ -1,10 +1,11 @@
 import { useMutation } from 'convex/react'
 import { CircleCheck, Pause, Play, Timer } from 'lucide-react'
-import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { api } from '../../../convex/_generated/api'
 import { effortsOf, MAX_METERS, type Effort, type Paces } from '../../../convex/model/endurance'
+import type { LevelTests } from '../../../convex/model/tests'
 import { ActionBar } from '../../components/ActionBar'
 import { Alert } from '../../components/Alert'
 import { Block } from '../../components/Block'
@@ -14,7 +15,6 @@ import { EffortBlocks } from '../../components/EffortBlocks'
 import { EnduranceFact, LevelName } from '../../components/EnduranceFacts'
 import { Page, PageHeader } from '../../components/Page'
 import { Runner } from '../../components/Runner'
-import { Title } from '../../components/Title'
 import {
   effortName,
   formatClock,
@@ -55,6 +55,7 @@ import { PartRulers } from './DoneRulers'
 import { NumbersSheet } from './NumbersSheet'
 import { RulerForm } from './RulerForm'
 import type { Saved } from './RunScreen'
+import { CountDown, TimerButtons, TimerPage } from './TimerFrame'
 
 type Change = (next: (run: Run, now: number) => Run) => void
 
@@ -66,6 +67,7 @@ export function TimerScreen({
   discard,
   last,
   paces = {},
+  tests = {},
   isThere,
   onDiscard,
   onSaved,
@@ -78,6 +80,7 @@ export function TimerScreen({
   /** The last time; null until it is known, or without one. */
   last: EnduranceDone | null
   paces?: Paces
+  tests?: LevelTests
   /** Whether the training's own screen leads here, to go back to. */
   isThere: boolean
   /** Throws the timer away; only where that can't be done from the training. */
@@ -91,8 +94,8 @@ export function TimerScreen({
   const home = isThere ? trainingPath(id) : HOME
   useWakeLock(phase === 'running' || (phase === 'between' && !!restLeftOf(run, now)))
 
-  if (phase === 'over') return <EndScreen id={id} run={kept} change={change} discard={discard} last={last} paces={paces} home={home} onDiscard={onDiscard} onSaved={onSaved} />
-  return <LiveScreen run={run} now={now} change={change} last={last} paces={paces} home={home} onDiscard={onDiscard} />
+  if (phase === 'over') return <EndScreen id={id} run={kept} change={change} discard={discard} last={last} paces={paces} tests={tests} home={home} onDiscard={onDiscard} onSaved={onSaved} />
+  return <LiveScreen run={run} now={now} change={change} last={last} paces={paces} tests={tests} home={home} onDiscard={onDiscard} />
 }
 
 /** The effort that is on, or the one that has just ended. The page is as tall as the window. */
@@ -102,6 +105,7 @@ function LiveScreen({
   change,
   last,
   paces,
+  tests,
   home,
   onDiscard,
 }: {
@@ -110,6 +114,7 @@ function LiveScreen({
   change: Change
   last: EnduranceDone | null
   paces: Paces
+  tests: LevelTests
   home: string
   onDiscard?: () => void
 }) {
@@ -139,15 +144,7 @@ function LiveScreen({
   }, [shown])
 
   return (
-    <main className="mx-auto flex h-[calc(100dvh-theme(--spacing-header)-var(--footer,0px))] w-full max-w-[100rem] flex-none flex-col gap-4 overflow-hidden p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:gap-6 md:px-12 md:py-6 short:gap-3 tiny:gap-2 tiny:pt-2 tiny:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-      <div className="flex flex-none items-start justify-between gap-4">
-        <div className="min-w-0 tiny:max-md:[&_h1]:text-2xl short:md:[&_h1]:text-5xl">
-          <Title>{run.name}</Title>
-        </div>
-        <Button look="quiet" className="flex-none tiny:max-md:min-h-11" onClick={() => goBackOr(home)}>
-          {t('client.back')}
-        </Button>
-      </div>
+    <TimerPage title={run.name} onBack={() => goBackOr(home)}>
       {/* The clock is never read out by itself, only that something has ended. */}
       <p aria-live="polite" className="sr-only">
         {isBetween && [t('endurance.ended', { name }), restLeft === 0 && t('endurance.restOver')].filter(Boolean).join(' ')}
@@ -184,13 +181,13 @@ function LiveScreen({
             {name}
           </h2>
           {isBetween ? (
-            <PartNumbers key={run.place} form={form} run={run} effort={effort} last={last} paces={paces} change={change} />
+            <PartNumbers key={run.place} form={form} run={run} effort={effort} last={last} paces={paces} tests={tests} change={change} />
           ) : (
             <Clock run={run} now={now} effort={effort} next={next} pace={effort.role === 'main' ? paces[effort.level] : undefined} />
           )}
         </article>
       </div>
-      <div className="flex flex-none gap-3 flex-wrap *:flex-1 max-md:*:px-3! tiny:max-md:*:min-h-12">
+      <TimerButtons>
         {!isBetween ? (
           <>
             <Button look="quiet" className="flex items-center justify-center gap-2.5" onClick={() => change(phase === 'paused' ? resume : pause)}>
@@ -218,8 +215,8 @@ function LiveScreen({
           </Button>
         )}
         {onDiscard && <DiscardTimer className="basis-full!" onDiscard={onDiscard} />}
-      </div>
-    </main>
+      </TimerButtons>
+    </TimerPage>
   )
 }
 
@@ -227,42 +224,23 @@ function LiveScreen({
 function Clock({ run, now, effort, next, pace }: { run: Run; now: number; effort: Effort; next: Effort | undefined; pace: number | undefined }) {
   const { t } = useTranslation()
   const { seconds, level, pulse, rest } = effort
-  const left = leftOf(run, now)
-  const clock = formatClock(left)
   const nextName = next && (next.interval ? t('endurance.intervalNumber', { number: next.interval.number }) : partName(next, t))
   return (
-    <>
-      <p className="flex flex-none flex-wrap items-center gap-x-4 gap-y-1 text-lg font-bold md:text-2xl short:max-md:text-base">
-        <EnduranceFact what="time">{formatTime(seconds)}</EnduranceFact>
-        <LevelName level={level} />
-        {pulse && <EnduranceFact what="pulse">{formatPulse(pulse, t)}</EnduranceFact>}
-      </p>
-      <div className="@container my-auto flex flex-none flex-col gap-3 md:gap-6 short:gap-2">
-        <span
-          role="timer"
-          aria-label={t('endurance.timeLeft')}
-          // As large as it can be: a longer time has smaller digits.
-          style={{ '--fit': `${135 / clock.length}cqw` } as CSSProperties}
-          className="self-center text-[min(6rem,var(--fit))] leading-none font-extrabold tabular-nums md:text-[min(10rem,var(--fit))] short:text-[min(5rem,var(--fit))] short:md:text-[min(7rem,var(--fit))]"
-        >
-          {clock}
-        </span>
-        <span aria-hidden className="flex h-5 border-3 border-ink bg-white">
-          <span className="bg-ink" style={{ width: `${100 - (100 * left) / seconds}%` }} />
-        </span>
-        {pace !== undefined && (
-          <p className="flex justify-center text-xl font-semibold short:text-lg">
-            <EnduranceFact what="pace">{t('endurance.aboutPace', { pace: formatPace(pace) })}</EnduranceFact>
-          </p>
-        )}
-      </div>
-      {next && nextName && (
-        <p className="flex-none border-t-2 border-ink pt-3 md:pt-4 md:text-lg short:pt-2">
-          <strong>{t('endurance.nextUp')}</strong>{' '}
-          {rest ? t(`endurance.restThen.${rest.kind}`, { time: formatTime(rest.seconds), number: next.interval?.number }) : nextName}
-        </p>
-      )}
-    </>
+    <CountDown
+      facts={
+        <>
+          <EnduranceFact what="time">{formatTime(seconds)}</EnduranceFact>
+          <LevelName level={level} />
+          {pulse && <EnduranceFact what="pulse">{formatPulse(pulse, t)}</EnduranceFact>}
+        </>
+      }
+      left={leftOf(run, now)}
+      seconds={seconds}
+      under={pace !== undefined && <EnduranceFact what="pace">{t('endurance.aboutPace', { pace: formatPace(pace) })}</EnduranceFact>}
+      next={
+        next && nextName && (rest ? t(`endurance.restThen.${rest.kind}`, { time: formatTime(rest.seconds), number: next.interval?.number }) : nextName)
+      }
+    />
   )
 }
 
@@ -273,6 +251,7 @@ function PartNumbers({
   effort,
   last,
   paces,
+  tests,
   change,
 }: {
   form: RefObject<HTMLFormElement | null>
@@ -280,6 +259,7 @@ function PartNumbers({
   effort: Effort
   last: EnduranceDone | null
   paces: Paces
+  tests: LevelTests
   change: Change
 }) {
   const { t } = useTranslation()
@@ -303,6 +283,7 @@ function PartNumbers({
             start={start ?? {}}
             last={sameEffort(last, planned, place)}
             paces={paces}
+            tests={tests}
             onChange={(numbers) => change((run) => addNumbers(run, place, numbers))}
           />
         </RulerForm>
@@ -319,6 +300,7 @@ function EndScreen({
   discard,
   last,
   paces,
+  tests,
   home,
   onDiscard,
   onSaved,
@@ -329,6 +311,7 @@ function EndScreen({
   discard: (sent: Run) => void
   last: EnduranceDone | null
   paces: Paces
+  tests: LevelTests
   home: string
   onDiscard?: () => void
   onSaved: (saved: Saved) => void
@@ -387,6 +370,7 @@ function EndScreen({
           place={open}
           last={last}
           paces={paces}
+          tests={tests}
           onSave={async ({ parts }) => {
             const { meters, pulse } = parts?.[open] ?? {}
             change((run) => addNumbers(run, open, { meters, pulse }))

@@ -25,6 +25,7 @@ import {
 import { addChange, forgetChange, noteChange } from './model/planChanges'
 import { showTrainings, vShownTraining, vStep } from './model/shownTrainings'
 import { currentStep, finishedSteps } from './model/steps'
+import { levelTestsOf, vLevelTests } from './model/tests'
 import { checkName, preparedProgram, requirePrepared, requireTrainingClient, trainingClient } from './model/trainings'
 import { currentUser, requireCoach } from './model/users'
 
@@ -106,6 +107,8 @@ export const prepared = query({
       /** The step whose trainings are here. */
       shown: v.string(),
       trainings: v.array(vShownTraining),
+      /** What the client's latest tests say about each level. */
+      tests: vLevelTests,
     }),
   ),
   handler: async (ctx, args) => {
@@ -132,6 +135,7 @@ export const prepared = query({
       steps: steps.map((key) => ({ key, finishedOn: null, trainings: counts.get(key)! })),
       shown,
       trainings: await showTrainings(ctx, await trainingsInStep(ctx, program, shown), { clientId, coachId }),
+      tests: clientId ? await levelTestsOf(ctx, clientId) : {},
     }
   },
 })

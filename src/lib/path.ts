@@ -16,7 +16,7 @@ export const onScreenChange = (onChange: () => void) => {
 export const usePath = () => useSyncExternalStore(onScreenChange, () => window.location.pathname)
 
 /** Marks the screens opened from another one, so that there is something to go back to. */
-type Entry = { hasPrevious?: boolean } | null
+type Entry = { hasPrevious?: boolean; draft?: unknown } | null
 
 /**
  * Opens another screen from its top, however far the one before was scrolled; the browser's back
@@ -37,6 +37,17 @@ export function goBackOr(path: string): void {
   if ((window.history.state as Entry)?.hasPrevious) window.history.back()
   else goTo(path, { replace: true })
 }
+
+/**
+ * Keeps what is filled in on this screen with its place in the browser's history, before another one
+ * is opened from it, so that going back finds it. Null forgets it.
+ */
+export function keepDraft(draft: unknown): void {
+  window.history.replaceState({ ...(window.history.state as Entry), draft } satisfies Entry, '')
+}
+
+/** What was kept here, if anything. */
+export const keptDraft = <T>(): T | null => ((window.history.state as Entry)?.draft as T | null | undefined) ?? null
 
 /** The same, or home. */
 export const goBack = () => goBackOr(HOME)
@@ -60,6 +71,12 @@ export const VISITS = '/visits'
 export const BODY = '/body'
 /** The client's own weight, and their other measurements. */
 export const MEASUREMENTS = '/measurements'
+/** The client's own tests and their results. */
+export const TESTS = '/tests'
+/** The timer of a test, below the address of someone's tests. */
+export const testTimerPath = (tests: string, test: string) => `${tests}/${test}/timer`
+/** The test whose timer an address below someone's tests opens; null on any other screen. */
+export const timedTest = (path: string): string | null => /\/tests\/([^/]+)\/timer$/.exec(path)?.[1] ?? null
 /** After the address of a body map, the client's own or for their coach: its points instead of the sets. */
 export const POINTS = '/points'
 /** After the address of the weight, the client's own or for their coach: the other measurements instead. */
@@ -87,6 +104,7 @@ const CLIENT_PAGES = {
   visits: 'about',
   body: 'about',
   measurements: 'about',
+  tests: 'about',
   endurance: 'plan',
 } as const satisfies Record<string, 'about' | 'plan' | 'comments'>
 export type ClientPageName = keyof typeof CLIENT_PAGES

@@ -4,6 +4,7 @@ import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import type { Paces } from '../../../convex/model/endurance'
+import type { LevelTests } from '../../../convex/model/tests'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
 import { EffortBlocks } from '../../components/EffortBlocks'
@@ -32,6 +33,7 @@ export function SectionCard({
   day,
   step,
   paces,
+  tests,
   timer,
   onBack,
   onNext,
@@ -42,6 +44,7 @@ export function SectionCard({
   day: string
   step: string | null
   paces: Paces | undefined
+  tests: LevelTests | undefined
   timer: Timer
   /** To the exercise before; none without any. */
   onBack?: () => void
@@ -97,7 +100,7 @@ export function SectionCard({
                   {t('endurance.howDidItGo')}
                 </p>
                 <RulerForm key={step} form={form} className="grid gap-4 md:grid-cols-3 md:gap-8 short:gap-1 tight:max-md:gap-0">
-                  <DoneRulers planned={parts} start={numbers} last={last} paces={paces} onChange={change} />
+                  <DoneRulers planned={parts} start={numbers} last={last} paces={paces} tests={tests} onChange={change} />
                 </RulerForm>
               </div>
             )

@@ -32,7 +32,7 @@ export function EnduranceScreen({
     )
   }
   if (training && isDone) {
-    return <ResultScreen training={training} step={plan.shown} paces={plan.paces} viewer="coach" text={who} home={home} />
+    return <ResultScreen training={training} step={plan.shown} paces={plan.paces} tests={plan.tests} viewer="coach" text={who} home={home} />
   }
   if (training && training.kind !== 'endurance') {
     return <SectionForm key={training.id} plan={plan} training={training} who={who} home={home} />

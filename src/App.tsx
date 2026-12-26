@@ -22,6 +22,7 @@ import {
   REVIEWS,
   SETTINGS,
   SIZES,
+  TESTS,
   trainingId,
   usePath,
   VISITS,
@@ -46,6 +47,7 @@ import { Review } from './screens/Review'
 import { Reviews } from './screens/Reviews'
 import { Settings } from './screens/Settings'
 import { SignIn } from './screens/SignIn'
+import { ClientTests, Tests } from './screens/tests/Tests'
 import { Workout } from './screens/Workout'
 
 function SignedIn() {
@@ -66,6 +68,7 @@ function SignedIn() {
     if (page === 'visits') return <ClientVisits key={id} clientId={id} />
     if (page === 'body') return <ClientBody key={id} clientId={id} />
     if (page === 'measurements') return <ClientMeasurements key={id} clientId={id} />
+    if (page === 'tests') return <ClientTests key={id} clientId={id} userId={me.id} />
     return <Client key={id} id={id} part={page} />
   }
   const plan = planId(path)
@@ -82,6 +85,7 @@ function SignedIn() {
   if (path === VISITS) return <Visits />
   if (path === BODY || path === BODY + POINTS) return <Body clientId={me.id} />
   if (path === MEASUREMENTS || path === MEASUREMENTS + SIZES || path === MEASUREMENTS + MEASURE) return <Measurements clientId={me.id} />
+  if (path === TESTS || path.startsWith(`${TESTS}/`)) return <Tests clientId={me.id} />
   return <ClientHome id={me.id} firstName={me.firstName} />
 }
 

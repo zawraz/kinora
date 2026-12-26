@@ -7,12 +7,13 @@ import { openWeek } from '../../convex/model/reports'
 import { Badge } from '../components/Badge'
 import { Blocks } from '../components/Block'
 import { WayIn, WaysIn } from '../components/WayIn'
-import { BODY, goTo, MEASUREMENTS, REMARKS, REPORT } from '../lib/path'
+import { BODY, goTo, MEASUREMENTS, REMARKS, REPORT, TESTS } from '../lib/path'
 import { remarkCount } from '../lib/remarks'
 import { useToday } from '../lib/useToday'
 import { BodyWayIn } from './client/BodyWayIn'
 import { GoalsNow } from './client/Goals'
 import { LastVisit } from './client/Visits'
+import { TestsWayIn } from './client/TestsWayIn'
 import { WeightWayIn } from './client/WeightWayIn'
 
 /** Under a client's trainings: the ways in to the rest of their pages, then what matters now. */
@@ -45,6 +46,7 @@ export function WeekAndBody({ clientId, hasCoach }: { clientId: Id<'users'>; has
           />
           <WeightWayIn clientId={clientId} path={MEASUREMENTS} />
           <BodyWayIn clientId={clientId} path={BODY} />
+          <TestsWayIn clientId={clientId} path={TESTS} />
         </WaysIn>
       </section>
       <Blocks>
