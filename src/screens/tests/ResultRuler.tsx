@@ -2,13 +2,10 @@ import { useTranslation } from 'react-i18next'
 import type { Numbers, Quantity } from '../../../convex/model/tests'
 import { Ruler } from '../../components/Ruler'
 import { TEST_ICONS } from '../../lib/quantityIcons'
-import { quantityName, rulerOf, type Test } from '../../lib/tests'
+import { enteredIn, quantityName, rulerOf, type Test } from '../../lib/tests'
 import { useRulerStart } from '../../lib/useRulerStart'
 
-/** What was set on the rulers of a test; null for one that was emptied or can't be right. */
-export type Typed = Partial<Record<Quantity, number | null>>
-
-/** The rulers for everything a test measures; all of them have to be set. */
+/** The rulers for everything a test measures; all of them have to be set, but for what was added to it after the result. */
 export function ResultRulers({
   test,
   saved,
@@ -16,34 +13,36 @@ export function ResultRulers({
   onType,
 }: {
   test: Test
-  /** Where they start, followed until they are touched; none leaves them empty. */
+  /** The result that is corrected: where they start, followed until they are touched. None leaves them empty. */
   saved?: Numbers
   /** The last result, marked on the rulers. */
   last?: Numbers
   /** Only what the person sets, in base units. */
   onType: (what: Quantity, value: number | null) => void
 }) {
-  return test.measures.map(({ what }) => (
-    <ResultRuler key={what} test={test} what={what} saved={saved?.[what]} last={last?.[what]} onType={(value) => onType(what, value)} />
+  return enteredIn(test, saved).map(({ what, isOptional }) => (
+    <ResultRuler key={what} test={test} what={what} isOptional={isOptional} saved={saved?.[what]} last={last?.[what]} onType={(value) => onType(what, value)} />
   ))
 }
 
 function ResultRuler({
   test,
   what,
+  isOptional,
   saved,
   last,
   onType,
 }: {
   test: Test
   what: Quantity
+  isOptional: boolean
   saved: number | undefined
   last: number | undefined
   onType: (value: number | null) => void
 }) {
   const { t } = useTranslation()
-  const { base, rest, scale, unit, precision } = rulerOf(test, what, last)
-  const { isTouched, ruler } = useRulerStart(saved === undefined ? null : saved / base)
+  const { base, rest, scale, unit, precision, inUnit } = rulerOf(test, what, last)
+  const { isTouched, ruler } = useRulerStart(saved === undefined ? null : inUnit(saved))
   const name = quantityName(test, what, t)
   return (
     <Ruler
@@ -59,8 +58,9 @@ function ResultRuler({
       start={ruler.start ?? undefined}
       round={ruler.round}
       rest={ruler.start ?? rest}
-      last={last === undefined ? undefined : last / base}
+      last={last === undefined ? undefined : inUnit(last)}
       lastLabel={t('workout.lastTime')}
+      isOptional={isOptional}
       isWhole={Number.isInteger(precision)}
       onTouch={ruler.onTouch}
       onChange={(value) => {

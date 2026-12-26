@@ -1,13 +1,16 @@
 import { useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
+import { Pencil } from 'lucide-react'
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
 import type { Role } from '../../../convex/model/roles'
 import { changeSince } from '../../../convex/model/tests'
+import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
 import { ChangeBadge } from '../../components/ChangeBadge'
+import { ICON_BUTTON } from '../../components/classes'
 import { LevelMark } from '../../components/EnduranceFacts'
 import { Message } from '../../components/Message'
 import { NumberRow, NumberRows } from '../../components/NumberRows'
@@ -17,33 +20,59 @@ import { Said } from '../../components/Said'
 import { currentLanguage } from '../../i18n'
 import { formatPastDay } from '../../lib/dates'
 import { leftOf, settle, type Run } from '../../lib/enduranceTimer'
-import { clientPath, goBack, goTo, TESTS, testTimerPath, timedTest, usePath } from '../../lib/path'
+import { clientPath, goBack, goTo, newTestPath, TESTS, testTimerPath, timedTest, usePath } from '../../lib/path'
 import { TEST_ICONS } from '../../lib/quantityIcons'
 import { testRunId } from '../../lib/testRuns'
-import { builtInTests, changeText, quantityName, resultFacts, type BuiltInTest, type Test } from '../../lib/tests'
+import { builtInTests, changeText, ownTestsOf, quantityName, resultFacts, type Adding, type BuiltInTest, type Test } from '../../lib/tests'
 import { useRun, useRuns } from '../../lib/useRun'
 import { useToday } from '../../lib/useToday'
 import { ClientHeader } from '../client/ClientHeader'
 import { ClientNotFound } from '../client/ClientNotFound'
+import { AddTest } from './AddTest'
+import { AdjustTest } from './AdjustTest'
 import { EarlierResults } from './EarlierResults'
 import { NewResult } from './NewResult'
+import { OwnTestForm } from './OwnTestForm'
 import { TestTimer } from './TestTimer'
 
+type OpenedSheet = 'new' | 'earlier' | 'adjust'
 type Latest = FunctionReturnType<typeof api.tests.latest>[number]
 
-/** A client's tests for their coach, who can enter results too. */
+/** What only the coach does with a client's tests: adds and adjusts them. */
+type Coaching = {
+  /** The client's, as the coach calls them. */
+  firstName: string | null
+  /** What is being added, while the sheet for it is open. */
+  adding: Adding | null
+  onAdding: (adding: Adding | null) => void
+}
+
+/** A client's tests for their coach, who can enter results too, and give the client tests of the coach's own. */
 export function ClientTests({ clientId, userId }: { clientId: string; userId: Id<'users'> }) {
   const { t } = useTranslation()
   const about = useQuery(api.weights.about, { clientId })
+  // Here, so that it is still there after a visit to the form for a new test.
+  const [adding, setAdding] = useState<Adding | null>(null)
+  const home = clientPath(clientId, 'tests')
+  const isNew = usePath() === newTestPath(home)
   if (about === undefined) return <Message>{t('backend.connecting')}</Message>
   if (about === null) return <ClientNotFound onBack={goBack} />
+  if (isNew) return <OwnTestForm home={home} onSaved={(ownId) => setAdding({ changed: {}, ...adding, ownId })} />
   return (
     <TestsPage
       clientId={about.id}
       userId={userId}
       viewer="coach"
-      home={clientPath(clientId, 'tests')}
-      header={<ClientHeader name={t('tests.title')} text={about.name ?? t('home.noName')} onBack={goBack} />}
+      home={home}
+      header={
+        <ClientHeader
+          name={t('tests.title')}
+          text={about.name ?? t('home.noName')}
+          action={<Button onClick={() => setAdding({ changed: {} })}>{t('tests.add')}</Button>}
+          onBack={goBack}
+        />
+      }
+      coaching={{ firstName: about.firstName, adding, onAdding: setAdding }}
     />
   )
 }
@@ -66,6 +95,7 @@ function TestsPage({
   viewer,
   home,
   header,
+  coaching,
 }: {
   clientId: Id<'users'>
   /** Who is signed in, whose timers they are. */
@@ -74,15 +104,18 @@ function TestsPage({
   /** The page's own address. */
   home: string
   header: ReactNode
+  /** Only for the coach. */
+  coaching?: Coaching
 }) {
   const { t } = useTranslation()
   const latest = useQuery(api.tests.latest, { clientId })
-  const [opened, setOpened] = useState<{ id: string; sheet: 'new' | 'earlier' } | null>(null)
+  const [opened, setOpened] = useState<{ id: string; sheet: OpenedSheet } | null>(null)
   const [said, setSaid] = useState('')
-  const tests = builtInTests(t)
+  const builtIn = builtInTests(t)
+  const tests: Test[] = [...builtIn, ...ownTestsOf(latest ?? [])]
   const resultsOf = (test: Test) => latest?.find((each) => each.test === test.id)
   const path = usePath()
-  const timed = tests.find(({ id }) => id === timedTest(path))
+  const timed = builtIn.find(({ id }) => id === timedTest(path))
   const runs = useRuns(userId)
   const runOf = (test: Test) => runs.find(({ trainingId }) => trainingId === testRunId(clientId, test.id))?.run
   const { change } = useRun(userId, timed ? testRunId(clientId, timed.id) : '')
@@ -132,12 +165,13 @@ function TestsPage({
             test={test}
             results={resultsOf(test)}
             run={runOf(test)}
+            coaching={coaching}
             onTimer={() => openTimer(test)}
             onOpen={(sheet) => setOpened({ id: test.id, sheet })}
           />
         ))}
       </div>
-      <Levels tests={tests} latest={latest} viewer={viewer} />
+      <Levels tests={builtIn} latest={latest} viewer={viewer} />
       {open && opened?.sheet === 'new' && (
         <NewResult
           clientId={clientId}
@@ -150,6 +184,20 @@ function TestsPage({
         />
       )}
       {open && opened?.sheet === 'earlier' && <EarlierResults clientId={clientId} test={open} onClose={close} />}
+      {coaching && open && 'isMine' in open && opened?.sheet === 'adjust' && (
+        <AdjustTest test={open} firstName={coaching.firstName} onSaved={setSaid} onClose={close} />
+      )}
+      {coaching?.adding && (
+        <AddTest
+          clientId={clientId}
+          firstName={coaching.firstName}
+          adding={coaching.adding}
+          onChange={coaching.onAdding}
+          onNew={() => goTo(newTestPath(home))}
+          onAdded={setSaid}
+          onClose={() => coaching.onAdding(null)}
+        />
+      )}
     </Page>
   )
 }
@@ -172,6 +220,7 @@ function TestCard({
   test,
   results,
   run,
+  coaching,
   onTimer,
   onOpen,
 }: {
@@ -179,8 +228,9 @@ function TestCard({
   results: Latest | undefined
   /** Its timer, until its result is saved. */
   run: Run | undefined
+  coaching: Coaching | undefined
   onTimer: () => void
-  onOpen: (sheet: 'new' | 'earlier') => void
+  onOpen: (sheet: OpenedSheet) => void
 }) {
   const { t } = useTranslation()
   const language = currentLanguage()
@@ -191,10 +241,31 @@ function TestCard({
   const change = last && before && changeSince(test, last.numbers, before.numbers)
   return (
     <section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-4 slab bg-card-a p-4 md:p-5">
-      <h2 id={titleId} className="text-xl font-extrabold wrap-break-word md:text-2xl">
-        {test.name}
-      </h2>
-      <p>{test.how}</p>
+      <div className="flex items-center justify-between gap-3">
+        <h2 id={titleId} className="min-w-0 text-xl font-extrabold wrap-anywhere md:text-2xl">
+          {test.name}
+        </h2>
+        {'isMine' in test && (
+          <div className="flex flex-none items-center gap-2">
+            {!coaching ? <Badge word={t('tests.fromCoach')} /> : test.isMine && <Badge word={t('tests.mine')} />}
+            {coaching && (
+              <button
+                type="button"
+                aria-label={
+                  coaching.firstName
+                    ? t('tests.changeFor', { name: coaching.firstName, test: test.name })
+                    : t('tests.changeForNoName', { test: test.name })
+                }
+                onClick={() => onOpen('adjust')}
+                className={`${ICON_BUTTON} h-12`}
+              >
+                <Pencil aria-hidden className="size-5" />
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+      <p className="wrap-anywhere whitespace-pre-line">{test.how}</p>
       {last ? (
         <>
           {/* At the bottom, so that they line up with those of the card beside it. */}

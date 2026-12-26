@@ -1,0 +1,39 @@
+import { Copy } from 'lucide-react'
+import { useEffect, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { TestFields as Fields } from '../../../convex/model/ownTests'
+import { TestFields } from './TestFields'
+
+/** What a client's copy of a test is like, for their coach to adjust. */
+export function ForClient({
+  firstName,
+  fields,
+  hasOwn,
+  onChange,
+}: {
+  /** The client's, as the coach calls them. */
+  firstName: string | null
+  fields: Fields
+  /** Whether the coach has the test it is a copy of, which is then said to stay as it is. */
+  hasOwn: boolean
+  onChange: (fields: Fields) => void
+}) {
+  const { t } = useTranslation()
+  const heading = useRef<HTMLHeadingElement>(null)
+  // It may open below a long list, out of sight.
+  useEffect(() => heading.current?.scrollIntoView?.({ block: 'nearest' }), [])
+  return (
+    <>
+      <h3 ref={heading} className="text-xl font-extrabold wrap-anywhere md:text-2xl">
+        {firstName ? t('tests.for', { name: firstName }) : t('tests.forNoName')}
+      </h3>
+      <TestFields fields={fields} onChange={onChange} />
+      {hasOwn && (
+        <p className="flex items-start gap-3 bg-quiet p-4 md:text-lg">
+          <Copy aria-hidden className="mt-0.5 size-6 flex-none" />
+          {firstName ? t('tests.copy', { name: firstName }) : t('tests.copyNoName')}
+        </p>
+      )}
+    </>
+  )
+}

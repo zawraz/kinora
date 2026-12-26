@@ -152,7 +152,7 @@ describe('a result from before the test changed', () => {
   })
 
   it('is left out of the graph and the comparison without the number that decides', () => {
-    const now: OwnTest = { ...test, decides: { what: 'speed' } }
+    const now: OwnTest = { ...test, decides: { what: 'speed', isLessBetter: false } }
     expect(changeSince(now, { distance: 100, speed: 120 }, { distance: 100, time: 20 })).toBeNull()
     expect(testGraph(now, [point('01', { distance: 100, time: 20 })], t, 'en').points).toEqual([])
   })

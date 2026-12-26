@@ -39,6 +39,7 @@ export type BuiltInTest = Described & {
 /** The client's copy of a test their coach made. It takes no set time, and measures no level. */
 export type OwnTest = Described & {
   id: Id<'clientTests'>
+  decides: TestFields['decides']
   /** Whether the signed-in coach is the one who added it. */
   isMine: boolean
   level?: undefined
@@ -108,6 +109,27 @@ export function numberText(test: TestShape, what: ShownQuantity, value: number, 
   if (what === 'pace') return formatPace(value)
   return String(value)
 }
+
+/** What was set on the rulers of a test; null for one that was emptied or can't be right. */
+export type Typed = Partial<Record<Quantity, number | null>>
+
+/**
+ * What is entered for a result: all the test measures. One that is corrected (`had`) keeps what the test
+ * no longer measures, and needn't get what it measures only since then.
+ */
+export const enteredIn = (test: TestShape, had?: Numbers): { what: Quantity; isOptional: boolean }[] => [
+  ...test.measures.map(({ what }) => ({ what, isOptional: had !== undefined && had[what] === undefined })),
+  ...(had ? leftIn(test, had) : []).map((what) => ({ what, isOptional: false })),
+]
+
+/** The numbers set for it, over those it had, without what was emptied. */
+export const numbersIn = (test: TestShape, typed: Typed, had?: Numbers): Numbers =>
+  Object.fromEntries(
+    enteredIn(test, had).flatMap(({ what }) => {
+      const value = typed[what] === undefined ? had?.[what] : typed[what]
+      return value == null ? [] : [[what, value]]
+    }),
+  )
 
 /** What a result is shown by, each number as text, also what the test measured only when it was entered. */
 export const resultFacts = (test: TestShape, numbers: Numbers, t: TFunction, language: Language) =>
@@ -228,6 +250,12 @@ export function resultProblem(error: unknown, t: TFunction): string | null {
   if (code === 'INVALID_RESULT') return t('tests.invalid')
   return null
 }
+
+/** Only what a coach can adjust. */
+export const fieldsOf = ({ how, measures, decides }: TestFields): TestFields => ({ how, measures, decides })
+
+/** What is being added to a client: the chosen one of the coach's tests, and how any of them was adjusted so far. */
+export type Adding = { ownId?: Id<'ownTests'>; changed: Record<Id<'ownTests'>, TestFields> }
 
 /** A test before anything is filled in. */
 export const NO_FIELDS: TestFields = { how: '', measures: [], decides: { what: 'distance', isLessBetter: false } }

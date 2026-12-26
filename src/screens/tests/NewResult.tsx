@@ -15,14 +15,14 @@ import { formatPastDay, today } from '../../lib/dates'
 import { formatClock, formatTime } from '../../lib/endurance'
 import { settle } from '../../lib/enduranceTimer'
 import { startTest, testRunId } from '../../lib/testRuns'
-import { resultProblem, resultText, type Test } from '../../lib/tests'
+import { numbersIn, resultProblem, resultText, type Test, type Typed } from '../../lib/tests'
 import { useRun } from '../../lib/useRun'
 import { useSaving } from '../../lib/useSaving'
 import { useToday } from '../../lib/useToday'
 import { useWhileHere } from '../../lib/useWhileHere'
 import { DateField } from '../client/DateField'
 import { DiscardTimer } from '../endurance/DiscardTimer'
-import { ResultRulers, type Typed } from './ResultRuler'
+import { ResultRulers } from './ResultRuler'
 import { WorkedOut } from './WorkedOut'
 
 /**
@@ -60,7 +60,7 @@ export function NewResult({
   const [isDayChosen, setIsDayChosen] = useState(false)
   const [isDiscarded, setIsDiscarded] = useState(false)
   const [typed, setTyped] = useState<Typed>({})
-  const numbers = numbersOf(typed)
+  const numbers = numbersIn(test, typed)
   const isFull = test.measures.every(({ what }) => numbers[what] !== undefined)
   const taken = useQuery(api.tests.onDay, date === '' ? 'skip' : { clientId, test: test.id, date })
   const create = useMutation(api.tests.save)
@@ -88,7 +88,7 @@ export function NewResult({
         {/* What would be changed while it is being saved would be lost once it is. */}
         <div inert={state === 'saving'} className="grid min-w-0 gap-6 md:grid-cols-2 md:gap-10">
           <div className="flex min-w-0 flex-col gap-6 max-md:border-b-2 max-md:border-ink max-md:pb-6">
-            <p className="text-lg">{test.how}</p>
+            <p className="text-lg wrap-anywhere whitespace-pre-line">{test.how}</p>
             {test.seconds !== undefined &&
               (run?.endedAt ? (
                 <>
@@ -155,6 +155,3 @@ export function NewResult({
 /** What the timer got to: "5 min done", or "Stopped after 3:12". */
 const timeText = (done: number, planned: number, t: TFunction) =>
   done < planned ? t('tests.stoppedAfter', { time: formatClock(done) }) : t('tests.timeUp', { time: formatTime(planned) })
-
-/** What is set, without what was emptied. */
-const numbersOf = (typed: Typed): Numbers => Object.fromEntries(Object.entries(typed).filter(([, value]) => value !== null))
