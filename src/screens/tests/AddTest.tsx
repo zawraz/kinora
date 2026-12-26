@@ -104,6 +104,7 @@ export function AddTest({
                 firstName={firstName}
                 fields={fields}
                 hasOwn
+                isByList
                 onChange={(next) => change({ ...adding, changed: { ...adding.changed, [chosen.id]: next } })}
               />
             </div>

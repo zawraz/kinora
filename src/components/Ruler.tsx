@@ -20,8 +20,9 @@ export type Scale = {
 /** Marks drawn either side of the needle: more than fit, so none appear at the edges as it moves. */
 const AROUND = 40
 
+/** To the nearest step within the scale. Numbers go down to 0.01, or to three places on a ruler that is finer. */
 const round = (value: number, { step, min, max }: Scale) =>
-  Math.min(max, Math.max(min, Number((Math.round(value / step) * step).toFixed(2))))
+  Math.min(max, Math.max(min, Number((Math.round(value / step) * step).toFixed(step < 0.01 ? 3 : 2))))
 const isEvery = (value: number, every: number | undefined) =>
   !!every && Math.abs(value / every - Math.round(value / every)) < 1e-9
 
@@ -97,7 +98,7 @@ export function Ruler({
     setText(startText)
   }
   const typed = text.trim() === '' ? NaN : Number(text.replace(',', '.'))
-  const value = Number.isFinite(typed) ? round(typed, { ...scale, step: 0.01 }) : rest
+  const value = Number.isFinite(typed) ? round(typed, { ...scale, step: Math.min(0.01, precision ?? 0.01) }) : rest
   const isWarning = Number.isFinite(typed) && isOutside(range, typed)
   const drag = useRef<{ x: number; from: number } | null>(null)
 

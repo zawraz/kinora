@@ -1012,6 +1012,7 @@ export const pl = {
       pulse: { more: 'Średnie tętno jest wyższe', less: 'Średnie tętno jest niższe' },
       speed: { more: 'Prędkość jest większa', less: 'Prędkość jest mniejsza' },
     },
+    changedMeanwhile: 'W międzyczasie test się zmienił.',
     justChanged: 'Ten test został właśnie zmieniony. Sprawdź go i zapisz jeszcze raz.',
     tooManyOwn: 'Możesz mieć najwyżej {{max}} testów.',
     tooManyOfClient: 'Podopieczny może mieć najwyżej {{max}} dodanych testów.',

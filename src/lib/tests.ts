@@ -264,11 +264,14 @@ export const NO_FIELDS: TestFields = { how: '', measures: [], decides: { what: '
 export const missingIn = ({ how, measures }: TestFields, t: TFunction): string | null =>
   how.trim() === '' ? t('tests.howMissing') : measures.length === 0 ? t('tests.nothingTicked') : null
 
+/** Whether a test wasn't saved because it is no longer as the coach saw it. */
+export const isTestChanged = (error: unknown) => error instanceof ConvexError && error.data?.code === 'TEST_CHANGED'
+
 /** Why a test wasn't saved, when trying again wouldn't help; null for anything else. `of` is whose tests there may be too many of. */
 export function testProblem(error: unknown, of: 'coach' | 'client', t: TFunction): string | null {
   const code = error instanceof ConvexError ? error.data?.code : null
   if (code === 'HOW_MISSING') return t('tests.howMissing')
-  if (code === 'TEST_CHANGED') return t('tests.justChanged')
+  if (isTestChanged(error)) return t('tests.justChanged')
   if (code === 'TOO_MANY_TESTS') return of === 'coach' ? t('tests.tooManyOwn', { max: MAX_OWN_TESTS }) : t('tests.tooManyOfClient', { max: MAX_CLIENT_TESTS })
   return null
 }

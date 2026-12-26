@@ -2,16 +2,19 @@ import { useMutation } from 'convex/react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
-import type { TestFields as Fields } from '../../../convex/model/ownTests'
+import { areSameFields, type TestFields as Fields } from '../../../convex/model/ownTests'
 import { Alert } from '../../components/Alert'
 import { SaveButtons } from '../../components/SaveButtons'
 import { Sheet } from '../../components/Sheet'
-import { fieldsOf, missingIn, testProblem, type OwnTest } from '../../lib/tests'
+import { fieldsOf, isTestChanged, missingIn, testProblem, type OwnTest } from '../../lib/tests'
 import { useSaving } from '../../lib/useSaving'
 import { useWhileHere } from '../../lib/useWhileHere'
 import { ForClient } from './ForClient'
 
-/** The coach's form for changing a client's copy of a test. What wasn't touched in it follows changes made elsewhere. */
+/**
+ * The coach's form for changing a client's copy of a test. When the copy changes elsewhere, it says so and
+ * what wasn't touched follows; saving over such a change is refused once, so that the coach checks it first.
+ */
 export function AdjustTest({
   test,
   firstName,
@@ -28,14 +31,21 @@ export function AdjustTest({
 }) {
   const { t } = useTranslation()
   const [changes, setChanges] = useState<Partial<Fields>>({})
-  const seen = fieldsOf(test)
-  const fields = { ...seen, ...changes }
+  const now = fieldsOf(test)
+  // As it was when the form opened, or when the coach was last told to check it.
+  const [seen, setSeen] = useState(now)
+  const fields = { ...now, ...changes }
   const [missing, setMissing] = useState<string | null>(null)
   const update = useMutation(api.clientTests.update)
   const close = useWhileHere(onClose)
   const { save, state, problem, forget } = useSaving(
     async () => {
-      await update({ id: test.id, fields, seen })
+      try {
+        await update({ id: test.id, fields, seen })
+      } catch (error) {
+        if (isTestChanged(error)) setSeen(now)
+        throw error
+      }
       onSaved(t('tests.adjusted', { test: test.name }))
       close()
     },
@@ -68,6 +78,8 @@ export function AdjustTest({
             }}
           />
         </div>
+        {/* While it is being saved, the change is the one made here. */}
+        {state !== 'saving' && !areSameFields(now, seen) && <Alert>{t('tests.changedMeanwhile')}</Alert>}
         {failure && <Alert>{failure}</Alert>}
         <SaveButtons state={state} onCancel={onClose} />
       </form>

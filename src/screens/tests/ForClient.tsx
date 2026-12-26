@@ -2,6 +2,7 @@ import { Copy } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TestFields as Fields } from '../../../convex/model/ownTests'
+import { useIsPhone } from '../../lib/useIsPhone'
 import { TestFields } from './TestFields'
 
 /** What a client's copy of a test is like, for their coach to adjust. */
@@ -9,6 +10,7 @@ export function ForClient({
   firstName,
   fields,
   hasOwn,
+  isByList = false,
   onChange,
 }: {
   /** The client's, as the coach calls them. */
@@ -16,18 +18,21 @@ export function ForClient({
   fields: Fields
   /** Whether the coach has the test it is a copy of, which is then said to stay as it is. */
   hasOwn: boolean
+  /** Whether it opens by a list: beside it, or below it on phones. It then comes into sight. */
+  isByList?: boolean
   onChange: (fields: Fields) => void
 }) {
   const { t } = useTranslation()
   const heading = useRef<HTMLHeadingElement>(null)
-  // It may open below a long list, out of sight.
+  const isPhone = useIsPhone()
   useEffect(() => {
+    if (!isByList) return
     // Not returned: newer browsers give a promise here, which the effect would take for its cleanup.
-    heading.current?.scrollIntoView?.({ block: 'nearest' })
-  }, [])
+    heading.current?.scrollIntoView?.({ block: isPhone ? 'start' : 'nearest' })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
-      <h3 ref={heading} className="text-xl font-extrabold wrap-anywhere md:text-2xl">
+      <h3 ref={heading} className="scroll-mt-4 text-xl font-extrabold wrap-anywhere md:text-2xl">
         {firstName ? t('tests.for', { name: firstName }) : t('tests.forNoName')}
       </h3>
       <TestFields fields={fields} onChange={onChange} />

@@ -1018,6 +1018,7 @@ export const en: Messages = {
       pulse: { more: 'The average pulse is higher', less: 'The average pulse is lower' },
       speed: { more: 'The speed is higher', less: 'The speed is lower' },
     },
+    changedMeanwhile: 'The test has changed meanwhile.',
     justChanged: 'This test has just been changed. Check it and save again.',
     tooManyOwn: 'You can have {{max}} tests at most.',
     tooManyOfClient: 'A client can have {{max}} added tests at most.',

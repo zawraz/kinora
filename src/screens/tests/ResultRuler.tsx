@@ -42,7 +42,9 @@ function ResultRuler({
 }) {
   const { t } = useTranslation()
   const { base, rest, scale, unit, precision, inUnit } = rulerOf(test, what, last)
-  const { isTouched, ruler } = useRulerStart(saved === undefined ? null : inUnit(saved))
+  // In base units, so that it stays the same when the coach changes the unit meanwhile.
+  const { isTouched, ruler } = useRulerStart(saved ?? null, undefined, unit)
+  const start = ruler.start === null ? undefined : inUnit(ruler.start)
   const name = quantityName(test, what, t)
   return (
     <Ruler
@@ -55,17 +57,18 @@ function ResultRuler({
       rulerLabel={t('workout.ruler', { what: name })}
       scale={scale}
       precision={precision}
-      start={ruler.start ?? undefined}
+      start={start}
       round={ruler.round}
-      rest={ruler.start ?? rest}
+      rest={start ?? rest}
       last={last === undefined ? undefined : inUnit(last)}
       lastLabel={t('workout.lastTime')}
       isOptional={isOptional}
       isWhole={Number.isInteger(precision)}
       onTouch={ruler.onTouch}
-      onChange={(value) => {
+      onChange={(shown) => {
+        const value = shown === null ? null : Math.round(shown * base)
         ruler.onChange(value)
-        if (isTouched) onType(value === null ? null : Math.round(value * base))
+        if (isTouched) onType(value)
       }}
     />
   )

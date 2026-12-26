@@ -147,18 +147,31 @@ describe('adding a test', () => {
     expect(how()).toHaveValue('Hala.')
   })
 
-  it('brings the form into sight, also in browsers that answer with a promise', async () => {
+  it.each([
+    { on: 'a phone, where it is below the list', isPhone: true, block: 'start' },
+    { on: 'a desktop, where it is beside the list', isPhone: false, block: 'nearest' },
+  ])('brings the form into sight on $on, also in browsers that answer with a promise', async ({ isPhone, block }) => {
     // jsdom has none. An effect would take the promise for its cleanup, and closing the form would fail.
     const scroll = vi.fn(() => Promise.resolve())
     Object.assign(Element.prototype, { scrollIntoView: scroll })
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: isPhone && query.includes('max-width'),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }))
     try {
       const { unmount } = coachPage()
+      // It is at the top of its own sheet, under the title.
+      await press('Marek, zmień test: Spacer farmera')
+      await userEvent.click(sheet().getByRole('button', { name: t('client.cancel') }))
+      expect(scroll).not.toHaveBeenCalled()
       await press(t('tests.add'))
       await press(/^Sanki/)
-      expect(scroll).toHaveBeenCalledOnce()
+      expect(scroll).toHaveBeenCalledExactlyOnceWith({ block })
       expect(unmount).not.toThrow()
     } finally {
       Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+      vi.unstubAllGlobals()
     }
   })
 
@@ -175,16 +188,33 @@ describe('adding a test', () => {
 describe('adjusting a client’s test', () => {
   const open = () => press('Marek, zmień test: Spacer farmera')
 
-  it('sends the test as it was seen, and what wasn’t touched follows it', async () => {
+  it('says when it changes meanwhile, and overwrites that only once the coach has been told', async () => {
     const { rerender } = coachPage()
     await open()
     fireEvent.change(how(), { target: { value: 'Bez pasków.' } })
-    backend.test = { ...WALK, measures: [{ what: 'distance', unit: 'km' }], isMine: true }
-    act(() => rerender(<ClientTests clientId={id} userId={COACH} />))
+    const changeElsewhere = (fields: object) => {
+      backend.test = { ...WALK, ...fields, isMine: true }
+      act(() => rerender(<ClientTests clientId={id} userId={COACH} />))
+    }
+    expect(sheet().queryByText(t('tests.changedMeanwhile'))).not.toBeInTheDocument()
+    const now = { ...FIELDS, how: 'Trzy odważniki.', measures: [{ what: 'distance', unit: 'km' }] }
+    changeElsewhere(now)
+    expect(sheet().getByText(t('tests.changedMeanwhile'))).toBeInTheDocument()
+    // What wasn't touched shows the change, and what was stays.
     expect(sheet().getByLabelText('Dystans, jednostka')).toHaveValue('km')
+    expect(how()).toHaveValue('Bez pasków.')
+    const fields = { ...now, how: 'Bez pasków.' }
+    backend.mutate.mockRejectedValueOnce(new ConvexError({ code: 'TEST_CHANGED' }))
     await save()
-    const now = { ...FIELDS, measures: [{ what: 'distance', unit: 'km' }] }
-    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('clientTests:update', { id: 'k1', fields: { ...now, how: 'Bez pasków.' }, seen: now })
+    expect(backend.mutate).toHaveBeenLastCalledWith('clientTests:update', { id: 'k1', fields, seen: { ...FIELDS, how: 'Dwa odważniki po 28 kg.' } })
+    expect(sheet().getByText(t('tests.justChanged'))).toBeInTheDocument()
+    expect(sheet().queryByText(t('tests.changedMeanwhile'))).not.toBeInTheDocument()
+    // Another change is said again.
+    changeElsewhere({ ...now, how: 'Cztery odważniki.' })
+    expect(sheet().getByText(t('tests.changedMeanwhile'))).toBeInTheDocument()
+    changeElsewhere(now)
+    await save()
+    expect(backend.mutate).toHaveBeenLastCalledWith('clientTests:update', { id: 'k1', fields, seen: now })
     expect(screen.getByText('Zmieniono: Spacer farmera.')).toBeInTheDocument()
   })
 
@@ -232,6 +262,32 @@ describe('its results', () => {
     act(() => rerender(<Tests clientId={id} />))
     await save()
     expect(backend.mutate).toHaveBeenCalledWith('tests:save', expect.objectContaining({ numbers: { distance: 100 } }))
+  })
+
+  it('stay the same when the unit changes while the form is open', async () => {
+    const { rerender } = render(<Tests clientId={id} />)
+    await userEvent.click(card().getByRole('button', { name: t('tests.newResult') }))
+    const distance = sheet().getByLabelText('Dystans')
+    const measureIn = (unit: string) => {
+      backend.test = { ...WALK, measures: [{ what: 'distance', unit }, { what: 'time', unit: 's' }], isMine: false }
+      act(() => rerender(<Tests clientId={id} />))
+    }
+    fireEvent.change(sheet().getByLabelText('Czas'), { target: { value: '90' } })
+    fireEvent.change(distance, { target: { value: '85' } })
+    distance.focus()
+    measureIn('km')
+    expect(distance).toHaveValue(0.085)
+    expect(distance).toHaveFocus()
+    expect(sheet().getByRole('slider', { name: t('workout.ruler', { what: 'Dystans' }) })).toHaveAttribute('aria-valuenow', '0.085')
+    measureIn('m')
+    expect(distance).toHaveValue(85)
+    // One that was emptied stays empty.
+    fireEvent.change(distance, { target: { value: '' } })
+    measureIn('km')
+    expect(distance).toHaveValue(null)
+    fireEvent.change(distance, { target: { value: '0.12' } })
+    await save()
+    expect(backend.mutate).toHaveBeenCalledWith('tests:save', expect.objectContaining({ numbers: { distance: 120, time: 90 } }))
   })
 
   it('from before a change keep their numbers, and can get the new one', async () => {
