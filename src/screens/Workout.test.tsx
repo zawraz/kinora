@@ -118,6 +118,34 @@ describe('a client’s start', () => {
 })
 
 describe('a training, card by card', () => {
+  it('opens the recordings of an exercise from its card, and from its details over what is being written', async () => {
+    backend.queries['users:me'] = { id: ME, role: 'client' }
+    backend.queries['recordings:ofExercise'] = {
+      clientName: 'Marek', recordings: [], elsewhere: [], places: { used: 0, limit: 5, isFull: false, canUpgrade: false },
+    }
+    start([exercise('e1', 'RDL'), exercise('e2', '', { missing: 'deleted' })])
+    await userEvent.click(button(t('recordings.title')))
+    expect(button(t('recordings.choose'))).toBeInTheDocument()
+    await userEvent.click(button(t('sheet.close')))
+    expect(button(t('recordings.title'))).toHaveFocus()
+
+    await userEvent.click(button(t('workout.details')))
+    const details = within(screen.getByRole('dialog'))
+    await userEvent.click(details.getByRole('button', { name: t('comments.add') }))
+    await userEvent.type(details.getByLabelText(t('comments.yours')), 'Kolano')
+    await userEvent.click(details.getByRole('button', { name: t('recordings.title') }))
+    const recordings = within(screen.getByRole('dialog', { name: t('recordings.title') }))
+    await userEvent.click(recordings.getByRole('button', { name: t('sheet.close') }))
+    expect(details.getByLabelText(t('comments.yours'))).toHaveValue('Kolano')
+    await userEvent.click(details.getByRole('button', { name: t('sheet.close') }))
+
+    // Without the exercise there is nothing to film, but what was sent is still there.
+    await userEvent.click(button(/^Ćwiczenie usunięte/))
+    await userEvent.click(button(t('recordings.title')))
+    expect(screen.getByRole('dialog', { name: t('recordings.title') })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: t('recordings.choose') })).not.toBeInTheDocument()
+  })
+
   it('has a card with nothing to do for a deleted exercise', async () => {
     start([exercise('e1', '', { missing: 'deleted' }), exercise('e2', 'Dipy', { results: [todays(2)] })])
     // The rest is done, so it opens the end, which counts only what could be done.

@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from 'convex/react'
-import { ChevronLeft, CircleCheck, History, MessageSquareText } from 'lucide-react'
+import { ChevronLeft, CircleCheck, History, MessageSquareText, Video } from 'lucide-react'
 import { useCallback, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Id } from '../../convex/_generated/dataModel'
@@ -39,11 +39,14 @@ import { aimRange, isOutside, startFrom, weightRange } from '../lib/targets'
 import { Comments } from './client/Comments'
 import { ExerciseSheet } from './client/ExerciseSheet'
 import { Guide } from './client/Guide'
+import { RecordingsSheet } from './client/RecordingsSheet'
 import { WeekMap } from './client/WeekMap'
 import { ActionBar } from '../components/ActionBar'
 import { BAR_BUTTON } from '../components/classes'
 
 const FOCUS = 'focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action'
+/** Beside the exercise's name on its card. */
+const CARD_BUTTON = `flex size-11 flex-none cursor-pointer items-center justify-center border-2 border-ink bg-white/70 md:size-12 tight:max-md:size-10 ${FOCUS}`
 
 /** A client doing one of their trainings, card by card. */
 export function Workout({ id, clientId }: { id: string; clientId: Id<'users'> }) {
@@ -228,6 +231,7 @@ function Card({
   const { box: stack, card: front } = useFit<HTMLDivElement, HTMLElement>()
   const [isOpen, setIsOpen] = useState(false)
   const [isHelping, setIsHelping] = useState(false)
+  const [isFilming, setIsFilming] = useState(false)
   const guide = useGuide(exercise)
   const create = useMutation(api.results.create)
   const update = useMutation(api.results.update)
@@ -291,8 +295,9 @@ function Card({
           // Only on a very short screen does the card scroll inside, never the page.
           className={`relative flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto slab p-4 pb-2.5 short:gap-2 short:p-3 md:gap-3 md:p-6 short:md:gap-2.5 short:md:px-6 short:md:py-4 tight:max-md:gap-1.5 tight:max-md:px-2.5 tight:max-md:py-2 tight:md:gap-2 tight:md:px-6 tight:md:py-3 alone:max-md:gap-1 ${under.length > 0 ? '-mt-3 alone:mt-0' : ''} ${TRAINING_COLORS[color]}`}
         >
-          <div className="flex items-start justify-between gap-1 md:gap-3">
-            <div className="min-w-0 text-2xl leading-tight md:text-4xl short:md:text-3xl tight:max-md:text-xl tight:max-md:leading-6 tight:md:text-3xl alone:max-md:text-lg alone:max-md:leading-5.5 alone:md:text-2xl alone:md:leading-7">
+          {/* At the very smallest sizes a long name goes on under the buttons, in the whole width. */}
+          <div className="relative flex items-start justify-between gap-1 md:gap-3 alone:max-md:min-h-10 alone:max-md:flex-none">
+            <div className="min-w-0 alone:max-md:before:float-right alone:max-md:before:h-10 alone:max-md:before:w-23 alone:max-md:before:content-[''] text-2xl leading-tight md:text-4xl short:md:text-3xl tight:max-md:text-xl tight:max-md:leading-6 tight:md:text-3xl alone:max-md:text-lg alone:max-md:leading-5.5 alone:md:text-2xl alone:md:leading-7">
               <h2 className="inline font-extrabold tracking-tight wrap-anywhere">{nameOf(exercise, t)}</h2>
               {guide && (
                 <QuestionMark
@@ -302,15 +307,26 @@ function Card({
                 />
               )}
             </div>
-            <button
-              type="button"
-              aria-label={t('workout.details')}
-              title={t('workout.details')}
-              onClick={() => setIsOpen(true)}
-              className={`flex size-11 flex-none cursor-pointer items-center justify-center border-2 border-ink bg-white/70 md:size-12 tight:max-md:size-10 ${FOCUS}`}
-            >
-              <MessageSquareText aria-hidden className="size-5 md:size-6" />
-            </button>
+            <div className="flex flex-none gap-2 alone:max-md:absolute alone:max-md:top-0 alone:max-md:right-0">
+              <button
+                type="button"
+                aria-label={t('recordings.title')}
+                title={t('recordings.title')}
+                onClick={() => setIsFilming(true)}
+                className={CARD_BUTTON}
+              >
+                <Video aria-hidden className="size-5 md:size-6" />
+              </button>
+              <button
+                type="button"
+                aria-label={t('workout.details')}
+                title={t('workout.details')}
+                onClick={() => setIsOpen(true)}
+                className={CARD_BUTTON}
+              >
+                <MessageSquareText aria-hidden className="size-5 md:size-6" />
+              </button>
+            </div>
           </div>
           {missing ? (
             <p className="text-lg md:text-xl">{t(`client.missingText.${missing}`)}</p>
@@ -461,6 +477,14 @@ function Card({
       )}
       {isOpen && (
         <ExerciseSheet trainingId={trainingId} exercise={exercise} viewer="client" onClose={() => setIsOpen(false)} />
+      )}
+      {isFilming && (
+        <RecordingsSheet
+          exerciseId={id}
+          name={nameOf(exercise, t)}
+          canSend={!missing}
+          onClose={() => setIsFilming(false)}
+        />
       )}
     </div>
   )

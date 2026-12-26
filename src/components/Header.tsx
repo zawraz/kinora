@@ -3,6 +3,7 @@ import { Settings as SettingsIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
 import { goTo, HOME, SETTINGS, usePath } from '../lib/path'
+import { UploadStatus } from './UploadStatus'
 import { UserMenu } from './UserMenu'
 import { Wordmark } from './Wordmark'
 
@@ -34,7 +35,14 @@ export function Header({ online }: { online: boolean }) {
 /** The user's menu; the settings alone when nobody is signed in or the server hasn't answered. */
 function Account() {
   const me = useQuery(api.users.me)
-  return me ? <UserMenu firstName={me.firstName} picture={me.picture} /> : <SettingsButton />
+  return me ? (
+    <div className="flex min-w-0 items-center gap-3">
+      {me.role === 'client' && <UploadStatus />}
+      <UserMenu firstName={me.firstName} picture={me.picture} />
+    </div>
+  ) : (
+    <SettingsButton />
+  )
 }
 
 function SettingsButton() {

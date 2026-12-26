@@ -70,6 +70,8 @@ A page opened from About gets an address below the client's too: add it to `CLIE
 
 A client sees the same trainings on their start screen, without the buttons that change the plan. Starting one opens it card by card, at `/trainings/<id>`: every set is saved as soon as it is entered, so a training can be left and picked up again the same day.
 
+A client can send their coach **recordings** of an exercise: videos of any length, up to 50 MB each, with a question. The camera button on the exercise's card opens them, with the coach's answers; so does "Recordings" in the exercise's details. The upload goes on when that is closed (`src/lib/uploads.ts`), and a button in the header leads back to it. The app doesn't reload to a newer version until it is done. Each recording is deleted 30 days after it was sent. Both sides see that date.
+
 Clients also fill in a **weekly report**, at `/report`: how they felt, recovered, slept and ate. A week goes from Monday to Sunday, and its report is open from that Sunday to the end of Wednesday, where the client is. Their earlier reports are at `/report/earlier`.
 
 Everything a client writes to their coach, about an exercise, a training or nothing in particular, is a **remark**. The client has them all at `/remarks`, where they can write a new one. A remark is current until the client or the coach marks it as settled; a reply doesn't settle it.

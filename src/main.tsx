@@ -10,12 +10,15 @@ import './i18n'
 import './index.css'
 import App from './App'
 import { convex } from './lib/convex'
+import { whenNoUploads } from './lib/uploads'
 
 // An installed PWA resumed from the background never re-navigates, so the browser
 // would not look for a new deploy on its own. Check on resume and once a day;
 // with autoUpdate, a new service worker takes over and the page reloads itself.
 registerSW({
   immediate: true,
+  // Not while a client's video is being sent, or waits to be: it would be lost.
+  onNeedReload: () => whenNoUploads(() => window.location.reload()),
   onRegisteredSW(_swUrl, registration) {
     if (!registration) return
     const check = () => registration.update()

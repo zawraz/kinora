@@ -35,6 +35,7 @@ import { ExerciseForm } from './ExerciseForm'
 import { Guide } from './Guide'
 import { OwnExerciseForm } from './OwnExerciseForm'
 import { PickExerciseSheet } from './PickExerciseSheet'
+import { RecordingsSheet } from './RecordingsSheet'
 import { ResultForm } from './ResultForm'
 
 /**
@@ -129,6 +130,7 @@ export function ExerciseSheet({
   const { t } = useTranslation()
   const [mode, setMode] = useState<Mode>({ kind: isPrepared && !exercise.missing ? 'exercise' : 'progress' })
   const [isWriting, setIsWriting] = useState(false)
+  const [isFilming, setIsFilming] = useState(false)
   const guide = useGuide(exercise)
   const hasGuide = mode.kind === 'progress' || (isPrepared && mode.kind === 'exercise')
   const update = useMutation(api.exercises.update)
@@ -144,45 +146,61 @@ export function ExerciseSheet({
   const removal = <RemoveExercise id={exercise.id} onRemoved={onClose} />
 
   return (
-    <Sheet
-      title={nameOf(exercise, t)}
-      info={hasGuide && guide ? { label: t('library.howTo'), content: <Guide {...guide} /> } : null}
-      keepOpen={mode.kind !== 'progress' || isWriting}
-      onClose={onClose}
-    >
-      {mode.kind === 'progress' && (
-        <>
-          <Progress exercise={exercise} viewer={viewer} onChange={change} />
-          <Comments trainingId={trainingId} exerciseId={exercise.id} viewer={viewer} onWriting={setIsWriting} />
-          {exercise.missing && viewer === 'coach' && removal}
-        </>
+    <>
+      <Sheet
+        title={nameOf(exercise, t)}
+        info={hasGuide && guide ? { label: t('library.howTo'), content: <Guide {...guide} /> } : null}
+        keepOpen={mode.kind !== 'progress' || isWriting}
+        onClose={onClose}
+      >
+        {mode.kind === 'progress' && (
+          <>
+            <Progress
+              exercise={exercise}
+              viewer={viewer}
+              onChange={change}
+              onRecordings={() => setIsFilming(true)}
+            />
+            <Comments trainingId={trainingId} exerciseId={exercise.id} viewer={viewer} onWriting={setIsWriting} />
+            {exercise.missing && viewer === 'coach' && removal}
+          </>
+        )}
+        {mode.kind === 'result' && <ResultForm exercise={exercise} result={mode.result} onDone={showProgress} />}
+        {mode.kind === 'own' && exercise.ownId && (
+          <OwnExerciseForm id={exercise.ownId} onSaved={leaveOwn} onCancel={leaveOwn} onRemoved={showProgress} />
+        )}
+        {mode.kind === 'exercise' && (
+          <>
+            {exercise.ownId && (
+              <div className="flex flex-wrap items-center justify-between gap-4 slab bg-quiet p-5">
+                <p className="flex-[1_1_16rem] text-lg">{t('own.everywhere')}</p>
+                <Button className="flex-auto md:flex-none" onClick={() => setMode({ kind: 'own' })}>
+                  {t('own.change')}
+                </Button>
+              </div>
+            )}
+            <ExerciseForm
+              exercise={exercise}
+              onSave={async (fields) => {
+                await update({ id: exercise.id, fields })
+                leaveForm()
+              }}
+              onCancel={leaveForm}
+            />
+            {removal}
+          </>
+        )}
+      </Sheet>
+      {/* Over this sheet, so that a half-written comment stays. */}
+      {isFilming && (
+        <RecordingsSheet
+          exerciseId={exercise.id}
+          name={nameOf(exercise, t)}
+          canSend={!exercise.missing}
+          onClose={() => setIsFilming(false)}
+        />
       )}
-      {mode.kind === 'result' && <ResultForm exercise={exercise} result={mode.result} onDone={showProgress} />}
-      {mode.kind === 'own' && exercise.ownId && (
-        <OwnExerciseForm id={exercise.ownId} onSaved={leaveOwn} onCancel={leaveOwn} onRemoved={showProgress} />
-      )}
-      {mode.kind === 'exercise' && (
-        <>
-          {exercise.ownId && (
-            <div className="flex flex-wrap items-center justify-between gap-4 slab bg-quiet p-5">
-              <p className="flex-[1_1_16rem] text-lg">{t('own.everywhere')}</p>
-              <Button className="flex-auto md:flex-none" onClick={() => setMode({ kind: 'own' })}>
-                {t('own.change')}
-              </Button>
-            </div>
-          )}
-          <ExerciseForm
-            exercise={exercise}
-            onSave={async (fields) => {
-              await update({ id: exercise.id, fields })
-              leaveForm()
-            }}
-            onCancel={leaveForm}
-          />
-          {removal}
-        </>
-      )}
-    </Sheet>
+    </>
   )
 }
 
@@ -235,10 +253,13 @@ function Progress({
   exercise,
   viewer,
   onChange,
+  onRecordings,
 }: {
   exercise: Exercise
   viewer: Role
   onChange: (mode: Mode) => void
+  /** Opens the client's own recordings. */
+  onRecordings: () => void
 }) {
   const { t } = useTranslation()
   const { results, measure, note, missing } = exercise
@@ -250,11 +271,20 @@ function Progress({
   const points = pointsOf(results, quantity)
   const change = changeOf(points, quantity, language)
   const progress = change && (change.from === null ? change.to : t('client.change', { from: change.from, to: change.to }))
+  // The coach has them in the sheet itself.
+  const recordings = viewer === 'client' && (
+    <Button look="quiet" className="flex-auto md:flex-none" onClick={onRecordings}>
+      {t('recordings.title')}
+    </Button>
+  )
 
   return (
     <>
       {missing ? (
-        <p className="text-lg md:text-xl">{t(`client.missingText.${missing}`)}</p>
+        <>
+          <p className="text-lg md:text-xl">{t(`client.missingText.${missing}`)}</p>
+          {recordings && <div className="flex">{recordings}</div>}
+        </>
       ) : (
         <>
           <Target exercise={exercise} />
@@ -268,6 +298,7 @@ function Progress({
                 {t('client.changeExercise')}
               </Button>
             )}
+            {recordings}
           </div>
         </>
       )}
