@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react'
 import type { api } from '../../convex/_generated/api'
 import type { Id } from '../../convex/_generated/dataModel'
 import { MAX_RECORDING_SIZE } from '../../convex/model/recordings'
+import { onScreenChange } from './path'
 
 type Attach = typeof api.recordings.attach
 /** Why a video can't be sent, when trying again won't help. */
@@ -45,7 +46,6 @@ function set(exerciseId: string, next: Upload | null) {
   if (all.length > 0) window.addEventListener('beforeunload', askFirst)
   else window.removeEventListener('beforeunload', askFirst)
   for (const listener of listeners) listener()
-  if (all.length === 0) afterAll?.()
 }
 
 function change(exerciseId: string, fields: Partial<Upload>) {
@@ -55,19 +55,40 @@ function change(exerciseId: string, fields: Partial<Upload>) {
 
 const askFirst = (event: BeforeUnloadEvent) => event.preventDefault()
 
-let afterAll: (() => void) | null = null
-/** Runs `next`, such as a reload to a new version of the app, once no video would be lost by it. */
-export function whenNoUploads(next: () => void) {
-  if (all.length === 0) return next()
-  afterAll = () => {
-    afterAll = null
-    next()
-  }
-}
-
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
   return () => listeners.delete(listener)
+}
+
+let stopWaiting = () => {}
+/**
+ * Runs `next`, a reload to a new version of the app, at once when there is no video to lose. Otherwise
+ * after the last one, and not in the middle of something: once the page is hidden or another screen is
+ * opened. Never under an open sheet, where something may be half written, and where choosing or filming
+ * a video hides the page too.
+ */
+export function whenNoUploads(next: () => void) {
+  stopWaiting()
+  if (all.length === 0) return next()
+  const go = () => {
+    if (all.length > 0 || document.querySelector('dialog[open]')) return
+    stopWaiting()
+    next()
+  }
+  const whenHidden = () => {
+    if (document.visibilityState === 'hidden') go()
+  }
+  const stops = [
+    subscribe(whenHidden),
+    // Once the new screen is there, without the sheets of the one before.
+    onScreenChange(() => setTimeout(go)),
+    () => document.removeEventListener('visibilitychange', whenHidden),
+  ]
+  document.addEventListener('visibilitychange', whenHidden)
+  stopWaiting = () => {
+    stopWaiting = () => {}
+    for (const stop of stops) stop()
+  }
 }
 
 /** The video chosen for an exercise; undefined when there is none. */
@@ -118,6 +139,11 @@ export const refuseGone = (exerciseId: string) => change(exerciseId, { problem: 
 export function discardUpload(exerciseId: string) {
   stop(exerciseId)
   set(exerciseId, null)
+}
+
+/** The same for every one, when the client signs out: the next person on the device has no use for them. */
+export function discardUploads() {
+  for (const { exerciseId } of all) discardUpload(exerciseId)
 }
 
 /** Stops sending. The video and the question stay, to be sent again or not. */

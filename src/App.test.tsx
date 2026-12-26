@@ -2,9 +2,13 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event'
 import { getFunctionName, type FunctionReference } from 'convex/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Id } from '../convex/_generated/dataModel'
 import App from './App'
 import { loadLanguage, setLanguage } from './i18n'
+import { ARMED_AFTER } from './lib/armed'
+import { chooseVideo, discardUploads, sendUpload } from './lib/uploads'
 import { t } from './test/t'
+import { fileOf } from './test/video'
 
 // The backend as the screens see it: each test sets what it answers.
 const backend = vi.hoisted(() => ({
@@ -478,6 +482,39 @@ describe('the user’s menu', () => {
     await openMenu()
     await userEvent.click(screen.getByRole('heading', { level: 1 }))
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  })
+
+  describe('with a video of an exercise on the device', () => {
+    const exerciseId = 'e1' as Id<'exercises'>
+    const signOut = () => screen.getByRole('menuitem', { name: t('userMenu.signOut') })
+    const leave = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+    const show = async () => {
+      signedInAs('client')
+      render(<App online />)
+      act(() => chooseVideo({ exerciseId, clientId: 'u1' as Id<'users'>, name: 'RDL', file: fileOf(17) }))
+      await openMenu()
+    }
+    afterEach(() => act(() => discardUploads()))
+
+    it.each(['unsent', 'sending'] as const)('signs out only on a second press, and forgets it (%s)', async (state) => {
+      const now = vi.spyOn(performance, 'now').mockReturnValue(1000)
+      await show()
+      const never = () => new Promise<never>(() => {})
+      if (state === 'sending') act(() => void sendUpload(exerciseId, { start: never, attach: never, remove: never }))
+      expect(screen.queryByText(t(`recordings.lost.${state}`))).not.toBeInTheDocument()
+      await userEvent.click(signOut())
+      expect(backend.signOut).not.toHaveBeenCalled()
+      expect(signOut()).toHaveAccessibleDescription(t(`recordings.lost.${state}`))
+      // A double press isn't an answer.
+      await userEvent.click(signOut())
+      expect(backend.signOut).not.toHaveBeenCalled()
+      expect(leave()).toBe(true)
+      now.mockReturnValue(1000 + ARMED_AFTER)
+      await userEvent.click(signOut())
+      expect(backend.signOut).toHaveBeenCalledOnce()
+      expect(leave()).toBe(false)
+      now.mockRestore()
+    })
   })
 
   it('leaves the settings when signing out there', async () => {

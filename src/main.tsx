@@ -17,7 +17,7 @@ import { whenNoUploads } from './lib/uploads'
 // with autoUpdate, a new service worker takes over and the page reloads itself.
 registerSW({
   immediate: true,
-  // Not while a client's video is being sent, or waits to be: it would be lost.
+  // Not while a client's video is being sent, or waits to be: it would be lost. Then at a quiet moment.
   onNeedReload: () => whenNoUploads(() => window.location.reload()),
   onRegisteredSW(_swUrl, registration) {
     if (!registration) return

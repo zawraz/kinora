@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { UploadStatus } from '../../components/UploadStatus'
 import i18n from '../../i18n'
+import { goTo } from '../../lib/path'
 import { formatDayOf } from '../../lib/recordings'
 import { discardUpload, whenNoUploads } from '../../lib/uploads'
 import { setPhone } from '../../test/phone'
@@ -224,7 +225,6 @@ describe('sending', () => {
     ['PLACES_USED', () => setPage([1, 2, 3, 4, 5].map((ago) => recording(`r${ago}`, ago)))],
     ['EXERCISE_GONE', () => setPage([], {}, [], true)],
   ] as const)('refused after the sheet is closed (%s), can be opened to see why and to give the video up', async (problem, meanwhile) => {
-    const reload = vi.fn()
     const { unmount } = render(sheet())
     await save()
     unmount()
@@ -232,7 +232,6 @@ describe('sending', () => {
     backend.mutate.mockResolvedValue({ problem })
     meanwhile()
     await FakeRequest.last().answer('s1')
-    whenNoUploads(reload)
     const label = t('recordings.failedOf', { name: 'Przysiad' })
     expect(screen.getByRole('status')).toHaveTextContent(label)
     expect(button(label)).toHaveClass('bg-signal')
@@ -241,9 +240,7 @@ describe('sending', () => {
       screen.getByText(problem === 'PLACES_USED' ? t('recordings.full', { used: 5, limit: 5 }) : t('recordings.problems.EXERCISE_GONE')),
     ).toBeInTheDocument()
     expect(button(t('client.save'))).toHaveAttribute('aria-disabled', 'true')
-    expect(reload).not.toHaveBeenCalled()
     await userEvent.click(button(t('client.cancel')))
-    expect(reload).toHaveBeenCalledOnce()
     expect(maybe(t('recordings.choose'))).not.toBeInTheDocument()
     await userEvent.click(button(t('sheet.close')))
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
@@ -297,7 +294,62 @@ describe('sending', () => {
     expect(reload).not.toHaveBeenCalled()
     await FakeRequest.last().answer('s1')
     expect(leave()).toBe(false)
-    expect(reload).toHaveBeenCalledOnce()
+    expect(reload).not.toHaveBeenCalled()
+  })
+
+  describe('with a new version of the app waiting', () => {
+    const reload = vi.fn()
+    const see = (state: 'visible' | 'hidden') => vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state)
+    const show = (state: 'visible' | 'hidden') => {
+      see(state)
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
+    const goToAnother = async (path: string) => {
+      act(() => goTo(path))
+      await act(() => new Promise((resolve) => setTimeout(resolve, 1)))
+    }
+    /** Sends a video while the new version comes. */
+    const sendAll = async () => {
+      reload.mockReset()
+      see('visible')
+      window.history.replaceState(null, '', '/trainings/t1')
+      const { unmount } = render(sheet())
+      await save()
+      whenNoUploads(reload)
+      await goToAnother('/')
+      show('hidden')
+      show('visible')
+      expect(reload).not.toHaveBeenCalled()
+      await FakeRequest.last().answer('s1')
+      expect(screen.getByRole('status')).toHaveTextContent(t('recordings.isSent'))
+      expect(reload).not.toHaveBeenCalled()
+      return unmount
+    }
+
+    it('stays while the sheet is open, also when the camera hides the page, and goes with the next screen', async () => {
+      const close = await sendAll()
+      await goToAnother('/goals')
+      show('hidden')
+      show('visible')
+      expect(reload).not.toHaveBeenCalled()
+      close()
+      expect(reload).not.toHaveBeenCalled()
+      await goToAnother('/')
+      expect(reload).toHaveBeenCalledOnce()
+      await goToAnother('/goals')
+      expect(reload).toHaveBeenCalledOnce()
+    })
+
+    it('goes when the page is hidden, unless another video is chosen by then', async () => {
+      const close = await sendAll()
+      choose(fileOf(17))
+      close()
+      show('hidden')
+      expect(reload).not.toHaveBeenCalled()
+      act(() => discardUpload(ID))
+      // Still hidden, and nothing is left to lose.
+      expect(reload).toHaveBeenCalledOnce()
+    })
   })
 })
 

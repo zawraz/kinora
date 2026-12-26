@@ -559,6 +559,7 @@ export const pl = {
       NO_COACH: 'Nie masz teraz trenera.',
       EXERCISE_GONE: 'Tego ćwiczenia nie ma już w Twoim planie.',
     },
+    lost: { sending: 'Nagranie jeszcze się wysyła i przepadnie.', unsent: 'Nagranie nie zostało wysłane i przepadnie.' },
     play: 'Odtwórz: {{what}}',
     playAgain: 'Spróbuj jeszcze raz',
     cantPlay: 'Nie da się tu odtworzyć tego filmu. Spróbuj na innym urządzeniu.',

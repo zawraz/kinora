@@ -565,6 +565,7 @@ export const en: Messages = {
       NO_COACH: 'You have no coach now.',
       EXERCISE_GONE: 'This exercise is no longer in your plan.',
     },
+    lost: { sending: 'A recording is still uploading and will be lost.', unsent: 'A recording hasn’t been sent and will be lost.' },
     play: 'Play: {{what}}',
     playAgain: 'Try again',
     cantPlay: 'This video can’t be played here. Try another device.',
