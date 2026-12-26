@@ -988,6 +988,6 @@ export const en: Messages = {
   },
   billing: {
     yourPlan: 'Your subscription',
-    plans: { free: 'free, unlimited' },
+    plans: { free: 'free', pro: 'Pro' },
   },
 }

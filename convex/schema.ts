@@ -159,7 +159,9 @@ export default defineSchema({
       vExerciseFields.omit('bodyParts').extend({ bodyParts: v.array(vStoredBodyPart), ...inTraining }),
       vOwnInPlan.extend(inTraining),
     ),
-  ).index('by_trainingId_and_endedAt', ['trainingId', 'endedAt']),
+  )
+    .index('by_trainingId_and_endedAt', ['trainingId', 'endedAt'])
+    .index('by_lineId', ['lineId']),
 
   // Exercises to pick from, the same for every coach, from a public dataset; `sourceId` is the id
   // there. A training gets its own copy of the name and the body parts.
@@ -310,6 +312,31 @@ export default defineSchema({
     /** Who entered them, or replaced the ones before. It stays when someone else corrects them. */
     authorId: v.id('users'),
   }).index('by_clientId_and_date', ['clientId', 'date']),
+
+  // Videos a client sent of themselves doing an exercise. When one was sent is its `_creationTime`; 30
+  // days later `convex/crons.ts` deletes it with its file. The rules are in model/recordings.ts.
+  //
+  // The only table with files. Another job deletes every file that is in no recording, so a new table
+  // with files has to be added to `isFileUsed` there first.
+  recordings: defineTable({
+    clientId: v.id('users'),
+    /** The one it was sent from. */
+    exerciseId: v.id('exercises'),
+    /** The first exercise of the line that one is in, itself when there is no other: all of them show it. */
+    lineId: v.id('exercises'),
+    storageId: v.id('_storage'),
+    /** How long it is, as the client's browser says; missing when it couldn't tell. */
+    seconds: v.optional(v.number()),
+    /** What the client asks their coach; missing when they ask nothing. */
+    question: v.optional(v.string()),
+    answer: v.optional(v.object({ text: v.string(), authorId: v.id('users'), at: v.number() })),
+    /** When a coach first played it, in milliseconds; missing while it is new. */
+    watchedAt: v.optional(v.number()),
+  })
+    .index('by_clientId', ['clientId'])
+    .index('by_clientId_and_lineId', ['clientId', 'lineId'])
+    .index('by_clientId_and_watchedAt', ['clientId', 'watchedAt'])
+    .index('by_storageId', ['storageId']),
 
   // A coach's notebook: things to do, about nobody in particular. Only the coach who wrote them ever
   // gets them. `tickedAt` is when it was ticked off, which sorts those; missing on open ones.

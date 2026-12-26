@@ -101,6 +101,8 @@ Only the client and their current coach can see any of it, and private visits on
 | Add, change, publish and delete visits | only their own | no |
 | Add, change, close and delete points on the body map | yes | yes |
 | Enter, change and delete the body weight and sizes | yes | yes |
+| Send and delete recordings of an exercise | no | yes, to send one they need a coach |
+| Answer a recording | yes, once each | no |
 
 Everyone changes and deletes only their own `comments`. Deleting a comment deletes its replies too. What is about a training or an exercise can be answered and changed only while that is in the plan; it can always be settled.
 
@@ -110,6 +112,8 @@ Everyone changes and deletes only their own `comments`. Deleting a comment delet
 - `bodyPoints` are the client's, so a new coach goes on with all of them and a former one sees none. A point keeps its side of the body and its place in the units of the figure (`convex/model/bodyFigure.ts`, which the map is drawn from too), and who added it. What the place is called is worked out from it by `spotOf` in `convex/model/bodyPlaces.ts`; right and left are the client's own. An earlier one has `closedAt`. A change is sent with the point as the person saw it, and refused when what it changes has changed since. Only `MAX_POINTS` can be current at once.
 - `weights` are the client's too, on the same terms. A weight is kept in whole tenths of a kilogram, with the day it is for and who entered it. Changing an entry leaves its author, and replacing one from the form makes it the saver's. Both send the entry as the person saw it, and one that has changed since is refused, so nothing is overwritten unseen. `convex/model/measurements.ts` has what isn't about weight alone: the tenths, who entered something and who may change it.
 - `sizes` work like `weights`, in whole tenths of a centimetre. An entry has only what was measured, and at least one size; `convex/model/sizes.ts` has the limits, for the forms and the server. The graph gets every entry, or the newest `MAX_SIZES_ON_GRAPH` with the first value of each measurement when there are more, and then it says so.
+- `recordings` belong to an exercise and, like results, are shown at every copy of it (`lineId`). `convex/model/recordings.ts` has the rules. The browser gets an upload address from `start`, sends the file to Convex's storage and calls `attach`, which checks everything again: the exercise, the places left, and the size and type of the stored file. It deletes a file it refuses, and never touches one that is in a recording. A file can be `MAX_RECORDING_SIZE` at most (50 MB); its length isn't limited. A recording is new to the coach until one plays it (`watchedAt`).
+- A recording is deleted with its file 30 days after it was sent, also when its exercise has left the plan. Two jobs in `convex/crons.ts` do the cleaning: one deletes those recordings, every hour, and the other the files that never became one, such as those of cancelled uploads. **Before another table gets files, add it to `isFileUsed`**, or that job deletes them; a test reminds of it.
 - `trainings` (A, B, C…) have `exercises`, which have `results`: the sets done on one day. Removed trainings and exercises stay in the database, because results point at them; a deleted result is gone.
 - `programs` says how a client's trainings are spread over time (`convex/model/cycles.ts`). In a simple cycle every training once is a round, repeated a number of times.
 - `completions` has which trainings the client completed or skipped in each round. Only they decide that, whatever they left out; results alone don't complete anything. Once every training is decided, the round goes to `finishedSteps` and the next one starts. After the last one nothing repeats by itself.
@@ -165,11 +169,12 @@ pnpm exec convex run samples:removeClients '{"coachId":"<your id in users>"}'
 
 ## Billing plans
 
-What people pay for, as opposed to the training plans coaches write. Everyone is on the free, unlimited plan for now.
+What people pay for, as opposed to the training plans coaches write. Everyone is on the `free` plan. The other one, `pro`, is hidden: nothing in the app offers it, and it can't be bought yet.
 
-- `convex/model/billingPlans.ts` lists the plans: who can have them, the price (free, one-time or subscription), and the limits. Add new ones there.
+- `convex/model/billingPlans.ts` lists the plans: who can have them, the price (free, one-time or subscription), and the limits. Add new ones there; nothing else knows the numbers or compares plans.
+- `recordingsPerClient` is how many recordings each client of a coach can have stored at a time: 5 on `free`, 50 on `pro`. The coach's plan counts, not the client's. When a paid plan ends, nothing is deleted: a client who has more than 5 can send a new one once they have fewer.
 - `billing.current` returns the signed-in user's plan. `hasRoomFor` checks a limit.
-- `billing.grant` and `billing.endGrant` move a user to another plan and back. They are internal, meant for a payment provider's webhook.
+- `billing.grant` and `billing.endGrant` move a user to another plan and back. They are internal, meant for a payment provider's webhook. Until there is one, give a coach `pro` by hand: in the Convex dashboard, under Functions, run `billing:grant` with `{"userId": "<their id in users>", "planId": "pro"}`, and `billing:endGrant` with `{"userId": "…"}` to take it back.
 
 ## Claude Code
 

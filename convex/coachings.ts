@@ -6,6 +6,7 @@ import { addDays, checkDate } from './model/dates'
 import { checkName } from './model/trainings'
 import { progressOf } from './model/programs'
 import { cardAnswers, newestReport, vAnswerChange, vAnswerName, vReportAnswers } from './model/reports'
+import { cardRecordings } from './model/recordings'
 import { currentUser, requireCoach } from './model/users'
 
 const vName = v.union(v.string(), v.null())
@@ -62,6 +63,14 @@ export const board = query({
       toReview: v.number(),
       /** Each number only up to one past `MAX_CARD_REMARKS`; `newest` is the start of the newest new one. */
       remarks: v.object({ new: v.number(), current: v.number(), newest: v.union(v.string(), v.null()) }),
+      /**
+       * How many recordings the coach hasn't played, up to one past `MAX_CARD_RECORDINGS`, and the
+       * exercise the newest one is of, with its week when each week of the plan has its own exercises.
+       */
+      recordings: v.object({
+        new: v.number(),
+        newest: v.union(v.null(), v.object({ exerciseId: v.id('exercises'), step: v.union(v.string(), v.null()) })),
+      }),
       /** Null when there is no report, or only an old one. */
       report: v.union(vCardReport, v.null()),
     }),
@@ -84,6 +93,7 @@ export const board = query({
           ...(await progressOf(ctx, clientId)),
           completedThisWeek: week.filter(({ isSkipped }) => !isSkipped).length,
           remarks: await cardRemarks(ctx, clientId),
+          recordings: await cardRecordings(ctx, clientId),
           report: newest && {
             weekStart: newest.report.weekStart,
             answers: newest.report.answers,

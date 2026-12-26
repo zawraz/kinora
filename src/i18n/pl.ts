@@ -982,7 +982,7 @@ export const pl = {
   },
   billing: {
     yourPlan: 'Twój abonament',
-    plans: { free: 'darmowy, bez limitów' },
+    plans: { free: 'darmowy', pro: 'Pro' },
   },
 }
 
