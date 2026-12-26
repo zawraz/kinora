@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { Ruler, type Scale } from '../../components/Ruler'
+import { minutesAndSeconds } from '../../lib/minutes'
 import { ENDURANCE_ICONS } from '../../lib/quantityIcons'
 
 /** A length in minutes on a ruler; whole seconds outside it. */
@@ -37,6 +38,7 @@ export function MinutesRuler({
       rest={minutes(rest)}
       last={last === undefined ? undefined : minutes(last)}
       lastLabel={t('workout.lastTime')}
+      written={minutesAndSeconds(t)}
       isOptional={isOptional}
       onChange={(value) => onChange(value === null ? null : Math.round(value * 60))}
     />

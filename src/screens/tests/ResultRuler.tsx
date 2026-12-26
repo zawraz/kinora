@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import type { Numbers, Quantity } from '../../../convex/model/tests'
 import { Ruler } from '../../components/Ruler'
+import { minutesAndSeconds } from '../../lib/minutes'
 import { TEST_ICONS } from '../../lib/quantityIcons'
 import { enteredIn, quantityName, rulerOf, type Test } from '../../lib/tests'
 import { useRulerStart } from '../../lib/useRulerStart'
@@ -57,6 +58,7 @@ function ResultRuler({
       rulerLabel={t('workout.ruler', { what: name })}
       scale={scale}
       precision={precision}
+      written={unit === 'min' ? minutesAndSeconds(t) : undefined}
       start={start}
       round={ruler.round}
       rest={start ?? rest}

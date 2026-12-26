@@ -315,15 +315,30 @@ describe('its results', () => {
     })
   })
 
-  it('in minutes can be corrected to the second', async () => {
+  it('in minutes are corrected as minutes and seconds', async () => {
     backend.test = { ...SLED, name: 'Spacer farmera', measures: [{ what: 'time', unit: 'min' }], isMine: false }
     setResults({ id: 'b', date: '2026-12-20', numbers: { time: 454 }, at: 2 })
-    render(<Tests clientId={id} />)
+    const { rerender } = render(<Tests clientId={id} />)
     expect(card().getByText('7:34 min')).toBeInTheDocument()
     await userEvent.click(card().getByRole('button', { name: t('tests.earlier') }))
     await userEvent.click(within(sheet().getByRole('list')).getByRole('button'))
-    expect(sheet().getByLabelText<HTMLInputElement>('Czas').validity.valid).toBe(true)
-    fireEvent.change(sheet().getByLabelText('Czas'), { target: { value: '7.6' } })
+    const time = sheet().getByLabelText<HTMLInputElement>('Czas')
+    expect(time).toHaveValue('7:34')
+    // The same field when the coach changes the unit, and back.
+    const measureIn = (unit: string) => {
+      backend.test = { ...SLED, name: 'Spacer farmera', measures: [{ what: 'time', unit }], isMine: false }
+      act(() => rerender(<Tests clientId={id} />))
+    }
+    measureIn('s')
+    expect(time).toHaveValue(454)
+    fireEvent.change(time, { target: { value: '455' } })
+    measureIn('min')
+    expect(time).toHaveValue('7:35')
+    fireEvent.change(time, { target: { value: '7:6' } })
+    const sent = backend.mutate.mock.calls.length
+    await save()
+    expect(backend.mutate).toHaveBeenCalledTimes(sent)
+    fireEvent.change(time, { target: { value: '7.36' } })
     await save()
     expect(backend.mutate).toHaveBeenLastCalledWith('tests:update', expect.objectContaining({ numbers: { time: 456 } }))
   })
