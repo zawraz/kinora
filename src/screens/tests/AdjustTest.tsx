@@ -41,6 +41,9 @@ export function AdjustTest({
   const [missing, setMissing] = useState<string | null>(null)
   /** From the second tap on; the answer may come after the test is gone. */
   const [isRemoving, setIsRemoving] = useState(false)
+  // As it was while the client had the test: one that is gone has no results to be seen.
+  const [hadResults, setHadResults] = useState(hasResults)
+  if (!isGone && hadResults !== hasResults) setHadResults(hasResults)
   const update = useMutation(api.clientTests.update)
   const remove = useMutation(api.clientTests.remove)
   const close = useWhileHere(onClose)
@@ -76,7 +79,6 @@ export function AdjustTest({
           <ForClient
             firstName={firstName}
             fields={fields}
-            hasOwn={test.isMine}
             onChange={(next) => {
               change(next)
               setMissing(null)
@@ -93,7 +95,7 @@ export function AdjustTest({
         <div className="flex flex-col border-t-2 border-ink pt-6">
           <Remove
             label={t('tests.takeOff')}
-            warning={t(hasResults ? 'tests.takeOffWithResults' : 'tests.takeOffWarning')}
+            warning={t(hadResults ? 'tests.takeOffWithResults' : 'tests.takeOffWarning')}
             onRemove={async () => {
               setIsRemoving(true)
               try {

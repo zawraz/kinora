@@ -1030,7 +1030,7 @@ export const pl = {
     /** Taking a test off a client, and bringing it back. */
     takeOff: 'Zdejmij test',
     takeOffWarning: 'Nie da się tego cofnąć.',
-    takeOffWithResults: 'Wyniki wrócą, gdy dodasz go ponownie.',
+    takeOffWithResults: 'Możesz go przywrócić razem z wynikami.',
     wasTakenOff: 'Zdjęto: {{test}}.',
     takenOff: 'Zdjęte wcześniej',
     gone: 'Tego testu już tu nie ma.',

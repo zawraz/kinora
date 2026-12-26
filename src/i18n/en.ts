@@ -1037,7 +1037,7 @@ export const en: Messages = {
     /** Taking a test off a client, and bringing it back. */
     takeOff: 'Take the test off',
     takeOffWarning: 'This can’t be undone.',
-    takeOffWithResults: 'The results come back if you add it again.',
+    takeOffWithResults: 'You can bring it back with its results.',
     wasTakenOff: 'Taken off: {{test}}.',
     takenOff: 'Taken off earlier',
     gone: 'This test is no longer here.',

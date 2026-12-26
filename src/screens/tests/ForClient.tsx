@@ -9,15 +9,15 @@ import { TestFields } from './TestFields'
 export function ForClient({
   firstName,
   fields,
-  hasOwn,
+  hasOwn = false,
   isByList = false,
   onChange,
 }: {
   /** The client's, as the coach calls them. */
   firstName: string | null
   fields: Fields
-  /** Whether the coach has the test it is a copy of, which is then said to stay as it is. */
-  hasOwn: boolean
+  /** Whether it is being made from one of the coach's own tests, which is then said to stay as it is. */
+  hasOwn?: boolean
   /** Whether it opens by a list: beside it, or below it on phones. It then comes into sight. */
   isByList?: boolean
   onChange: (fields: Fields) => void

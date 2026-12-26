@@ -283,15 +283,14 @@ describe('adjusting a client’s test', () => {
     expect(screen.getByText('Zmieniono: Spacer farmera.')).toBeInTheDocument()
   })
 
-  it('mentions the coach’s own test only when there is one', async () => {
-    const { unmount } = coachPage()
-    await open()
-    expect(sheet().getByText(t('tests.copy', { name: 'Marek' }))).toBeInTheDocument()
-    unmount()
-    backend.test = { ...WALK, isMine: false }
+  it('says nothing of the coach’s own test, which may be deleted by now', async () => {
     coachPage()
     await open()
     expect(sheet().queryByText(t('tests.copy', { name: 'Marek' }))).not.toBeInTheDocument()
+    await userEvent.click(sheet().getByRole('button', { name: t('client.cancel') }))
+    await press(t('tests.add'))
+    await press(/^Spacer farmera/)
+    expect(sheet().getByText(t('tests.copy', { name: 'Marek' }))).toBeInTheDocument()
   })
 
   it('gives it another name', async () => {
@@ -323,6 +322,8 @@ describe('adjusting a client’s test', () => {
     backend.test = null
     act(() => rerender(<ClientTests clientId={id} userId={COACH} />))
     expect(sheet().queryByText(t('tests.gone'))).not.toBeInTheDocument()
+    // Still what it said when it was tapped.
+    expect(sheet().getByText(t(warning))).toBeInTheDocument()
     await act(async () => answer())
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.getByText('Zdjęto: Spacer farmera.')).toBeInTheDocument()
