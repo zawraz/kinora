@@ -129,7 +129,7 @@ function PlacesUsed({ places: { used, limit, canUpgrade } }: { places: Places })
   const { t } = useTranslation()
   const [isAsked, setIsAsked] = useState(false)
   return (
-    <Notice title={t('recordings.placesUsed', { used, limit })} text={t('recordings.placesUsedText', { limit })}>
+    <Notice title={t('recordings.placesUsed', { used, limit })} text={t('recordings.placesUsedText')}>
       {canUpgrade && (
         <>
           <Button onClick={() => setIsAsked(true)}>{t('recordings.upgrade')}</Button>

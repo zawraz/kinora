@@ -367,8 +367,8 @@ describe('without a place for a new one', () => {
   it('after a larger plan ends, counts from when fewer than the limit are left', () => {
     setPage([1, 2, 3, 4, 5, 6, 7].map((ago) => recording(`r${ago}`, ago)))
     render(sheet())
-    expect(screen.getByText(t('recordings.over', { used: 7, limit: 5 }))).toBeInTheDocument()
-    expect(screen.getByText(new RegExp(t('recordings.overUntil', { limit: 5, day: day(Date.now() + 25 * DAY) })))).toBeInTheDocument()
+    expect(screen.getByText(t('recordings.full', { used: 7, limit: 5 }))).toBeInTheDocument()
+    expect(screen.getByText(new RegExp(t('recordings.overUntil', { day: day(Date.now() + 25 * DAY) })))).toBeInTheDocument()
   })
 
   it('keeps a video already chosen, to send once there is room', async () => {
@@ -395,7 +395,7 @@ describe('without a place for a new one', () => {
     expect(button(t('recordings.remove'))).toBeInTheDocument()
     setPage([], null, others)
     rerender(sheet())
-    expect(screen.getByText(t('recordings.noCoachStay'))).toBeInTheDocument()
+    expect(screen.getByText(t('recordings.noCoach'))).toBeInTheDocument()
     expect(button(t('recordings.remove'))).toBeInTheDocument()
   })
 
@@ -412,5 +412,5 @@ it('is all there in English', async () => {
   await i18n.changeLanguage('en')
   setPage([1, 2, 3, 4, 5].map((ago) => recording(`r${ago}`, ago)))
   render(sheet())
-  expect(screen.getByText('5 of 5 recordings: there is no room for a new one.')).toBeInTheDocument()
+  expect(screen.getByText('No room left: 5 of 5.')).toBeInTheDocument()
 })
