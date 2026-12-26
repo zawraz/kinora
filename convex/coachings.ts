@@ -4,7 +4,7 @@ import { activeCoaching, arrangedClients, clientNameFor, requireOwnClient } from
 import { cardRemarks } from './model/comments'
 import { addDays, checkDate } from './model/dates'
 import { checkName } from './model/trainings'
-import { progressOf } from './model/programs'
+import { followedPlan, progressOf } from './model/programs'
 import { cardAnswers, newestReport, vAnswerChange, vAnswerName, vReportAnswers } from './model/reports'
 import { cardRecordings } from './model/recordings'
 import { currentUser, requireCoach } from './model/users'
@@ -87,13 +87,14 @@ export const board = query({
           .withIndex('by_clientId_and_date', (q) => q.eq('clientId', clientId).gte('date', from).lt('date', addDays(from, 7)))
           .take(MAX_WEEK_COMPLETIONS)
         const newest = await newestReport(ctx, clientId, from)
+        const plan = await followedPlan(ctx, clientId)
         return {
           id: clientId,
           name: await clientNameFor(ctx, coaching),
-          ...(await progressOf(ctx, clientId)),
+          ...(await progressOf(ctx, clientId, plan)),
           completedThisWeek: week.filter(({ isSkipped }) => !isSkipped).length,
           remarks: await cardRemarks(ctx, clientId),
-          recordings: await cardRecordings(ctx, clientId),
+          recordings: await cardRecordings(ctx, clientId, plan),
           report: newest && {
             weekStart: newest.report.weekStart,
             answers: newest.report.answers,

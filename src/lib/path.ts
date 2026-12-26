@@ -2,7 +2,8 @@ import { useSyncExternalStore } from 'react'
 
 const CHANGED = 'kinora:path'
 
-const subscribe = (onChange: () => void) => {
+/** Tells when another screen is opened. Returns what stops it. */
+export const onScreenChange = (onChange: () => void) => {
   window.addEventListener('popstate', onChange)
   window.addEventListener(CHANGED, onChange)
   return () => {
@@ -12,7 +13,7 @@ const subscribe = (onChange: () => void) => {
 }
 
 /** The address of the current screen; the browser's back button changes it too. */
-export const usePath = () => useSyncExternalStore(subscribe, () => window.location.pathname)
+export const usePath = () => useSyncExternalStore(onScreenChange, () => window.location.pathname)
 
 /** Marks the screens opened from another one, so that there is something to go back to. */
 type Entry = { hasPrevious?: boolean } | null

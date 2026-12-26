@@ -3,6 +3,9 @@ import { ChevronDown, LogOut, Settings, UserRound } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { goTo, HOME, SETTINGS, usePath } from '../lib/path'
+import { discardUploads, useUploads } from '../lib/uploads'
+import { ARMED_TO_READ, useArmed } from '../lib/armed'
+import { TimeLeft } from './TimeLeft'
 import { YourPlan } from './YourPlan'
 
 const ITEM =
@@ -95,24 +98,48 @@ export function UserMenu({ firstName, picture }: { firstName: string | null; pic
             {t('settings.title')}
           </button>
           <div role="separator" className="mx-2 my-2 border-t border-grid" />
-          <button
-            type="button"
-            role="menuitem"
-            tabIndex={-1}
-            onClick={() => {
+          <SignOut
+            onSignOut={() => {
               close()
+              discardUploads()
               void signOut()
               // The settings are open to everyone; without this, nothing there would seem to change.
               if (path === SETTINGS) goTo(HOME)
             }}
-            className={ITEM}
-          >
-            <LogOut aria-hidden className={ICON} />
-            {t('userMenu.signOut')}
-          </button>
+          />
         </div>
       )}
     </div>
+  )
+}
+
+/** Signs out; only on a second press while a video of an exercise would be lost by it, which it then says. */
+function SignOut({ onSignOut }: { onSignOut: () => void }) {
+  const { t } = useTranslation()
+  const uploads = useUploads()
+  const { isArmed, press, onKeyDown, time } = useArmed(onSignOut, ARMED_TO_READ)
+  const warningId = useId()
+  const isWarning = isArmed && uploads.length > 0
+  return (
+    <>
+      <button
+        type="button"
+        role="menuitem"
+        tabIndex={-1}
+        aria-describedby={isWarning ? warningId : undefined}
+        onKeyDown={onKeyDown}
+        onClick={uploads.length > 0 ? press : onSignOut}
+        className={`relative overflow-hidden ${ITEM}`}
+      >
+        <LogOut aria-hidden className={ICON} />
+        {t('userMenu.signOut')}
+        {isWarning && <TimeLeft time={time} />}
+      </button>
+      {/* Below the button, which stays where it is, and no wider than the menu. */}
+      <p id={warningId} aria-live="polite" className={isWarning ? 'w-0 min-w-full px-4 pt-2 pb-1' : 'sr-only'}>
+        {isWarning && t(uploads.some(({ state }) => state === 'sending') ? 'recordings.lost.sending' : 'recordings.lost.unsent')}
+      </p>
+    </>
   )
 }
 

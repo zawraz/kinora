@@ -1,9 +1,11 @@
+import { ConvexError } from 'convex/values'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { billingPlanIdOf } from './billing'
 import { BILLING_PLANS, hasPlanWithMore, hasRoomFor } from './billingPlans'
 import { activeCoaching } from './coachings'
-import { currentStep, finishedSteps } from './steps'
+import { followedPlan, type FollowedPlan } from './programs'
+import { currentStep } from './steps'
 
 /** The largest file, in bytes, on every billing plan. How long the video is doesn't matter. */
 export const MAX_RECORDING_SIZE = 50 * 1024 * 1024
@@ -128,64 +130,84 @@ const MAX_COPIES = 60
 export type RecordingPlace = { exerciseId: Id<'exercises'>; step: string | null }
 
 /**
- * Finds the exercises of recordings in the plan the client follows now: the one a recording was sent
- * from, or a copy of it, that of the week the client is at first. Null once it has left the plan, where
- * nobody could open it.
+ * Finds the exercises of recordings in the plan the client follows now (`plan`): the one a recording
+ * was sent from, or a copy of it, that of the week the client is at first. Null once it has left the
+ * plan, where nobody could open it.
  */
-export async function recordingPlaceFinder(ctx: QueryCtx, clientId: Id<'users'>) {
-  const program = await ctx.db
-    .query('programs')
-    .withIndex('by_clientId_and_state', (q) => q.eq('clientId', clientId).eq('state', 'active'))
-    .unique()
-  const current = program ? currentStep(program.cycle, await finishedSteps(ctx, program._id)) : null
+export function recordingPlaceFinder(ctx: QueryCtx, { program, finished, trainings }: FollowedPlan) {
+  const current = program ? currentStep(program.cycle, finished) : null
+  const inPlan = new Map(trainings.map((training) => [training._id, training]))
   const found = new Map<Id<'exercises'>, RecordingPlace | null>()
-  // Copies of different exercises are in the same trainings.
-  const trainings = new Map<Id<'trainings'>, Doc<'trainings'> | null>()
-  const trainingOf = async ({ trainingId }: Doc<'exercises'>) => {
-    const known = trainings.get(trainingId)
-    if (known !== undefined) return known
-    const training = await ctx.db.get('trainings', trainingId)
-    trainings.set(trainingId, training)
-    return training
-  }
 
-  const placeOf = async (exercise: Doc<'exercises'> | null): Promise<RecordingPlace | null> => {
-    if (!exercise || exercise.endedAt !== undefined) return null
-    const training = await trainingOf(exercise)
-    if (!training || training.endedAt !== undefined || training.clientId !== clientId) return null
-    if (training.programId !== program?._id) return null
-    return { exerciseId: exercise._id, step: training.microcycle ?? null }
+  const placeOf = (exercise: Doc<'exercises'> | null): RecordingPlace | null => {
+    const training = exercise && exercise.endedAt === undefined ? inPlan.get(exercise.trainingId) : undefined
+    return exercise && training ? { exerciseId: exercise._id, step: training.microcycle ?? null } : null
   }
-
-  return async ({ exerciseId, lineId }: Doc<'recordings'>): Promise<RecordingPlace | null> => {
-    const own = await placeOf(await ctx.db.get('exercises', exerciseId))
-    if (own) return own
-    const known = found.get(lineId)
-    if (known !== undefined) return known
+  const copyOf = async (lineId: Id<'exercises'>) => {
     const copies = await ctx.db
       .query('exercises')
       .withIndex('by_lineId', (q) => q.eq('lineId', lineId))
       .order('desc')
       .take(MAX_COPIES)
-    const places: RecordingPlace[] = []
-    for (const exercise of [await ctx.db.get('exercises', lineId), ...copies]) {
-      const place = await placeOf(exercise)
-      if (place) places.push(place)
-    }
-    const place = places.find(({ step }) => step === current) ?? places.at(-1) ?? null
+    const places = copies.map(placeOf).filter((place) => place !== null)
+    return places.find(({ step }) => step === current) ?? places.at(-1) ?? null
+  }
+
+  const own = async (id: Id<'exercises'>) => placeOf(await ctx.db.get('exercises', id))
+
+  return async (recording: Pick<Doc<'recordings'>, 'exerciseId' | 'lineId'> & { _creationTime?: number }) => {
+    const { exerciseId, lineId, _creationTime: sentAt } = recording
+    // One from before the plan is most likely at a copy. Looking there first saves a read for each, of
+    // which the coach's home has many.
+    const isOlder = sentAt !== undefined && new Date(sentAt).toISOString().slice(0, 10) < (program?.startedOn ?? '')
+    const first = isOlder ? null : await own(exerciseId)
+    if (first) return first
+    const known = found.get(lineId)
+    if (known !== undefined) return known
+    const place =
+      (await copyOf(lineId)) ??
+      (isOlder ? await own(exerciseId) : null) ??
+      (exerciseId === lineId ? null : await own(lineId))
     found.set(lineId, place)
     return place
   }
 }
 
 /**
+ * How long a recording can still be sent of an exercise that has left the plan: one may be on its way,
+ * or filmed and not sent yet. An address for the file is good for an hour, but trying again takes another.
+ */
+export const SENT_AFTER_MS = 24 * 60 * 60 * 1000
+
+/**
+ * The exercise a new recording by the client is of, given the one they filmed: that one, or its copy
+ * when the plan has changed meanwhile. Without a copy it is still that one for `SENT_AFTER_MS`, and then
+ * null. `isInPlan` tells whether the one they filmed can still be opened in the plan. Throws when it isn't
+ * the client's, with the same error as when there is none.
+ */
+export async function exerciseToFilm(ctx: QueryCtx, clientId: Id<'users'>, id: Id<'exercises'>) {
+  const exercise = await ctx.db.get('exercises', id)
+  const training = exercise && (await ctx.db.get('trainings', exercise.trainingId))
+  if (!exercise || training?.clientId !== clientId) throw new ConvexError({ code: 'EXERCISE_NOT_FOUND' })
+  const find = recordingPlaceFinder(ctx, await followedPlan(ctx, clientId))
+  const place = await find({ exerciseId: id, lineId: lineOf(exercise) })
+  if (place?.exerciseId === id) return { exercise, isInPlan: true }
+  if (place) return { exercise: await ctx.db.get('exercises', place.exerciseId), isInPlan: false }
+  const program = training.programId && (await ctx.db.get('programs', training.programId))
+  // When it first left: the exercise, its training or the whole plan.
+  const leftAt = Math.min(...[exercise, training, program].map((each) => (each && each.endedAt) ?? Infinity))
+  const canSend = leftAt !== Infinity && leftAt > Date.now() - SENT_AFTER_MS
+  return { exercise: canSend ? exercise : null, isInPlan: false }
+}
+
+/**
  * What a client's card says of the new recordings: how many there are, up to one past
  * `MAX_CARD_RECORDINGS`, and where the newest one opens.
  */
-export async function cardRecordings(ctx: QueryCtx, clientId: Id<'users'>) {
+export async function cardRecordings(ctx: QueryCtx, clientId: Id<'users'>, plan: FollowedPlan) {
   const fresh = await newRecordings(ctx, clientId, MAX_CARD_RECORDINGS + 1)
   if (fresh.length === 0) return { new: 0, newest: null }
-  const find = await recordingPlaceFinder(ctx, clientId)
+  const find = recordingPlaceFinder(ctx, plan)
   const places: RecordingPlace[] = []
   for (const recording of fresh) {
     const place = await find(recording)

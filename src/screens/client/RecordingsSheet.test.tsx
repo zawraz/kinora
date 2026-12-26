@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { UploadStatus } from '../../components/UploadStatus'
 import i18n from '../../i18n'
+import { goTo } from '../../lib/path'
 import { formatDayOf } from '../../lib/recordings'
 import { discardUpload, whenNoUploads } from '../../lib/uploads'
 import { setPhone } from '../../test/phone'
@@ -26,10 +27,10 @@ const recording = (id: string, daysAgo: number, fields: object = {}) => ({
   id, at: Date.now() - daysAgo * DAY, until: Date.now() + (30 - daysAgo) * DAY,
   seconds: 24, url: `https://files.test/${id}`, isNew: false, question: null, answer: null, ...fields,
 })
-const setPage = (recordings: object[], places: object | null = {}, elsewhere: object[] = [], isGone = false) => {
+const setPage = (recordings: object[], places: object | null = {}, elsewhere: object[] = [], isGone = false, isInPlan = !isGone) => {
   const used = recordings.length + elsewhere.length
   backend.queries['recordings:ofExercise'] = {
-    clientName: 'Marek', recordings, elsewhere, isGone,
+    clientName: 'Marek', recordings, elsewhere, isGone, isInPlan,
     places: places && { used, limit: 5, isFull: used >= 5, canUpgrade: false, ...places },
   }
 }
@@ -224,7 +225,6 @@ describe('sending', () => {
     ['PLACES_USED', () => setPage([1, 2, 3, 4, 5].map((ago) => recording(`r${ago}`, ago)))],
     ['EXERCISE_GONE', () => setPage([], {}, [], true)],
   ] as const)('refused after the sheet is closed (%s), can be opened to see why and to give the video up', async (problem, meanwhile) => {
-    const reload = vi.fn()
     const { unmount } = render(sheet())
     await save()
     unmount()
@@ -232,7 +232,6 @@ describe('sending', () => {
     backend.mutate.mockResolvedValue({ problem })
     meanwhile()
     await FakeRequest.last().answer('s1')
-    whenNoUploads(reload)
     const label = t('recordings.failedOf', { name: 'Przysiad' })
     expect(screen.getByRole('status')).toHaveTextContent(label)
     expect(button(label)).toHaveClass('bg-signal')
@@ -241,9 +240,7 @@ describe('sending', () => {
       screen.getByText(problem === 'PLACES_USED' ? t('recordings.full', { used: 5, limit: 5 }) : t('recordings.problems.EXERCISE_GONE')),
     ).toBeInTheDocument()
     expect(button(t('client.save'))).toHaveAttribute('aria-disabled', 'true')
-    expect(reload).not.toHaveBeenCalled()
     await userEvent.click(button(t('client.cancel')))
-    expect(reload).toHaveBeenCalledOnce()
     expect(maybe(t('recordings.choose'))).not.toBeInTheDocument()
     await userEvent.click(button(t('sheet.close')))
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
@@ -258,6 +255,59 @@ describe('sending', () => {
     setPage([], {}, [], true)
     rerender(<UploadStatus />)
     expect(button(t('recordings.failedOf', { name: 'Przysiad' }))).toBeInTheDocument()
+  })
+
+  describe('of an exercise that has left the plan, while it can still be sent', () => {
+    const label = () => t('recordings.failedOf', { name: 'Przysiad' })
+    const leave = () => setPage([], {}, [], false, false)
+
+    it('is reached from the header when it was only chosen, and sent', async () => {
+      const { unmount } = render(sheet())
+      choose(fileOf(17))
+      unmount()
+      const { rerender } = render(<UploadStatus />)
+      expect(screen.queryByRole('button')).not.toBeInTheDocument()
+      leave()
+      rerender(<UploadStatus />)
+      expect(screen.getByRole('status')).toHaveTextContent(label())
+      await userEvent.click(button(label()))
+      // Another one instead stays in reach too.
+      choose(fileOf(18), t('recordings.chooseAnother'))
+      await userEvent.click(button(t('sheet.close')))
+      await userEvent.click(button(label()))
+      await userEvent.click(button(t('client.save')))
+      await FakeRequest.last().answer('s1')
+      expect(calls('recordings:attach')).toEqual([{ exerciseId: ID, storageId: 's1', question: '' }])
+      await userEvent.click(button(t('sheet.close')))
+      expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    })
+
+    it('stays in reach after its upload is cancelled', async () => {
+      const { unmount } = render(sheet())
+      await save()
+      unmount()
+      leave()
+      render(<UploadStatus />)
+      await userEvent.click(button(t('recordings.sendingOf', { name: 'Przysiad' })))
+      await userEvent.click(button(t('client.cancel')))
+      await userEvent.click(button(t('sheet.close')))
+      expect(button(label())).toBeInTheDocument()
+    })
+
+    it('says why and can be given up when it is too late by then', async () => {
+      const { unmount } = render(sheet())
+      choose(fileOf(17))
+      unmount()
+      leave()
+      render(<UploadStatus />)
+      await userEvent.click(button(label()))
+      backend.mutate.mockRejectedValue(new ConvexError({ code: 'EXERCISE_NOT_FOUND' }))
+      await userEvent.click(button(t('client.save')))
+      expect(screen.getByRole('alert')).toHaveTextContent(t('recordings.problems.EXERCISE_GONE'))
+      await userEvent.click(button(t('client.cancel')))
+      await userEvent.click(button(t('sheet.close')))
+      expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    })
   })
 
   it('goes on after the sheet is closed, and then says when it fails', async () => {
@@ -297,7 +347,73 @@ describe('sending', () => {
     expect(reload).not.toHaveBeenCalled()
     await FakeRequest.last().answer('s1')
     expect(leave()).toBe(false)
-    expect(reload).toHaveBeenCalledOnce()
+    expect(reload).not.toHaveBeenCalled()
+  })
+
+  describe('with a new version of the app waiting', () => {
+    const reload = vi.fn()
+    const see = (state: 'visible' | 'hidden') => vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state)
+    const show = (state: 'visible' | 'hidden') => {
+      see(state)
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
+    const goToAnother = async (path: string) => {
+      act(() => goTo(path))
+      await act(() => new Promise((resolve) => setTimeout(resolve, 1)))
+    }
+    /** Sends a video while the new version comes. */
+    const sendAll = async () => {
+      reload.mockReset()
+      see('visible')
+      window.history.replaceState(null, '', '/trainings/t1')
+      const { unmount } = render(sheet())
+      await save()
+      whenNoUploads(reload)
+      await goToAnother('/')
+      show('hidden')
+      show('visible')
+      expect(reload).not.toHaveBeenCalled()
+      await FakeRequest.last().answer('s1')
+      expect(screen.getByRole('status')).toHaveTextContent(t('recordings.isSent'))
+      expect(reload).not.toHaveBeenCalled()
+      return unmount
+    }
+
+    it('stays while the sheet is open, also when the camera hides the page, and goes with the next screen', async () => {
+      const close = await sendAll()
+      await goToAnother('/goals')
+      show('hidden')
+      show('visible')
+      expect(reload).not.toHaveBeenCalled()
+      close()
+      expect(reload).not.toHaveBeenCalled()
+      await goToAnother('/')
+      expect(reload).toHaveBeenCalledOnce()
+      await goToAnother('/goals')
+      expect(reload).toHaveBeenCalledOnce()
+    })
+
+    it('stays on a training when the page is hidden, where a set may be half entered', async () => {
+      const close = await sendAll()
+      window.history.replaceState(null, '', '/trainings/t1')
+      close()
+      show('hidden')
+      expect(reload).not.toHaveBeenCalled()
+      show('visible')
+      await goToAnother('/')
+      expect(reload).toHaveBeenCalledOnce()
+    })
+
+    it('goes when the page is hidden, unless another video is chosen by then', async () => {
+      const close = await sendAll()
+      choose(fileOf(17))
+      close()
+      show('hidden')
+      expect(reload).not.toHaveBeenCalled()
+      act(() => discardUpload(ID))
+      // Still hidden, and nothing is left to lose.
+      expect(reload).toHaveBeenCalledOnce()
+    })
   })
 })
 
@@ -367,8 +483,8 @@ describe('without a place for a new one', () => {
   it('after a larger plan ends, counts from when fewer than the limit are left', () => {
     setPage([1, 2, 3, 4, 5, 6, 7].map((ago) => recording(`r${ago}`, ago)))
     render(sheet())
-    expect(screen.getByText(t('recordings.over', { used: 7, limit: 5 }))).toBeInTheDocument()
-    expect(screen.getByText(new RegExp(t('recordings.overUntil', { limit: 5, day: day(Date.now() + 25 * DAY) })))).toBeInTheDocument()
+    expect(screen.getByText(t('recordings.full', { used: 7, limit: 5 }))).toBeInTheDocument()
+    expect(screen.getByText(new RegExp(t('recordings.overUntil', { day: day(Date.now() + 25 * DAY) })))).toBeInTheDocument()
   })
 
   it('keeps a video already chosen, to send once there is room', async () => {
@@ -395,7 +511,7 @@ describe('without a place for a new one', () => {
     expect(button(t('recordings.remove'))).toBeInTheDocument()
     setPage([], null, others)
     rerender(sheet())
-    expect(screen.getByText(t('recordings.noCoachStay'))).toBeInTheDocument()
+    expect(screen.getByText(t('recordings.noCoach'))).toBeInTheDocument()
     expect(button(t('recordings.remove'))).toBeInTheDocument()
   })
 
@@ -412,5 +528,5 @@ it('is all there in English', async () => {
   await i18n.changeLanguage('en')
   setPage([1, 2, 3, 4, 5].map((ago) => recording(`r${ago}`, ago)))
   render(sheet())
-  expect(screen.getByText('5 of 5 recordings: there is no room for a new one.')).toBeInTheDocument()
+  expect(screen.getByText('No room left: 5 of 5.')).toBeInTheDocument()
 })

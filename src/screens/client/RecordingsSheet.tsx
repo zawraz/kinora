@@ -86,7 +86,7 @@ export function RecordingsSheet({
           <>
             {page && places?.isFull && <Full places={places} all={[...page.recordings, ...page.elsewhere]} />}
             {page && !places && (
-              <Notice title={t('recordings.noCoach')} text={t(page.recordings.length + page.elsewhere.length > 0 ? 'recordings.noCoachStay' : 'recordings.noCoachText')} />
+              <Notice title={t('recordings.noCoach')} />
             )}
             {upload ? (
               <Draft upload={upload} isGone={!!page?.isGone} isFull={!!places?.isFull} onChoose={choose} onSave={send} />
@@ -103,7 +103,7 @@ export function RecordingsSheet({
                 ) : (
                   !upload &&
                   (page.isGone || (places && !places.isFull)) && (
-                    <p className="text-lg">{t(page.isGone ? 'recordings.gone' : 'recordings.none')}</p>
+                    <p className="text-lg">{t(page.isGone ? 'recordings.problems.EXERCISE_GONE' : 'recordings.none')}</p>
                   )
                 )}
                 {page.elsewhere.length > 0 && (
@@ -143,11 +143,11 @@ function Full({ places: { used, limit }, all }: { places: Places; all: Recording
   const isOver = limit !== null && used > limit
   return (
     <Notice
-      title={t(isOver ? 'recordings.over' : 'recordings.full', { used, limit })}
+      title={t('recordings.full', { used, limit })}
       text={
         from === null
           ? t('recordings.makeRoom')
-          : t(isOver ? 'recordings.overUntil' : 'recordings.fullUntil', { day: formatDayOf(from, currentLanguage()), limit })
+          : t(isOver ? 'recordings.overUntil' : 'recordings.fullUntil', { day: formatDayOf(from, currentLanguage()) })
       }
     />
   )
