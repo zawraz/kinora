@@ -83,3 +83,14 @@ it('goes on from the new number when the round changes under a finger', () => {
   fireEvent.pointerMove(slider, { clientX: 100 - SCALE.gap })
   expect(screen.getByLabelText('Sen')).toHaveValue(8.5)
 })
+
+it('says and moves on from a number finer than 0.01 as it is, when its precision is finer', () => {
+  const scale = { step: 0.1, gap: 14, labelEvery: 1, longEvery: 1, min: 0.001, max: 100 }
+  render(<Ruler name="distance" label="Dystans" unit="km" rulerLabel="Miarka" scale={scale} precision={0.001} start={0.085} rest={1} />)
+  const [field, slider] = [screen.getByLabelText('Dystans'), screen.getByRole('slider')]
+  expect(slider).toHaveAttribute('aria-valuenow', '0.085')
+  expect(slider).toHaveAttribute('aria-valuetext', '0.085')
+  fireEvent.change(field, { target: { value: '0.046' } })
+  fireEvent.keyDown(slider, { key: 'ArrowRight' })
+  expect(field).toHaveValue(0.1)
+})

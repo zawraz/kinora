@@ -17,11 +17,28 @@ export type Scale = {
   min: number
   max: number
 }
+/** How a ruler's numbers are typed and said, when not as plain ones. */
+export type Written = {
+  textOf: (value: number) => string
+  /** The number typed; NaN when it isn't one, or not yet. */
+  read: (text: string) => number
+  /** Where the ruler stands while it is being typed; NaN for where it rests. */
+  near: (text: string) => number
+  /** What is typed as it should be, just as long. */
+  tidy: (text: string) => string
+  /** For screen readers. */
+  inWords: (value: number) => string
+  /** What the browser says about text that isn't a number, which stops the form. */
+  refusal: string
+  /** The same about a number outside the scale. */
+  outOfReach: (min: number, max: number) => string
+}
 /** Marks drawn either side of the needle: more than fit, so none appear at the edges as it moves. */
 const AROUND = 40
 
+/** To the nearest step within the scale. Numbers go down to 0.01, or to three places on a ruler that is finer. */
 const round = (value: number, { step, min, max }: Scale) =>
-  Math.min(max, Math.max(min, Number((Math.round(value / step) * step).toFixed(2))))
+  Math.min(max, Math.max(min, Number((Math.round(value / step) * step).toFixed(step < 0.01 ? 3 : 2))))
 const isEvery = (value: number, every: number | undefined) =>
   !!every && Math.abs(value / every - Math.round(value / every)) < 1e-9
 
@@ -48,6 +65,7 @@ export function Ruler({
   isWhole = false,
   isOptional = false,
   precision,
+  written,
   onChange,
   onTouch,
 }: {
@@ -83,38 +101,50 @@ export function Ruler({
   isOptional?: boolean
   /** The finest that can be typed, such as 0.1 or 10, when that matters; the browser refuses anything between. */
   precision?: number
+  /** For numbers that aren't typed as plain ones, such as 7:34. */
+  written?: Written
   /** The number after a change, and at the start; null while there is none that will do. */
   onChange?: (value: number | null) => void
   /** Whenever the person sets or types anything, also what isn't a number that will do yet. */
   onTouch?: () => void
 }) {
   const id = useId()
-  const startText = start === undefined ? '' : String(start)
+  const field = useRef<HTMLInputElement>(null)
+  const textOf = written?.textOf ?? String
+  const startText = start === undefined ? '' : textOf(start)
   const [text, setText] = useState(startText)
   const [shownRound, setShownRound] = useState(givenRound)
   if (givenRound !== shownRound) {
     setShownRound(givenRound)
     setText(startText)
   }
-  const typed = text.trim() === '' ? NaN : Number(text.replace(',', '.'))
-  const value = Number.isFinite(typed) ? round(typed, { ...scale, step: 0.01 }) : rest
+  const typed = text.trim() === '' ? NaN : written ? written.read(text) : Number(text.replace(',', '.'))
+  const isInReach = typed >= scale.min && typed <= scale.max
+  const near = Number.isFinite(typed) || !written ? typed : written.near(text)
+  const value = Number.isFinite(near) ? round(near, { ...scale, step: Math.min(0.01, precision ?? 0.01) }) : rest
   const isWarning = Number.isFinite(typed) && isOutside(range, typed)
   const drag = useRef<{ x: number; from: number } | null>(null)
 
   useEffect(() => {
-    onChange?.(typed >= scale.min && typed <= scale.max ? typed : null)
+    onChange?.(isInReach ? typed : null)
   }, [text]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The browser checks plain numbers by itself.
+  const refusal =
+    !written || text === '' || isInReach ? '' : Number.isFinite(typed) ? written.outOfReach(scale.min, scale.max) : written.refusal
+  useLayoutEffect(() => field.current!.setCustomValidity(refusal), [refusal])
 
   // A finger that is on the ruler already moves it on from the new number.
   useLayoutEffect(() => {
     if (drag.current) drag.current.from = value
   }, [shownRound]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const say = written?.inWords ?? String
   const enter = (next: string) => {
     setText(next)
     onTouch?.()
   }
-  const set = (next: number) => enter(String(round(next, scale)))
+  const set = (next: number) => enter(textOf(round(next, scale)))
   const down = (event: PointerEvent<HTMLDivElement>) => {
     event.currentTarget.setPointerCapture?.(event.pointerId)
     drag.current = { x: event.clientX, from: value }
@@ -166,19 +196,28 @@ export function Ruler({
           )}
         </span>
         <input
+          ref={field}
           id={id}
           aria-describedby={isWarning ? `${id}-outside` : undefined}
           name={name}
-          type="number"
+          type={written ? 'text' : 'number'}
+          autoComplete={written ? 'off' : undefined}
           // No inputMode for the weight: phone keyboards for decimals have no minus.
-          inputMode={isWhole ? 'numeric' : undefined}
-          min={scale.min}
-          max={scale.max}
-          step={precision ?? (isWhole ? 1 : 'any')}
+          inputMode={written ? 'decimal' : isWhole ? 'numeric' : undefined}
+          {...(!written && { min: scale.min, max: scale.max, step: precision ?? (isWhole ? 1 : 'any') })}
           required={!isOptional}
           placeholder="–"
           value={text}
-          onChange={(event) => enter(event.target.value)}
+          onChange={({ target }) => {
+            const tidy = written?.tidy(target.value) ?? target.value
+            if (tidy !== target.value) {
+              // Here rather than by React, which would put the cursor at the end.
+              const at = target.selectionStart
+              target.value = tidy
+              target.setSelectionRange(at, at)
+            }
+            enter(tidy)
+          }}
           className={`h-11 w-24 in-data-fit:max-md:h-10 border-0 border-b-3 border-dashed border-ink bg-transparent px-0 text-center text-2xl font-extrabold md:h-13 md:w-22 md:text-[1.75rem] short:h-10 short:text-2xl tiny:h-8 tiny:text-xl tight:h-7.5 tight:text-xl [appearance:textfield] placeholder:text-ink/50 [&::-webkit-inner-spin-button]:appearance-none ${FOCUS}`}
         />
         <span aria-hidden className="pb-1.5 text-lg leading-7 font-semibold md:pb-2.5 short:pb-1.5 tiny:pb-0.5 tight:pb-0 tight:max-md:text-base">
@@ -192,7 +231,7 @@ export function Ruler({
         aria-valuemin={scale.min}
         aria-valuemax={scale.max}
         aria-valuenow={value}
-        aria-valuetext={`${text === '' ? '–' : value}${last === undefined ? '' : `, ${lastLabel}: ${last}`}`}
+        aria-valuetext={`${text === '' ? '–' : say(value)}${last === undefined ? '' : `, ${lastLabel}: ${say(last)}`}`}
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={up}

@@ -1,7 +1,7 @@
 import { ConvexError } from 'convex/values'
 import type { TFunction } from 'i18next'
 import { effortsOf, type Done, type Effort, type EffortDone, type Level, type Part, type Paces } from '../../convex/model/endurance'
-import type { LevelTests } from '../../convex/model/tests'
+import type { LevelTests, Quantity } from '../../convex/model/tests'
 import type { Language } from '../i18n'
 import type { Training } from './progress'
 
@@ -61,19 +61,19 @@ export const effortName = ({ role, interval }: Effort, t: TFunction) =>
 const PULSE_AT: Record<Level, number> = { easy: 140, threshold: 165, mas: 180 }
 /** Seconds for a kilometre, for someone nothing is known about yet. */
 const USUAL_PACE = 360
-/** The same in tenths of a kilometre an hour. */
-const USUAL_SPEED = 100
+/** What a test measures, in its base units, where nothing else says what to expect. */
+const USUAL: Record<Quantity, number> = { distance: 100, time: 60, weight: 200, reps: 10, pulse: 150, speed: 100 }
 
 /**
  * Where a ruler rests while it is empty: at the last time, and without one at what is most likely, so
  * that nobody has to drag it far. That is what the coach asked for, else what the client's latest test of
- * the level says, else what is usual.
+ * the level says, else what is usual. What a test measures (`measured`) has only the last time and that.
  */
 export function restingAt(
   about: { last: number | undefined } & (
     | { what: 'pulse'; level: Level; planned?: Part['pulse']; tests?: LevelTests }
     | { what: 'seconds'; planned: number }
-    | { what: 'speed' }
+    | { what: 'measured'; quantity: Quantity }
     | { what: 'meters'; efforts: Pick<Effort, 'level' | 'seconds'>[]; paces: Paces; step: number }
   ),
 ): number {
@@ -83,7 +83,7 @@ export function restingAt(
     return about.tests?.[about.level]?.pulse ?? PULSE_AT[about.level]
   }
   if (about.what === 'seconds') return about.planned
-  if (about.what === 'speed') return USUAL_SPEED
+  if (about.what === 'measured') return USUAL[about.quantity]
   const meters = about.efforts.reduce((sum, { level, seconds }) => sum + (seconds * 1000) / (about.paces[level] ?? USUAL_PACE), 0)
   return Math.round(meters / about.step) * about.step
 }

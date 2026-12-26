@@ -15,14 +15,14 @@ import { formatPastDay, today } from '../../lib/dates'
 import { formatClock, formatTime } from '../../lib/endurance'
 import { settle } from '../../lib/enduranceTimer'
 import { startTest, testRunId } from '../../lib/testRuns'
-import { resultProblem, resultText, type Test } from '../../lib/tests'
+import { numbersIn, resultProblem, resultText, type Test, type Typed } from '../../lib/tests'
 import { useRun } from '../../lib/useRun'
 import { useSaving } from '../../lib/useSaving'
 import { useToday } from '../../lib/useToday'
 import { useWhileHere } from '../../lib/useWhileHere'
 import { DateField } from '../client/DateField'
 import { DiscardTimer } from '../endurance/DiscardTimer'
-import { ResultRulers, type Typed } from './ResultRuler'
+import { ResultRulers } from './ResultRuler'
 import { WorkedOut } from './WorkedOut'
 
 /**
@@ -34,6 +34,7 @@ export function NewResult({
   userId,
   test,
   last,
+  isGone,
   onTimer,
   onSaved,
   onClose,
@@ -44,6 +45,8 @@ export function NewResult({
   test: Test
   /** The numbers of the last result, if any. */
   last: Numbers | undefined
+  /** Whether the client doesn't have the test any more; what is typed stays all the same. */
+  isGone: boolean
   /** Once the timer has been started. */
   onTimer: () => void
   /** Gets what to say to a screen reader. */
@@ -60,12 +63,12 @@ export function NewResult({
   const [isDayChosen, setIsDayChosen] = useState(false)
   const [isDiscarded, setIsDiscarded] = useState(false)
   const [typed, setTyped] = useState<Typed>({})
-  const numbers = numbersOf(typed)
+  const numbers = numbersIn(test, typed)
   const isFull = test.measures.every(({ what }) => numbers[what] !== undefined)
   const taken = useQuery(api.tests.onDay, date === '' ? 'skip' : { clientId, test: test.id, date })
   const create = useMutation(api.tests.save)
   const close = useWhileHere(onClose)
-  const { save, state, problem, forget } = useSaving(
+  const { save, state, problem: refusal, forget } = useSaving(
     async () => {
       await create({ clientId, test: test.id, date, numbers, seen: taken ? { id: taken.id, numbers: taken.numbers } : null })
       onSaved(t('tests.saved', { result: resultText(test, numbers, t, language), date: formatPastDay(date, now, language) }))
@@ -74,6 +77,7 @@ export function NewResult({
     },
     (error) => resultProblem(error, t),
   )
+  const problem = isGone ? t('tests.gone') : refusal
 
   return (
     <Sheet title={test.name} keepOpen onClose={onClose}>
@@ -81,14 +85,14 @@ export function NewResult({
         onSubmit={(event) => {
           event.preventDefault()
           // The browser has said by now what is missing.
-          if (isFull) void save()
+          if (isFull && !isGone) void save()
         }}
         className="flex flex-col gap-6"
       >
         {/* What would be changed while it is being saved would be lost once it is. */}
         <div inert={state === 'saving'} className="grid min-w-0 gap-6 md:grid-cols-2 md:gap-10">
           <div className="flex min-w-0 flex-col gap-6 max-md:border-b-2 max-md:border-ink max-md:pb-6">
-            <p className="text-lg">{test.how}</p>
+            <p className="text-lg wrap-anywhere whitespace-pre-line">{test.how}</p>
             {test.seconds !== undefined &&
               (run?.endedAt ? (
                 <>
@@ -155,6 +159,3 @@ export function NewResult({
 /** What the timer got to: "5 min done", or "Stopped after 3:12". */
 const timeText = (done: number, planned: number, t: TFunction) =>
   done < planned ? t('tests.stoppedAfter', { time: formatClock(done) }) : t('tests.timeUp', { time: formatTime(planned) })
-
-/** What is set, without what was emptied. */
-const numbersOf = (typed: Typed): Numbers => Object.fromEntries(Object.entries(typed).filter(([, value]) => value !== null))

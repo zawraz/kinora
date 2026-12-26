@@ -1,65 +1,88 @@
 import { paginationOptsValidator, paginationResultValidator } from 'convex/server'
 import { ConvexError, v } from 'convex/values'
-import { mutation, query } from './_generated/server'
+import type { Id } from './_generated/dataModel'
+import { mutation, query, type QueryCtx } from './_generated/server'
 import { checkPastDate } from './model/dates'
+import { shownTest, testsOfClient, vShownTest } from './model/ownTests'
 import {
   areSameNumbers,
-  BUILT_IN,
   checkNumbers,
   resultOn,
   resultsOf,
   resultToChange,
+  shapeOf,
   TEST_KEYS,
   vNumbers,
-  vTestKey,
+  vTestId,
+  type TestId,
 } from './model/tests'
 import { clientOf, requireTrainingClient } from './model/trainings'
-import { requireUser } from './model/users'
+import { currentUser, requireUser } from './model/users'
 
 /** The most results on one graph, the newest ones: 20 years of one a week. */
 const MAX_ON_GRAPH = 1040
 
 const vResult = v.object({ id: v.id('testResults'), date: v.string(), numbers: vNumbers })
 
+/** The client, when the signed-in user may see them and they have this test now; else null. */
+async function clientWith(ctx: QueryCtx, clientId: string, test: TestId): Promise<Id<'users'> | null> {
+  const access = await clientOf(ctx, clientId)
+  return access && (await shapeOf(ctx, access.client._id, test)) && access.client._id
+}
+
 // Every query answers only the client and their current coach, and anyone else as if there was nothing.
 
-/** Every test with its newest result and the one before it, to tell whether it got better. */
+/**
+ * Every test with its newest result and the one before it, to tell whether it got better: the built-in
+ * ones, then those from a coach, which come with what they are (`own`).
+ */
 export const latest = query({
   args: { clientId: v.string() },
-  returns: v.array(v.object({ test: vTestKey, last: v.union(v.null(), vResult), before: v.union(v.null(), vResult) })),
+  returns: v.array(
+    v.object({
+      test: vTestId,
+      last: v.union(v.null(), vResult),
+      before: v.union(v.null(), vResult),
+      own: v.union(v.null(), vShownTest),
+    }),
+  ),
   handler: async (ctx, { clientId }) => {
     const access = await clientOf(ctx, clientId)
     if (!access) return []
+    const viewerId = (await currentUser(ctx))?._id
+    const own = (await testsOfClient(ctx, access.client._id)).map((test) => ({ test: test._id, own: shownTest(test, viewerId) }))
     return await Promise.all(
-      TEST_KEYS.map(async (test) => {
+      [...TEST_KEYS.map((test) => ({ test, own: null })), ...own].map(async ({ test, own }) => {
         const [last = null, before = null] = (await resultsOf(ctx, access.client._id, test).take(2)).map(
           ({ _id, date, numbers }) => ({ id: _id, date, numbers }),
         )
-        return { test, last, before }
+        return { test, last, before, own }
       }),
     )
   },
 })
 
-/** The day of the newest result of any test. */
+/** The day of the newest result of any test the client has. */
 export const lastDay = query({
   args: { clientId: v.string() },
   returns: v.union(v.null(), v.string()),
   handler: async (ctx, { clientId }) => {
     const access = await clientOf(ctx, clientId)
     if (!access) return null
-    const newest = await Promise.all(TEST_KEYS.map((test) => resultsOf(ctx, access.client._id, test).first()))
-    return newest.flatMap((result) => result?.date ?? []).sort().at(-1) ?? null
+    // Of each test, because a test that was taken off may have any number of newer ones.
+    const tests: TestId[] = [...TEST_KEYS, ...(await testsOfClient(ctx, access.client._id)).map(({ _id }) => _id)]
+    const newest = await Promise.all(tests.map((test) => resultsOf(ctx, access.client._id, test).first()))
+    return newest.reduce<string | null>((last, result) => (result && (last === null || result.date > last) ? result.date : last), null)
   },
 })
 
 /** The result a day has already, to say so before it is replaced. */
 export const onDay = query({
-  args: { clientId: v.string(), test: vTestKey, date: v.string() },
+  args: { clientId: v.string(), test: vTestId, date: v.string() },
   returns: v.union(v.null(), vResult),
   handler: async (ctx, { clientId, test, date }) => {
-    const access = await clientOf(ctx, clientId)
-    const result = access && (await resultOn(ctx, access.client._id, test, date))
+    const of = await clientWith(ctx, clientId, test)
+    const result = of && (await resultOn(ctx, of, test, date))
     return result && { id: result._id, date, numbers: result.numbers }
   },
 })
@@ -76,24 +99,24 @@ export const byId = query({
 
 /** Every result of a test, the newest day first. `at` is when it was first entered, in milliseconds. */
 export const entries = query({
-  args: { clientId: v.string(), test: vTestKey, paginationOpts: paginationOptsValidator },
+  args: { clientId: v.string(), test: vTestId, paginationOpts: paginationOptsValidator },
   returns: paginationResultValidator(vResult.extend({ at: v.number() })),
   handler: async (ctx, { clientId, test, paginationOpts }) => {
-    const access = await clientOf(ctx, clientId)
-    if (!access) return { page: [], isDone: true, continueCursor: '' }
-    const { page, ...rest } = await resultsOf(ctx, access.client._id, test).paginate(paginationOpts)
+    const of = await clientWith(ctx, clientId, test)
+    if (!of) return { page: [], isDone: true, continueCursor: '' }
+    const { page, ...rest } = await resultsOf(ctx, of, test).paginate(paginationOpts)
     return { ...rest, page: page.map(({ _id, _creationTime, date, numbers }) => ({ id: _id, date, numbers, at: _creationTime })) }
   },
 })
 
 /** The results of a test for its graph, the oldest first. */
 export const graph = query({
-  args: { clientId: v.string(), test: vTestKey },
+  args: { clientId: v.string(), test: vTestId },
   returns: v.array(v.object({ day: v.string(), numbers: vNumbers })),
   handler: async (ctx, { clientId, test }) => {
-    const access = await clientOf(ctx, clientId)
-    if (!access) return []
-    const newest = await resultsOf(ctx, access.client._id, test).take(MAX_ON_GRAPH)
+    const of = await clientWith(ctx, clientId, test)
+    if (!of) return []
+    const newest = await resultsOf(ctx, of, test).take(MAX_ON_GRAPH)
     return newest.reverse().map(({ date, numbers }) => ({ day: date, numbers }))
   },
 })
@@ -106,7 +129,7 @@ export const graph = query({
 export const save = mutation({
   args: {
     clientId: v.id('users'),
-    test: vTestKey,
+    test: vTestId,
     date: v.string(),
     numbers: vNumbers,
     seen: v.union(v.null(), v.object({ id: v.id('testResults'), numbers: vNumbers })),
@@ -115,7 +138,9 @@ export const save = mutation({
   handler: async (ctx, { clientId, test, date, numbers, seen }) => {
     await requireTrainingClient(ctx, clientId, 'changeTestResults')
     const { _id: authorId } = await requireUser(ctx)
-    const entry = { date: checkPastDate(date), numbers: checkNumbers(BUILT_IN[test], numbers), authorId }
+    const shape = await shapeOf(ctx, clientId, test)
+    if (!shape) throw new ConvexError({ code: 'TEST_NOT_FOUND' })
+    const entry = { date: checkPastDate(date), numbers: checkNumbers(shape, numbers), authorId }
     const taken = await resultOn(ctx, clientId, test, date)
     if (!taken) return await ctx.db.insert('testResults', { clientId, test, ...entry })
     if (taken._id !== seen?.id || !areSameNumbers(taken.numbers, seen.numbers)) throw new ConvexError({ code: 'DAY_TAKEN' })
@@ -138,10 +163,11 @@ export const update = mutation({
   returns: v.null(),
   handler: async (ctx, { id, date, numbers, seen }) => {
     const result = await resultToChange(ctx, id)
-    if (!result) throw new ConvexError({ code: 'RESULT_NOT_FOUND' })
+    const shape = result && (await shapeOf(ctx, result.clientId, result.test))
+    if (!shape) throw new ConvexError({ code: 'RESULT_NOT_FOUND' })
     const change = {
       ...(date !== undefined && { date: checkPastDate(date) }),
-      ...(numbers !== undefined && { numbers: checkNumbers(BUILT_IN[result.test], numbers) }),
+      ...(numbers !== undefined && { numbers: checkNumbers(shape, numbers, result.numbers) }),
     }
     if (result.date !== seen.date || !areSameNumbers(result.numbers, seen.numbers)) throw new ConvexError({ code: 'RESULT_CHANGED' })
     const taken = date === undefined ? null : await resultOn(ctx, result.clientId, result.test, date)
