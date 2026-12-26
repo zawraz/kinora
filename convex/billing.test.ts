@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { api, internal } from './_generated/api'
-import { hasRoomFor } from './model/billingPlans'
+import { hasPlanWithMore, hasRoomFor } from './model/billingPlans'
 import { setupTest, signInAs } from './test.setup'
 
 describe('billing', () => {
-  it.each(['coach', 'client'] as const)('puts a %s on the free, unlimited plan by default', async (role) => {
+  it.each(['coach', 'client'] as const)('puts a %s on the free plan by default', async (role) => {
     const { as } = await signInAs(setupTest(), { role })
     expect(await as.query(api.billing.current, {})).toEqual({
       id: 'free',
       price: { kind: 'free' },
-      limits: { activeClients: null },
+      limits: { activeClients: null, recordingsPerClient: 5 },
     })
   })
 
@@ -40,8 +40,22 @@ describe('billing', () => {
   })
 
   it('counts what is used against a limit', () => {
-    expect(hasRoomFor({ activeClients: null }, 'activeClients', 10_000)).toBe(true)
-    expect(hasRoomFor({ activeClients: 3 }, 'activeClients', 2)).toBe(true)
-    expect(hasRoomFor({ activeClients: 3 }, 'activeClients', 3)).toBe(false)
+    const limits = { activeClients: 3, recordingsPerClient: null }
+    expect(hasRoomFor(limits, 'recordingsPerClient', 10_000)).toBe(true)
+    expect(hasRoomFor(limits, 'activeClients', 2)).toBe(true)
+    expect(hasRoomFor(limits, 'activeClients', 3)).toBe(false)
+  })
+
+  it('has a hidden plan with more recordings, for coaches only', async () => {
+    const t = setupTest()
+    const coach = await signInAs(t, { role: 'coach' })
+    const client = await signInAs(t, { role: 'client' })
+    await t.mutation(internal.billing.grant, { userId: coach.userId, planId: 'pro' })
+    expect(await coach.as.query(api.billing.current, {})).toMatchObject({ id: 'pro', limits: { recordingsPerClient: 50 } })
+    await expect(t.mutation(internal.billing.grant, { userId: client.userId, planId: 'pro' })).rejects.toThrow('PLAN_NOT_AVAILABLE')
+    expect(hasPlanWithMore('free', 'coach', 'recordingsPerClient')).toBe(true)
+    expect(hasPlanWithMore('pro', 'coach', 'recordingsPerClient')).toBe(false)
+    expect(hasPlanWithMore('free', 'client', 'recordingsPerClient')).toBe(false)
+    expect(hasPlanWithMore('free', 'coach', 'activeClients')).toBe(false)
   })
 })

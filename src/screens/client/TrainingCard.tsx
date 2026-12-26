@@ -11,13 +11,14 @@ import {
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useMutation } from 'convex/react'
-import { Check, CircleCheck, CircleSlash, GripVertical, History, MessageCircle, Pencil } from 'lucide-react'
+import { Check, CircleCheck, CircleSlash, GripVertical, History, MessageCircle, Pencil, Video } from 'lucide-react'
 import { useEffect, useState, type ReactNode, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import type { Role } from '../../../convex/model/roles'
 import { MAX_EXERCISES } from '../../../convex/model/trainings'
 import { Alert } from '../../components/Alert'
+import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
 import { ProgressChart } from '../../components/ProgressChart'
 import { Fact, QuantityName, SetsDone } from '../../components/Quantity'
@@ -261,7 +262,7 @@ function ExerciseRow({
   })
   const [preview, setPreview] = useState<'above' | 'below' | null>(null)
   const language = currentLanguage()
-  const { missing, sets, measure, results, hasComments } = exercise
+  const { missing, sets, measure, results, hasComments, hasNewRecording } = exercise
   const quantity = quantitiesOf(exercise)[0]!
   const points = pointsOf(results, quantity)
   const change = changeOf(points, quantity, language)
@@ -307,6 +308,11 @@ function ExerciseRow({
                 strokeWidth={4}
                 className="ml-2 inline size-5 align-[-0.15em] text-action"
               />
+            )}
+            {hasNewRecording && (
+              <span className="ml-1.5 inline-flex align-[-0.15em]">
+                <Badge icon={Video} label={t('recordings.new')} isDark />
+              </span>
             )}
             {hasComments && (
               <MessageCircle

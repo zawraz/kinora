@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react'
 import { planOfClient } from '../../lib/plan'
 import { useIsPhone } from '../../lib/useIsPhone'
 import type { ClientPage } from '../../lib/progress'
@@ -12,11 +13,12 @@ export function Plan({
   client,
   onShow,
   heading,
+  ...recordings
 }: {
   client: ClientPage
   onShow: (step: string) => void
   heading?: Heading
-}) {
+} & Pick<ComponentProps<typeof TrainingList>, 'recordingsOf' | 'onRecordingsClosed'>) {
   const isPhone = useIsPhone()
   if (isPhone) {
     // The week is the deck's last card.
@@ -26,12 +28,13 @@ export function Plan({
           plan={planOfClient(client)}
           onShow={onShow}
           heading={heading}
+          {...recordings}
           deck={{ week: <WeekCard client={client} />, summary: client.summary }}
         />
       </div>
     )
   }
-  const trainings = <TrainingList key="trainings" plan={planOfClient(client)} onShow={onShow} heading={heading} />
+  const trainings = <TrainingList key="trainings" plan={planOfClient(client)} onShow={onShow} heading={heading} {...recordings} />
   const map = <WeekMap key="map" client={client} />
   const isCoach = client.viewer === 'coach'
   return (

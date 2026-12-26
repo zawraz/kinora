@@ -1,7 +1,9 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { describe, expect, it, vi } from 'vitest'
+import type { Id } from '../../convex/_generated/dataModel'
 import { MAX_CARD_REMARKS } from '../../convex/model/comments'
+import { MAX_CARD_RECORDINGS } from '../../convex/model/recordings'
 import i18n, { currentLanguage } from '../i18n'
 import { formatWeek } from '../lib/dates'
 import { formatNumber } from '../lib/progress'
@@ -28,6 +30,7 @@ const client = (id: string, name: string) => ({
   completedThisWeek: 0,
   toReview: 0,
   remarks: { new: 0, current: 0, newest: null },
+  recordings: { new: 0, newest: null },
   report: null,
 })
 
@@ -302,6 +305,28 @@ describe('remarks on a client’s card', () => {
     expect(screen.getByText(t('home.noPlan'), { selector: 'p' })).toHaveClass('bg-signal')
     expect(action(t('home.actions.remarks', { count: 2 }))).not.toBeNull()
     expect(action(t('home.actions.plan'))).toBeNull()
+  })
+
+  it('has new recordings after a review and before the current remarks, with a button that opens the newest', () => {
+    const recordings = { new: 2, newest: { exerciseId: 'e1' as Id<'exercises'>, step: '3' } }
+    const badge = t('home.newRecordings', { number: 2 })
+    showOne({ ...remarks(0, 1), toReview: 1, recordings })
+    expect(badges()).toEqual([t('home.toReview', { number: 1 }), badge, currentBadge(1)])
+    expect(action(t('home.actions.recording'))).toBeNull()
+    cleanup()
+
+    showOne({ ...remarks(0, 1), recordings })
+    expect(badges()).toEqual([badge, currentBadge(1)])
+    const button = action(t('home.actions.recording'))!
+    expect(button).toHaveClass('bg-signal!')
+    fireEvent.click(button)
+    expect(window.location.pathname).toBe('/clients/u1/plan/e1/3')
+    cleanup()
+
+    showOne({ ...remarks(0, 0), recordings: { new: MAX_CARD_RECORDINGS + 1, newest: { exerciseId: 'e1' as Id<'exercises'>, step: null } } })
+    expect(badges()).toEqual([t('home.newRecordings', { number: `${MAX_CARD_RECORDINGS}+` })])
+    fireEvent.click(action(t('home.actions.recording'))!)
+    expect(window.location.pathname).toBe('/clients/u1/plan/e1')
   })
 
   it('opens the remarks page from its button', () => {

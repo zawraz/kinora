@@ -101,6 +101,20 @@ export function openedClient(path: string): { id: string; page: ClientPageName }
   return id ? { id, page: Object.hasOwn(CLIENT_PAGES, page) ? (page as ClientPageName) : 'about' } : null
 }
 
+/**
+ * A client's plan with the recordings of an exercise open, for their coach. `step` is the week the
+ * exercise is in, when each week of the plan has its own.
+ */
+export const recordingsPath = (id: string, exerciseId: string, step: string | null) =>
+  [clientPath(id, 'plan'), exerciseId, ...(step === null ? [] : [step])].join('/')
+
+/** The exercise whose recordings an address opens, and its week if it says one; null on any other screen. */
+export function openedRecordings(path: string): { exerciseId: string; step?: string } | null {
+  if (openedClient(path)?.page !== 'plan') return null
+  const [, , exerciseId, step] = path.slice(CLIENT.length).split('/')
+  return exerciseId ? { exerciseId, ...(step && { step }) } : null
+}
+
 /** Whether the body map at this address shows its points. */
 export const showsPoints = (path: string) => path.endsWith(`${BODY}${POINTS}`)
 

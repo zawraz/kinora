@@ -66,6 +66,7 @@ const card = (id: string, name: string | null, fields: object = {}) => ({
   completedThisWeek: 0,
   toReview: 0,
   remarks: { new: 0, current: 0, newest: null },
+  recordings: { new: 0, newest: null },
   ...fields,
 })
 
@@ -146,7 +147,7 @@ it.each(['coach', 'client'] as const)('greets a %s, shows their plan and signs t
   expect(screen.queryByText(t('billing.plans.free'))).not.toBeInTheDocument()
   expect(screen.queryByText(t('userMenu.signOut'))).not.toBeInTheDocument()
   await openMenu()
-  expect(screen.getByRole('menu')).toHaveAccessibleDescription(/darmowy, bez limitów/)
+  expect(screen.getByRole('menu')).toHaveAccessibleDescription(/darmowy/)
   await userEvent.click(screen.getByRole('menuitem', { name: t('userMenu.signOut') }))
   expect(backend.signOut).toHaveBeenCalledOnce()
   expect(screen.queryByRole('group', { name: t('roleSwitch.label') })).not.toBeInTheDocument()

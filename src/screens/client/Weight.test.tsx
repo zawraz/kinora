@@ -313,6 +313,8 @@ describe('after a look at the sizes', () => {
   })
 
   it('says that a new day began meanwhile under a weight that was set', () => {
+    // The others go by today's date, so one of them can be of the day set here.
+    backend.entries = []
     vi.useFakeTimers({ now: new Date(2026, 11, 20, 23, 59, 50) })
     render(asClient())
     fireEvent.change(field(), { target: { value: '82' } })

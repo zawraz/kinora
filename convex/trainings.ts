@@ -23,6 +23,7 @@ import {
   vPlanOf,
 } from './model/programs'
 import { noteChange, type PlanChange } from './model/planChanges'
+import { newRecordings } from './model/recordings'
 import { vRole } from './model/roles'
 import { showTrainings, vShownTraining, vStep } from './model/shownTrainings'
 import { currentStep, finishedSteps, stepSpan } from './model/steps'
@@ -127,6 +128,8 @@ export const ofClient = query({
         coachId,
         completions,
         span: await stepSpan(ctx, client._id, program, shown, current),
+        newRecordings:
+          viewer === 'coach' ? new Set((await newRecordings(ctx, client._id)).map(({ lineId }) => lineId)) : undefined,
       }),
     }
   },

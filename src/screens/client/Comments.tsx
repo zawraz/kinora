@@ -245,7 +245,7 @@ export function NewComments({ clientId }: { clientId: string }) {
         {comments.map(({ id, training, exercise, canReply, ...comment }) => (
           <li key={id} data-id={id} tabIndex={-1} className="flex flex-col gap-3 outline-none">
             <Subject training={training} exercise={exercise} />
-            <MessageText message={{ id, ...comment, isMine: false }}>
+            <MessageText message={{ ...comment, isMine: false }}>
               {canReply && <TextButton onClick={() => setReplyTo(id)}>{t('comments.reply')}</TextButton>}
               {replyTo !== id && <TextButton onClick={() => void read(id)}>{t('comments.markRead')}</TextButton>}
             </MessageText>
@@ -270,7 +270,7 @@ export function MessageText({
   onChange,
   children,
 }: {
-  message: Message
+  message: Pick<Message, 'authorName' | 'isMine' | 'text' | 'at'>
   /** Yellow: it waits for whoever is looking. */
   isUrgent?: boolean
   onChange?: () => void
