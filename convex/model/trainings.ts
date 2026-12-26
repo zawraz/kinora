@@ -92,7 +92,6 @@ const MAY = {
   changeVisits: ['coach'],
   changePoints: ['coach', 'client'],
   changeMeasurements: ['coach', 'client'],
-  sendRecordings: ['client'],
   answerRecordings: ['coach'],
 } satisfies Record<string, readonly Role[]>
 export type TrainingAction = keyof typeof MAY

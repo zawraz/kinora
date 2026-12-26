@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, internal } from './_generated/api'
 import type { Id } from './_generated/dataModel'
 import { BILLING_PLANS } from './model/billingPlans'
+import { MAX_CLIENTS_SHOWN } from './model/coachings'
 import { MAX_CARD_RECORDINGS, MAX_RECORDING_SIZE } from './model/recordings'
 import schema from './schema'
 import { setupTest, signInAs } from './test.setup'
@@ -131,6 +132,8 @@ describe('a client’s other recordings', () => {
     expect(await elsewhere()).toEqual([[id, 'Dipy']])
     expect(await elsewhere(coach.as)).toEqual([])
     // Opened from an upload that was refused, the one that is gone says so.
+    expect(await read(client.as, gone)).toMatchObject({ isGone: false, recordings: [{ id }], elsewhere: [] })
+    vi.setSystemTime(START + DAY + 1)
     expect(await read(client.as, gone)).toMatchObject({ isGone: true, recordings: [{ id }], elsewhere: [] })
     await client.as.mutation(api.recordings.remove, { id })
     expect(await elsewhere()).toEqual([])
@@ -164,8 +167,8 @@ describe('sending a recording', () => {
     const { t, coach, client, stranger, exerciseId } = await setup()
     expect(await client.as.mutation(api.recordings.start, { exerciseId })).toContain('http')
     await expect(coach.as.mutation(api.recordings.start, { exerciseId })).rejects.toThrow('NOT_ALLOWED')
-    await expect(stranger.as.mutation(api.recordings.start, { exerciseId })).rejects.toThrow('NOT_YOUR_CLIENT')
-    await expect(t.mutation(api.recordings.start, { exerciseId })).rejects.toThrow('NOT_YOUR_CLIENT')
+    await expect(stranger.as.mutation(api.recordings.start, { exerciseId })).rejects.toThrow('EXERCISE_NOT_FOUND')
+    await expect(t.mutation(api.recordings.start, { exerciseId })).rejects.toThrow('NOT_SIGNED_IN')
   })
 
   it('refuses anyone else’s attempt to attach, without touching the file', async () => {
@@ -173,8 +176,19 @@ describe('sending a recording', () => {
     const storageId = await store()
     const args = { exerciseId, storageId, question: '' }
     await expect(coach.as.mutation(api.recordings.attach, args)).rejects.toThrow('NOT_ALLOWED')
-    await expect(stranger.as.mutation(api.recordings.attach, args)).rejects.toThrow('NOT_YOUR_CLIENT')
+    await expect(stranger.as.mutation(api.recordings.attach, args)).rejects.toThrow('EXERCISE_NOT_FOUND')
     await expect(t.mutation(api.recordings.attach, args)).rejects.toThrow('NOT_SIGNED_IN')
+    expect(await files()).toEqual([storageId])
+
+    // One that isn't there at all is answered the same.
+    const gone = await t.run(async (ctx) => {
+      const { _id, _creationTime, ...fields } = (await ctx.db.get('exercises', exerciseId))!
+      const id = await ctx.db.insert('exercises', fields)
+      await ctx.db.delete('exercises', id)
+      return id
+    })
+    await expect(stranger.as.mutation(api.recordings.start, { exerciseId: gone })).rejects.toThrow('EXERCISE_NOT_FOUND')
+    await expect(stranger.as.mutation(api.recordings.attach, { ...args, exerciseId: gone })).rejects.toThrow('EXERCISE_NOT_FOUND')
     expect(await files()).toEqual([storageId])
   })
 
@@ -213,15 +227,101 @@ describe('sending a recording', () => {
     expect(await files()).toEqual([storageId])
   })
 
-  it('says when the file is gone, or the exercise has left the plan meanwhile', async () => {
+  it('says when the file is gone, or the exercise left the plan more than a day ago', async () => {
     const { t, coach, client, exerciseId, store, attach, files } = await setup()
     const gone = await store()
     await t.run((ctx) => ctx.storage.delete(gone))
     expect(await attach(gone)).toEqual({ problem: 'FILE_GONE' })
     await coach.as.mutation(api.exercises.remove, { id: exerciseId })
+    vi.setSystemTime(START + DAY + 1)
     await expect(client.as.mutation(api.recordings.start, { exerciseId })).rejects.toThrow('EXERCISE_NOT_FOUND')
     expect(await attach(await store())).toEqual({ problem: 'EXERCISE_GONE' })
     expect(await files()).toEqual([])
+  })
+})
+
+describe('a plan that changes while a recording is on its way', () => {
+  /** The client completes the last training, and the plan that waited for it begins. */
+  const change = async ({ coach, client, clientId, trainingId }: Awaited<ReturnType<typeof setup>>, isCopied: boolean) => {
+    await coach.as.mutation(api.programs.setCycle, { plan: { clientId }, cycle: { kind: 'simple', repeats: 1 } })
+    const next = await coach.as.mutation(api.programs.prepare, {
+      clientId,
+      from: isCopied ? { kind: 'client', clientId } : { kind: 'scratch' },
+    })
+    if (!isCopied) {
+      const id = await coach.as.mutation(api.trainings.create, { plan: { programId: next }, name: 'B' })
+      await coach.as.mutation(api.exercises.create, { trainingId: id, fields: { ...FIELDS, name: 'Dipy' } })
+    }
+    await coach.as.mutation(api.programs.confirm, { id: next, start: 'after', today: '2026-12-01' })
+    return () => client.as.mutation(api.trainings.complete, { id: trainingId, step: '1', date: '2026-12-01' })
+  }
+  const inPlan = ({ t }: Awaited<ReturnType<typeof setup>>) =>
+    t.run(async (ctx) => {
+      const program = await ctx.db.query('programs').filter((q) => q.eq(q.field('state'), 'active')).unique()
+      const training = await ctx.db.query('trainings').filter((q) => q.eq(q.field('programId'), program!._id)).unique()
+      return (await ctx.db.query('exercises').filter((q) => q.eq(q.field('trainingId'), training!._id)).first())!._id
+    })
+
+  it('puts it at the copy of the exercise in the new plan', async () => {
+    const all = await setup()
+    const { client, exerciseId, store, attach, rows, read, card } = all
+    const complete = await change(all, true)
+    await client.as.mutation(api.recordings.start, { exerciseId })
+    const storageId = await store()
+    await complete()
+    const copy = await inPlan(all)
+    expect(copy).not.toBe(exerciseId)
+    const first = await attach(storageId)
+    expect(first).toHaveProperty('id')
+    expect(await rows()).toMatchObject([{ exerciseId: copy, lineId: exerciseId }])
+    // The answer got lost, and the same is sent again.
+    expect(await attach(storageId)).toEqual(first)
+    expect(await card()).toEqual({ new: 1, newest: { exerciseId: copy, step: null } })
+    // One only chosen by then can be sent for as long as there is a copy.
+    vi.setSystemTime(START + 5 * DAY)
+    expect(await read(client.as)).toMatchObject({ isGone: false })
+    expect(await client.as.mutation(api.recordings.start, { exerciseId })).toContain('http')
+  })
+
+  it('keeps it at the exercise it was filmed for when the new plan has no copy, for a day', async () => {
+    const all = await setup()
+    const { client, exerciseId, store, attach, rows, read } = all
+    const complete = await change(all, false)
+    await client.as.mutation(api.recordings.start, { exerciseId })
+    const storageId = await store()
+    await complete()
+    expect(await attach(storageId)).toHaveProperty('id')
+    expect(await rows()).toMatchObject([{ exerciseId, lineId: exerciseId }])
+    expect(await read(client.as, await inPlan(all))).toMatchObject({ recordings: [], elsewhere: [{ exercise: { name: 'RDL' } }] })
+    expect(await read()).toMatchObject({ isGone: false })
+    expect(await client.as.mutation(api.recordings.start, { exerciseId })).toContain('http')
+    vi.setSystemTime(START + DAY + 1)
+    expect(await read()).toMatchObject({ isGone: true })
+    await expect(client.as.mutation(api.recordings.start, { exerciseId })).rejects.toThrow('EXERCISE_NOT_FOUND')
+    expect(await attach(await store())).toEqual({ problem: 'EXERCISE_GONE' })
+  })
+
+  it.each(['exercise', 'training'] as const)('takes it for a day after the coach removes the %s', async (what) => {
+    const { coach, client, trainingId, exerciseId, store, attach, read } = await setup()
+    await client.as.mutation(api.recordings.start, { exerciseId })
+    const storageId = await store()
+    if (what === 'exercise') await coach.as.mutation(api.exercises.remove, { id: exerciseId })
+    else await coach.as.mutation(api.trainings.remove, { id: trainingId })
+    expect(await read()).toMatchObject({ isGone: false })
+    expect(await attach(storageId)).toHaveProperty('id')
+    vi.setSystemTime(START + DAY + 1)
+    expect(await read()).toMatchObject({ isGone: true })
+  })
+
+  it('counts the day from when the exercise first left, not from the end of its plan', async () => {
+    const all = await setup()
+    const { coach, client, exerciseId, add } = all
+    await add('Dipy')
+    const complete = await change(all, false)
+    await coach.as.mutation(api.exercises.remove, { id: exerciseId })
+    vi.setSystemTime(START + DAY + 1)
+    await complete()
+    await expect(client.as.mutation(api.recordings.start, { exerciseId })).rejects.toThrow('EXERCISE_NOT_FOUND')
   })
 })
 
@@ -397,12 +497,45 @@ describe('an exercise in a later plan', () => {
     expect(cards.map(({ recordings }) => recordings.new)).toEqual(Array(15).fill(20))
   })
 
+  it.each([
+    ['the plan before, with copies of its exercises in this one', 16],
+    ['this plan', 0],
+  ])('is found on the home of a coach with all the clients there can be, from %s', async (_, copies) => {
+    // Convex's limits for one function, and the part of them for these clients.
+    const clients = 10
+    const part = (limit: number) => Math.floor((limit * clients) / MAX_CLIENTS_SHOWN)
+    const t = setupTest({ databaseQueries: part(4096), documentsRead: part(32_000) })
+    const coach = await signInAs(t, { name: 'Ola', role: 'coach' })
+    const storageId = await t.run((ctx) => ctx.storage.store(video()))
+    const cycle = { kind: 'simple' as const, repeats: 8 }
+    for (let place = 0; place < clients; place++) {
+      await t.run(async (ctx) => {
+        const clientId = await ctx.db.insert('users', { name: `Klient ${place}`, role: 'client' })
+        await ctx.db.insert('coachings', { coachId: coach.userId, clientId })
+        const program = (state: 'active' | 'ended', startedOn: string) =>
+          ctx.db.insert('programs', { clientId, coachId: coach.userId, state, cycle, startedOn })
+        const training = (programId: Id<'programs'>) => ctx.db.insert('trainings', { clientId, programId, name: 'A', color: 'a' })
+        const old = await training(await program(copies ? 'ended' : 'active', '2026-11-01'))
+        const next = copies && (await program('active', '2026-12-02'))
+        const weeks: Id<'trainings'>[] = []
+        for (let week = 0; week < copies; week++) weeks.push(await training(next as Id<'programs'>))
+        for (let line = 0; line < 5; line++) {
+          const lineId = await ctx.db.insert('exercises', { ...FIELDS, trainingId: old })
+          for (const trainingId of weeks) await ctx.db.insert('exercises', { ...FIELDS, trainingId, lineId })
+          await ctx.db.insert('recordings', { clientId, exerciseId: lineId, lineId, storageId })
+        }
+      })
+    }
+    const cards = await coach.as.query(api.coachings.board, { weekStart: '2026-11-30' })
+    expect(cards.map(({ recordings }) => recordings.new)).toEqual(Array(clients).fill(5))
+  })
+
   it('can’t get a recording while the plan is only being prepared', async () => {
     const { t, coach, client, clientId, exerciseId, send, rows, files } = await setup()
     await send()
     const draft = await coach.as.mutation(api.programs.prepare, { clientId, from: { kind: 'client', clientId } })
     const copy = (await t.run((ctx) => ctx.db.query('exercises').collect())).find(({ lineId }) => lineId === exerciseId)!
-    await expect(client.as.mutation(api.recordings.start, { exerciseId: copy._id })).rejects.toThrow('NOT_ALLOWED')
+    await expect(client.as.mutation(api.recordings.start, { exerciseId: copy._id })).rejects.toThrow('EXERCISE_NOT_FOUND')
     // Deleting such a plan deletes its exercises for good, and no recording or file with them.
     await coach.as.mutation(api.programs.remove, { id: draft })
     expect(await rows()).toHaveLength(1)

@@ -5,9 +5,11 @@ import { internalMutation, mutation, query, type QueryCtx } from './_generated/s
 import { activeCoaching } from './model/coachings'
 import { checkComment, MAX_COMMENT } from './model/comments'
 import { whatIs } from './model/ownExercises'
+import { followedPlan } from './model/programs'
 import {
   deleteRecording,
   deleteUnusedFile,
+  exerciseToFilm,
   isExpired,
   isFileUsed,
   lineOf,
@@ -21,7 +23,7 @@ import {
   storedRecordings,
   UNUSED_FILE_KEPT_MS,
 } from './model/recordings'
-import { checkText, requireExercise, requireTrainingClient, trainingClient, type ClientAccess } from './model/trainings'
+import { checkText, requireTrainingClient, trainingClient, type ClientAccess } from './model/trainings'
 import { requireUser } from './model/users'
 
 const vText = v.union(v.string(), v.null())
@@ -73,7 +75,7 @@ export const ofExercise = query({
           canUpgrade: v.boolean(),
         }),
       ),
-      /** Whether the exercise has left the plan, so that nothing can be sent. Only the client is told. */
+      /** Whether the exercise left the plan so long ago that nothing can be sent. Only the client is told. */
       isGone: v.boolean(),
       /**
        * The client's recordings of other exercises, only for them: those of exercises that have left the
@@ -106,7 +108,7 @@ export const ofExercise = query({
         (await recordingsOf(ctx, client._id, lineId)).map((recording) => show(ctx, access, userId, recording)),
       ),
       places: places && { ...places, canUpgrade: viewer === 'coach' && places.canUpgrade },
-      isGone: viewer === 'client' && !(await exerciseToFilm(ctx, exerciseId)),
+      isGone: viewer === 'client' && !(await exerciseToFilm(ctx, client._id, exerciseId)),
       elsewhere: await Promise.all(
         others.map(async (recording) => {
           const about = await ctx.db.get('exercises', recording.exerciseId)
@@ -125,7 +127,7 @@ export const ofExercise = query({
 async function otherRecordings(ctx: QueryCtx, clientId: Id<'users'>, lineId: Id<'exercises'>, isAll: boolean) {
   const others = (await storedRecordings(ctx, clientId)).filter((recording) => recording.lineId !== lineId)
   if (isAll || others.length === 0) return others
-  const find = await recordingPlaceFinder(ctx, clientId)
+  const find = recordingPlaceFinder(ctx, await followedPlan(ctx, clientId))
   const left: Doc<'recordings'>[] = []
   for (const recording of others) if (!(await find(recording))) left.push(recording)
   return left
@@ -158,8 +160,10 @@ export const start = mutation({
   args: { exerciseId: v.id('exercises') },
   returns: v.string(),
   handler: async (ctx, { exerciseId }) => {
-    await requireExercise(ctx, exerciseId, 'sendRecordings')
-    const places = await recordingPlaces(ctx, (await requireUser(ctx))._id)
+    const { _id: clientId, role } = await requireUser(ctx)
+    if (role !== 'client') throw new ConvexError({ code: 'NOT_ALLOWED' })
+    if (!(await exerciseToFilm(ctx, clientId, exerciseId))) throw new ConvexError({ code: 'EXERCISE_NOT_FOUND' })
+    const places = await recordingPlaces(ctx, clientId)
     if (!places) throw new ConvexError({ code: 'NO_COACH' })
     if (places.isFull) throw new ConvexError({ code: 'PLACES_USED' })
     return await ctx.storage.generateUploadUrl()
@@ -176,17 +180,6 @@ const vProblem = v.union(
   /** There is no such file, or not any more: it has to be sent again. */
   v.literal('FILE_GONE'),
 )
-
-/** The exercise the client may send a recording of; null once it has left the plan. Throws for anyone else. */
-async function exerciseToFilm(ctx: QueryCtx, id: Id<'exercises'>): Promise<Doc<'exercises'> | null> {
-  try {
-    return await requireExercise(ctx, id, 'sendRecordings')
-  } catch (error) {
-    const code = error instanceof ConvexError ? (error.data as { code?: string }).code : undefined
-    if (code === 'EXERCISE_NOT_FOUND' || code === 'TRAINING_NOT_FOUND') return null
-    throw error
-  }
-}
 
 /**
  * Makes a file the client has just sent a recording of an exercise. The id comes from the browser, so
@@ -205,12 +198,13 @@ export const attach = mutation({
     const { _id: clientId, role } = await requireUser(ctx)
     if (role !== 'client') throw new ConvexError({ code: 'NOT_ALLOWED' })
     const text = checkText(question, MAX_COMMENT)
-    const exercise = await exerciseToFilm(ctx, exerciseId)
+    const exercise = await exerciseToFilm(ctx, clientId, exerciseId)
 
     const existing = await recordingWith(ctx, storageId)
     if (existing) {
-      // Sent twice, when the first answer got lost on the way.
-      if (existing.clientId === clientId && existing.exerciseId === exerciseId) return { id: existing._id }
+      // Sent twice, when the first answer got lost on the way. It may be at a copy, from another plan.
+      const filmed = await ctx.db.get('exercises', exerciseId)
+      if (existing.clientId === clientId && filmed && existing.lineId === lineOf(filmed)) return { id: existing._id }
       // Someone else's, which must look like none.
       return { problem: 'FILE_GONE' as const }
     }
@@ -235,7 +229,7 @@ export const attach = mutation({
     }
     const id = await ctx.db.insert('recordings', {
       clientId,
-      exerciseId,
+      exerciseId: exercise._id,
       lineId: lineOf(exercise),
       storageId,
       // Only for showing, so one that makes no sense is left out.

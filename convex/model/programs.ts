@@ -77,6 +77,17 @@ export async function trainingsIn(
     .take(MAX_TRAININGS)
 }
 
+/** The plan a client follows now, with its finished steps and trainings, to read once for all that need it. */
+export async function followedPlan(ctx: QueryCtx, clientId: Id<'users'>) {
+  const program = await activeProgram(ctx, clientId)
+  return {
+    program,
+    finished: program ? await finishedSteps(ctx, program._id) : [],
+    trainings: await trainingsIn(ctx, clientId, program),
+  }
+}
+export type FollowedPlan = Awaited<ReturnType<typeof followedPlan>>
+
 /** The client's plan, made now when it has no row yet. */
 export async function ensureProgram(ctx: MutationCtx, clientId: Id<'users'>): Promise<Doc<'programs'>> {
   const program = await activeProgram(ctx, clientId)
@@ -173,7 +184,7 @@ export async function activate(
   startedOn: string,
 ): Promise<void> {
   const old = await currentProgram(ctx, clientId)
-  if (old) await ctx.db.patch('programs', old._id, { state: 'ended' })
+  if (old) await ctx.db.patch('programs', old._id, { state: 'ended', endedAt: Date.now() })
   for (const { _id } of await trainingsOf(ctx, program._id)) await ctx.db.patch('trainings', _id, { clientId })
   const { continues, name } = program
   const seriesStartedOn = old && continues === old._id ? (old.seriesStartedOn ?? old.startedOn ?? '') : startedOn
@@ -309,13 +320,10 @@ const countDecisions = (completions: Doc<'completions'>[]) => {
 }
 
 /** How far a client is in their plan, for a glance. */
-export async function progressOf(ctx: QueryCtx, clientId: Id<'users'>) {
-  const program = await activeProgram(ctx, clientId)
+export async function progressOf(ctx: QueryCtx, clientId: Id<'users'>, { program, finished, trainings }: FollowedPlan) {
   const cycle = program?.cycle ?? DEFAULT_CYCLE
   const steps = stepsOf(cycle)
-  const finished = program ? await finishedSteps(ctx, program._id) : []
   const current = currentStep(cycle, finished)
-  const trainings = await trainingsIn(ctx, clientId, program)
   const decided = program && current !== null ? await completionsIn(ctx, program._id, current) : []
   // A training taken out of the plan is no longer among those counted in this step.
   const now = decided.filter(({ trainingId }) => trainings.some(({ _id }) => _id === trainingId))

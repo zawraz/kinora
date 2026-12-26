@@ -90,6 +90,8 @@ export default defineSchema({
     cycle: vCycle,
     /** The day it became active; missing for a client's first plan, which has everything from the start. */
     startedOn: v.optional(v.string()),
+    /** When another plan took its place, in milliseconds; missing on those that ended before this was saved. */
+    endedAt: v.optional(v.number()),
     /** The plan this one is the next cycle of. */
     continues: v.optional(v.id('programs')),
     /** The day the first of these cycles became active. */
