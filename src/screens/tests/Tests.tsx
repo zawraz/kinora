@@ -20,7 +20,8 @@ import { Said } from '../../components/Said'
 import { currentLanguage } from '../../i18n'
 import { formatPastDay } from '../../lib/dates'
 import { leftOf, settle, type Run } from '../../lib/enduranceTimer'
-import { clientPath, goBack, goTo, newTestPath, openedOwnTest, ownTestPath, TESTS, testTimerPath, timedTest, usePath } from '../../lib/path'
+import { canEnter, type Maxes } from '../../lib/maxes'
+import { clientPath, goBack, goTo, newMaxesPath, newTestPath, openedOwnTest, ownTestPath, TESTS, testTimerPath, timedTest, usePath } from '../../lib/path'
 import { TEST_ICONS } from '../../lib/quantityIcons'
 import { testRunId } from '../../lib/testRuns'
 import { builtInTests, changeText, ownTestsOf, quantityName, resultFacts, type Adding, type BuiltInTest, type Test } from '../../lib/tests'
@@ -30,8 +31,9 @@ import { ClientHeader } from '../client/ClientHeader'
 import { ClientNotFound } from '../client/ClientNotFound'
 import { AddTest } from './AddTest'
 import { AdjustTest } from './AdjustTest'
-import { MaxLiftsCard } from './MaxLifts'
 import { EarlierResults } from './EarlierResults'
+import { EnterMaxes } from './EnterMaxes'
+import { MaxLiftsCard } from './MaxLifts'
 import { NewResult } from './NewResult'
 import { CARD_BUTTON } from './cardButton'
 import { ChangeOwnTest, OwnTestForm } from './OwnTestForm'
@@ -91,18 +93,7 @@ export function Tests({ clientId }: { clientId: Id<'users'> }) {
   )
 }
 
-/**
- * A card for each test with its latest result, then what the results say about each level. The timer of
- * a test takes their place at an address of its own; it replaces theirs, so that "Back" leaves both.
- */
-function TestsPage({
-  clientId,
-  userId,
-  viewer,
-  home,
-  header,
-  coaching,
-}: {
+type PageProps = {
   clientId: Id<'users'>
   /** Who is signed in, whose timers they are. */
   userId: Id<'users'>
@@ -112,11 +103,55 @@ function TestsPage({
   header: ReactNode
   /** Only for the coach. */
   coaching?: Coaching
+}
+
+/** The tests, or at an address below them the cards for entering max lifts. What it says stays when they change places. */
+function TestsPage(props: PageProps) {
+  const { t } = useTranslation()
+  const { clientId, home, coaching } = props
+  // Null for the client until their coach has chosen the exercises.
+  const maxes = useQuery(api.maxes.about, { clientId })
+  const [said, setSaid] = useState('')
+  const isEntering = usePath() === newMaxesPath(home)
+  const isNothingToEnter = isEntering && maxes !== undefined && !maxes?.exercises.some(canEnter)
+  useEffect(() => {
+    if (isNothingToEnter) goTo(home, { replace: true })
+  }, [isNothingToEnter, home])
+  return (
+    <>
+      <Said text={said} />
+      {!isEntering ? (
+        <TestCards {...props} maxes={maxes} onSaid={setSaid} />
+      ) : maxes && !isNothingToEnter ? (
+        <EnterMaxes clientId={clientId} name={coaching?.name ?? undefined} maxes={maxes} home={home} onSaid={setSaid} />
+      ) : (
+        <Message>{t('backend.connecting')}</Message>
+      )}
+    </>
+  )
+}
+
+/**
+ * A card for each test with its latest result, then what the results say about each level. The timer of
+ * a test takes their place at an address of its own; it replaces theirs, so that "Back" leaves both.
+ */
+function TestCards({
+  clientId,
+  userId,
+  viewer,
+  home,
+  header,
+  coaching,
+  maxes,
+  onSaid: setSaid,
+}: PageProps & {
+  /** Undefined while they are loading, null when the client has no such test. */
+  maxes: Maxes | null | undefined
+  /** Gets what has just happened, for a screen reader. */
+  onSaid: (text: string) => void
 }) {
   const { t } = useTranslation()
   const latest = useQuery(api.tests.latest, { clientId })
-  // Null for the client until their coach has chosen the exercises.
-  const maxes = useQuery(api.maxes.about, { clientId })
   // The test as it was then, for a sheet that is open when the test is taken off the client.
   const [opened, setOpened] = useState<{ test: Test; sheet: OpenedSheet } | null>(null)
   const cards = useRef<HTMLDivElement>(null)
@@ -125,7 +160,6 @@ function TestsPage({
   useEffect(() => {
     if (timesTakenOff > 0) cards.current?.focus({ preventScroll: true })
   }, [timesTakenOff])
-  const [said, setSaid] = useState('')
   const builtIn = builtInTests(t)
   const tests: Test[] = [...builtIn, ...ownTestsOf(latest ?? [])]
   const resultsOf = (test: Test) => latest?.find((each) => each.test === test.id)
@@ -174,7 +208,6 @@ function TestsPage({
   return (
     <Page>
       {header}
-      <Said text={said} />
       <div ref={cards} tabIndex={-1} className="grid gap-4 outline-none md:grid-cols-2">
         {tests.map((test) => (
           <TestCard
@@ -187,7 +220,7 @@ function TestsPage({
             onOpen={(sheet) => setOpened({ test, sheet })}
           />
         ))}
-        {maxes && <MaxLiftsCard clientId={clientId} maxes={maxes} coaching={coaching} onSaid={setSaid} />}
+        {maxes && <MaxLiftsCard clientId={clientId} maxes={maxes} coaching={coaching} home={home} onSaid={setSaid} />}
       </div>
       <Levels tests={builtIn} latest={latest} viewer={viewer} />
       {open && opened?.sheet === 'new' && (

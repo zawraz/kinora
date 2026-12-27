@@ -1065,6 +1065,13 @@ export const en: Messages = {
     takeOff: 'Take off: {{name}}',
     tooMany: 'You can choose {{max}} exercises at most.',
     exerciseGone: 'One of these exercises is no longer available. Take it off.',
+    ruler: '{{name}}, max',
+    /** When there is nothing on the ruler yet, or nothing that will do. */
+    setOrSkip: 'Set the max to the nearest 0.5 kg, or skip.',
+    invalid: 'Enter from {{min}} to {{max}} kg, to the nearest 0.5 kg.',
+    nothingToSave: 'Enter at least one max.',
+    replaces: 'This day already has: {{maxes}} (kg). Saving replaces all of it.',
+    justChanged: 'The list of exercises has just changed. Check it and save again.',
   },
   /** Weight and sizes: the page, and what an entry of either has. */
   measurements: {

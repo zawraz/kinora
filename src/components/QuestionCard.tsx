@@ -37,7 +37,8 @@ export function QuestionCard({
     <div className="flex flex-1 flex-col motion-safe:animate-card">
       {behind.toReversed().map(({ name, look }, place) => (
         <Peek
-          key={name}
+          // Two may have the same name, such as an exercise of the library and one of the coach's own.
+          key={behind.length - place}
           name={name}
           className={`${['mx-2', 'mx-4', 'mx-6'][behind.length - 1 - place]} ${place > 0 ? '-mt-3' : ''} ${isTight ? (place < behind.length - 1 ? 'tiny:hidden' : 'tiny:mt-0') : ''} ${look}`}
         />

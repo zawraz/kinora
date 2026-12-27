@@ -8,7 +8,8 @@ import { ICON_BUTTON } from '../../components/classes'
 import { NumberRow, NumberRows } from '../../components/NumberRows'
 import { currentLanguage } from '../../i18n'
 import { formatPastDay } from '../../lib/dates'
-import { lastMax, type Maxes } from '../../lib/maxes'
+import { canEnter, lastMax, type Maxes } from '../../lib/maxes'
+import { goTo, newMaxesPath } from '../../lib/path'
 import { nameOf } from '../../lib/progress'
 import { useToday } from '../../lib/useToday'
 import { weightText } from '../../lib/weights'
@@ -20,12 +21,15 @@ export function MaxLiftsCard({
   clientId,
   maxes,
   coaching,
+  home,
   onSaid,
 }: {
   clientId: Id<'users'>
   maxes: Maxes
   /** Only for the coach, who chooses the exercises. */
   coaching?: { firstName: string | null }
+  /** The address of the tests. */
+  home: string
   /** Gets what has just happened, for a screen reader. */
   onSaid: (text: string) => void
 }) {
@@ -80,6 +84,11 @@ export function MaxLiftsCard({
         <p>{t('maxes.noneChosen')}</p>
       )}
       <div className="flex flex-wrap gap-3 md:self-start">
+        {exercises.some(canEnter) && (
+          <Button className={CARD_BUTTON} onClick={() => goTo(newMaxesPath(home))}>
+            {t('tests.newResult')}
+          </Button>
+        )}
         {exercises.length === 0 && (
           <Button className={CARD_BUTTON} onClick={() => setIsChoosing(true)}>
             {t('maxes.choose')}

@@ -1058,6 +1058,13 @@ export const pl = {
     takeOff: 'Zdejmij: {{name}}',
     tooMany: 'Możesz wybrać najwyżej {{max}} ćwiczeń.',
     exerciseGone: 'Jedno z tych ćwiczeń nie jest już dostępne. Zdejmij je.',
+    ruler: '{{name}}, maks',
+    /** When there is nothing on the ruler yet, or nothing that will do. */
+    setOrSkip: 'Ustaw maks z dokładnością do 0,5 kg albo pomiń.',
+    invalid: 'Wpisz od {{min}} do {{max}} kg, z dokładnością do 0,5 kg.',
+    nothingToSave: 'Wpisz co najmniej jeden maks.',
+    replaces: 'Ten dzień ma już wpis: {{maxes}} (kg). Zapisanie zastąpi go w całości.',
+    justChanged: 'Lista ćwiczeń właśnie się zmieniła. Sprawdź i zapisz jeszcze raz.',
   },
   /** Weight and sizes: the page, and what an entry of either has. */
   measurements: {

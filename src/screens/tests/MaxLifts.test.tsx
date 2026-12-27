@@ -6,6 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Id } from '../../../convex/_generated/dataModel'
 import type { LiftId, Max } from '../../../convex/model/maxes'
 import type { Maxes } from '../../lib/maxes'
+import { addDays } from '../../../convex/model/dates'
+import { formatPastDay, today } from '../../lib/dates'
 import { drag, layOut } from '../../test/drag'
 import { t } from '../../test/t'
 import { ClientTests, Tests } from './Tests'
@@ -16,6 +18,8 @@ const backend = vi.hoisted(() => ({
   suggested: [] as unknown[],
   heaviest: [] as unknown[],
   library: [] as unknown[],
+  /** The results by their day. */
+  days: {} as Record<string, unknown>,
   mutate: vi.fn(),
 }))
 vi.mock('convex/react', async (original) => ({
@@ -28,6 +32,7 @@ vi.mock('convex/react', async (original) => ({
     if (name === 'maxes:about') return backend.maxes
     if (name === 'maxes:suggested') return backend.suggested
     if (name === 'maxes:heaviest') return backend.heaviest
+    if (name === 'maxes:onDay') return backend.days[args.date] ?? null
     if (name === 'library:list') return backend.library
     if (name === 'ownExercises:list' || name === 'favorites:list') return NONE
     throw new Error(name)
@@ -62,6 +67,7 @@ beforeEach(() => {
   setMaxes({ exercises: [SQUAT, BENCH] })
   backend.suggested = [{ id: BENCH.id, name: BENCH.name }, { id: ROW.id, name: ROW.name }]
   backend.heaviest = []
+  backend.days = {}
   backend.library = [{ id: 'l9', name: 'Martwy ciąg', primary: ['glutes'], secondary: [], equipment: 'barbell', category: 'strength', level: 'beginner', mechanic: 'compound', force: 'pull' }]
   backend.mutate.mockReset().mockResolvedValue(null)
   vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -173,5 +179,132 @@ describe('the card', () => {
     expect(card().getByText('Bez pasa.')).toBeInTheDocument()
     expect(card().getAllByRole('definition').map(({ textContent }) => textContent)).toEqual(['122,5 kg', '90 kg', '–'])
     expect(card().queryByRole('button', { name: /zmień/ })).not.toBeInTheDocument()
+  })
+})
+
+describe('entering max lifts', () => {
+  const now = today()
+  const ago = (days: number) => addDays(now, -days)
+  const dayText = (day: string) => formatPastDay(day, now, 'pl')
+  const tap = (name: string | RegExp) => userEvent.click(screen.getByRole('button', { name }))
+  const next = () => screen.getByRole('button', { name: t('report.next') })
+  const skip = () => tap(t('sizes.skip'))
+  const field = () => screen.getByRole<HTMLInputElement>('spinbutton')
+  const type = (value: string) => fireEvent.change(field(), { target: { value } })
+  const at = () => screen.getAllByRole('heading', { level: 2 }).map(({ textContent }) => textContent)
+  const checked = () => screen.getAllByRole('listitem').map(({ textContent }) => textContent!.replaceAll(/\s+/g, ' ').trim())
+  let whose = 0
+  /** Another client each time, as what isn't saved is kept for each. */
+  const enter = () => {
+    const clientId = `enter${++whose}` as Id<'users'>
+    window.history.replaceState(null, '', '/tests/max')
+    return { clientId, page: () => <Tests clientId={clientId} /> }
+  }
+  beforeEach(() => {
+    setMaxes({
+      exercises: [SQUAT, BENCH, ROW, lift('l4', '', { missing: 'deleted' })],
+      points: [
+        { day: ago(60), maxes: [max(SQUAT, 110), max(BENCH, 90)] },
+        { day: ago(20), maxes: [max(SQUAT, 117.5)] },
+      ],
+    })
+    backend.heaviest = [max(ROW, 72.5)]
+  })
+
+  it('goes card by card from the last max of each, and saves only what wasn’t skipped', async () => {
+    const { clientId, page } = enter()
+    window.history.replaceState(null, '', '/tests')
+    render(page())
+    await userEvent.click(card().getByRole('button', { name: t('tests.newResult') }))
+    expect(window.location.pathname).toBe('/tests/max')
+    expect(at()).toEqual(['Przysiad'])
+    expect(screen.getByText(t('maxes.how'))).toBeInTheDocument()
+    expect(field()).toHaveValue(117.5)
+    expect(screen.getByRole('slider')).toHaveAttribute('aria-valuetext', '117.5, ostatnio: 117.5')
+    expect(screen.getByText(/^Ostatnio/)).toHaveTextContent(`Ostatnio, ${dayText(ago(20))}: 117,5 kg`)
+    screen.getByRole('slider').focus()
+    await userEvent.keyboard('{ArrowRight}')
+    await userEvent.click(next())
+    // Its last max is in an older result.
+    expect(field()).toHaveValue(90)
+    await skip()
+    // Never tested: it rests at the heaviest weight from trainings, which isn't a max until it is set.
+    expect(at()).toEqual(['Wiosłowanie'])
+    expect(field()).toHaveValue(null)
+    expect(screen.getByRole('slider')).toHaveAttribute('aria-valuenow', '72.5')
+    expect(next()).toBeDisabled()
+    expect(screen.getByText(t('maxes.setOrSkip'))).toBeInTheDocument()
+    type('80')
+    await userEvent.click(next())
+    // The deleted one has no card.
+    expect(checked()).toEqual(['118 kg +0,5 kg Przysiad', 'Pominięte Wyciskanie', '80 kg Wiosłowanie'])
+    await tap(t('client.save'))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('maxes:save', {
+      clientId,
+      date: now,
+      maxes: [max(SQUAT, 118), max(ROW, 80)],
+      seen: null,
+    })
+    await waitFor(() => expect(window.location.pathname).toBe('/tests'))
+    expect(screen.getByText(t('sizes.saved', { date: dayText(now) }))).toHaveAttribute('role', 'status')
+  })
+
+  it('compares with the max before the chosen day, and says what saving replaces', async () => {
+    const { page } = enter()
+    const there = { id: 'r1', maxes: [max(SQUAT, 110), max(BENCH, 90)] }
+    backend.days = { [ago(60)]: there }
+    render(page())
+    type('112.5')
+    await userEvent.click(next())
+    await skip()
+    await skip()
+    expect(checked()[0]).toBe('112,5 kg −5 kg Przysiad')
+    fireEvent.change(screen.getByLabelText(t('measurements.date')), { target: { value: ago(30) } })
+    expect(checked()[0]).toBe('112,5 kg +2,5 kg Przysiad')
+    fireEvent.change(screen.getByLabelText(t('measurements.date')), { target: { value: ago(60) } })
+    // The first one there is.
+    expect(checked()[0]).toBe('112,5 kg Przysiad')
+    expect(screen.getByText(t('maxes.replaces', { maxes: 'Przysiad 110; Wyciskanie 90' }))).toBeInTheDocument()
+    backend.mutate.mockRejectedValueOnce(new ConvexError({ code: 'EXERCISES_CHANGED' }))
+    await tap(t('client.save'))
+    expect(backend.mutate).toHaveBeenCalledWith('maxes:save', expect.objectContaining({ seen: there }))
+    expect(screen.getByRole('alert')).toHaveTextContent(t('maxes.justChanged'))
+  })
+
+  it('has nothing to save when everything is skipped, and never brings an old max back', async () => {
+    const { page } = enter()
+    const { unmount } = render(page())
+    for (let times = 0; times < 3; times++) await skip()
+    expect(screen.getByText(t('sizes.allSkipped'))).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: t('client.save') })).toBeDisabled()
+    await tap(/Przysiad/)
+    expect(field()).toHaveValue(null)
+    expect(screen.getByText(t('sizes.skipped'))).toBeInTheDocument()
+    type('100.3')
+    expect(next()).toBeDisabled()
+    type('120')
+    // What was set is still there after leaving.
+    unmount()
+    render(page())
+    expect(field()).toHaveValue(120)
+  })
+
+  it('goes on when the coach changes the list meanwhile, and leaves once there is nothing to enter', async () => {
+    const { page } = enter()
+    const { rerender } = render(page())
+    await userEvent.click(next())
+    expect(at()).toEqual(['Wyciskanie'])
+    setMaxes({ exercises: [ROW, BENCH] })
+    rerender(page())
+    expect(at()).toEqual(['Wyciskanie'])
+    type('95')
+    await userEvent.click(next())
+    // The squat was taken off, so it isn't sent.
+    await tap(t('client.save'))
+    expect(backend.mutate).toHaveBeenCalledWith('maxes:save', expect.objectContaining({ maxes: [max(BENCH, 95)] }))
+    const other = enter()
+    backend.maxes = null
+    rerender(other.page())
+    await waitFor(() => expect(window.location.pathname).toBe('/tests'))
   })
 })
