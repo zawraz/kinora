@@ -108,7 +108,15 @@ describe('for a result', () => {
       }
       fireEvent.pointerUp(slider())
     }
+  })
+
+  it('moves by 5 minutes with Page Up and Page Down', () => {
+    show(1800, undefined, TOTAL_MINUTES)
     press('PageUp')
+    expect(onChange).toHaveBeenLastCalledWith(2100)
+    press('PageDown')
+    press('PageDown')
+    expect(onChange).toHaveBeenLastCalledWith(1500)
   })
 
   it('stops at a whole number of them also at the ends', () => {

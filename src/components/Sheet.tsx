@@ -49,8 +49,8 @@ export function Sheet({
   useLayoutEffect(() => {
     if (wantsInfo === Boolean(shown)) return
     const isStill = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    // As long as `--time-fade` in index.css.
-    const out = isStill ? undefined : body.current!.animate?.({ opacity: 0 }, { duration: 140, fill: 'forwards' })
+    // `--time-fade` and `--ease-fade` in index.css.
+    const out = isStill ? undefined : body.current!.animate?.({ opacity: 0 }, { duration: 140, easing: 'ease', fill: 'forwards' })
     if (!out) return setShown(wantsInfo)
     out.onfinish = () => setShown(wantsInfo)
     return () => out.cancel()

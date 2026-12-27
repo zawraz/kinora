@@ -95,6 +95,19 @@ it('says and moves on from a number finer than 0.01 as it is, when its precision
   expect(field).toHaveValue(0.1)
 })
 
+it('has the mark of the last time over the needle, and the other marks under it', () => {
+  render(<Ruler name="sleep" label="Sen" unit="h" rulerLabel="Miarka" scale={SCALE} start={undefined} rest={7} last={7} lastLabel="ostatnio" />)
+  const label = screen.getByText('ostatnio')
+  const needle = screen.getByRole('slider').querySelector('[data-needle]')!
+  const strip = screen.getByRole('slider').querySelector('[data-strip]')!
+  // A strip that moves is a layer of its own, so what is in it can't be raised above what comes after.
+  expect(strip).not.toContainElement(label)
+  expect(strip.compareDocumentPosition(needle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(needle.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  // It moves with the strip.
+  expect(label.closest<HTMLElement>('[data-strip-over]')!.style.transform).toBe((strip as HTMLElement).style.transform)
+})
+
 describe('with ways to start', () => {
   const STARTS = { values: [2, 10], label: 'Zacznij od', atText: (value: string) => `puste, miarka na ${value}` }
   const onChange = vi.fn()

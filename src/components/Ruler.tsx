@@ -17,6 +17,8 @@ export type Scale = {
   midEvery?: number
   min: number
   max: number
+  /** How far Page Up and Page Down go, when not to the next number. */
+  pageBy?: number
   /** When the steps are what counts, not whole units: every mark is as long as those, and dragging and keys stop only at steps, also at the ends. */
   isOnlySteps?: boolean
   /** What the numbers under the marks look like, when not as they are. */
@@ -220,11 +222,18 @@ export function Ruler({
     const far = { PageUp: 1, PageDown: -1 }[event.key]
     if (by === undefined && far === undefined) return
     event.preventDefault()
-    set(value + (by !== undefined ? by * scale.step : far! * scale.labelEvery))
+    set(value + (by !== undefined ? by * scale.step : far! * (scale.pageBy ?? scale.labelEvery)))
   }
 
   /** How far along the ruler a value is, in pixels. */
   const placeOf = (value: number) => (value / scale.step) * scale.gap
+  /** For what moves with the ruler. */
+  const moving = {
+    className: `absolute inset-y-0 left-1/2 w-0 ${
+      glidesFrom === null ? '' : 'motion-safe:transition-transform motion-safe:duration-(--time-glide) motion-safe:ease-glide'
+    }`,
+    style: { transform: `translateX(${-placeOf(here)}px)` },
+  }
   // While it glides, also all there is on the way.
   const ends = [here, glidesFrom ?? here].map((value) => value / scale.step)
   const first = Math.ceil(Math.min(...ends)) - AROUND
@@ -321,16 +330,7 @@ export function Ruler({
           onKeyDown={key}
           className={`relative h-16 cursor-ew-resize tiny:h-15 tight:max-md:h-12.5 alone:max-md:h-12 touch-none overflow-hidden border-3 border-ink bg-white select-none ${FOCUS}`}
         >
-          <div
-            ref={strip}
-            data-strip
-            aria-hidden
-            onTransitionEnd={() => setGlidesFrom(null)}
-            className={`absolute inset-y-0 left-1/2 w-0 ${
-              glidesFrom === null ? '' : 'motion-safe:transition-transform motion-safe:duration-(--time-glide) motion-safe:ease-glide'
-            }`}
-            style={{ transform: `translateX(${-placeOf(here)}px)` }}
-          >
+          <div ref={strip} data-strip aria-hidden onTransitionEnd={() => setGlidesFrom(null)} {...moving}>
             {marks.map(({ steps, mark }) => {
               const isLabel = isEvery(steps * scale.step, scale.labelEvery)
               const height = isEvery(steps * scale.step, scale.longEvery)
@@ -351,20 +351,26 @@ export function Ruler({
                 </span>
               )
             })}
-            {last !== undefined && Math.abs(last - value) <= AROUND * scale.step && (
-              <span
-                className="absolute bottom-0.5 left-0 z-10 flex flex-col items-center"
-                style={{ transform: `translateX(calc(-50% + ${placeOf(written?.exact(last) ?? last)}px))` }}
-              >
-                <span className="size-0 border-x-5 border-b-5 border-x-transparent border-b-ink" />
-                <span className="bg-ink px-1.5 text-[0.6875rem] leading-4 font-bold whitespace-nowrap text-white tight:max-md:leading-3.5">{lastLabel}</span>
-              </span>
-            )}
           </div>
           <span
+            data-needle
             aria-hidden
             className={`absolute -inset-y-0.75 left-1/2 -ml-0.75 w-1.5 border-x-2 border-ink ${text === '' ? 'bg-white' : 'bg-signal'}`}
           />
+          {/* Over the needle, which would cut its words. */}
+          {last !== undefined && (
+            <div data-strip-over aria-hidden {...moving}>
+              {ends.some((end) => Math.abs(last / scale.step - end) <= AROUND) && (
+                <span
+                  className="absolute bottom-0.5 left-0 flex flex-col items-center"
+                  style={{ transform: `translateX(calc(-50% + ${placeOf(written?.exact(last) ?? last)}px))` }}
+                >
+                  <span className="size-0 border-x-5 border-b-5 border-x-transparent border-b-ink" />
+                  <span className="bg-ink px-1.5 text-[0.6875rem] leading-4 font-bold whitespace-nowrap text-white tight:max-md:leading-3.5">{lastLabel}</span>
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>

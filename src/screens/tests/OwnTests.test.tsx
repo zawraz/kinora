@@ -409,8 +409,11 @@ describe('its time in minutes', () => {
     expect(starts()).not.toBeInTheDocument()
   })
 
-  it('is corrected without them', async () => {
-    inMinutes({ id: 'b', date: '2026-12-20', numbers: { time: 2590, pulse: 146 }, at: 2 })
+  it.each([
+    { what: 'one with a time', numbers: { time: 2590, pulse: 146 } },
+    { what: 'one from before the time was measured', numbers: { pulse: 146 } },
+  ])('is corrected without them in $what', async ({ numbers }) => {
+    inMinutes({ id: 'b', date: '2026-12-20', numbers, at: 2 })
     render(<Tests clientId={id} />)
     await userEvent.click(card().getByRole('button', { name: t('tests.earlier') }))
     await userEvent.click(within(sheet().getByRole('list')).getByRole('button'))

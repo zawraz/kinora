@@ -25,7 +25,7 @@ export function ResultRulers({
   onType: (what: Quantity, value: number | null) => void
 }) {
   return enteredIn(test, saved).map(({ what, isOptional }) => (
-    <ResultRuler key={what} test={test} what={what} isOptional={isOptional} saved={saved?.[what]} last={last?.[what]} onType={(value) => onType(what, value)} />
+    <ResultRuler key={what} test={test} what={what} isOptional={isOptional} isNew={saved === undefined} saved={saved?.[what]} last={last?.[what]} onType={(value) => onType(what, value)} />
   ))
 }
 
@@ -33,6 +33,7 @@ function ResultRuler({
   test,
   what,
   isOptional,
+  isNew,
   saved,
   last,
   onType,
@@ -40,6 +41,8 @@ function ResultRuler({
   test: Test
   what: Quantity
   isOptional: boolean
+  /** Whether it is a new result, not one that is corrected. */
+  isNew: boolean
   saved: number | undefined
   last: number | undefined
   onType: (value: number | null) => void
@@ -70,7 +73,7 @@ function ResultRuler({
       isOptional={isOptional}
       isWhole={Number.isInteger(precision)}
       starts={
-        unit === 'min' && last === undefined && saved === undefined
+        isNew && unit === 'min' && last === undefined
           ? { values: START_MINUTES, label: t('tests.startNear'), atText: (time) => t('tests.startsAt', { time }) }
           : undefined
       }

@@ -21,6 +21,7 @@ export const TOTAL_MINUTES: Scale = {
   gap: 12,
   labelEvery: 0.5,
   longEvery: 0.5,
+  pageBy: 5,
   isOnlySteps: true,
   labelOf: (minutes) => formatClock(Math.round(minutes * 60)),
   min: 0.25,

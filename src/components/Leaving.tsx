@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 
 /**
  * What isn't needed any more fades out, and what is below slides into its place. In a sheet, the sheet
@@ -15,6 +15,16 @@ export function Leaving({ isGone, children }: { isGone: boolean; children: React
     panel.style.minHeight = `${panel.getBoundingClientRect().height}px`
     style.gridTemplateRows = ''
   }, [isGone])
+  // Another size of the window, such as when a phone is turned, gives the sheet another height.
+  useEffect(() => {
+    const panel = box.current!.closest('dialog')?.firstElementChild as HTMLElement | null | undefined
+    const release = () => panel?.style.removeProperty('min-height')
+    window.addEventListener('resize', release)
+    return () => {
+      window.removeEventListener('resize', release)
+      release()
+    }
+  }, [])
   return (
     <div
       ref={box}

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Leaving } from './Leaving'
 
@@ -36,4 +36,17 @@ it('keeps the height the sheet had, also without motion', () => {
   expect(screen.getByTestId('panel').style.minHeight).toBe('')
   rerender(sheet(true))
   expect(screen.getByTestId('panel').style.minHeight).toBe('500px')
+  // Another size of the window, such as a phone that is turned, gives the sheet another height.
+  fireEvent(window, new Event('resize'))
+  expect(screen.getByTestId('panel').style.minHeight).toBe('')
+})
+
+it('leaves no listener behind', () => {
+  const [add, remove] = [vi.spyOn(window, 'addEventListener'), vi.spyOn(window, 'removeEventListener')]
+  const { rerender, unmount } = render(sheet(false))
+  rerender(sheet(true))
+  unmount()
+  const added = add.mock.calls.filter(([type]) => type === 'resize')
+  expect(added.length).toBeGreaterThan(0)
+  for (const [, listener] of added) expect(remove).toHaveBeenCalledWith('resize', listener)
 })
