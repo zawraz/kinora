@@ -22,6 +22,14 @@ it('starts empty without a number, until it is moved', async () => {
   expect(onChange).toHaveBeenLastCalledWith(7.5)
 })
 
+it('takes the number it rests at with a tap, Enter or Space only where it is asked to', async () => {
+  const onChange = show()
+  await userEvent.click(screen.getByRole('slider'))
+  await userEvent.keyboard('{Enter} ')
+  expect(screen.getByLabelText('Sen')).toHaveValue(null)
+  expect(onChange).toHaveBeenLastCalledWith(null)
+})
+
 it('tells its first number, and none when it is out of reach or gone', () => {
   const onChange = show(6.5)
   expect(onChange).toHaveBeenLastCalledWith(6.5)

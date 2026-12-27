@@ -103,6 +103,18 @@ describe('the exercises of the max lifts', () => {
     await expect(choose([squat, own], [squat])).rejects.toThrow('EXERCISE_NOT_FOUND')
   })
 
+  it('are suggested only when they are counted in reps somewhere in the plan', async () => {
+    const all = await setup()
+    const { t, coach, clientId, squat, bench } = all
+    const [timed, both] = await plan(all, [{ libraryId: squat, name: 'Squat' }, { libraryId: bench, name: 'Bench press' }])
+    await t.run(async (ctx) => {
+      for (const id of [timed!, both!]) await ctx.db.patch('exercises', id, { measure: 'seconds' })
+    })
+    expect(await coach.as.query(api.maxes.suggested, { clientId })).toEqual([])
+    await plan(all, [{ libraryId: bench, name: 'Bench press' }])
+    expect((await coach.as.query(api.maxes.suggested, { clientId })).map(({ name }) => name)).toEqual(['Bench press'])
+  })
+
   it('are suggested from the plan, once each, without those typed for one training', async () => {
     const all = await setup()
     const { t, coach, client, clientId, squat, bench, own } = all
@@ -265,5 +277,33 @@ describe('the heaviest weight from trainings', () => {
       { exercise: squat, kg: 92.5 },
       { exercise: own, kg: 30 },
     ])
+  })
+
+  it('is found also when it was long ago in a plan with a copy for every week', async () => {
+    const all = await setup()
+    const { t, client, clientId, squat, choose } = all
+    await choose([squat])
+    const [first] = await plan(all, [{ libraryId: squat, name: 'Squat' }])
+    await client.as.mutation(api.results.create, { exerciseId: first!, date: '2025-12-05', sets: [{ amount: 1, kg: 140 }] })
+    await t.run(async (ctx) => {
+      const { _id, _creationTime, ...copy } = (await ctx.db.get('exercises', first!))!
+      for (let week = 0; week < 1100; week++) {
+        const exerciseId = await ctx.db.insert('exercises', { ...copy, lineId: _id })
+        await ctx.db.insert('results', { clientId, exerciseId, lineId: _id, date: DAY, sets: [{ amount: 5, kg: 100 }] })
+      }
+    })
+    expect(await client.as.query(api.maxes.heaviest, { clientId })).toEqual([{ exercise: squat, kg: 140 }])
+  })
+
+  it('is of the same exercise in the copies the coach makes for the next weeks and plans', async () => {
+    const all = await setup()
+    const { t, coach, clientId, squat, own } = all
+    await plan(all, [{ libraryId: squat, name: 'Squat' }, { ownId: own }])
+    await coach.as.mutation(api.programs.prepare, { clientId, from: { kind: 'client', clientId } })
+    const exercises = await t.run((ctx) => ctx.db.query('exercises').collect())
+    const whatOf = (exercise: (typeof exercises)[number]) => ('ownId' in exercise ? exercise.ownId : exercise.libraryId)
+    const copies = exercises.filter(({ lineId }) => lineId)
+    expect(copies.map(whatOf)).toEqual([squat, own])
+    for (const copy of copies) expect(whatOf(exercises.find(({ _id }) => _id === copy.lineId)!)).toBe(whatOf(copy))
   })
 })

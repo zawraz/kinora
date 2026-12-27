@@ -238,7 +238,10 @@ export function EnterMaxes({
   )
 }
 
-/** One exercise: what it works, how to do the test, and the ruler, which starts at the last max. */
+/**
+ * One exercise: what it works, how to do the test, and the ruler. It rests at the last max with nothing
+ * filled in, so that only what the person set is saved, also when it is the same again.
+ */
 function MaxCard({
   exercise,
   how,
@@ -261,7 +264,7 @@ function MaxCard({
   set: number | null | undefined
   /** The newest max, which may be in an older result than the newest one. */
   last: { day: string; kg: number } | undefined
-  /** Where the ruler rests the first time: that is not a max, so it has to be set. */
+  /** Where the ruler rests the first time. */
   rest: number
   /** Whenever something is set, so that it isn't lost by leaving; null for what can't be a max, as when it is skipped. */
   onSet: (kg: number | null) => void
@@ -271,8 +274,7 @@ function MaxCard({
   const { t } = useTranslation()
   const language = currentLanguage()
   const now = useToday()
-  // What was skipped stays so until something is set: it never becomes the last max by going on.
-  const { value, isTouched, ruler } = useRulerStart(set === undefined ? (last?.kg ?? null) : set)
+  const { value, isTouched, ruler } = useRulerStart(set ?? null)
   const isRight = value !== null && isMax(value)
   const isSkipped = set === null && !isTouched
   const label = t('maxes.ruler', { name: exercise.name })
@@ -285,16 +287,31 @@ function MaxCard({
       }}
       className="flex min-w-0 flex-1 flex-col gap-3 md:gap-4"
     >
-      <QuestionCard card={card} under={under} isNext={isNext} isTight>
-        <div className="grid flex-1 content-start items-center gap-5 short:gap-3 tiny:gap-2 md:grid-cols-[auto_minmax(0,1fr)] md:content-center md:gap-12">
-          <div className="flex justify-center">
-            {/* As large as the rest of the card leaves room for. */}
-            <BodyMap
-              fillOf={(part) => (exercise.bodyParts.includes(part) ? 'fill-signal' : 'fill-white')}
-              className="h-[clamp(5rem,100dvh-42rem-var(--footer),13rem)] md:h-[clamp(12rem,100dvh-36.5rem,26rem)]"
-            />
+      <QuestionCard
+        card={card}
+        under={under}
+        isNext={isNext}
+        isTight
+        // The status below says it to a screen reader.
+        aside={
+          isSkipped && (
+            <span aria-hidden className="float-right ml-3 text-lg leading-7 font-semibold md:leading-10">
+              {t('sizes.skipped')}
+            </span>
+          )
+        }
+      >
+        <div className="flex flex-1 flex-col gap-2 md:grid md:items-center md:grid-cols-[auto_minmax(0,1fr)] md:content-center md:gap-12">
+          {/* As large as the rest of the card leaves room for: on a phone it takes what is left, so that nothing below it is hidden. */}
+          <div className="relative max-md:max-h-52 max-md:min-h-14 max-md:flex-1">
+            <div className="flex justify-center max-md:absolute max-md:inset-0">
+              <BodyMap
+                fillOf={(part) => (exercise.bodyParts.includes(part) ? 'fill-signal' : 'fill-white')}
+                className="max-md:h-full md:h-[clamp(12rem,100dvh-36.5rem,26rem)]"
+              />
+            </div>
           </div>
-          <div className="flex min-w-0 flex-col gap-6 short:gap-3 tiny:gap-2 md:max-w-xl">
+          <div className="flex min-w-0 flex-col gap-2 md:max-w-xl md:gap-6 md:short:gap-3 md:tiny:gap-2">
             <p className="text-lg leading-snug wrap-anywhere whitespace-pre-line tiny:text-base tiny:leading-snug md:text-2xl md:leading-snug">{how}</p>
             <Ruler
               name="kg"
@@ -309,21 +326,24 @@ function MaxCard({
               lastLabel={t('workout.lastTime')}
               start={ruler.start ?? undefined}
               round={ruler.round}
+              isSetInPlace
               onTouch={ruler.onTouch}
               onChange={(kg) => {
                 ruler.onChange(kg)
                 if (isTouched) onSet(kg !== null && isMax(kg) ? kg : null)
               }}
             />
-            {last && (
-              <p>
-                {t('sizes.lastTime', { date: formatPastDay(last.day, now, language) })} <strong>{weightText(last.kg, language)}</strong>
+            <div>
+              {last && (
+                <p>
+                  {t('sizes.lastTime', { date: formatPastDay(last.day, now, language) })} <strong>{weightText(last.kg, language)}</strong>
+                </p>
+              )}
+              {/* Always there, so that a screen reader says what comes, and as tall when empty, so that nothing moves under the finger. */}
+              <p role="status" className="min-h-[1lh]">
+                {!isRight && (isSkipped ? <span className="sr-only">{t('sizes.skipped')}</span> : t('maxes.setOrSkip'))}
               </p>
-            )}
-            {/* Always there, so that a screen reader says what comes. */}
-            <p role="status" className={isRight ? 'sr-only' : isSkipped ? 'font-semibold' : ''}>
-              {!isRight && (isSkipped ? t('sizes.skipped') : t('maxes.setOrSkip'))}
-            </p>
+            </div>
           </div>
         </div>
       </QuestionCard>

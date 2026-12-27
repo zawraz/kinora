@@ -275,7 +275,6 @@ function useIsRunning(run: Run | undefined): boolean {
   return isRunning
 }
 
-
 function TestCard({
   test,
   results,

@@ -57,7 +57,10 @@ export function ChooseLifts({
   const [takenOff, setTakenOff] = useState<ReadonlySet<LiftId>>(new Set())
   /** Those that were taken off at any time, also when they are back. */
   const [everOff, setEverOff] = useState<LiftId[]>([])
+  /** Every one that was added here, once for each time. */
   const [picked, setPicked] = useState<Lift[]>([])
+  /** The last one that was picked while it was on the list; its message stays while it closes. */
+  const [already, setAlready] = useState<{ lift: Lift; isShown: boolean } | null>(null)
   const [isPicking, setIsPicking] = useState(false)
   const [said, setSaid] = useState('')
   const [isMissing, setIsMissing] = useState(false)
@@ -75,6 +78,7 @@ export function ChooseLifts({
   const offered = (suggested ?? []).filter((lift) => !openedWith.includes(lift.id) || everOff.includes(lift.id))
   const isOffering = offered.some((lift) => !exercises.includes(lift.id))
   const isFull = exercises.length >= MAX_LIFTS
+  const tooMany = t('maxes.tooMany', { max: MAX_LIFTS })
   const isChanged = now.how !== seen.how || !areSameLifts(now.exercises, seen.exercises)
 
   const choose = useMutation(api.maxes.choose)
@@ -95,13 +99,19 @@ export function ChooseLifts({
     (error) => chooseProblem(error, t),
   )
   const failure = isMissing ? t('tests.howMissing') : problem
+  const hideAlready = () => setAlready((last) => last && { ...last, isShown: false })
   const change = (next: LiftId[], off: ReadonlySet<LiftId> = takenOff) => {
     setTouched(next)
     setTakenOff(off)
+    hideAlready()
     forget()
   }
   const add = (lift: Lift) => {
-    if (exercises.includes(lift.id) || isFull) return
+    if (exercises.includes(lift.id)) {
+      setAlready({ lift, isShown: true })
+      return setSaid(t('maxes.already', { name: nameOf(lift, t) }))
+    }
+    if (isFull) return setSaid(tooMany)
     setPicked([...picked, lift])
     change([...rows.filter((each) => each !== lift.id), lift.id], new Set([...takenOff].filter((each) => each !== lift.id)))
     setSaid(t('tests.added', { test: nameOf(lift, t) }))
@@ -158,11 +168,12 @@ export function ChooseLifts({
                   <ul className="flex flex-col">
                     {rows.map((each) => (
                       <LiftRow
-                        key={each}
+                        // One that comes back is a new row: moved to the end, the old one would open without motion.
+                        key={`${each}-${picked.filter((lift) => lift.id === each).length}`}
                         id={each}
                         name={nameOfId(each)}
                         isGone={takenOff.has(each)}
-                        isNew={!openedWith.includes(each)}
+                        isNew={!openedWith.includes(each) || picked.some((lift) => lift.id === each)}
                         canMove={exercises.length > 1}
                         onTakeOff={(event) => {
                           focusNext(event, addButton.current)
@@ -172,13 +183,26 @@ export function ChooseLifts({
                     ))}
                   </ul>
                 </MovableList>
-                {isFull ? (
-                  <p className="md:text-lg">{t('maxes.tooMany', { max: MAX_LIFTS })}</p>
-                ) : (
-                  <button ref={addButton} type="button" onClick={() => setIsPicking(true)} className={ADD_BUTTON}>
-                    {t('client.addExercise')}
-                  </button>
-                )}
+                {/* Off without `disabled`, here and in the plan's, so that the focus isn't lost with the last one there is room for. */}
+                <button
+                  ref={addButton}
+                  type="button"
+                  aria-disabled={isFull}
+                  onClick={() => {
+                    if (isFull) return setSaid(tooMany)
+                    hideAlready()
+                    setIsPicking(true)
+                  }}
+                  className={`${ADD_BUTTON} aria-disabled:cursor-default aria-disabled:opacity-60`}
+                >
+                  {t('client.addExercise')}
+                </button>
+                <Leaving isGone={!isFull}>
+                  <p className="pt-2 md:text-lg">{tooMany}</p>
+                </Leaving>
+                <Leaving isGone={!already?.isShown}>
+                  <p className="pt-2 wrap-anywhere md:text-lg">{already && t('maxes.already', { name: nameOf(already.lift, t) })}</p>
+                </Leaving>
               </div>
             </section>
             {offered.length > 0 && (
@@ -195,13 +219,13 @@ export function ChooseLifts({
                         <div className="flex pb-2">
                           <button
                             type="button"
-                            disabled={isFull}
+                            aria-disabled={isFull}
                             aria-label={t('maxes.add', { name: lift.name })}
                             onClick={(event) => {
-                              focusNext(event, addButton.current)
+                              if (!isFull) focusNext(event, addButton.current)
                               add(lift)
                             }}
-                            className={`flex min-h-14 min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 bg-quiet px-4 py-2 text-left text-lg leading-snug font-semibold wrap-anywhere disabled:cursor-default disabled:opacity-60 ${FOCUS}`}
+                            className={`flex min-h-14 min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 bg-quiet px-4 py-2 text-left text-lg leading-snug font-semibold wrap-anywhere aria-disabled:cursor-default aria-disabled:opacity-60 ${FOCUS}`}
                           >
                             {lift.name}
                             <Plus aria-hidden className="size-6 flex-none" />

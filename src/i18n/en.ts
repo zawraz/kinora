@@ -1063,6 +1063,7 @@ export const en: Messages = {
     fromPlanNoName: 'From the client’s plan',
     add: 'Add: {{name}}',
     takeOff: 'Take off: {{name}}',
+    already: 'Already on the list: {{name}}.',
     tooMany: 'You can choose {{max}} exercises at most.',
     exerciseGone: 'One of these exercises is no longer available. Take it off.',
     ruler: '{{name}}, max',

@@ -141,13 +141,14 @@ export type MaxPoint = { day: string; maxes: Max[] }
 export const maxPoints = async (ctx: QueryCtx, clientId: Id<'users'>): Promise<MaxPoint[]> =>
   (await maxesOf(ctx, clientId).take(MAX_POINTS)).reverse().map(({ date, maxes }) => ({ day: date, maxes }))
 
-/** The exercises in the plan a client follows that can be tested, each once, in its order. */
+/** The exercises in the plan a client follows that can be tested, those counted in reps, each once, in its order. */
 export async function liftsInPlan(ctx: QueryCtx, clientId: Id<'users'>, coachId: Id<'users'>): Promise<{ id: LiftId; name: string }[]> {
   const { trainings } = await followedPlan(ctx, clientId)
   const inTrainings = await Promise.all(trainings.filter(({ kind }) => kind !== 'endurance').map(({ _id }) => activeExercises(ctx, _id)))
   const findOwn = ownFinder(ctx)
   const names = new Map<LiftId, string>()
   for (const exercise of inTrainings.flat()) {
+    if (exercise.measure !== 'reps') continue
     if (!('ownId' in exercise)) {
       if (exercise.libraryId && !names.has(exercise.libraryId)) names.set(exercise.libraryId, exercise.name)
     } else if (!names.has(exercise.ownId)) {
@@ -158,8 +159,8 @@ export async function liftsInPlan(ctx: QueryCtx, clientId: Id<'users'>, coachId:
   return [...names].map(([id, name]) => ({ id, name }))
 }
 
-// What one query may read, well within Convex's limits: the results of about three years, and of the
-// exercises in them, of which every week of a periodized plan has its own.
+// What one query may read, well within Convex's limits: the results of about three years, and one
+// exercise for each line of copies in them.
 const MAX_RESULTS_READ = 5000
 const MAX_EXERCISES_READ = 1000
 
@@ -168,19 +169,21 @@ const MAX_EXERCISES_READ = 1000
  * ruler. Weight that a machine took off doesn't count. It only says where the ruler rests the first time.
  */
 export async function heaviestOf(ctx: QueryCtx, clientId: Id<'users'>, lifts: LiftId[]): Promise<Max[]> {
-  const heaviest = new Map<Id<'exercises'>, number>()
+  // By line: every week of a periodized plan has its own copy, and what a copy is an exercise of never changes.
+  const heaviest = new Map<Id<'exercises'>, { exerciseId: Id<'exercises'>; kg: number }>()
   const results = await ctx.db
     .query('results')
     .withIndex('by_clientId', (q) => q.eq('clientId', clientId))
     .order('desc')
     .take(MAX_RESULTS_READ)
-  for (const { exerciseId, sets } of results) {
+  for (const { exerciseId, lineId, sets } of results) {
     const kg = Math.max(...sets.map((set) => set.kg ?? 0))
-    if (kg > (heaviest.get(exerciseId) ?? 0)) heaviest.set(exerciseId, kg)
+    const line = lineId ?? exerciseId
+    if (kg > (heaviest.get(line)?.kg ?? 0)) heaviest.set(line, { exerciseId, kg })
   }
   const found = new Map<LiftId, number>()
   await Promise.all(
-    [...heaviest].slice(0, MAX_EXERCISES_READ).map(async ([exerciseId, kg]) => {
+    [...heaviest.values()].slice(0, MAX_EXERCISES_READ).map(async ({ exerciseId, kg }) => {
       const exercise = await ctx.db.get('exercises', exerciseId)
       const id = exercise && ('ownId' in exercise ? exercise.ownId : exercise.libraryId)
       if (id && kg > (found.get(id) ?? 0)) found.set(id, kg)

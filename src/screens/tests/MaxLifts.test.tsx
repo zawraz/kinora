@@ -4,7 +4,7 @@ import { getFunctionName, type FunctionReference } from 'convex/server'
 import { ConvexError } from 'convex/values'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Id } from '../../../convex/_generated/dataModel'
-import type { LiftId, Max } from '../../../convex/model/maxes'
+import { MAX_LIFTS, type LiftId, type Max } from '../../../convex/model/maxes'
 import type { Maxes } from '../../lib/maxes'
 import { addDays } from '../../../convex/model/dates'
 import { formatPastDay, today } from '../../lib/dates'
@@ -117,6 +117,43 @@ describe('the exercises for max lifts', () => {
     }
     expect(grips()).toEqual(['Przysiad', 'Wyciskanie', 'Martwy ciąg'])
     expect(backend.mutate).not.toHaveBeenCalled()
+  })
+
+  it('that are on the list already are said to be', async () => {
+    render(coachPage())
+    await userEvent.click(pencil())
+    const already = t('maxes.already', { name: 'Martwy ciąg' })
+    for (let times = 0; times < 2; times++) {
+      expect(sheet().queryByText(already)).not.toBeInTheDocument()
+      await press(t('client.addExercise'))
+      await userEvent.click(await sheet().findByRole('button', { name: /^Martwy ciąg/ }))
+      await waitFor(() => expect(screen.getAllByRole('dialog')).toHaveLength(1))
+    }
+    // On the screen, and for a screen reader.
+    const said = sheet().getAllByText(already)
+    expect(said).toHaveLength(2)
+    expect(said.filter((each) => each.getAttribute('role') === 'status')).toHaveLength(1)
+    expect(grips()).toEqual(['Przysiad', 'Wyciskanie', 'Martwy ciąg'])
+  })
+
+  it('keep the focus when there is no room for more', async () => {
+    const many = Array.from({ length: MAX_LIFTS - 1 }, (_, index) => lift(`m${index}`, `Ćwiczenie ${index}`))
+    setMaxes({ exercises: many })
+    render(coachPage())
+    await userEvent.click(pencil())
+    await press(t('maxes.add', { name: 'Wyciskanie' }))
+    expect(grips()).toHaveLength(MAX_LIFTS)
+    expect(sheet().getByText(t('maxes.tooMany', { max: MAX_LIFTS }))).toBeInTheDocument()
+    expect(sheet().getByRole('button', { name: t('maxes.add', { name: 'Wiosłowanie' }) })).toHaveFocus()
+    // Neither the rest of the plan nor the picker adds one more.
+    await press(t('maxes.add', { name: 'Wiosłowanie' }))
+    await press(t('client.addExercise'))
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+    expect(grips()).toHaveLength(MAX_LIFTS)
+    await press(t('maxes.takeOff', { name: 'Ćwiczenie 0' }))
+    await press(t('maxes.add', { name: 'Wiosłowanie' }))
+    // The last of the plan's is gone too.
+    expect(sheet().getByRole('button', { name: t('client.addExercise') })).toHaveFocus()
   })
 
   it('are put in order with the grip, and taken off with the cross, which leaves the focus on the next one', async () => {
@@ -310,7 +347,7 @@ describe('entering max lifts', () => {
     backend.heaviest = [max(ROW, 72.5)]
   })
 
-  it('goes card by card from the last max of each, and saves only what wasn’t skipped', async () => {
+  it('goes card by card, each ruler resting at the last max, and saves only what wasn’t skipped', async () => {
     const { clientId, page } = enter()
     window.history.replaceState(null, '', '/tests')
     render(page())
@@ -318,14 +355,18 @@ describe('entering max lifts', () => {
     expect(window.location.pathname).toBe('/tests/max')
     expect(at()).toEqual(['Przysiad'])
     expect(screen.getByText(t('maxes.how'))).toBeInTheDocument()
-    expect(field()).toHaveValue(117.5)
-    expect(screen.getByRole('slider')).toHaveAttribute('aria-valuetext', '117.5, ostatnio: 117.5')
+    // Nothing is filled in, so that the last max is never saved again unseen.
+    expect(field()).toHaveValue(null)
+    expect(screen.getByRole('slider')).toHaveAttribute('aria-valuenow', '117.5')
+    expect(screen.getByRole('slider')).toHaveAttribute('aria-valuetext', '–, ostatnio: 117.5')
+    expect(next()).toBeDisabled()
+    expect(screen.getByText(t('maxes.setOrSkip'))).toBeInTheDocument()
     expect(screen.getByText(/^Ostatnio/)).toHaveTextContent(`Ostatnio, ${dayText(ago(20))}: 117,5 kg`)
     screen.getByRole('slider').focus()
     await userEvent.keyboard('{ArrowRight}')
     await userEvent.click(next())
     // Its last max is in an older result.
-    expect(field()).toHaveValue(90)
+    expect(screen.getByRole('slider')).toHaveAttribute('aria-valuenow', '90')
     await skip()
     // Never tested: it rests at the heaviest weight from trainings, which isn't a max until it is set.
     expect(at()).toEqual(['Wiosłowanie'])
@@ -346,6 +387,31 @@ describe('entering max lifts', () => {
     })
     await waitFor(() => expect(window.location.pathname).toBe('/tests'))
     expect(screen.getByText(t('sizes.saved', { date: dayText(now) }))).toHaveAttribute('role', 'status')
+  })
+
+  it.each([
+    ['a tap on the ruler', () => userEvent.click(screen.getByRole('slider'))],
+    ['Enter', () => userEvent.keyboard('{Enter}')],
+    ['Space', () => userEvent.keyboard(' ')],
+    ['typing it', async () => type('117.5')],
+  ])('takes the same max as last time with %s, and keeps it on the way back', async (_, setIt) => {
+    const { page } = enter()
+    render(page())
+    screen.getByRole('slider').focus()
+    expect(next()).toBeDisabled()
+    await setIt()
+    expect(field()).toHaveValue(117.5)
+    await userEvent.click(next())
+    await skip()
+    await skip()
+    expect(checked()[0]).toBe('117,5 kg Przysiad')
+    await tap(/Przysiad/)
+    expect(field()).toHaveValue(117.5)
+    await userEvent.click(next())
+    await skip()
+    await skip()
+    await tap(t('client.save'))
+    expect(backend.mutate).toHaveBeenCalledWith('maxes:save', expect.objectContaining({ maxes: [max(SQUAT, 117.5)] }))
   })
 
   it('compares with the max before the chosen day, and says what saving replaces', async () => {
@@ -378,7 +444,8 @@ describe('entering max lifts', () => {
     expect(screen.getByRole('button', { name: t('client.save') })).toBeDisabled()
     await tap(/Przysiad/)
     expect(field()).toHaveValue(null)
-    expect(screen.getByText(t('sizes.skipped'))).toBeInTheDocument()
+    // Beside the name, and in the status for a screen reader.
+    expect(screen.getAllByText(t('sizes.skipped'))).toHaveLength(2)
     type('100.3')
     expect(next()).toBeDisabled()
     type('120')
@@ -391,6 +458,7 @@ describe('entering max lifts', () => {
   it('goes on when the coach changes the list meanwhile, and leaves once there is nothing to enter', async () => {
     const { page } = enter()
     const { rerender } = render(page())
+    type('118')
     await userEvent.click(next())
     expect(at()).toEqual(['Wyciskanie'])
     setMaxes({ exercises: [ROW, BENCH] })
