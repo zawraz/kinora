@@ -9,7 +9,17 @@ import { measurementToChange } from './measurements'
 // metres, seconds, tenths of a kilogram, reps, heartbeats a minute and tenths of a kilometre an hour.
 
 /** What a test can measure. */
-export type Quantity = 'distance' | 'time' | 'weight' | 'reps' | 'pulse' | 'speed'
+export const vQuantity = v.union(
+  v.literal('distance'),
+  v.literal('time'),
+  v.literal('weight'),
+  v.literal('reps'),
+  v.literal('pulse'),
+  v.literal('speed'),
+)
+export type Quantity = Infer<typeof vQuantity>
+/** In the order they are chosen, entered and shown. */
+export const QUANTITIES: readonly Quantity[] = vQuantity.members.map((member) => member.value)
 /** What can be shown of one; the pace is in seconds for a kilometre, and always worked out. */
 export type ShownQuantity = Quantity | 'pace'
 
@@ -21,7 +31,7 @@ export const vNumbers = v.object({
   reps: v.optional(v.number()),
   pulse: v.optional(v.number()),
   speed: v.optional(v.number()),
-})
+} satisfies Record<Quantity, unknown>)
 export type Numbers = Infer<typeof vNumbers>
 
 export type TestShape = {
@@ -45,6 +55,11 @@ export type TestShape = {
 export const vTestKey = v.union(v.literal('talk'), v.literal('threshold'), v.literal('mas'))
 export type TestKey = Infer<typeof vTestKey>
 export const TEST_KEYS: readonly TestKey[] = vTestKey.members.map((member) => member.value)
+
+/** What a result is of: one of those, or a test the client got from their coach. */
+export const vTestId = v.union(...vTestKey.members, v.id('clientTests'))
+export type TestId = Infer<typeof vTestId>
+export const isBuiltIn = (test: TestId): test is TestKey => (TEST_KEYS as readonly string[]).includes(test)
 
 /** Each of them measures one level of endurance trainings. */
 export const BUILT_IN: Record<TestKey, TestShape & { level: Level }> = {
@@ -89,23 +104,36 @@ export function limitsOf({ seconds, measures }: Pick<TestShape, 'seconds' | 'mea
   }
 }
 
-/** Throws unless there is everything the test measures, nothing else, and it can be true. */
-export function checkNumbers(shape: TestShape, numbers: Numbers): Numbers {
-  const areRight = shape.measures.every(({ what, step = 1 }) => {
+/** What a result has although the test doesn't measure it any more. */
+export const leftIn = ({ measures }: Pick<TestShape, 'measures'>, numbers: Numbers): Quantity[] =>
+  QUANTITIES.filter((what) => numbers[what] !== undefined && !measures.some((measure) => measure.what === what))
+
+/**
+ * Throws unless there is everything the test measures, nothing else, and it can be true. A corrected
+ * result (`before`) needs what it had, and may get what the test measures only since then.
+ */
+export function checkNumbers(shape: TestShape, numbers: Numbers, before?: Numbers): Numbers {
+  const areRight = QUANTITIES.every((what) => {
     const value = numbers[what]
+    const measure = shape.measures.find((each) => each.what === what)
+    const had = before?.[what] !== undefined
+    if (value === undefined) return before ? !had : !measure
     const { min, max } = limitsOf(shape, what)
-    return value !== undefined && Number.isInteger(value) && value % step === 0 && value >= min && value <= max
+    return (measure !== undefined || had) && Number.isInteger(value) && value % (measure?.step ?? 1) === 0 && value >= min && value <= max
   })
-  if (!areRight || Object.keys(numbers).length !== shape.measures.length) throw new ConvexError({ code: 'INVALID_RESULT' })
+  if (!areRight) throw new ConvexError({ code: 'INVALID_RESULT' })
   return numbers
 }
 
-/** A number of a result as it is shown, entered or worked out; null when the result doesn't tell. */
-export function numberOf({ seconds }: Pick<TestShape, 'seconds'>, numbers: Numbers, what: ShownQuantity): number | null {
+/**
+ * A number of a result as it is shown, entered or worked out; null when the result doesn't tell. A speed
+ * that the test measures is never worked out: it need not be the average one.
+ */
+export function numberOf({ seconds, workedOut }: Pick<TestShape, 'seconds' | 'workedOut'>, numbers: Numbers, what: ShownQuantity): number | null {
   if (what !== 'pace' && numbers[what] !== undefined) return numbers[what]
   const { distance: meters, speed } = numbers
   const time = seconds ?? numbers.time
-  if (what === 'speed') return meters && time ? Math.round(speedOf(meters, time)) : null
+  if (what === 'speed') return workedOut === 'speed' && meters && time ? Math.round(speedOf(meters, time)) : null
   if (what !== 'pace') return null
   const pace = speed ? 36_000 / speed : paceOf({ meters, seconds: time })
   return pace === null ? null : Math.round(pace)
@@ -125,28 +153,37 @@ export function changeSince(shape: TestShape, numbers: Numbers, before: Numbers)
   return { is: now === then ? 'same' : now < then === isLessBetter ? 'better' : 'worse', by: Math.abs(now - then) }
 }
 
-export const areSameNumbers = (a: Numbers, b: Numbers): boolean => {
-  const keys = Object.keys(vNumbers.fields) as Quantity[]
-  return keys.every((key) => a[key] === b[key])
+export const areSameNumbers = (a: Numbers, b: Numbers): boolean => QUANTITIES.every((what) => a[what] === b[what])
+
+/** What a test of the client measures; null when they have no such test, as when it was taken off or is someone else's. */
+export async function shapeOf(ctx: QueryCtx, clientId: Id<'users'>, test: TestId): Promise<TestShape | null> {
+  if (isBuiltIn(test)) return BUILT_IN[test]
+  const own = await ctx.db.get('clientTests', test)
+  return own?.clientId === clientId && own.takenOffAt === undefined ? own : null
 }
 
 /** A client's results of a test, the newest day first. There is one a day at most. */
-export const resultsOf = (ctx: QueryCtx, clientId: Id<'users'>, test: TestKey) =>
+export const resultsOf = (ctx: QueryCtx, clientId: Id<'users'>, test: TestId) =>
   ctx.db
     .query('testResults')
     .withIndex('by_clientId_and_test_and_date', (q) => q.eq('clientId', clientId).eq('test', test))
     .order('desc')
 
 /** The result of one day, if there is one. */
-export const resultOn = (ctx: QueryCtx, clientId: Id<'users'>, test: TestKey, date: string): Promise<Doc<'testResults'> | null> =>
+export const resultOn = (ctx: QueryCtx, clientId: Id<'users'>, test: TestId, date: string): Promise<Doc<'testResults'> | null> =>
   ctx.db
     .query('testResults')
     .withIndex('by_clientId_and_test_and_date', (q) => q.eq('clientId', clientId).eq('test', test).eq('date', date))
     .unique()
 
-/** The result, for the client or their current coach to change; null for anyone else, as for none. */
-export const resultToChange = async (ctx: QueryCtx, id: Id<'testResults'>): Promise<Doc<'testResults'> | null> =>
-  await measurementToChange(ctx, await ctx.db.get('testResults', id), 'changeTestResults')
+/**
+ * The result, for the client or their current coach to change; null for anyone else, as for none. One of a
+ * test that was taken off is out of reach until that comes back.
+ */
+export async function resultToChange(ctx: QueryCtx, id: Id<'testResults'>): Promise<Doc<'testResults'> | null> {
+  const result = await measurementToChange(ctx, await ctx.db.get('testResults', id), 'changeTestResults')
+  return result && (await shapeOf(ctx, result.clientId, result.test)) && result
+}
 
 const vLevelTest = v.object({
   test: vTestKey,

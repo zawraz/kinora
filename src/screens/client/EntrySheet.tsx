@@ -22,6 +22,7 @@ export function EntrySheet({
   refusal = null,
   changedNote,
   isGone,
+  goneNote,
   problemOf,
   onSave,
   onRemove,
@@ -41,6 +42,8 @@ export function EntrySheet({
   changedNote: string | null
   /** Whether it is deleted by now, which is said unless it was done here. */
   isGone: boolean
+  /** What is then said, when it isn't just this entry that is gone. */
+  goneNote?: string
   /** What is wrong when trying again won't help; null for any other error. */
   problemOf: (error: unknown) => string | null
   onSave: () => Promise<unknown>
@@ -59,7 +62,7 @@ export function EntrySheet({
     close()
   }, problemOf)
   const isGoneElsewhere = isGone && !isRemoving
-  const failure = isGoneElsewhere ? t('measurements.gone') : ((isRefused ? (takenNote ?? refusal) : null) ?? problem)
+  const failure = isGoneElsewhere ? (goneNote ?? t('measurements.gone')) : ((isRefused ? (takenNote ?? refusal) : null) ?? problem)
 
   return (
     <Sheet title={title} keepOpen onClose={onClose}>

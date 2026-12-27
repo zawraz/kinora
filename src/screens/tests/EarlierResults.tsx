@@ -11,18 +11,29 @@ import { currentLanguage } from '../../i18n'
 import { formatPastDay, formatShortPastDay } from '../../lib/dates'
 import { ENTRIES_AT_FIRST } from '../../lib/entries'
 import { TEST_ICONS } from '../../lib/quantityIcons'
-import { quantityName, resultFacts, resultProblem, resultText, testGraph, type Test } from '../../lib/tests'
+import { enteredIn, numbersIn, quantityName, resultFacts, resultProblem, resultText, testGraph, type Test, type Typed } from '../../lib/tests'
 import { useKept } from '../../lib/useKept'
 import { useToday } from '../../lib/useToday'
 import { EntryList } from '../client/EntryList'
 import { EntrySheet } from '../client/EntrySheet'
-import { ResultRulers, type Typed } from './ResultRuler'
+import { ResultRulers } from './ResultRuler'
 import { WorkedOut } from './WorkedOut'
 
 type Result = { date: string; numbers: Numbers }
 
 /** Every result of a test: the graph of the number that decides whether it got better, and the list to correct them in. */
-export function EarlierResults({ clientId, test, onClose }: { clientId: Id<'users'>; test: Test; onClose: () => void }) {
+export function EarlierResults({
+  clientId,
+  test,
+  isGone,
+  onClose,
+}: {
+  clientId: Id<'users'>
+  test: Test
+  /** Whether the client doesn't have the test any more. */
+  isGone: boolean
+  onClose: () => void
+}) {
   const { t } = useTranslation()
   const language = currentLanguage()
   const now = useToday()
@@ -35,6 +46,7 @@ export function EarlierResults({ clientId, test, onClose }: { clientId: Id<'user
         <Graph clientId={clientId} test={test} />
         <EntryList
           title={t('tests.earlier')}
+          none={isGone ? t('tests.gone') : undefined}
           paged={paged}
           textOf={({ date, numbers }) => ({
             title: formatPastDay(date, now, language),
@@ -55,6 +67,7 @@ export function EarlierResults({ clientId, test, onClose }: { clientId: Id<'user
               clientId={clientId}
               test={test}
               entry={entry}
+              isTestGone={isGone}
               onSave={(changes, seen) =>
                 onSave(async () => {
                   await update({ id: entry.id, ...changes, seen })
@@ -79,6 +92,8 @@ function Graph({ clientId, test }: { clientId: Id<'users'>; test: Test }) {
   if (results === undefined) return <p role="status">{t('backend.connecting')}</p>
   const { title, points, levels, texts } = testGraph(test, results, t, language)
   const [first, last] = [points[0], points.at(-1)]
+  // None has the number that decides since the test was changed.
+  if (!first || !last) return null
   const Icon = TEST_ICONS[test.decides.what]
   const what = quantityName(test, test.decides.what, t)
   const dayOf = (day: string) => formatPastDay(day, now, language)
@@ -88,20 +103,18 @@ function Graph({ clientId, test }: { clientId: Id<'users'>; test: Test }) {
         <Icon aria-hidden className="size-6 flex-none" />
         {title}
       </h3>
-      {first && last && (
-        <TrendChart
-          label={
-            points.length === 1
-              ? t('tests.graphOfOne', { what, day: dayOf(last.day), value: texts[0] })
-              : t('tests.graph', { what, from: dayOf(first.day), to: dayOf(last.day), first: texts[0], last: texts.at(-1), number: points.length })
-          }
-          points={points}
-          levels={levels}
-          from={formatShortPastDay(first.day, now, language)}
-          to={formatShortPastDay(last.day, now, language)}
-          isLarge
-        />
-      )}
+      <TrendChart
+        label={
+          points.length === 1
+            ? t('tests.graphOfOne', { what, day: dayOf(last.day), value: texts[0] })
+            : t('tests.graph', { what, from: dayOf(first.day), to: dayOf(last.day), first: texts[0], last: texts.at(-1), number: points.length })
+        }
+        points={points}
+        levels={levels}
+        from={formatShortPastDay(first.day, now, language)}
+        to={formatShortPastDay(last.day, now, language)}
+        isLarge
+      />
     </section>
   )
 }
@@ -111,6 +124,7 @@ function ResultSheet({
   clientId,
   test,
   entry,
+  isTestGone,
   onSave,
   onRemove,
   onClose,
@@ -119,6 +133,7 @@ function ResultSheet({
   test: Test
   /** As it is in the list. */
   entry: Result & { id: Id<'testResults'> }
+  isTestGone: boolean
   /** Gets only what was changed here, and the result as it was `seen` when that was saved. */
   onSave: (changes: Partial<Result>, seen: Result) => Promise<unknown>
   onRemove: () => Promise<unknown>
@@ -135,8 +150,8 @@ function ResultSheet({
   const [chosen, setChosen] = useState<string | null>(null)
   const date = chosen ?? seen.date
   const [typed, setTyped] = useState<Typed>({})
-  const isWrong = Object.values(typed).includes(null)
-  const numbers = { ...seen.numbers, ...typed } as Numbers
+  const isWrong = enteredIn(test, seen.numbers).some(({ what, isOptional }) => typed[what] === null && !isOptional)
+  const numbers = numbersIn(test, typed, seen.numbers)
   const onDay = useQuery(api.tests.onDay, date === '' ? 'skip' : { clientId, test: test.id, date })
   const taken = onDay && onDay.id !== entry.id ? onDay : null
   const isChanged = seen.date !== original.date || !areSameNumbers(seen.numbers, original.numbers)
@@ -153,7 +168,8 @@ function ResultSheet({
       changedNote={
         isChanged ? t('tests.changed', { result: textOf(seen.numbers), date: formatPastDay(seen.date, now, language) }) : null
       }
-      isGone={stored === null}
+      isGone={stored === null || isTestGone}
+      goneNote={isTestGone ? t('tests.gone') : undefined}
       problemOf={(error) => resultProblem(error, t)}
       onSave={() => onSave({ ...(date !== seen.date && { date }), ...(!areSameNumbers(numbers, seen.numbers) && { numbers }) }, seen)}
       onRemove={onRemove}

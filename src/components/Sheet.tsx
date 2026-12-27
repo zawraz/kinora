@@ -12,12 +12,15 @@ import { QuestionMark } from './QuestionMark'
  */
 export function Sheet({
   title,
+  text,
   info,
   keepOpen = false,
   onClose,
   children,
 }: {
   title: string
+  /** A line under the title. */
+  text?: string
   info?: { label: string; content: ReactNode } | null
   keepOpen?: boolean
   onClose: () => void
@@ -46,7 +49,8 @@ export function Sheet({
   useLayoutEffect(() => {
     if (wantsInfo === Boolean(shown)) return
     const isStill = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    const out = isStill ? undefined : body.current!.animate?.({ opacity: 0 }, { duration: 150, fill: 'forwards' })
+    // `--time-fade` and `--ease-fade` in index.css.
+    const out = isStill ? undefined : body.current!.animate?.({ opacity: 0 }, { duration: 140, easing: 'ease', fill: 'forwards' })
     if (!out) return setShown(wantsInfo)
     out.onfinish = () => setShown(wantsInfo)
     return () => out.cancel()
@@ -79,6 +83,7 @@ export function Sheet({
                 className="-my-1 ml-1.5"
               />
             )}
+            {text && <p className="mt-1 text-lg wrap-anywhere md:text-xl">{text}</p>}
           </div>
           <button
             type="button"

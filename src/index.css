@@ -32,20 +32,30 @@
   --radius-2xl: 0;
   --radius-3xl: 0;
 
-  --animate-card: card 200ms ease-out;
+  /* Motion, the same everywhere: what leaves fades out (`Leaving`), and just before that is done what is
+     below starts to slide into its place; what moves glides, quickly at first. All within half a second,
+     and none of it for those who asked for less motion (`motion-safe:`). */
+  --time-fade: 140ms;
+  --time-fade-ahead: 100ms;
+  --time-close: 300ms;
+  --time-glide: 450ms;
+  --ease-fade: ease;
+  --ease-glide: cubic-bezier(0.22, 0.8, 0.3, 1);
+
+  --animate-card: card var(--time-close) var(--ease-glide);
   @keyframes card {
     from {
       transform: translateX(1rem);
       opacity: 0;
     }
   }
-  --animate-sheet: sheet 200ms ease-out;
+  --animate-sheet: sheet var(--time-glide) var(--ease-glide);
   @keyframes sheet {
     from {
       transform: translateY(100%);
     }
   }
-  --animate-fade: fade 150ms ease-out;
+  --animate-fade: fade var(--time-fade) var(--ease-fade);
   @keyframes fade {
     from {
       opacity: 0;

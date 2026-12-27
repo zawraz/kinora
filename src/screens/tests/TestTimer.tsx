@@ -7,7 +7,7 @@ import { EnduranceFact, LevelName } from '../../components/EnduranceFacts'
 import { currentLanguage } from '../../i18n'
 import { formatTime } from '../../lib/endurance'
 import { end, leftOf, settle, type Run } from '../../lib/enduranceTimer'
-import { nextText, numberText, type Test } from '../../lib/tests'
+import { nextText, numberText, type BuiltInTest } from '../../lib/tests'
 import { useNow } from '../../lib/useRun'
 import { useWakeLock } from '../../lib/useWakeLock'
 import { CountDown, TimerButtons, TimerPage } from '../endurance/TimerFrame'
@@ -21,7 +21,7 @@ export function TestTimer({
   onBack,
   onEnd,
 }: {
-  test: Test
+  test: BuiltInTest
   /** As it is kept on the device. */
   run: Run
   change: (next: (run: Run, now: number) => Run) => void
