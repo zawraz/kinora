@@ -8,7 +8,8 @@ import { MAX_KG } from '../../convex/model/trainings'
 import type { Scale } from '../components/Ruler'
 import type { Language } from '../i18n'
 import { restingAt } from './endurance'
-import { formatNumber, nameOf } from './progress'
+import { formatNumber, nameOf, ticksFor } from './progress'
+import type { TrendLevel, TrendPoint } from './trend'
 import { KG } from './workoutScales'
 
 /** A client's max lifts: the exercises, how to do the test, and every result. */
@@ -42,6 +43,31 @@ export function lastMax(points: MaxPoint[], id: LiftId, before?: string): { day:
     const kg = maxes.find(({ exercise }) => exercise === id)?.kg
     if (kg !== undefined && (before === undefined || day < before)) return { day, kg }
   }
+}
+
+/**
+ * The newest result with anything that is on the list: its day, how many of those exercises it has, and
+ * how many of them got better since the time before.
+ */
+export function newestMaxes({ exercises, points }: Pick<Maxes, 'exercises' | 'points'>): { day: string; better: number; all: number } | undefined {
+  for (const { day, maxes } of points.toReversed()) {
+    const listed = maxes.filter(({ exercise }) => exercises.some(({ id }) => id === exercise))
+    if (listed.length === 0) continue
+    const better = listed.filter(({ exercise, kg }) => kg > (lastMax(points, exercise, day)?.kg ?? Infinity)).length
+    return { day, better, all: listed.length }
+  }
+}
+
+/** The graph of one exercise: a day without it has no point, and the line goes on to the next. */
+export function maxGraph(all: MaxPoint[], id: LiftId, language: Language): { points: TrendPoint[]; levels: TrendLevel[] } {
+  const points = all.flatMap(({ day, maxes }) => {
+    const kg = maxes.find(({ exercise }) => exercise === id)?.kg
+    return kg === undefined ? [] : [{ day, value: kg }]
+  })
+  const values = points.map(({ value }) => value)
+  // One value alone gets some room above and below.
+  const around = new Set(values).size === 1 ? values.flatMap((value) => [value * 0.98, value * 1.02]) : values
+  return { points, levels: values.length === 0 ? [] : ticksFor(around).map((value) => ({ value, label: formatNumber(value, language) })) }
 }
 
 /** Why the exercises weren't saved, when trying again wouldn't help; null for anything else. */

@@ -131,7 +131,7 @@ export function ChooseLifts({
             </label>
             <textarea
               id={`${id}-how`}
-              rows={2}
+              rows={3}
               required
               maxLength={MAX_HOW}
               value={how}

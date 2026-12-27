@@ -12,6 +12,7 @@ import { drag, layOut } from '../../test/drag'
 import { t } from '../../test/t'
 import { ClientTests, Tests } from './Tests'
 
+type Entry = { id: string; date: string; maxes: Max[]; at: number }
 const backend = vi.hoisted(() => ({
   about: null as unknown,
   maxes: null as unknown,
@@ -20,6 +21,8 @@ const backend = vi.hoisted(() => ({
   library: [] as unknown[],
   /** The results by their day. */
   days: {} as Record<string, unknown>,
+  /** The newest first. */
+  entries: [] as Entry[],
   mutate: vi.fn(),
 }))
 vi.mock('convex/react', async (original) => ({
@@ -32,11 +35,13 @@ vi.mock('convex/react', async (original) => ({
     if (name === 'maxes:about') return backend.maxes
     if (name === 'maxes:suggested') return backend.suggested
     if (name === 'maxes:heaviest') return backend.heaviest
+    if (name === 'maxes:byId') return backend.entries.find(({ id }) => id === args.id) ?? null
     if (name === 'maxes:onDay') return backend.days[args.date] ?? null
     if (name === 'library:list') return backend.library
     if (name === 'ownExercises:list' || name === 'favorites:list') return NONE
     throw new Error(name)
   },
+  usePaginatedQuery: () => ({ results: backend.entries, status: 'Exhausted', loadMore: vi.fn() }),
   useMutation: (mutation: FunctionReference<'mutation'>) => (args: unknown) => backend.mutate(getFunctionName(mutation), args),
 }))
 const NONE: unknown[] = []
@@ -68,6 +73,7 @@ beforeEach(() => {
   backend.suggested = [{ id: BENCH.id, name: BENCH.name }, { id: ROW.id, name: ROW.name }]
   backend.heaviest = []
   backend.days = {}
+  backend.entries = []
   backend.library = [{ id: 'l9', name: 'Martwy ciąg', primary: ['glutes'], secondary: [], equipment: 'barbell', category: 'strength', level: 'beginner', mechanic: 'compound', force: 'pull' }]
   backend.mutate.mockReset().mockResolvedValue(null)
   vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -179,6 +185,99 @@ describe('the card', () => {
     expect(card().getByText('Bez pasa.')).toBeInTheDocument()
     expect(card().getAllByRole('definition').map(({ textContent }) => textContent)).toEqual(['122,5 kg', '90 kg', '–'])
     expect(card().queryByRole('button', { name: /zmień/ })).not.toBeInTheDocument()
+  })
+
+  it('says how many got better in the newest result, of those entered in it', async () => {
+    const points = [
+      { day: '2026-10-24', maxes: [max(SQUAT, 117.5), max(BENCH, 90)] },
+      { day: '2026-11-24', maxes: [max(ROW, 70)] },
+      { day: '2026-12-19', maxes: [max(SQUAT, 122.5), max(BENCH, 90), max(ROW, 65)] },
+      { day: '2026-12-20', maxes: [max(lift('off', 'x'), 65)] },
+    ]
+    setMaxes({ exercises: [SQUAT, BENCH, ROW], points })
+    const { unmount } = render(coachPage())
+    // What is off the list doesn't count, nor does its day.
+    expect(card().getByText(/^19 grudnia/)).toHaveTextContent('19 grudnia Lepiej 1 z 3 ćwiczeń')
+    unmount()
+    // The first time there is nothing to compare with.
+    setMaxes({ exercises: [SQUAT, BENCH], points: points.slice(0, 1) })
+    render(coachPage())
+    expect(card().getByText(/^24 października/)).toHaveTextContent(/^24 października$/)
+  })
+})
+
+describe('earlier max lifts', () => {
+  const OFF = lift('l5', 'Martwy ciąg')
+  const entry = (id: string, date: string, maxes: Max[]): Entry => ({ id, date, maxes, at: Number(id) })
+  const open = () => userEvent.click(card().getByRole('button', { name: t('tests.earlier') }))
+  const field = (name: string) => sheet().getByLabelText(name)
+  const type = (name: string, value: string) => fireEvent.change(field(name), { target: { value } })
+  const setEntries = (...entries: Entry[]) => {
+    backend.entries = entries
+    setMaxes({ exercises: [SQUAT, BENCH], others: [OFF], points: entries.map(({ date, maxes }) => ({ day: date, maxes })).toReversed() })
+  }
+  beforeEach(() =>
+    setEntries(
+      entry('3', '2026-12-19', [max(SQUAT, 120)]),
+      entry('2', '2026-11-20', [max(BENCH, 90), max(OFF, 150)]),
+      entry('1', '2026-10-24', [max(SQUAT, 125), max(OFF, 140)]),
+    ),
+  )
+
+  it('have a graph for each exercise, also off the list, with no point where it was skipped', async () => {
+    render(coachPage())
+    await open()
+    expect(sheet().getAllByRole('heading', { level: 3 }).map(({ textContent }) => textContent)).toEqual([
+      'Przysiad',
+      'Wyciskanie',
+      'Martwy ciąg',
+      t('tests.earlier'),
+    ])
+    const box = (name: string) => within(sheet().getByRole('region', { name }))
+    expect(box('Przysiad').getByRole('img')).toHaveAccessibleName(/od 24 października do 19 grudnia.*125 kg.*120 kg.*2/)
+    expect(box('Przysiad').getByText('−5 kg')).toBeInTheDocument()
+    expect(box('Martwy ciąg').getByText('+10 kg')).toBeInTheDocument()
+    expect(box('Wyciskanie').getByRole('img')).toHaveAccessibleName(/20 listopada.*90 kg/)
+    expect(box('Wyciskanie').queryByText(/^[+−]/)).not.toBeInTheDocument()
+    expect(within(sheet().getByRole('list')).getAllByRole('button')[1]).toHaveTextContent('20 listopada 2 ćwiczenia')
+  })
+
+  it('are corrected there, also with what was forgotten, but not one that is off the list', async () => {
+    render(coachPage())
+    await open()
+    await press(/^20 listopada/)
+    expect(field('Martwy ciąg')).toHaveValue(150)
+    type('Przysiad', '110')
+    type('Martwy ciąg', '')
+    await save()
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('maxes:update', {
+      id: '2',
+      maxes: [max(SQUAT, 110), max(BENCH, 90)],
+      seen: { date: '2026-11-20', maxes: [max(BENCH, 90), max(OFF, 150)] },
+    })
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+    await press(/^19 grudnia/)
+    expect(sheet().queryByLabelText('Martwy ciąg')).not.toBeInTheDocument()
+    type('Przysiad', '')
+    await save()
+    expect(sheet().getByRole('alert')).toHaveTextContent(t('maxes.nothingToSave'))
+  })
+
+  it('say when they change or go meanwhile, and are deleted after a second press', async () => {
+    const { rerender } = render(coachPage())
+    await open()
+    await press(/^20 listopada/)
+    type('Wyciskanie', '92.5')
+    const [newest, , oldest] = backend.entries as [Entry, Entry, Entry]
+    setEntries(newest, entry('2', '2026-11-20', [max(BENCH, 95), max(OFF, 155)]), oldest)
+    rerender(coachPage())
+    expect(sheet().getByRole('alert')).toHaveTextContent('Wyciskanie 95; Martwy ciąg 155 (kg)')
+    expect(field('Wyciskanie')).toHaveValue(92.5)
+    expect(field('Martwy ciąg')).toHaveValue(155)
+    await press(t('measurements.remove'))
+    expect(backend.mutate).not.toHaveBeenCalled()
+    await press(t('measurements.remove'))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('maxes:remove', { id: '2' })
   })
 })
 

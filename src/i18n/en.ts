@@ -1072,6 +1072,16 @@ export const en: Messages = {
     nothingToSave: 'Enter at least one max.',
     replaces: 'This day already has: {{maxes}} (kg). Saving replaces all of it.',
     justChanged: 'The list of exercises has just changed. Check it and save again.',
+    /** After "Better", on the card: how many exercises of the newest result it is true for. */
+    better_one: '{{number}} of {{count}} exercise',
+    better_few: '{{number}} of {{count}} exercises',
+    better_many: '{{number}} of {{count}} exercises',
+    better_other: '{{number}} of {{count}} exercises',
+    count_one: '{{count}} exercise',
+    count_few: '{{count}} exercises',
+    count_many: '{{count}} exercises',
+    count_other: '{{count}} exercises',
+    leaveEmpty: 'Leave empty what wasn’t tested.',
   },
   /** Weight and sizes: the page, and what an entry of either has. */
   measurements: {

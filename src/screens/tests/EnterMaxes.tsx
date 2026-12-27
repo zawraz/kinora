@@ -291,7 +291,7 @@ function MaxCard({
             {/* As large as the rest of the card leaves room for. */}
             <BodyMap
               fillOf={(part) => (exercise.bodyParts.includes(part) ? 'fill-signal' : 'fill-white')}
-              className="h-[clamp(5rem,100dvh-41rem-var(--footer),13rem)] md:h-[clamp(12rem,100dvh-36.5rem,26rem)]"
+              className="h-[clamp(5rem,100dvh-42rem-var(--footer),13rem)] md:h-[clamp(12rem,100dvh-36.5rem,26rem)]"
             />
           </div>
           <div className="flex min-w-0 flex-col gap-6 short:gap-3 tiny:gap-2 md:max-w-xl">

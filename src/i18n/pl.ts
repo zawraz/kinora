@@ -1046,10 +1046,10 @@ export const pl = {
   },
   /** The built-in test of the most a client can lift: the exercises are chosen by the coach. */
   maxes: {
-    name: 'Maksymalne ciężary',
+    name: 'Maksy siłowe',
     how: 'Dobrze się rozgrzej, potem dokładaj ciężar, aż uniesiesz go czysto tylko raz.',
-    chooseFor: 'Maksymalne ciężary: {{name}}',
-    chooseForNoName: 'Maksymalne ciężary podopiecznego',
+    chooseFor: 'Maksy siłowe: {{name}}',
+    chooseForNoName: 'Maksy siłowe podopiecznego',
     choose: 'Wybierz ćwiczenia',
     noneChosen: 'Podopieczny zobaczy ten test, gdy wybierzesz ćwiczenia.',
     fromPlan: 'Z planu: {{name}}',
@@ -1065,6 +1065,16 @@ export const pl = {
     nothingToSave: 'Wpisz co najmniej jeden maks.',
     replaces: 'Ten dzień ma już wpis: {{maxes}} (kg). Zapisanie zastąpi go w całości.',
     justChanged: 'Lista ćwiczeń właśnie się zmieniła. Sprawdź i zapisz jeszcze raz.',
+    /** After "Better", on the card: how many exercises of the newest result it is true for. */
+    better_one: '{{number}} z {{count}} ćwiczenia',
+    better_few: '{{number}} z {{count}} ćwiczeń',
+    better_many: '{{number}} z {{count}} ćwiczeń',
+    better_other: '{{number}} z {{count}} ćwiczeń',
+    count_one: '{{count}} ćwiczenie',
+    count_few: '{{count}} ćwiczenia',
+    count_many: '{{count}} ćwiczeń',
+    count_other: '{{count}} ćwiczenia',
+    leaveEmpty: 'Zostaw puste to, co nie było testowane.',
   },
   /** Weight and sizes: the page, and what an entry of either has. */
   measurements: {

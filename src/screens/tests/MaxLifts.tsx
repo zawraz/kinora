@@ -4,17 +4,19 @@ import { useTranslation } from 'react-i18next'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { Barbell } from '../../components/Barbell'
 import { Button } from '../../components/Button'
+import { ChangeBadge } from '../../components/ChangeBadge'
 import { ICON_BUTTON } from '../../components/classes'
 import { NumberRow, NumberRows } from '../../components/NumberRows'
 import { currentLanguage } from '../../i18n'
 import { formatPastDay } from '../../lib/dates'
-import { canEnter, lastMax, type Maxes } from '../../lib/maxes'
+import { canEnter, lastMax, newestMaxes, type Maxes } from '../../lib/maxes'
 import { goTo, newMaxesPath } from '../../lib/path'
 import { nameOf } from '../../lib/progress'
 import { useToday } from '../../lib/useToday'
 import { weightText } from '../../lib/weights'
 import { CARD_BUTTON } from './cardButton'
 import { ChooseLifts } from './ChooseLifts'
+import { EarlierMaxes } from './EarlierMaxes'
 
 /** The most a client can lift: the latest max of each exercise their coach chose. */
 export function MaxLiftsCard({
@@ -39,8 +41,9 @@ export function MaxLiftsCard({
   const titleId = useId()
   const pencil = useRef<HTMLButtonElement>(null)
   const [isChoosing, setIsChoosing] = useState(false)
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false)
   const { exercises, points } = maxes
-  const newest = points.at(-1)
+  const newest = newestMaxes(maxes)
   // The button that opened the form is gone once there are exercises, and with it the keyboard focus.
   const wasChoosing = useRef(false)
   useEffect(() => {
@@ -78,7 +81,15 @@ export function MaxLiftsCard({
               return <NumberRow key={exercise.id} icon={Barbell} label={nameOf(exercise, t)} value={last ? weightText(last.kg, language) : '–'} />
             })}
           </NumberRows>
-          <p>{newest ? formatPastDay(newest.day, now, language) : t('tests.none')}</p>
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            {newest ? formatPastDay(newest.day, now, language) : t('tests.none')}{' '}
+            {!!newest?.better && (
+              <>
+                <ChangeBadge change="better" isWritten />{' '}
+                <span className="font-semibold">{t('maxes.better', { number: newest.better, count: newest.all })}</span>
+              </>
+            )}
+          </p>
         </>
       ) : (
         <p>{t('maxes.noneChosen')}</p>
@@ -94,7 +105,13 @@ export function MaxLiftsCard({
             {t('maxes.choose')}
           </Button>
         )}
+        {points.length > 0 && (
+          <Button look="quiet" className={CARD_BUTTON} onClick={() => setIsHistoryOpen(true)}>
+            {t('tests.earlier')}
+          </Button>
+        )}
       </div>
+      {isHistoryOpen && <EarlierMaxes clientId={clientId} maxes={maxes} onClose={() => setIsHistoryOpen(false)} />}
       {coaching && isChoosing && (
         <ChooseLifts clientId={clientId} firstName={coaching.firstName} maxes={maxes} onSaved={onSaid} onClose={() => setIsChoosing(false)} />
       )}
