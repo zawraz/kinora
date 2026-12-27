@@ -61,8 +61,8 @@ export const effortName = ({ role, interval }: Effort, t: TFunction) =>
 const PULSE_AT: Record<Level, number> = { easy: 140, threshold: 165, mas: 180 }
 /** Seconds for a kilometre, for someone nothing is known about yet. */
 const USUAL_PACE = 360
-/** What a test measures, in its base units, where nothing else says what to expect. */
-const USUAL: Record<Quantity, number> = { distance: 100, time: 60, weight: 200, reps: 10, pulse: 150, speed: 100 }
+/** What a test measures, in its base units, where nothing else says what to expect; `minutes` is a time shown in them. */
+const USUAL: Record<Quantity | 'minutes', number> = { distance: 100, time: 60, minutes: 1800, weight: 200, reps: 10, pulse: 140, speed: 100 }
 
 /**
  * Where a ruler rests while it is empty: at the last time, and without one at what is most likely, so
@@ -73,7 +73,7 @@ export function restingAt(
   about: { last: number | undefined } & (
     | { what: 'pulse'; level: Level; planned?: Part['pulse']; tests?: LevelTests }
     | { what: 'seconds'; planned: number }
-    | { what: 'measured'; quantity: Quantity }
+    | { what: 'measured'; quantity: Quantity | 'minutes' }
     | { what: 'meters'; efforts: Pick<Effort, 'level' | 'seconds'>[]; paces: Paces; step: number }
   ),
 ): number {

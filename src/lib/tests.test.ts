@@ -83,10 +83,10 @@ describe('what a coach’s own test measures', () => {
     { what: 'distance', unit: 'm', then: 95, now: 85, rest: 100, onRuler: 85, sign: 'm', step: 10, precision: 1, limits: [1, 200_000], text: '85 m', more: '−10 m', title: 'Distance, m', line: '90' },
     { what: 'distance', unit: 'km', then: 5000, now: 5250, rest: 0.1, onRuler: 5.25, sign: 'km', step: 0.1, precision: 0.001, limits: [0.001, 200], text: '5.25 km', more: '+0.25 km', title: 'Distance, km', line: '5.1' },
     { what: 'time', unit: 's', then: 60, now: 72, rest: 60, onRuler: 72, sign: 's', step: 1, precision: 1, limits: [1, 86_400], text: '72 s', more: '+12 s', title: 'Time, s', line: '65' },
-    { what: 'time', unit: 'min', then: 600, now: 454, rest: 1, onRuler: 7.57, sign: 'min', step: 1, precision: 0.01, limits: [0.02, 1440], text: '7:34 min', more: '−2:26 min', title: 'Time, min', line: '9' },
+    { what: 'time', unit: 'min', then: 600, now: 454, rest: 30, onRuler: 7.57, sign: 'min', step: 5 / 60, precision: 0.01, limits: [0.02, 1440], text: '7:34 min', more: '−2:26 min', title: 'Time, min', line: '9' },
     { what: 'weight', then: 575, now: 600, rest: 20, onRuler: 60, sign: 'kg', step: 0.5, precision: 0.1, limits: [0.5, 1000], text: '60 kg', more: '+2.5 kg', title: 'Weight, kg', line: '59' },
     { what: 'reps', then: 10, now: 12, rest: 10, onRuler: 12, sign: '', step: 1, precision: 1, limits: [1, 1000], text: '12', more: '+2', title: 'Reps', line: '11' },
-    { what: 'pulse', then: 150, now: 146, rest: 150, onRuler: 146, sign: 'bpm', step: 1, precision: 1, limits: [40, 240], text: '146 bpm', more: '−4 bpm', title: 'Average pulse, bpm', line: '148' },
+    { what: 'pulse', then: 150, now: 146, rest: 140, onRuler: 146, sign: 'bpm', step: 1, precision: 1, limits: [40, 240], text: '146 bpm', more: '−4 bpm', title: 'Average pulse, bpm', line: '148' },
     { what: 'speed', then: 100, now: 105, rest: 10, onRuler: 10.5, sign: 'km/h', step: 0.1, precision: 0.1, limits: [1, 60], text: '10.5 km/h', more: '+0.5 km/h', title: 'Speed, km/h', line: '10.2' },
   ] as const
 

@@ -140,7 +140,6 @@ export function AddTest({
                 firstName={firstName}
                 fields={fields}
                 hasOwn={!!chosenOwn}
-                isByList
                 onChange={(next) =>
                   change({ ...adding, changes: { ...adding.changes, [chosen.id]: withChanges(adding.changes[chosen.id] ?? {}, fields, next) } })
                 }

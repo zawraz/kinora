@@ -5,28 +5,25 @@ import type { TestFields as Fields } from '../../../convex/model/ownTests'
 import { useIsPhone } from '../../lib/useIsPhone'
 import { TestFields } from './TestFields'
 
-/** What a client's copy of a test is like, for their coach to adjust. */
+/** What a client's copy of a test will be like, for their coach to adjust before it is added. */
 export function ForClient({
   firstName,
   fields,
-  hasOwn = false,
-  isByList = false,
+  hasOwn,
   onChange,
 }: {
   /** The client's, as the coach calls them. */
   firstName: string | null
   fields: Fields
   /** Whether it is being made from one of the coach's own tests, which is then said to stay as it is. */
-  hasOwn?: boolean
-  /** Whether it opens by a list: beside it, or below it on phones. It then comes into sight. */
-  isByList?: boolean
+  hasOwn: boolean
   onChange: (fields: Fields) => void
 }) {
   const { t } = useTranslation()
   const heading = useRef<HTMLHeadingElement>(null)
   const isPhone = useIsPhone()
+  // It opens beside a list, or below it on phones, out of sight.
   useEffect(() => {
-    if (!isByList) return
     // Not returned: newer browsers give a promise here, which the effect would take for its cleanup.
     heading.current?.scrollIntoView?.({ block: isPhone ? 'start' : 'nearest' })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps

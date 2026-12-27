@@ -14,6 +14,7 @@ const textOf = (minutes: number) => {
 /** For a ruler that counts minutes: "7:34" for 7 minutes and 34 seconds, and "7" when there are none. */
 export const minutesAndSeconds = (t: TFunction): Written => ({
   textOf,
+  exact: (minutes) => secondsOf(minutes) / 60,
   read: (text) => {
     const [, minutes, seconds = '0'] = /^(\d+)(?::([0-5]\d))?$/.exec(text.trim()) ?? []
     return minutes === undefined ? NaN : inMinutes(Number(minutes) * 60 + Number(seconds))

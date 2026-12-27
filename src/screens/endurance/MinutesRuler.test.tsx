@@ -1,15 +1,15 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, expect, it, vi } from 'vitest'
-import { SHORT_MINUTES } from '../../lib/enduranceScales'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { MINUTES, SHORT_MINUTES, TOTAL_MINUTES } from '../../lib/enduranceScales'
 import { MinutesRuler } from './MinutesRuler'
 
 const onChange = vi.fn()
 const onSubmit = vi.fn((event: Event) => event.preventDefault())
-const show = (seconds: number | null, last?: number) =>
+const show = (seconds: number | null, last?: number, scale = SHORT_MINUTES) =>
   render(
     <form onSubmit={(event) => onSubmit(event.nativeEvent)}>
-      <MinutesRuler name="time" label="Czas" scale={SHORT_MINUTES} seconds={seconds} last={last} rest={120} onChange={onChange} />
+      <MinutesRuler name="time" label="Czas" scale={scale} seconds={seconds} last={last} rest={120} onChange={onChange} />
       <button>Zapisz</button>
     </form>,
   )
@@ -83,4 +83,62 @@ it('moves on from the minutes and seconds, and says them in words', () => {
   // While the seconds are being typed the ruler stays at the minutes.
   fireEvent.change(field(), { target: { value: '9:3' } })
   expect(slider()).toHaveAttribute('aria-valuenow', '9')
+})
+
+describe('for a result', () => {
+  it('moves by 5 seconds, always to a whole number of them, all day long', () => {
+    show(1, undefined, TOTAL_MINUTES)
+    for (const start of [15, 30 * 60, 60 * 60 + 2, 7 * 60 * 60 + 23, TOTAL_MINUTES.max * 60 - 200]) {
+      fireEvent.change(field(), { target: { value: `${Math.floor(start / 60)}:${String(start % 60).padStart(2, '0')}` } })
+      // What is typed is never changed by it.
+      expect(onChange).toHaveBeenLastCalledWith(start)
+      let before = start
+      for (let i = 0; i < 30; i++) {
+        press('ArrowRight')
+        const now = onChange.mock.lastCall![0]
+        expect(now % 5).toBe(0)
+        expect(now - before).toBeGreaterThan(0)
+        if (i > 0) expect(now - before).toBe(5)
+        before = now
+      }
+      fireEvent.pointerDown(slider(), { clientX: 500 })
+      for (let x = 499; x > 440; x -= 7) {
+        fireEvent.pointerMove(slider(), { clientX: x })
+        expect(onChange.mock.lastCall![0] % 5).toBe(0)
+      }
+      fireEvent.pointerUp(slider())
+    }
+    press('PageUp')
+  })
+
+  it('stops at a whole number of them also at the ends', () => {
+    show(12, undefined, { ...TOTAL_MINUTES, min: 0.02 })
+    for (let i = 0; i < 5; i++) press('ArrowLeft')
+    expect(onChange).toHaveBeenLastCalledWith(5)
+    // Less can still be typed.
+    fireEvent.change(field(), { target: { value: '0:01' } })
+    expect(onChange).toHaveBeenLastCalledWith(1)
+  })
+
+  it('has evenly spaced marks, labelled in minutes and seconds, with typed seconds between them', () => {
+    show(2554, undefined, TOTAL_MINUTES)
+    expect(field()).toHaveValue('42:34')
+    const marks = [...slider().querySelectorAll<HTMLElement>('[data-mark]')]
+    const places = marks.map(({ style }) => parseFloat(style.transform.replace('translateX(', '')))
+    for (const [index, place] of places.entries()) if (index > 0) expect(place - places[index - 1]!).toBeCloseTo(12, 6)
+    const labels = marks.map(({ textContent }) => textContent).filter(Boolean)
+    expect(labels).toContain('42:30')
+    expect(labels).toContain('43:00')
+    // 42:34 is a fifth of a step before the mark at 42:35.
+    const strip = slider().querySelector<HTMLElement>('[data-strip]')!
+    const at = -parseFloat(strip.style.transform.replace('translateX(', ''))
+    expect(at).toBeCloseTo((2554 / 5) * 12, 6)
+  })
+
+  it('leaves what the coach plans in whole minutes', () => {
+    show(1200, undefined, MINUTES)
+    press('ArrowRight')
+    expect(onChange).toHaveBeenLastCalledWith(1260)
+    expect([...slider().querySelectorAll('[data-mark]')].map(({ textContent }) => textContent)).toContain('25')
+  })
 })

@@ -10,12 +10,12 @@ import { missingIn, testProblem, type OwnTest } from '../../lib/tests'
 import { useSaving } from '../../lib/useSaving'
 import { useTestChanges } from '../../lib/useTestChanges'
 import { useWhileHere } from '../../lib/useWhileHere'
-import { ForClient } from './ForClient'
+import { TestFields } from './TestFields'
 
 /** The coach's form for changing a client's copy of a test, or taking it off them. */
 export function AdjustTest({
   test,
-  firstName,
+  name,
   hasResults,
   isGone,
   onSaved,
@@ -24,8 +24,8 @@ export function AdjustTest({
 }: {
   /** As it is now, or was when the form opened if it is gone. */
   test: OwnTest
-  /** The client's, as the coach calls them. */
-  firstName: string | null
+  /** The client's whole name, as the coach calls them. */
+  name: string | null
   /** Then it is only hidden, with them. */
   hasResults: boolean
   /** Whether the client doesn't have it any more. */
@@ -63,7 +63,7 @@ export function AdjustTest({
   const failure = isGoneElsewhere ? t('tests.gone') : (missing ?? problem)
 
   return (
-    <Sheet title={test.name} keepOpen onClose={onClose}>
+    <Sheet title={test.name} text={name ? t('tests.whose', { name }) : undefined} keepOpen onClose={onClose}>
       <form
         onSubmit={(event) => {
           event.preventDefault()
@@ -76,8 +76,7 @@ export function AdjustTest({
       >
         {/* What would be changed while it is being saved would be lost once it is. */}
         <div inert={state === 'saving'} className="flex min-w-0 flex-col gap-6">
-          <ForClient
-            firstName={firstName}
+          <TestFields
             fields={fields}
             onChange={(next) => {
               change(next)

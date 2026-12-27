@@ -6,6 +6,9 @@ import { TEST_ICONS } from '../../lib/quantityIcons'
 import { enteredIn, quantityName, rulerOf, type Test } from '../../lib/tests'
 import { useRulerStart } from '../../lib/useRulerStart'
 
+/** Where a time in minutes can start when there is no last one: a tap instead of a long drag. */
+const START_MINUTES = [5, 15, 40]
+
 /** The rulers for everything a test measures; all of them have to be set, but for what was added to it after the result. */
 export function ResultRulers({
   test,
@@ -66,6 +69,11 @@ function ResultRuler({
       lastLabel={t('workout.lastTime')}
       isOptional={isOptional}
       isWhole={Number.isInteger(precision)}
+      starts={
+        unit === 'min' && last === undefined && saved === undefined
+          ? { values: START_MINUTES, label: t('tests.startNear'), atText: (time) => t('tests.startsAt', { time }) }
+          : undefined
+      }
       onTouch={ruler.onTouch}
       onChange={(shown) => {
         const value = shown === null ? null : Math.round(shown * base)

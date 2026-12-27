@@ -25,7 +25,7 @@ import {
 import type { Scale } from '../components/Ruler'
 import type { Language } from '../i18n'
 import { formatClock, formatPace, formatTime, restingAt } from './endurance'
-import { KM, METERS, MINUTES, PULSE } from './enduranceScales'
+import { KM, METERS, PULSE, TOTAL_MINUTES } from './enduranceScales'
 import { formatNumber, ticksFor } from './progress'
 import type { TrendLevel } from './trend'
 import { KG, REPS } from './workoutScales'
@@ -167,7 +167,7 @@ const RULERS: Record<Exclude<Quantity, 'distance' | 'time'> | 'm' | 'km' | 's' |
   m: { scale: METERS, unit: 'm', base: 1, precision: 1 },
   km: { scale: KM, unit: 'km', base: 1000, precision: 0.001 },
   s: { scale: { ...PULSE, min: 1 }, unit: 's', base: 1, precision: 1 },
-  min: { scale: MINUTES, unit: 'min', base: 60, precision: 0.01 },
+  min: { scale: TOTAL_MINUTES, unit: 'min', base: 60, precision: 0.01 },
   weight: { scale: KG, unit: 'kg', base: 10, precision: 0.1 },
   reps: { scale: REPS, unit: '', base: 1, precision: 1 },
   pulse: { scale: PULSE, unit: 'bpm', base: 1, precision: 1 },
@@ -187,7 +187,7 @@ export function rulerOf(test: Test, what: Quantity, last: number | undefined): R
       ? restingAt({ what, last, level: test.level })
       : what === 'distance' && test.seconds !== undefined
         ? restingAt({ what: 'meters', last, efforts: [{ level: test.level, seconds: test.seconds }], paces: {}, step: 10 })
-        : restingAt({ what: 'measured', quantity: what, last })
+        : restingAt({ what: 'measured', quantity: what === 'time' && unitOf(test, what) === 'min' ? 'minutes' : what, last })
   const digits = Math.max(0, Math.round(-Math.log10(look.precision)))
   const inUnit = (value: number) => Number((value / look.base).toFixed(digits))
   return {

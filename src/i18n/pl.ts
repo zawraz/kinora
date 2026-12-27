@@ -1001,6 +1001,11 @@ export const pl = {
     makeNew: 'Stwórz nowy test',
     for: 'Wersja dla: {{name}}',
     forNoName: 'Wersja dla podopiecznego',
+    /** The same with the whole name, under the title of a client's test. */
+    whose: 'Wersja dla: {{name}}',
+    /** Buttons that move the ruler, and what it then says to a screen reader. */
+    startNear: 'Ustaw miarkę, minuty',
+    startsAt: 'puste, miarka na: {{time}}',
     copy: '{{name}} ma własną kopię. Twój test się nie zmieni.',
     copyNoName: 'Podopieczny ma własną kopię. Twój test się nie zmieni.',
     newTitle: 'Twój własny test',

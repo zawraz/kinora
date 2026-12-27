@@ -40,7 +40,8 @@ type Latest = FunctionReturnType<typeof api.tests.latest>[number]
 
 /** What only the coach does with a client's tests: adds and adjusts them, and takes them off. */
 type Coaching = {
-  /** The client's, as the coach calls them. */
+  /** The client's whole name, as the coach calls them. */
+  name: string | null
   firstName: string | null
   /** What is being added, while the sheet for it is open. */
   adding: Adding | null
@@ -75,7 +76,7 @@ export function ClientTests({ clientId, userId }: { clientId: string; userId: Id
           onBack={goBack}
         />
       }
-      coaching={{ firstName: about.firstName, adding, onAdding: setAdding }}
+      coaching={{ name: about.name, firstName: about.firstName, adding, onAdding: setAdding }}
     />
   )
 }
@@ -200,7 +201,7 @@ function TestsPage({
       {coaching && open && 'isMine' in open && opened?.sheet === 'adjust' && (
         <AdjustTest
           test={open}
-          firstName={coaching.firstName}
+          name={coaching.name}
           hasResults={!!resultsOf(open)?.last}
           isGone={isGone}
           onSaved={setSaid}

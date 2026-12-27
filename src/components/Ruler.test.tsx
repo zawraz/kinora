@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Moon } from 'lucide-react'
-import { expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Ruler } from './Ruler'
 
 const SCALE = { step: 0.5, gap: 24, labelEvery: 1, longEvery: 1, min: 0, max: 16 }
@@ -93,4 +93,82 @@ it('says and moves on from a number finer than 0.01 as it is, when its precision
   fireEvent.change(field, { target: { value: '0.046' } })
   fireEvent.keyDown(slider, { key: 'ArrowRight' })
   expect(field).toHaveValue(0.1)
+})
+
+describe('with ways to start', () => {
+  const STARTS = { values: [2, 10], label: 'Zacznij od', atText: (value: string) => `puste, miarka na ${value}` }
+  const onChange = vi.fn()
+  const onTouch = vi.fn()
+  const ruler = (starts: typeof STARTS | undefined = STARTS, start?: number, round = 0) => (
+    <dialog open>
+      <div data-testid="panel">
+        <Ruler name="sleep" label="Sen" unit="h" rulerLabel="Miarka" scale={SCALE} start={start} round={round} rest={7} starts={starts} onChange={onChange} onTouch={onTouch} />
+      </div>
+    </dialog>
+  )
+  const slider = () => screen.getByRole('slider')
+  const field = () => screen.getByLabelText('Sen')
+  const starts = () => screen.queryByRole('group', { name: 'Zacznij od' })
+  const strip = () => slider().querySelector('[data-strip]')!
+  beforeEach(() => vi.clearAllMocks())
+
+  it('glides to the tapped one, which enters nothing, and gives it the focus', async () => {
+    render(ruler())
+    expect(strip().className).not.toContain('transition')
+    await userEvent.click(screen.getByRole('button', { name: '10' }))
+    expect(slider()).toHaveAttribute('aria-valuenow', '10')
+    expect(slider()).toHaveAttribute('aria-valuetext', 'puste, miarka na 10')
+    expect(field()).toHaveValue(null)
+    expect(onTouch).not.toHaveBeenCalled()
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(null)
+    expect(slider()).toHaveFocus()
+    expect(starts()).not.toBeInTheDocument()
+    // Only for those who want motion, and with every mark there is on the way.
+    expect(strip().className).toContain('motion-safe:transition-transform')
+    expect(strip().className).not.toMatch(/(^|\s)transition/)
+    const marks = [...slider().querySelectorAll('[data-mark]')].map(({ textContent }) => textContent)
+    for (const label of ['7', '8', '9', '10']) expect(marks).toContain(label)
+    // The next moves follow at once.
+    await userEvent.keyboard('{ArrowRight}')
+    expect(field()).toHaveValue(10.5)
+    expect(strip().className).not.toContain('transition')
+  })
+
+  it('stops the glide under a finger, which goes on from there', async () => {
+    render(ruler())
+    await userEvent.click(screen.getByRole('button', { name: '10' }))
+    const style = vi.spyOn(window, 'getComputedStyle').mockReturnValue({ transform: `matrix(1, 0, 0, 1, ${(-8 / SCALE.step) * SCALE.gap}, 0)` } as CSSStyleDeclaration)
+    fireEvent.pointerDown(slider(), { clientX: 100 })
+    style.mockRestore()
+    expect(slider()).toHaveAttribute('aria-valuenow', '8')
+    expect(strip().className).not.toContain('transition')
+    fireEvent.pointerMove(slider(), { clientX: 100 - SCALE.gap })
+    expect(field()).toHaveValue(8.5)
+  })
+
+  it('loses them for good once something is typed or set', () => {
+    for (const enter of [() => fireEvent.change(field(), { target: { value: '3' } }), () => fireEvent.keyDown(slider(), { key: 'ArrowRight' })]) {
+      const { unmount } = render(ruler())
+      expect(starts()).toBeInTheDocument()
+      enter()
+      expect(starts()).not.toBeInTheDocument()
+      fireEvent.change(field(), { target: { value: '' } })
+      expect(starts()).not.toBeInTheDocument()
+      unmount()
+    }
+  })
+
+  it('loses them when they no longer apply, without losing the focus', () => {
+    const { rerender } = render(ruler())
+    screen.getByRole('button', { name: '10' }).focus()
+    rerender(
+      <dialog open>
+        <div data-testid="panel">
+          <Ruler name="sleep" label="Sen" unit="h" rulerLabel="Miarka" scale={SCALE} start={undefined} round={0} rest={7} onChange={onChange} onTouch={onTouch} />
+        </div>
+      </dialog>,
+    )
+    expect(starts()).not.toBeInTheDocument()
+    expect(slider()).toHaveFocus()
+  })
 })
