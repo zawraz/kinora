@@ -1051,6 +1051,21 @@ export const en: Messages = {
     tooManyOwn: 'You can have {{max}} tests at most.',
     tooManyOfClient: 'A client can have {{max}} added tests at most.',
   },
+  /** The built-in test of the most a client can lift: the exercises are chosen by the coach. */
+  maxes: {
+    name: 'Max lifts',
+    how: 'Warm up well, then add weight until one clean rep is the most you can do.',
+    chooseFor: 'Max lifts for {{name}}',
+    chooseForNoName: 'Max lifts for the client',
+    choose: 'Choose exercises',
+    noneChosen: 'The client sees this test once you choose exercises.',
+    fromPlan: 'From {{name}}’s plan',
+    fromPlanNoName: 'From the client’s plan',
+    add: 'Add: {{name}}',
+    takeOff: 'Take off: {{name}}',
+    tooMany: 'You can choose {{max}} exercises at most.',
+    exerciseGone: 'One of these exercises is no longer available. Take it off.',
+  },
   /** Weight and sizes: the page, and what an entry of either has. */
   measurements: {
     title: 'Weight and sizes',

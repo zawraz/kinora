@@ -30,8 +30,10 @@ import { ClientHeader } from '../client/ClientHeader'
 import { ClientNotFound } from '../client/ClientNotFound'
 import { AddTest } from './AddTest'
 import { AdjustTest } from './AdjustTest'
+import { MaxLiftsCard } from './MaxLifts'
 import { EarlierResults } from './EarlierResults'
 import { NewResult } from './NewResult'
+import { CARD_BUTTON } from './cardButton'
 import { ChangeOwnTest, OwnTestForm } from './OwnTestForm'
 import { TestTimer } from './TestTimer'
 
@@ -113,6 +115,8 @@ function TestsPage({
 }) {
   const { t } = useTranslation()
   const latest = useQuery(api.tests.latest, { clientId })
+  // Null for the client until their coach has chosen the exercises.
+  const maxes = useQuery(api.maxes.about, { clientId })
   // The test as it was then, for a sheet that is open when the test is taken off the client.
   const [opened, setOpened] = useState<{ test: Test; sheet: OpenedSheet } | null>(null)
   const cards = useRef<HTMLDivElement>(null)
@@ -159,7 +163,7 @@ function TestsPage({
     close()
     goTo(testTimerPath(home, test.id), { replace: true })
   }
-  if (latest === undefined) {
+  if (latest === undefined || maxes === undefined) {
     return (
       <Page>
         {header}
@@ -183,6 +187,7 @@ function TestsPage({
             onOpen={(sheet) => setOpened({ test, sheet })}
           />
         ))}
+        {maxes && <MaxLiftsCard clientId={clientId} maxes={maxes} coaching={coaching} onSaid={setSaid} />}
       </div>
       <Levels tests={builtIn} latest={latest} viewer={viewer} />
       {open && opened?.sheet === 'new' && (
@@ -237,7 +242,6 @@ function useIsRunning(run: Run | undefined): boolean {
   return isRunning
 }
 
-const CARD_BUTTON = 'min-h-12.5! px-3! flex-auto text-lg! md:text-xl!'
 
 function TestCard({
   test,

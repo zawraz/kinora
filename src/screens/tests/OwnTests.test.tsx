@@ -25,6 +25,7 @@ vi.mock('convex/react', async (original) => ({
     if (args === 'skip') return undefined
     const name = getFunctionName(query)
     if (name === 'weights:about') return backend.about
+    if (name === 'maxes:about') return null
     if (name === 'ownTests:list') return backend.own
     if (name === 'clientTests:takenOff') return backend.takenOff
     if (name === 'tests:latest') {

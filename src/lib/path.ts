@@ -75,6 +75,8 @@ export const MEASUREMENTS = '/measurements'
 export const TESTS = '/tests'
 /** The timer of a test, below the address of someone's tests. */
 export const testTimerPath = (tests: string, test: string) => `${tests}/${test}/timer`
+/** Where the max lifts are entered one by one, below the address of someone's tests. */
+export const newMaxesPath = (tests: string) => `${tests}/max`
 /** The coach's form for a test of their own, below the address of a client's tests. */
 export const newTestPath = (tests: string) => `${tests}/new`
 /** The same form for one they have. */

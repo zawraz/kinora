@@ -26,6 +26,7 @@ vi.mock('convex/react', async (original) => ({
     if (args === 'skip') return undefined
     const name = getFunctionName(query)
     if (name === 'weights:about') return backend.about
+    if (name === 'maxes:about') return null
     if (name === 'tests:latest')
       return ['talk', 'threshold', 'mas'].map((test) => ({ test, last: of(test)[0] ?? null, before: of(test)[1] ?? null }))
     if (name === 'tests:onDay') return of(args.test).find(({ date }) => date === args.date) ?? null

@@ -1044,6 +1044,21 @@ export const pl = {
     tooManyOwn: 'Możesz mieć najwyżej {{max}} testów.',
     tooManyOfClient: 'Podopieczny może mieć najwyżej {{max}} dodanych testów.',
   },
+  /** The built-in test of the most a client can lift: the exercises are chosen by the coach. */
+  maxes: {
+    name: 'Maksymalne ciężary',
+    how: 'Dobrze się rozgrzej, potem dokładaj ciężar, aż uniesiesz go czysto tylko raz.',
+    chooseFor: 'Maksymalne ciężary: {{name}}',
+    chooseForNoName: 'Maksymalne ciężary podopiecznego',
+    choose: 'Wybierz ćwiczenia',
+    noneChosen: 'Podopieczny zobaczy ten test, gdy wybierzesz ćwiczenia.',
+    fromPlan: 'Z planu: {{name}}',
+    fromPlanNoName: 'Z planu podopiecznego',
+    add: 'Dodaj: {{name}}',
+    takeOff: 'Zdejmij: {{name}}',
+    tooMany: 'Możesz wybrać najwyżej {{max}} ćwiczeń.',
+    exerciseGone: 'Jedno z tych ćwiczeń nie jest już dostępne. Zdejmij je.',
+  },
   /** Weight and sizes: the page, and what an entry of either has. */
   measurements: {
     title: 'Waga i wymiary',
