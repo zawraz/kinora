@@ -7,6 +7,7 @@ import { vCycle } from './model/cycles'
 import { vEffortScale } from './model/effort'
 import { vDone, vPart } from './model/endurance'
 import { vLibraryFields } from './model/library'
+import { vLift, vMax } from './model/maxes'
 import { vOwnFields } from './model/ownExercises'
 import { vReportAnswers } from './model/reports'
 import { vRole } from './model/roles'
@@ -370,6 +371,27 @@ export default defineSchema({
     authorId: v.id('users'),
   })
     .index('by_clientId_and_test_and_date', ['clientId', 'test', 'date']),
+
+  // Which exercises a client's most is tested in, chosen by their coach, in order: `convex/maxes.ts`. One
+  // for each client, and the client's, so it stays when the coach changes. Without a row, or with an empty
+  // list, the client has no such test.
+  maxTests: defineTable({
+    clientId: v.id('users'),
+    /** How to do it in the coach's words; missing for the app's own, which is in each person's language. */
+    how: v.optional(v.string()),
+    exercises: v.array(vLift),
+  }).index('by_clientId', ['clientId']),
+
+  // The most a client could lift on a day, one entry a day at most, like the sizes.
+  maxResults: defineTable({
+    clientId: v.id('users'),
+    /** The day it was tested, `YYYY-MM-DD`. */
+    date: v.string(),
+    /** At least one, also of exercises that are off the list by now. One that was skipped is missing. */
+    maxes: v.array(vMax),
+    /** Who entered them, or replaced the ones before. It stays when someone else corrects them. */
+    authorId: v.id('users'),
+  }).index('by_clientId_and_date', ['clientId', 'date']),
 
   // Videos a client sent of themselves doing an exercise. When one was sent is its `_creationTime`; 30
   // days later `convex/crons.ts` deletes it with its file. The rules are in model/recordings.ts.

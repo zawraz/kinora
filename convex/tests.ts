@@ -3,6 +3,7 @@ import { ConvexError, v } from 'convex/values'
 import type { Id } from './_generated/dataModel'
 import { mutation, query, type QueryCtx } from './_generated/server'
 import { checkPastDate } from './model/dates'
+import { maxesOf, maxTestOf } from './model/maxes'
 import { shownTest, testsOfClient, vShownTest } from './model/ownTests'
 import {
   areSameNumbers,
@@ -62,7 +63,7 @@ export const latest = query({
   },
 })
 
-/** The day of the newest result of any test the client has. */
+/** The day of the newest result of any test the client has, the max lifts included. */
 export const lastDay = query({
   args: { clientId: v.string() },
   returns: v.union(v.null(), v.string()),
@@ -71,7 +72,11 @@ export const lastDay = query({
     if (!access) return null
     // Of each test, because a test that was taken off may have any number of newer ones.
     const tests: TestId[] = [...TEST_KEYS, ...(await testsOfClient(ctx, access.client._id)).map(({ _id }) => _id)]
-    const newest = await Promise.all(tests.map((test) => resultsOf(ctx, access.client._id, test).first()))
+    const hasMaxes = !!(await maxTestOf(ctx, access.client._id))?.exercises.length
+    const newest = await Promise.all([
+      ...tests.map((test) => resultsOf(ctx, access.client._id, test).first()),
+      ...(hasMaxes ? [maxesOf(ctx, access.client._id).first()] : []),
+    ])
     return newest.reduce<string | null>((last, result) => (result && (last === null || result.date > last) ? result.date : last), null)
   },
 })

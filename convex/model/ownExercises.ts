@@ -69,7 +69,8 @@ export async function visibleOwn(ctx: QueryCtx, id: Id<'ownExercises'>): Promise
   return (await activeCoaching(ctx, user._id))?.coachId === own.coachId ? own : null
 }
 
-const partsOf = ({ primary, secondary }: Pick<OwnFields, 'primary' | 'secondary'>): BodyPart[] => [
+/** Every part an exercise of the library or a coach's own works, the main ones first. */
+export const partsOf = ({ primary, secondary }: Pick<OwnFields, 'primary' | 'secondary'>): BodyPart[] => [
   ...primary,
   ...secondary,
 ]
@@ -95,6 +96,18 @@ export async function bodyPartsOf(
   return own ? partsOf(own) : []
 }
 
+type Missing = 'deleted' | 'private'
+
+/** What a coach's own exercise is for a client of `coachId`: without a name once it is deleted, or when it is another coach's. */
+export function whatIsOwn(
+  own: Doc<'ownExercises'> | null,
+  coachId: Id<'users'> | undefined,
+): { name: string; bodyParts: BodyPart[]; ownId?: Id<'ownExercises'>; missing?: Missing } {
+  if (!own || own.endedAt !== undefined) return { name: '', bodyParts: [], missing: 'deleted' }
+  if (own.coachId !== coachId) return { name: '', bodyParts: [], missing: 'private' }
+  return { name: own.name, ownId: own._id, bodyParts: partsOf(own) }
+}
+
 /**
  * What an exercise in a client's plan is. A coach's own exercise is shown only while they are the
  * client's coach (`coachId`).
@@ -109,14 +122,11 @@ export async function whatIs(
   bodyParts: BodyPart[]
   libraryId?: Id<'library'>
   ownId?: Id<'ownExercises'>
-  missing?: 'deleted' | 'private'
+  missing?: Missing
 }> {
   if (!('ownId' in exercise)) {
     const { name, libraryId } = exercise
     return { name, libraryId, bodyParts: currentParts(exercise.bodyParts) }
   }
-  const own = await findOwn(exercise.ownId)
-  if (!own || own.endedAt !== undefined) return { name: '', bodyParts: [], missing: 'deleted' }
-  if (own.coachId !== coachId) return { name: '', bodyParts: [], missing: 'private' }
-  return { name: own.name, ownId: own._id, bodyParts: partsOf(own) }
+  return whatIsOwn(await findOwn(exercise.ownId), coachId)
 }
