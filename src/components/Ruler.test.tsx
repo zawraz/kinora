@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Moon } from 'lucide-react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -28,6 +28,24 @@ it('takes the number it rests at with a tap, Enter or Space only where it is ask
   await userEvent.keyboard('{Enter} ')
   expect(screen.getByLabelText('Sen')).toHaveValue(null)
   expect(onChange).toHaveBeenLastCalledWith(null)
+})
+
+it.each([
+  ['a flick too quick to be drawn takes the number it was dragged to', 48, 6],
+  ['a tap that slips a little takes the number it rests at', 2, 7],
+])('%s', (_, by, expected) => {
+  const onChange = vi.fn()
+  render(<Ruler name="sleep" label="Sen" unit="h" rulerLabel="Miarka" scale={SCALE} start={undefined} rest={7} isSetInPlace onChange={onChange} />)
+  const send = (type: string, clientX: number) =>
+    screen.getByRole('slider').dispatchEvent(new MouseEvent(type, { bubbles: true, clientX }))
+  // Together, so that nothing is rendered in between.
+  act(() => {
+    send('pointerdown', 100)
+    send('pointermove', 100 + by)
+    send('pointerup', 100 + by)
+  })
+  expect(screen.getByLabelText('Sen')).toHaveValue(expected)
+  expect(onChange).toHaveBeenLastCalledWith(expected)
 })
 
 it('tells its first number, and none when it is out of reach or gone', () => {

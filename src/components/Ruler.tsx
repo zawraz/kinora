@@ -167,7 +167,7 @@ export function Ruler({
   const here = written?.exact(value) ?? value
   const isWarning = Number.isFinite(typed) && isOutside(range, typed)
   const buttons = useRef<HTMLDivElement>(null)
-  const drag = useRef<{ x: number; from: number } | null>(null)
+  const drag = useRef<{ x: number; from: number; hasMoved: boolean } | null>(null)
 
   useEffect(() => {
     onChange?.(isInReach ? typed : null)
@@ -201,7 +201,7 @@ export function Ruler({
       setGlidesFrom(null)
       setAt(from)
     }
-    drag.current = { x: event.clientX, from }
+    drag.current = { x: event.clientX, from, hasMoved: false }
   }
   const startAt = (next: number) => {
     setGlidesFrom(here)
@@ -214,6 +214,7 @@ export function Ruler({
   }, [isOffering])
   const move = (event: PointerEvent<HTMLDivElement>) => {
     if (!drag.current) return
+    drag.current.hasMoved = true
     // The ruler follows the finger, so moving it left brings bigger numbers under the needle.
     set(drag.current.from + ((drag.current.x - event.clientX) / scale.gap) * scale.step)
   }
@@ -222,7 +223,8 @@ export function Ruler({
     drag.current = null
   }
   const up = () => {
-    if (drag.current && canSetHere) set(value)
+    // A quick flick may end before what it set is rendered, so an empty field alone doesn't mean a tap.
+    if (drag.current && !drag.current.hasMoved && canSetHere) set(value)
     stop()
   }
   const key = (event: KeyboardEvent<HTMLDivElement>) => {
