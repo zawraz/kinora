@@ -28,17 +28,13 @@ export const SESSIONS_KEPT_MS = 60 * 60 * 1000
 /** Far more clients than one coach has; any others would lose them a moment later, in the first steps. */
 const CLIENTS_AT_ONCE = 1000
 
-/**
- * Makes the person gone for everyone, themselves included, and leaves a note to delete their rows. Gives
- * the notes for their devices, to be deleted after `SESSIONS_KEPT_MS`.
- */
-export async function beginDeletion(ctx: MutationCtx, userId: Id<'users'>): Promise<Id<'endedSessions'>[]> {
+/** Makes the person gone for everyone, themselves included, and leaves a note to delete their rows. */
+export async function beginDeletion(ctx: MutationCtx, userId: Id<'users'>): Promise<void> {
   // The next sign-in with the same Google account finds no user, and so makes a new one.
   await ctx.runMutation(components.authGoogle.provider.deleteUser, { userId })
   const sessionIds = (await ctx.runQuery(components.auth.public.listSessions, { userId })).map(({ sessionId }) => sessionId)
   await ctx.runMutation(components.auth.public.revokeSessions, { sessionIds })
-  const notes: Id<'endedSessions'>[] = []
-  for (const sessionId of sessionIds) notes.push(await ctx.db.insert('endedSessions', { sessionId, userId }))
+  for (const sessionId of sessionIds) await ctx.db.insert('endedSessions', { sessionId, userId })
 
   for (const { _id } of await activeClients(ctx, userId, CLIENTS_AT_ONCE)) await ctx.db.delete('coachings', _id)
   const coaching = await activeCoaching(ctx, userId)
@@ -48,7 +44,6 @@ export async function beginDeletion(ctx: MutationCtx, userId: Id<'users'>): Prom
   }
   await ctx.db.delete('users', userId)
   await ctx.db.insert('deletions', { userId, steppedAt: Date.now() })
-  return notes
 }
 
 /** The note that someone's rows are still being deleted; null when there is nothing to do. */

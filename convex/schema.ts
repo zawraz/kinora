@@ -444,6 +444,7 @@ export default defineSchema({
     .index('by_userId', ['userId'])
     .index('by_steppedAt', ['steppedAt']),
 
-  // The sessions a deleted account had, for `accounts.deletedHere`. Gone within the hour.
+  // The sessions a deleted account had, for `accounts.deletedHere`. The hourly job deletes
+  // those older than an hour, so they are there for two at most, unless a run fails.
   endedSessions: defineTable({ sessionId: v.string(), userId: v.id('users') }).index('by_sessionId', ['sessionId']),
 })

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, components, internal } from './_generated/api'
 import type { Doc, Id, TableNames } from './_generated/dataModel'
 import type { MutationCtx } from './_generated/server'
-import { ROWS_AT_ONCE, STALLED_AFTER_MS } from './model/deletions'
+import { ROWS_AT_ONCE, SESSIONS_KEPT_MS, STALLED_AFTER_MS } from './model/deletions'
 import schema from './schema'
 import { setupTest, signInAs } from './test.setup'
 
@@ -26,7 +26,15 @@ beforeEach(() => {
 })
 afterEach(() => vi.useRealTimers())
 
-const finish = (t: Test) => t.finishAllScheduledFunctions(vi.runAllTimers)
+/** Every step that is scheduled. */
+const runSteps = (t: Test) => t.finishAllScheduledFunctions(vi.runAllTimers)
+/** The same, and what the hourly job does once the notes for the devices are old enough. */
+async function finish(t: Test) {
+  await runSteps(t)
+  vi.setSystemTime(Date.now() + SESSIONS_KEPT_MS + 1000)
+  await t.mutation(internal.accounts.resumeDeletions, {})
+  await runSteps(t)
+}
 const tables = Object.keys(schema.tables) as TableNames[]
 
 /** Every row of every table, by its id. */
@@ -81,7 +89,7 @@ const DECISIONS: Record<TableNames, { client: Fate; coach: Fate; why?: string }>
   maxResults: { client: 'deleted', coach: 'kept' },
   recordings: { client: 'deleted', coach: 'kept' },
   notebookItems: { client: 'nobody’s', coach: 'deleted' },
-  endedSessions: { client: 'nobody’s', coach: 'nobody’s', why: 'of a deleted account, for its other devices to know; gone within the hour' },
+  endedSessions: { client: 'nobody’s', coach: 'nobody’s', why: 'of a deleted account, for its other devices to know; deleted by the hourly job' },
   deletions: { client: 'nobody’s', coach: 'nobody’s', why: 'whose data is still being deleted; gone with the last of it' },
 }
 
@@ -327,6 +335,7 @@ describe('at once, before anything is cleaned up', () => {
       await ctx.runMutation(components.auth.public.revokeSessions, { sessionIds: sessions.map(({ sessionId }) => sessionId) })
     })
     expect(await told(marek)).toBeNull()
+    const start = Date.now()
     await marek.as.mutation(api.accounts.remove, {})
     const look = async () => {
       expect(await told(marek)).toBe(marek.userId)
@@ -338,8 +347,15 @@ describe('at once, before anything is cleaned up', () => {
     for (let step = 0; step < 5; step++) await t.mutation(internal.accounts.deleteData, { userId: marek.userId })
     expect(await t.run((ctx) => ctx.db.query('deletions').collect())).toEqual([])
     await look()
-    await finish(t)
+    await runSteps(t)
+    // The hourly job leaves them until no token can be valid any more.
+    vi.setSystemTime(start + SESSIONS_KEPT_MS - 1000)
+    await t.mutation(internal.accounts.resumeDeletions, {})
+    await look()
+    vi.setSystemTime(start + SESSIONS_KEPT_MS + 1000)
+    await t.mutation(internal.accounts.resumeDeletions, {})
     expect(await told(marek)).toBeNull()
+    expect(await t.run((ctx) => ctx.db.query('endedSessions').collect())).toEqual([])
   })
 
   it('a client is gone from the coach’s app', async () => {
@@ -573,24 +589,18 @@ describe('a large account', () => {
     await t.run(async (ctx) => {
       for (const { _id } of await ctx.db.system.query('_scheduled_functions').collect()) await ctx.scheduler.cancel(_id)
     })
-    await finish(t)
-    // That took the clock on to when the cancelled ones were due.
-    await t.run(async (ctx) => {
-      const { _id } = (await ctx.db.query('deletions').unique())!
-      await ctx.db.patch('deletions', _id, { steppedAt: Date.now() })
-    })
     const left = await count()
     expect(left).toBeGreaterThan(ROWS_AT_ONCE)
 
     // It may only be slow.
     await t.mutation(internal.accounts.resumeDeletions, {})
-    await finish(t)
+    await runSteps(t)
     expect(await count()).toBe(left)
 
     vi.setSystemTime(Date.now() + STALLED_AFTER_MS + 1000)
     await t.mutation(internal.accounts.resumeDeletions, {})
-    await finish(t)
-    // The coach, and the note for the client's devices, whose own job was cancelled too.
+    await runSteps(t)
+    // The coach, and the note for the client's devices, which is not old enough yet.
     expect(await count()).toBe(2)
   })
 

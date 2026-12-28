@@ -193,18 +193,26 @@ it('tells of a failure also when the sheet was closed meanwhile', async () => {
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })
 
-it('waits for the number of clients before it says what goes', async () => {
+it('can’t be pressed by a coach before the number of clients is there', async () => {
   show('coach', 3)
   const { 'coachings:clients': clients } = backend.queries
   delete backend.queries['coachings:clients']
   app.rerender(<App online />)
+  expect(button(t('account.delete'))).toBeDisabled()
   await open()
-  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-  // Looks as ever, and the press isn't lost.
-  expect(button(t('account.delete'))).toBeEnabled()
   backend.queries['coachings:clients'] = clients
   app.rerender(<App online />)
+  // Nothing opens by itself.
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(button(t('account.delete'))).toBeEnabled()
+  await open()
   expect(sheet().getByText(t('account.clients', { count: 3 }))).toBeInTheDocument()
+  app.unmount()
+  // A client has none to wait for.
+  show('client')
+  delete backend.queries['coachings:clients']
+  app.rerender(<App online />)
+  expect(button(t('account.delete'))).toBeEnabled()
 })
 
 /** What is on a device of the client who is signed in there. */

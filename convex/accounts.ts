@@ -13,9 +13,8 @@ export const remove = mutation({
   returns: v.null(),
   handler: async (ctx) => {
     const { _id: userId } = await requireUser(ctx)
-    const notes = await beginDeletion(ctx, userId)
+    await beginDeletion(ctx, userId)
     await ctx.scheduler.runAfter(0, internal.accounts.deleteData, { userId })
-    await ctx.scheduler.runAfter(SESSIONS_KEPT_MS, internal.accounts.forgetSessions, { notes })
     return null
   },
 })
@@ -41,16 +40,6 @@ export const deletedHere = query({
   },
 })
 
-/** Deletes what `deletedHere` goes by, once no token of those sessions can be valid any more. */
-export const forgetSessions = internalMutation({
-  args: { notes: v.array(v.id('endedSessions')) },
-  returns: v.null(),
-  handler: async (ctx, { notes }) => {
-    for (const id of notes) if (await ctx.db.get('endedSessions', id)) await ctx.db.delete('endedSessions', id)
-    return null
-  },
-})
-
 /** Deletes the next rows of someone whose account is deleted, and goes on until there are none. */
 export const deleteData = internalMutation({
   args: { userId: v.id('users') },
@@ -71,8 +60,13 @@ export const deleteData = internalMutation({
 
 /** How many stopped deletions one run of the job starts again, those that stopped first. */
 const RESUMED_AT_ONCE = 100
+/** And how many ended sessions it deletes, the oldest first; one user has at most 100. */
+const SESSIONS_AT_ONCE = 1000
 
-/** Goes on with deleting data where a step failed and so didn't lead to the next one. */
+/**
+ * Goes on with deleting data where a step failed and so didn't lead to the next one, and deletes the ended
+ * sessions that `deletedHere` no longer needs.
+ */
 export const resumeDeletions = internalMutation({
   args: {},
   returns: v.null(),
@@ -87,6 +81,11 @@ export const resumeDeletions = internalMutation({
       await ctx.db.patch('deletions', _id, { steppedAt: Date.now() })
       await ctx.scheduler.runAfter(0, internal.accounts.deleteData, { userId })
     }
+    const ended = await ctx.db
+      .query('endedSessions')
+      .withIndex('by_creation_time', (q) => q.lt('_creationTime', Date.now() - SESSIONS_KEPT_MS))
+      .take(SESSIONS_AT_ONCE)
+    for (const { _id } of ended) await ctx.db.delete('endedSessions', _id)
     return null
   },
 })
