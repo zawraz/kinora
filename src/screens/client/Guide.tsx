@@ -1,49 +1,21 @@
-import { useQuery } from 'convex/react'
-import type { FunctionReturnType } from 'convex/server'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { api } from '../../../convex/_generated/api'
-import type { Id } from '../../../convex/_generated/dataModel'
-import { videoOf } from '../../../convex/model/videos'
-import type { ExerciseStart } from '../../lib/library'
+import type { useGuide } from '../../lib/useGuide'
 
-/** How to do an exercise: videos, pictures and steps. Shows nothing when there are none. */
-export function Guide({ libraryId, ownId }: Pick<ExerciseStart, 'libraryId' | 'ownId'>) {
-  if (ownId) return <OwnGuide id={ownId} />
-  return libraryId ? <LibraryGuide id={libraryId} /> : null
-}
-
-function OwnGuide({ id }: { id: Id<'ownExercises'> }) {
-  const guide = useQuery(api.ownExercises.get, { id })
-  return guide ? <GuideSection {...guide} /> : null
-}
-
-function LibraryGuide({ id }: { id: Id<'library'> }) {
-  const guide = useQuery(api.library.guide, { id })
-  return guide ? <GuideSection {...guide} videos={[]} language="en" /> : null
-}
-
-function GuideSection({
-  instructions,
-  images: links,
-  videos,
-  language,
-}: Pick<NonNullable<FunctionReturnType<typeof api.ownExercises.get>>, 'instructions' | 'images' | 'videos'> & {
-  /** Of the steps, when it is known. */
-  language?: string
-}) {
+/** How to do an exercise: videos, pictures and steps. */
+export function Guide({ instructions, images: links, videos, language }: NonNullable<ReturnType<typeof useGuide>>) {
   const { t } = useTranslation()
   const [broken, setBroken] = useState<string[]>([])
-  const images = links.filter((image) => !broken.includes(image))
-  const players = videos.flatMap((link) => videoOf(link) ?? [])
-  if (images.length === 0 && instructions.length === 0 && players.length === 0) return null
+  const working = links.filter((image) => !broken.includes(image))
+  // With nothing else to show, their descriptions are better than an empty page.
+  const images = working.length > 0 || instructions.length > 0 || videos.length > 0 ? working : links
 
   return (
     <section className="flex flex-col gap-4">
       <h3 className="text-xl font-bold md:text-2xl">{t('library.howTo')}</h3>
-      {players.length > 0 && (
+      {videos.length > 0 && (
         <div className="flex flex-wrap items-start gap-3">
-          {players.map(({ site, embedUrl, isUpright }, index) => (
+          {videos.map(({ site, embedUrl, isUpright }, index) => (
             <iframe
               key={embedUrl}
               src={embedUrl}

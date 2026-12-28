@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { BODY_PARTS, type BodyPart } from '../../../convex/model/bodyParts'
 import { BodyMap, BodyMapLegend } from '../../components/BodyMap'
-import { levelOf } from '../../lib/bodyMap'
+import { levelOf, setsInWords } from '../../lib/bodyMap'
 import { leftOf, type ClientPage } from '../../lib/progress'
 import { TRAINING_COLORS } from '../../lib/trainingColors'
 import { RoundVolume, SeeSummary } from './RoundVolume'
@@ -12,10 +12,8 @@ function useWeek({ week }: Pick<ClientPage, 'week'>) {
   const sets = new Map(week.bodyParts.map((each) => [each.part, each.sets]))
   const setsOf = (part: BodyPart) => sets.get(part) ?? 0
   const worked = BODY_PARTS.filter((part) => setsOf(part) > 0)
-  const mapLabel =
-    worked.length > 0
-      ? t('client.mapLabel', { parts: worked.map((part) => `${t(`bodyParts.${part}`)}: ${setsOf(part)}`).join(', ') })
-      : t('client.mapEmpty')
+  const parts = setsInWords(week.bodyParts, t)
+  const mapLabel = parts ? t('client.mapLabel', { parts }) : t('client.mapEmpty')
   return { setsOf, worked, mapLabel }
 }
 

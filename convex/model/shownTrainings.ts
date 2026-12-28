@@ -2,7 +2,9 @@ import { v } from 'convex/values'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
 import { hasComments } from './comments'
+import { showEndurance, vShownEndurance } from './enduranceResults'
 import { whatIs } from './ownExercises'
+import { lineOf } from './recordings'
 import { isInSpan, type StepSpan } from './steps'
 import { activeExercises, vExerciseFields, vSet, vTrainingColor } from './trainings'
 
@@ -31,6 +33,8 @@ const vExercise = vExerciseFields.extend({
   /** The newest result in the step shown, which makes the exercise done in it; null when there is none. */
   done: v.union(vResult, v.null()),
   hasComments: v.boolean(),
+  /** Whether the client sent a recording that no coach has played yet. Only the coach is told. */
+  hasNewRecording: v.boolean(),
 })
 /** A training with everything a screen shows of it. */
 export const vShownTraining = v.object({
@@ -42,6 +46,10 @@ export const vShownTraining = v.object({
   /** On the training itself, not on its exercises. */
   hasComments: v.boolean(),
   exercises: v.array(vExercise),
+  /** Missing on strength trainings. */
+  kind: v.optional(v.literal('endurance')),
+  /** Missing without any; in a strength training it comes after the exercises. */
+  endurance: v.optional(vShownEndurance),
 })
 
 /**
@@ -55,13 +63,18 @@ export async function showTrainings(
     clientId?: Id<'users'>
     coachId: Id<'users'> | undefined
     completions?: Doc<'completions'>[]
+    /** The step shown, for what was done of the endurance in it. */
+    step?: string
     /** The span of the step shown; without one, nothing is done. */
     span?: StepSpan | null
+    /** The lines of exercises with new recordings, for the coach. */
+    newRecordings?: Set<Id<'exercises'>>
   },
 ) {
-  const { clientId, coachId, completions = [], span = null } = about
+  const { clientId, coachId, completions = [], step, span = null, newRecordings } = about
   return await Promise.all(
-    trainings.map(async ({ _id, name, color }) => {
+    trainings.map(async (training) => {
+      const { _id, name, color, kind } = training
       const decided = completions.find(({ trainingId }) => trainingId === _id)
       return {
         id: _id,
@@ -69,9 +82,11 @@ export async function showTrainings(
         color,
         decision: decided ? { isSkipped: decided.isSkipped ?? false, date: decided.date } : null,
         hasComments: await hasComments(ctx, _id),
+        kind,
+        endurance: await showEndurance(ctx, training, { clientId, step }),
         exercises: await Promise.all(
           (await activeExercises(ctx, _id)).map(async (exercise) => {
-            const { sets, measure, target, weight, note } = exercise
+            const { sets, measure, target, weight, rir, note } = exercise
             const results = clientId ? await resultsOf(ctx, exercise, clientId) : []
             const done = span ? results.findLast((result) => isInSpan(result, span)) : undefined
             return {
@@ -81,10 +96,12 @@ export async function showTrainings(
               measure,
               target,
               weight,
+              rir,
               note,
               results: results.map(shown),
               done: done ? shown(done) : null,
               hasComments: await hasComments(ctx, _id, exercise._id),
+              hasNewRecording: newRecordings?.has(lineOf(exercise)) ?? false,
             }
           }),
         ),
@@ -95,7 +112,7 @@ export async function showTrainings(
 
 /** A client's newest results of an exercise, oldest first, with those from the plans it was copied from. */
 async function resultsOf(ctx: QueryCtx, exercise: Doc<'exercises'>, clientId: Id<'users'>) {
-  const first = exercise.lineId ?? exercise._id
+  const first = lineOf(exercise)
   const ofFirst = await ctx.db
     .query('results')
     .withIndex('by_exerciseId_and_date', (q) => q.eq('exerciseId', first))

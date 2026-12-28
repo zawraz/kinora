@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { getFunctionName, type FunctionReference } from 'convex/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -11,7 +11,8 @@ import { Workout } from './Workout'
 
 const backend = vi.hoisted(() => ({ queries: {} as Record<string, unknown>, mutate: vi.fn() }))
 vi.mock('convex/react', () => ({
-  useQuery: (query: FunctionReference<'query'>) => backend.queries[getFunctionName(query)],
+  useQuery: (query: FunctionReference<'query'>, args: unknown) =>
+    args === 'skip' ? undefined : backend.queries[getFunctionName(query)],
   useMutation: (mutation: FunctionReference<'mutation'>) => (args: unknown) =>
     backend.mutate(getFunctionName(mutation), args),
 }))
@@ -67,7 +68,7 @@ beforeEach(() => {
 describe('a client’s start', () => {
   it('shows their trainings without a way to change them, and starts one', async () => {
     setPage([exercise('e1', 'RDL', { results: [LAST_TIME] })])
-    render(<ClientHome id={ME} name="Marek" />)
+    render(<ClientHome id={ME} firstName="Marek" />)
     expect(screen.getByText('Ola')).toBeInTheDocument()
     for (const name of [t('client.addTraining'), t('client.addExercise'), /^Zmień trening/]) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
@@ -83,7 +84,7 @@ describe('a client’s start', () => {
 
   it('skips a training only after asking, and has nothing to start once the cycle is over', async () => {
     setPage([exercise('e1', 'RDL')])
-    const { unmount } = render(<ClientHome id={ME} name="Marek" />)
+    const { unmount } = render(<ClientHome id={ME} firstName="Marek" />)
     expect(screen.getByText('Runda 1 z 2')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: t('cycle.change') })).not.toBeInTheDocument()
     await userEvent.click(button(t('cycle.skip')))
@@ -94,7 +95,7 @@ describe('a client’s start', () => {
 
     setPage([exercise('e1', 'RDL')], { decision: { isSkipped: true, date: '2026-01-05' } })
     Object.assign(backend.queries['trainings:ofClient'] as object, { current: null })
-    render(<ClientHome id={ME} name="Marek" />)
+    render(<ClientHome id={ME} firstName="Marek" />)
     expect(screen.getByText(t('cycle.over'))).toBeInTheDocument()
     expect(screen.getByText('Pominięty 5 sty')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: t('workout.start') })).not.toBeInTheDocument()
@@ -102,7 +103,7 @@ describe('a client’s start', () => {
 
   it('leaves a comment on the training', async () => {
     setPage([exercise('e1', 'RDL')])
-    render(<ClientHome id={ME} name="Marek" />)
+    render(<ClientHome id={ME} firstName="Marek" />)
     await userEvent.click(button('Komentarze: Trening A'))
     await userEvent.click(button(t('comments.add')))
     await userEvent.type(screen.getByLabelText(t('comments.yours')), 'Za ciężko')
@@ -117,6 +118,34 @@ describe('a client’s start', () => {
 })
 
 describe('a training, card by card', () => {
+  it('opens the recordings of an exercise from its card, and from its details over what is being written', async () => {
+    backend.queries['users:me'] = { id: ME, role: 'client' }
+    backend.queries['recordings:ofExercise'] = {
+      clientName: 'Marek', recordings: [], elsewhere: [], places: { used: 0, limit: 5, isFull: false, canUpgrade: false },
+    }
+    start([exercise('e1', 'RDL'), exercise('e2', '', { missing: 'deleted' })])
+    await userEvent.click(button(t('recordings.title')))
+    expect(button(t('recordings.choose'))).toBeInTheDocument()
+    await userEvent.click(button(t('sheet.close')))
+    expect(button(t('recordings.title'))).toHaveFocus()
+
+    await userEvent.click(button(t('workout.details')))
+    const details = within(screen.getByRole('dialog'))
+    await userEvent.click(details.getByRole('button', { name: t('comments.add') }))
+    await userEvent.type(details.getByLabelText(t('comments.yours')), 'Kolano')
+    await userEvent.click(details.getByRole('button', { name: t('recordings.title') }))
+    const recordings = within(screen.getByRole('dialog', { name: t('recordings.title') }))
+    await userEvent.click(recordings.getByRole('button', { name: t('sheet.close') }))
+    expect(details.getByLabelText(t('comments.yours'))).toHaveValue('Kolano')
+    await userEvent.click(details.getByRole('button', { name: t('sheet.close') }))
+
+    // Without the exercise there is nothing to film, but what was sent is still there.
+    await userEvent.click(button(/^Ćwiczenie usunięte/))
+    await userEvent.click(button(t('recordings.title')))
+    expect(screen.getByRole('dialog', { name: t('recordings.title') })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: t('recordings.choose') })).not.toBeInTheDocument()
+  })
+
   it('has a card with nothing to do for a deleted exercise', async () => {
     start([exercise('e1', '', { missing: 'deleted' }), exercise('e2', 'Dipy', { results: [todays(2)] })])
     // The rest is done, so it opens the end, which counts only what could be done.
@@ -129,11 +158,12 @@ describe('a training, card by card', () => {
     expect(card()).toHaveTextContent('Dipy')
   })
 
-  it('saves the first set, starting from the last time', async () => {
+  it('saves the first set, starting from the last set of the last time', async () => {
     start([exercise('e1', 'RDL', { results: [LAST_TIME] }), exercise('e2', 'Dipy')])
-    expect(screen.getByText('Karta 1 z 2')).toBeInTheDocument()
+    expect(screen.getByText('Ćwiczenie 1 z 2')).toBeInTheDocument()
     expect(card()).toHaveTextContent('RDL')
-    expect(screen.getByLabelText('Powtórzenia')).toHaveValue(8)
+    expect(screen.getByLabelText('Powtórzenia')).toHaveValue(7)
+    expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(75)
     // The ruler moves a mark at a time with the arrows, half a kilo for the weight.
     await ruler('Powtórzenia', '{ArrowRight}')
     await userEvent.clear(screen.getByLabelText('Ciężar, kg'))
@@ -143,48 +173,90 @@ describe('a training, card by card', () => {
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('results:create', {
       exerciseId: 'e1',
       date: today(),
-      sets: [{ amount: 9, kg: 81.5 }],
+      sets: [{ amount: 8, kg: 81.5, rir: null }],
     })
+  })
+
+  it('shows how to do the exercise over the card, and keeps the numbers', async () => {
+    backend.queries['library:guide'] = { images: [], instructions: ['Hinge at the hips.'] }
+    start([exercise('e1', 'RDL', { libraryId: 'l1' }), exercise('e2', 'Dipy')])
+    await userEvent.type(screen.getByLabelText('Powtórzenia'), '7')
+    const typed = (screen.getByLabelText('Powtórzenia') as HTMLInputElement).value
+    await userEvent.click(button(t('library.howTo')))
+    expect(within(screen.getByRole('dialog')).getByText('Hinge at the hips.')).toBeInTheDocument()
+    await userEvent.click(button(t('sheet.close')))
+    expect(screen.queryByText('Hinge at the hips.')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Powtórzenia')).toHaveValue(Number(typed))
+    // Dipy has no instructions.
+    await userEvent.click(button(t('workout.skip')))
+    expect(screen.queryByRole('button', { name: t('library.howTo') })).not.toBeInTheDocument()
   })
 
   it('starts a new round with nothing done, also when the round before was today', async () => {
     // Today's result is the round before's: the server says nothing is done in this round yet.
-    start([exercise('e1', 'RDL', { results: [todays(2)], done: null })])
+    start([exercise('e1', 'RDL', { target: '8–12', results: [todays(2)], done: null })])
     expect(screen.getByLabelText('Powtórzenia')).toHaveValue(9)
     expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(82.5)
     await userEvent.click(button('Zapisz serię 1'))
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('results:create', {
       exerciseId: 'e1',
       date: today(),
-      sets: [{ amount: 9, kg: 82.5 }],
+      sets: [{ amount: 9, kg: 82.5, rir: null }],
     })
   })
 
-  it('adds the next sets to the same result, starting from the same set the round before', async () => {
-    start([exercise('e1', 'RDL', { results: [LAST_TIME, todays(1)] })])
-    expect(screen.getByLabelText('Powtórzenia')).toHaveValue(7)
-    expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(75)
-    // Marked on the rulers too, to go by.
-    expect(screen.getByRole('slider', { name: 'Ciężar, kg: miarka' })).toHaveAttribute('aria-valuetext', '75, ostatnio: 75')
+  it('adds the next sets to the same result, starting from the set just done', async () => {
+    start([exercise('e1', 'RDL', { weight: '60–70', results: [LAST_TIME, todays(1)] })])
+    expect(screen.getByLabelText('Powtórzenia')).toHaveValue(9)
+    expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(82.5)
+    // What was done the round before is on a line of its own, and marked on the rulers, to go by.
+    expect(card().closest('article')).toHaveTextContent('Ostatnio: 8 × 80 kg, 7 × 75 kg')
+    expect(screen.getByRole('slider', { name: 'Ciężar, kg: miarka' })).toHaveAttribute('aria-valuetext', '82.5, ostatnio: 75')
     await userEvent.click(button('Zapisz serię 2'))
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('results:update', {
       id: 'r2',
       date: today(),
-      sets: [{ amount: 9, kg: 82.5 }, { amount: 7, kg: 75 }],
+      sets: [{ amount: 9, kg: 82.5, rir: null }, { amount: 9, kg: 82.5, rir: null }],
     })
   })
 
-  it('starts at the coach’s lowest aim without a round before, and the weight just used after a set', async () => {
-    start([exercise('e1', 'RDL', { target: '8–12', results: [todays(1)] })])
-    expect(screen.getByLabelText('Powtórzenia')).toHaveValue(8)
-    expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(82.5)
-    expect(screen.getByRole('slider', { name: 'Powtórzenia: miarka' })).toHaveAttribute('aria-valuetext', '8')
+  it.each([
+    ['the last set, within both ranges', { target: '6–8', weight: '70–80' }, 7, 75],
+    ['the coach’s minimum when it is above the last set', { target: '8–12', weight: '80–90' }, 8, 80],
+    ['the coach’s maximum when the last set is above the range', { target: '4–6', weight: '60–70' }, 6, 70],
+    ['the coach’s own values when they are not a range', { target: '10', weight: '80' }, 10, 80],
+    ['the coach’s minimum when some sets were left out', { sets: 3, target: '6–8', weight: '70–80' }, 6, 70],
+    ['the last time, however short, without the coach’s numbers', { sets: 3, target: '' }, 7, 75],
+  ])('starts the first set from %s', (_, fields, amount, kg) => {
+    start([exercise('e1', 'RDL', { results: [LAST_TIME], ...fields })])
+    expect(screen.getByLabelText('Powtórzenia')).toHaveValue(amount)
+    expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(kg)
+  })
+
+  it('warns about a number outside what the coach suggested, on the ruler and on a saved set', async () => {
+    const outside = t('workout.outside')
+    const set = { id: 'r2', date: today(), sets: [{ amount: 7, kg: 72.5 }] }
+    start([exercise('e1', 'RDL', { target: '6–8', weight: '60–70', results: [set] })])
+    expect(screen.getByLabelText('Powtórzenia')).not.toHaveAccessibleDescription()
+    expect(screen.getByLabelText('Ciężar, kg')).toHaveAccessibleDescription(outside)
+    expect(button(`Popraw serię 1: 7 × 72,5 kg, ${outside}`)).toBeInTheDocument()
+    await ruler('Ciężar, kg', '{ArrowLeft}'.repeat(5))
+    expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(70)
+    expect(screen.getByLabelText('Ciężar, kg')).not.toHaveAccessibleDescription()
+    await ruler('Powtórzenia', '{ArrowRight}{ArrowRight}')
+    expect(screen.getByLabelText('Powtórzenia')).toHaveAccessibleDescription(outside)
+    // An empty field has nothing to warn about, and a warning doesn't stop saving.
+    await userEvent.clear(screen.getByLabelText('Powtórzenia'))
+    expect(screen.getByLabelText('Powtórzenia')).not.toHaveAccessibleDescription()
+    await userEvent.type(screen.getByLabelText('Powtórzenia'), '12')
+    expect(button('Zapisz serię 2')).toBeEnabled()
   })
 
   it('starts at the coach’s lowest weight without a round before, and shows it', async () => {
     start([exercise('e1', 'RDL', { target: '6–8', weight: '60–70' })])
     expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(60)
-    expect(screen.getByText(/2 × 6–8 · 60–70 kg/)).toBeInTheDocument()
+    expect(card().closest('article')).toHaveTextContent('Serie i powtórzenia: 2 × 6–8Ciężar: 60–70 kg')
+    expect(card().closest('article')).not.toHaveTextContent('Ostatnio:')
   })
 
   it('saves a set only with both numbers, 0 kg as no weight, and says when saving fails', async () => {
@@ -198,7 +270,7 @@ describe('a training, card by card', () => {
     expect(button('Zapisz serię 1')).toBeEnabled()
     expect(screen.getByText(t('workout.noWeight'))).toBeInTheDocument()
     await userEvent.click(button('Zapisz serię 1'))
-    expect(backend.mutate).toHaveBeenCalledWith('results:create', expect.objectContaining({ sets: [{ amount: 45, kg: null }] }))
+    expect(backend.mutate).toHaveBeenCalledWith('results:create', expect.objectContaining({ sets: [{ amount: 45, kg: null, rir: null }] }))
     expect(await screen.findByRole('alert')).toHaveTextContent(t('client.failed'))
     expect(screen.getByLabelText('Sekundy')).toHaveValue(45)
     // Skipping needs neither number.
@@ -220,7 +292,7 @@ describe('a training, card by card', () => {
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('results:update', {
       id: 'r2',
       date: today(),
-      sets: [{ amount: 8, kg: 82.5 }, { amount: 9, kg: 82.5 }],
+      sets: [{ amount: 8, kg: 82.5, rir: null }, { amount: 9, kg: 82.5, rir: null }],
     })
     // Back to the next set, which can also be gone back to by hand.
     expect(button('Zapisz serię 3')).toBeInTheDocument()
@@ -234,6 +306,96 @@ describe('a training, card by card', () => {
     await userEvent.click(screen.getAllByRole('button', { name: /^Popraw serię 2:/ })[0]!)
     expect(screen.getByLabelText('Powtórzenia')).toHaveValue(9)
     expect(button('Popraw serię 2')).toBeInTheDocument()
+  })
+
+  describe('asks how hard a set was', () => {
+    const inScale = (effortScale: 'rir' | 'rpe') => (backend.queries['users:me'] = { effortScale })
+    const ratings = (name: string) => within(screen.getByRole('group', { name }))
+    const RIR = 'Zapas powtórzeń (RIR)'
+    const RPE = 'Wysiłek (RPE)'
+    const TARGET = { rir: { min: 1, max: 2 } }
+    const rated = (...rirs: (number | undefined)[]) => ({
+      id: 'r2', date: today(), sets: rirs.map((rir) => ({ amount: 8, kg: 60, ...(rir !== undefined && { rir }) })),
+    })
+    const savedSets = () => (backend.mutate.mock.lastCall![1] as { sets: unknown[] }).sets
+
+    it('in reps left, with nothing chosen before, and saves it with the set', async () => {
+      start([exercise('e1', 'RDL', { ...TARGET, sets: 3, results: [rated(3)] })])
+      expect(ratings(RIR).getAllByRole('button').map((each) => each.textContent)).toEqual(['0', '1', '2', '3', '4', '5+'])
+      expect(ratings(RIR).queryByRole('button', { pressed: true })).not.toBeInTheDocument()
+      expect(screen.getByText('trener: 1–2')).toBeInTheDocument()
+      expect(button('Popraw serię 1: 8 × 60 kg, RIR 3')).toHaveTextContent('8 × 60 kgRIR 3')
+      await userEvent.click(ratings(RIR).getByRole('button', { name: '5+' }))
+      await userEvent.click(button('Zapisz serię 2'))
+      expect(savedSets()).toEqual([{ amount: 8, kg: 60, rir: 3 }, { amount: 8, kg: 60, rir: 5 }])
+    })
+
+    it('without having to answer, also after taking the answer back', async () => {
+      start([exercise('e1', 'RDL', { results: [rated(3)] })])
+      expect(screen.queryByText(/^trener:/)).not.toBeInTheDocument()
+      const two = ratings(RIR).getByRole('button', { name: '2' })
+      await userEvent.click(two)
+      expect(two).toHaveAttribute('aria-pressed', 'true')
+      await userEvent.click(two)
+      expect(two).toHaveAttribute('aria-pressed', 'false')
+      await userEvent.click(button('Zapisz serię 2'))
+      expect(savedSets()).toEqual([{ amount: 8, kg: 60, rir: 3 }, { amount: 8, kg: 60, rir: null }])
+    })
+
+    it('in RPE when the coach chose it, kept as reps left', async () => {
+      inScale('rpe')
+      start([exercise('e1', 'RDL', { ...TARGET, sets: 3, results: [rated(3, 5)] })])
+      expect(ratings(RPE).getAllByRole('button').map((each) => each.textContent)).toEqual(['6', '7', '8', '8,5', '9', '9,5', '10'])
+      expect(screen.getByText('trener: 8–9')).toBeInTheDocument()
+      expect(button('Popraw serię 1: 8 × 60 kg, RPE 7')).toBeInTheDocument()
+      expect(button('Popraw serię 2: 8 × 60 kg, RPE ≤5')).toBeInTheDocument()
+      await userEvent.click(ratings(RPE).getByRole('button', { name: '8,5' }))
+      await userEvent.click(button('Zapisz serię 3'))
+      expect(savedSets().at(-1)).toEqual({ amount: 8, kg: 60, rir: 1.5 })
+    })
+
+    it('and corrects it later, keeping one the scale has no button for', async () => {
+      start([exercise('e1', 'RDL', { results: [rated(1.5, 2)] })])
+      await userEvent.click(button(t('workout.previous')))
+      await userEvent.click(button(/^Popraw serię 1:/))
+      expect(ratings(RIR).queryByRole('button', { pressed: true })).not.toBeInTheDocument()
+      expect(screen.getByText('teraz 1,5')).toBeInTheDocument()
+      await userEvent.click(button('Popraw serię 1'))
+      expect(savedSets()).toEqual(rated(1.5, 2).sets)
+      await userEvent.click(button(/^Popraw serię 2:/))
+      expect(ratings(RIR).getByRole('button', { pressed: true })).toHaveTextContent('2')
+      await userEvent.click(ratings(RIR).getByRole('button', { name: '0' }))
+      await userEvent.click(button('Popraw serię 2'))
+      expect(savedSets()).toEqual(rated(1.5, 0).sets)
+    })
+
+    it('but not in reps left when the exercise counts time, where an earlier answer stays', async () => {
+      const plank = exercise('e1', 'Plank', { ...TARGET, measure: 'seconds', results: [rated(3)] })
+      const { unmount } = start([plank])
+      expect(screen.queryByRole('group', { name: RIR })).not.toBeInTheDocument()
+      expect(screen.queryByText(/^trener:/)).not.toBeInTheDocument()
+      await userEvent.click(button('Popraw serię 1: 8 × 60 kg, RIR 3'.replace('8 × 60', '8 s × 60')))
+      await userEvent.click(button('Popraw serię 1'))
+      expect(savedSets()).toEqual(rated(3).sets)
+      unmount()
+      inScale('rpe')
+      start([plank])
+      expect(ratings(RPE).getAllByRole('button')).toHaveLength(7)
+      expect(screen.getByText('trener: 8–9')).toBeInTheDocument()
+    })
+
+    it('in the new scale at once when the coach changes it halfway, keeping what was entered', async () => {
+      const exercises = [exercise('e1', 'RDL', { ...TARGET, results: [rated(3)] })]
+      const { rerender } = start(exercises)
+      await ruler('Powtórzenia', '{ArrowRight}')
+      await userEvent.click(ratings(RIR).getByRole('button', { name: '2' }))
+      inScale('rpe')
+      rerender(<Workout id="t1" clientId={ME} />)
+      expect(ratings(RPE).getByRole('button', { pressed: true })).toHaveTextContent('8')
+      expect(screen.getByLabelText('Powtórzenia')).toHaveValue(9)
+      await userEvent.click(button('Zapisz serię 2'))
+      expect(savedSets()).toEqual([...rated(3).sets, { amount: 9, kg: 60, rir: 2 }])
+    })
   })
 
   it('shows how many exercises are done as a bar, not a card count', () => {
@@ -286,8 +448,19 @@ describe('a training, card by card', () => {
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('results:update', {
       id: 'r1',
       date: '2026-01-05',
-      sets: [{ amount: 8, kg: 80 }, { amount: 7, kg: 80 }],
+      sets: [{ amount: 8, kg: 80, rir: null }, { amount: 7, kg: 80, rir: null }],
     })
+  })
+
+  it('leaves whoever went elsewhere while it was being completed where they are', async () => {
+    let answer = () => {}
+    backend.mutate.mockReturnValueOnce(new Promise<null>((resolve) => (answer = () => resolve(null))))
+    const { unmount } = start([exercise('e1', 'RDL', { sets: 1, results: [todays(1)] })])
+    await userEvent.click(button(t('workout.complete')))
+    unmount()
+    window.history.replaceState(null, '', '/goals')
+    await act(async () => answer())
+    expect(window.location.pathname).toBe('/goals')
   })
 
   it('says that a training is completed, and stays when completing it fails', async () => {

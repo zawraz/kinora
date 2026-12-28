@@ -10,6 +10,15 @@ export function dismissedReview(storage: Storage | undefined = globalThis.localS
   }
 }
 
+/** Forgets it, once the client's account is deleted. */
+export function forgetDismissedReview(storage: Storage | undefined = globalThis.localStorage): void {
+  try {
+    storage?.removeItem(KEY)
+  } catch {
+    // Without storage there is nothing to forget.
+  }
+}
+
 /** Remembers that the client closed this review, so that only a newer one shows. */
 export function dismissReview(id: string, storage: Storage | undefined = globalThis.localStorage): void {
   try {

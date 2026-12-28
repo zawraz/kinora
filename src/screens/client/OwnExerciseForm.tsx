@@ -22,11 +22,13 @@ import { Remove } from '../../components/Remove'
 import { SaveButtons } from '../../components/SaveButtons'
 import { FILTER_NAMES, FILTERS, type LibraryExercise } from '../../lib/library'
 import { useSaving } from '../../lib/useSaving'
+import { useWhileHere } from '../../lib/useWhileHere'
 import { useTraitNames } from './useTraitNames'
 import { INPUT } from '../../components/classes'
 import { useSheetTop } from '../../lib/useSheetTop'
 
 type Props = {
+  /** Not once the form is gone, such as after "Cancel" while it was saving. */
   onSaved: (exercise: LibraryExercise) => void
   onCancel: () => void
   onRemoved: () => void
@@ -76,12 +78,14 @@ function Form({
   const update = useMutation(api.ownExercises.update)
   const remove = useMutation(api.ownExercises.remove)
 
+  const goOn = useWhileHere(onSaved)
+  const leave = useWhileHere(onRemoved)
   const { save, state } = useSaving(async () => {
     // The form can't be sent before every trait is chosen.
     const fields = { ...traits, name, primary, secondary, instructions, images, videos } as OwnFields
     if (own) await update({ id: own.id, fields })
     const id = own ? own.id : await create({ fields })
-    onSaved({ ...fields, name: name.trim(), id, isOwn: true })
+    goOn({ ...fields, name: name.trim(), id, isOwn: true })
   })
 
   const toggle = (part: BodyPart) => {
@@ -102,114 +106,117 @@ function Form({
           void save()
         }}
       >
-        <Field
-          label={t('client.exerciseName')}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          required
-          pattern=".*\S.*"
-          maxLength={MAX_NAME}
-          autoFocus={!own}
-        />
-        <fieldset className="min-w-0">
-          <legend className="pb-3 font-semibold md:text-xl">{t('own.muscles')}</legend>
-          <div className="flex flex-col items-center gap-6 md:flex-row">
-            <BodyMap
-              fillOf={(part) =>
-                primary.includes(part) ? 'fill-action' : secondary.includes(part) ? 'fill-map-1' : 'fill-white'
-              }
-              onToggle={toggle}
-              className="h-64 md:h-80"
-            />
-            <div className="flex min-w-0 flex-1 flex-col gap-4">
-              <div role="group" aria-label={t('own.muscles')} className="flex flex-wrap gap-1 self-start rounded-2xl bg-quiet p-1">
-                {ROLES.map((each) => (
-                  <button
-                    key={each}
-                    type="button"
-                    aria-pressed={role === each}
-                    onClick={() => setRole(each)}
-                    className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-3 sm:px-4 font-semibold focus-visible:outline-3 focus-visible:outline-action aria-pressed:bg-ink aria-pressed:text-white md:text-lg"
-                  >
-                    <span
-                      aria-hidden
-                      className={`size-3.5 rounded-full ring-2 ring-white ${each === 'primary' ? 'bg-action' : 'bg-map-1'}`}
-                    />
-                    {t(`own.${each}`)}
-                  </button>
-                ))}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {BODY_PARTS.map((part) => {
-                  const chosen = ROLES.find((each) => (each === 'primary' ? primary : secondary).includes(part))
-                  return (
+        {/* What would be changed while it is being saved would be lost once it is. */}
+        <div inert={state === 'saving'} className="flex min-w-0 flex-col gap-6 md:gap-8">
+          <Field
+            label={t('client.exerciseName')}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            required
+            pattern=".*\S.*"
+            maxLength={MAX_NAME}
+            autoFocus={!own}
+          />
+          <fieldset className="min-w-0">
+            <legend className="pb-3 font-semibold md:text-xl">{t('own.muscles')}</legend>
+            <div className="flex flex-col items-center gap-6 md:flex-row">
+              <BodyMap
+                fillOf={(part) =>
+                  primary.includes(part) ? 'fill-action' : secondary.includes(part) ? 'fill-map-1' : 'fill-white'
+                }
+                onToggle={toggle}
+                className="h-64 md:h-80"
+              />
+              <div className="flex min-w-0 flex-1 flex-col gap-4">
+                <div role="group" aria-label={t('own.muscles')} className="flex flex-wrap gap-1 self-start rounded-2xl bg-quiet p-1">
+                  {ROLES.map((each) => (
                     <button
-                      key={part}
+                      key={each}
                       type="button"
-                      aria-pressed={!!chosen}
-                      aria-label={
-                        chosen ? `${t(`bodyParts.${part}`)}, ${t(`own.${chosen}`).toLowerCase()}` : undefined
-                      }
-                      onClick={() => toggle(part)}
-                      className={`min-h-11 cursor-pointer rounded-xl px-4 font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action ${chosen === 'primary' ? 'bg-action text-white' : chosen ? 'bg-map-1' : 'bg-quiet'}`}
+                      aria-pressed={role === each}
+                      onClick={() => setRole(each)}
+                      className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-3 sm:px-4 font-semibold focus-visible:outline-3 focus-visible:outline-action aria-pressed:bg-ink aria-pressed:text-white md:text-lg"
                     >
-                      {t(`bodyParts.${part}`)}
+                      <span
+                        aria-hidden
+                        className={`size-3.5 rounded-full ring-2 ring-white ${each === 'primary' ? 'bg-action' : 'bg-map-1'}`}
+                      />
+                      {t(`own.${each}`)}
                     </button>
-                  )
-                })}
+                  ))}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {BODY_PARTS.map((part) => {
+                    const chosen = ROLES.find((each) => (each === 'primary' ? primary : secondary).includes(part))
+                    return (
+                      <button
+                        key={part}
+                        type="button"
+                        aria-pressed={!!chosen}
+                        aria-label={
+                          chosen ? `${t(`bodyParts.${part}`)}, ${t(`own.${chosen}`).toLowerCase()}` : undefined
+                        }
+                        onClick={() => toggle(part)}
+                        className={`min-h-11 cursor-pointer rounded-xl px-4 font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action ${chosen === 'primary' ? 'bg-action text-white' : chosen ? 'bg-map-1' : 'bg-quiet'}`}
+                      >
+                        {t(`bodyParts.${part}`)}
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
             </div>
-          </div>
-        </fieldset>
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
-          {TRAITS.map((trait) => (
-            <label key={trait} className="flex min-w-0 flex-col gap-1 font-semibold">
-              {t(`library.filterNames.${trait}`)}
-              <select
-                required
-                value={traits[trait] ?? ''}
-                onChange={(event) => setTraits({ ...traits, [trait]: event.target.value })}
-                className={`${INPUT} cursor-pointer font-normal`}
-              >
-                <option value="" disabled>
-                  {t('own.choose')}
-                </option>
-                {FILTERS[trait].map((value) => (
-                  <option key={value} value={value}>
-                    {nameOf(trait, value)}
+          </fieldset>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
+            {TRAITS.map((trait) => (
+              <label key={trait} className="flex min-w-0 flex-col gap-1 font-semibold">
+                {t(`library.filterNames.${trait}`)}
+                <select
+                  required
+                  value={traits[trait] ?? ''}
+                  onChange={(event) => setTraits({ ...traits, [trait]: event.target.value })}
+                  className={`${INPUT} cursor-pointer font-normal`}
+                >
+                  <option value="" disabled>
+                    {t('own.choose')}
                   </option>
-                ))}
-              </select>
-            </label>
-          ))}
+                  {FILTERS[trait].map((value) => (
+                    <option key={value} value={value}>
+                      {nameOf(trait, value)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+          </div>
+          <List
+            kind="Step"
+            label={t('own.steps')}
+            items={instructions}
+            onChange={setInstructions}
+            max={MAX_STEPS}
+            maxLength={MAX_STEP}
+          />
+          <List
+            kind="Image"
+            label={t('own.images')}
+            items={images}
+            onChange={setImages}
+            max={MAX_IMAGES}
+            maxLength={MAX_LINK}
+            problemWith={(link) => (isPictureLink(link) ? '' : t('own.imageHint'))}
+            preview={(link) => <Preview key={link} link={link} />}
+          />
+          <List
+            kind="Video"
+            label={t('own.videos')}
+            items={videos}
+            onChange={setVideos}
+            max={MAX_VIDEOS}
+            maxLength={MAX_LINK}
+            problemWith={(link) => (videoOf(link) ? '' : t('own.videoHint'))}
+          />
         </div>
-        <List
-          kind="Step"
-          label={t('own.steps')}
-          items={instructions}
-          onChange={setInstructions}
-          max={MAX_STEPS}
-          maxLength={MAX_STEP}
-        />
-        <List
-          kind="Image"
-          label={t('own.images')}
-          items={images}
-          onChange={setImages}
-          max={MAX_IMAGES}
-          maxLength={MAX_LINK}
-          problemWith={(link) => (isPictureLink(link) ? '' : t('own.imageHint'))}
-          preview={(link) => <Preview key={link} link={link} />}
-        />
-        <List
-          kind="Video"
-          label={t('own.videos')}
-          items={videos}
-          onChange={setVideos}
-          max={MAX_VIDEOS}
-          maxLength={MAX_LINK}
-          problemWith={(link) => (videoOf(link) ? '' : t('own.videoHint'))}
-        />
         <SaveButtons state={state} onCancel={onCancel} />
       </form>
       {own && (
@@ -218,7 +225,7 @@ function Form({
           warning={t('own.removeWarning')}
           onRemove={async () => {
             await remove({ id: own.id })
-            onRemoved()
+            leave()
           }}
         />
       )}

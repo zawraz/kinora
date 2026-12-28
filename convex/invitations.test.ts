@@ -110,7 +110,7 @@ describe('invitations', () => {
   it('stops at the number of clients the billing plan includes', async () => {
     const t = setupTest()
     const coach = await setupCoach(t)
-    vi.spyOn(BILLING_PLANS.free, 'limits', 'get').mockReturnValue({ activeClients: 1 })
+    vi.spyOn(BILLING_PLANS.free, 'limits', 'get').mockReturnValue({ activeClients: 1, recordingsPerClient: 5 })
     const [marek, ania] = [await signInAs(t), await signInAs(t)]
     await marek.as.mutation(api.invitations.accept, { code: coach.code })
     expect(await ania.as.query(api.invitations.open, { code: coach.code })).toMatchObject({ status: 'coachIsFull' })

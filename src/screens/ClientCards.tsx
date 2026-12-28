@@ -12,15 +12,35 @@ import { arrayMove, rectSortingStrategy, SortableContext, sortableKeyboardCoordi
 import { CSS } from '@dnd-kit/utilities'
 import { useMutation } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
-import { CircleAlert, ClipboardCheck, GripVertical, MessageCircle, Settings, type LucideIcon } from 'lucide-react'
+import {
+  CircleAlert,
+  CircleCheck,
+  CircleSlash,
+  ClipboardCheck,
+  GripVertical,
+  MessageCircle,
+  Settings,
+  Video,
+  type LucideIcon,
+} from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
+import { MAX_CARD_REMARKS } from '../../convex/model/comments'
+import { MAX_CARD_RECORDINGS } from '../../convex/model/recordings'
 import { Alert } from '../components/Alert'
+import { BadgeLine, TipBadge } from '../components/Badge'
 import { Button } from '../components/Button'
+import { ChangeBadge } from '../components/ChangeBadge'
 import { Choice } from '../components/Choice'
+import { currentLanguage } from '../i18n'
+import { formatWeek } from '../lib/dates'
 import { upAndDownInOneColumn } from '../lib/dragging'
-import { clientPath, goTo, reviewPath } from '../lib/path'
+import { clientPath, goTo, recordingsPath, type ClientPageName } from '../lib/path'
+import { remarkCount } from '../lib/remarks'
+import { answerText } from '../lib/report'
+import { REPORT_ICONS } from '../lib/reportIcons'
+import { useOpenTip } from '../lib/useOpenTip'
 import { useSaving } from '../lib/useSaving'
 import { ClientSettings } from './ClientSettings'
 
@@ -43,19 +63,7 @@ export function ClientCards({ clients, span, last }: { clients: ClientSummary[];
   const serverOrder = clients.map(({ id }) => id).join()
   useEffect(() => setMoved(null), [serverOrder])
   const ids = moved ?? clients.map(({ id }) => id)
-  // One badge's tooltip at a time, closed by a click anywhere else or by escape.
-  const [tip, setTip] = useState<string | null>(null)
-  useEffect(() => {
-    if (tip === null) return
-    const close = () => setTip(null)
-    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && close()
-    document.addEventListener('click', close)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('click', close)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [tip])
+  const tips = useOpenTip()
   const shown = ids.flatMap((id) => clients.find((client) => client.id === id) ?? [])
 
   const sensors = useSensors(
@@ -93,7 +101,7 @@ export function ClientCards({ clients, span, last }: { clients: ClientSummary[];
         <SortableContext items={ids} strategy={rectSortingStrategy}>
           <ul className="grid gap-3 md:grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] md:gap-4">
             {shown.map((client) => (
-              <ClientCard key={client.id} client={client} span={span} canMove={clients.length > 1} tip={tip} onTip={setTip} />
+              <ClientCard key={client.id} client={client} span={span} canMove={clients.length > 1} tips={tips} />
             ))}
             <li>{last}</li>
           </ul>
@@ -109,31 +117,33 @@ const FOCUS = 'focus-visible:outline-3 focus-visible:outline-offset-3 focus-visi
 export type Span = 'cycle' | 'week'
 
 /** What a client's card can point out, most important first. Only the first one gets a button. */
-const KINDS = ['plan', 'noPlan', 'week', 'review', 'comments'] as const
+const KINDS = ['remark', 'plan', 'noPlan', 'week', 'review', 'recording', 'remarks'] as const
 type Kind = (typeof KINDS)[number]
 
-type Badge = { kind: Kind; icon: LucideIcon; label: string; tip: string; count?: number; isUrgent: boolean }
+type CardBadge = { kind: Kind; icon: LucideIcon; label: string; tip: string; count?: number | string; isUrgent: boolean }
+
+/** A part of a card that needs the coach's attention: the card itself stays white. */
+const ATTENTION = 'border-2 border-ink bg-signal px-3 py-2.5'
 
 /**
- * How a client is doing. The card turns yellow when there is nothing to train until the coach gives
- * them a plan or fills the week, which is more urgent than a review. A click anywhere on it opens the
- * client, apart from its badges, its grip and its button.
+ * How a client is doing. A new remark comes first, with its words in yellow. Where there is nothing
+ * to train until the coach gives them a plan or fills the week, which is more urgent than a review,
+ * the part that says so is yellow. A click anywhere on the card opens the client, apart from its
+ * badges, its grip and its button.
  */
 function ClientCard({
   client,
   span,
   canMove,
-  tip,
-  onTip,
+  tips,
 }: {
   client: ClientSummary
   span: Span
   canMove: boolean
-  tip: string | null
-  onTip: (tip: string | null) => void
+  tips: ReturnType<typeof useOpenTip>
 }) {
   const { t } = useTranslation()
-  const { id, step, steps, completed, completedThisWeek, skipped, all, toReview, newComments, hasPlan } = client
+  const { id, step, steps, completed, completedThisWeek, skipped, all, toReview, remarks, recordings, hasPlan } = client
   const { isStepEmpty, isPeriodized, mesocycle } = client
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id })
   const name = client.name ?? t('home.noName')
@@ -141,15 +151,23 @@ function ClientCard({
   const isOver = hasPlan && step === null
   const open = () => goTo(clientPath(id))
 
+  const newCount = remarkCount(remarks.new, undefined, MAX_CARD_REMARKS)
+  const currentCount = remarkCount(remarks.current, undefined, MAX_CARD_REMARKS)
+  const recordingCount = remarkCount(recordings.new, undefined, MAX_CARD_RECORDINGS)
+
   const shown: Record<Kind, boolean> = {
+    remark: remarks.new > 0,
     plan: isOver,
     noPlan: !hasPlan,
     week: isStepEmpty,
     review: toReview > 0,
-    comments: newComments > 0,
+    recording: recordings.new > 0,
+    remarks: remarks.current > 0,
   }
-  const badges = KINDS.filter((kind) => shown[kind]).map((kind): Badge => {
+  const badges = KINDS.filter((kind) => shown[kind]).map((kind): CardBadge => {
     switch (kind) {
+      case 'remark':
+        return { kind, icon: MessageCircle, label: t('remarks.newCount', { number: newCount }), tip: t('home.newRemarksTip'), count: newCount, isUrgent: true }
       case 'plan':
         return { kind, icon: CircleAlert, label: t('home.needsPlan'), tip: t('home.needsPlanTip'), isUrgent: true }
       case 'noPlan':
@@ -158,20 +176,23 @@ function ClientCard({
         return { kind, icon: CircleAlert, label: t('home.emptyWeek'), tip: t('home.emptyWeekTip'), isUrgent: true }
       case 'review':
         return { kind, icon: ClipboardCheck, label: t('home.toReview', { number: toReview }), tip: t('home.toReviewTip'), count: toReview, isUrgent: false }
-      case 'comments':
-        return { kind, icon: MessageCircle, label: t('home.newComments', { number: newComments }), tip: t('home.newCommentsTip'), count: newComments, isUrgent: false }
+      case 'recording':
+        return { kind, icon: Video, label: t('home.newRecordings', { number: recordingCount }), tip: t('home.newRecordingsTip'), count: recordingCount, isUrgent: false }
+      case 'remarks':
+        return { kind, icon: MessageCircle, label: t('remarks.currentCount', { number: currentCount }), tip: t('home.currentRemarksTip'), count: currentCount, isUrgent: false }
     }
   })
   const top = badges[0]?.kind
   const isUrgent = badges[0]?.isUrgent ?? false
-  const action = top && ACTIONS[top]
-  const hasTip = badges.some(({ kind }) => tip === `${id}:${kind}`)
+  // Current remarks only wait to be settled: they never take the button.
+  const action = top && top !== 'remarks' ? ACTIONS[top] : null
+  const hasTip = badges.some(({ kind }) => tips.open === `${id}:${kind}`)
 
   return (
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={`relative flex min-w-0 flex-col gap-3 slab p-4 hover:z-10 focus-within:z-10 md:p-5 md:hover:-translate-[3px] md:hover:shadow-[9px_9px_0_var(--color-ink)] ${isUrgent ? 'bg-card-warmup' : 'bg-card-a'} ${isDragging ? 'z-10 shadow-xl' : ''} ${hasTip ? 'z-10' : ''}`}
+      className={`relative flex min-w-0 flex-col gap-3 slab p-4 hover:z-10 focus-within:z-10 md:p-5 bg-card-a md:hover:-translate-[3px] md:hover:shadow-[9px_9px_0_var(--color-ink)] ${isDragging ? 'z-10 shadow-xl' : ''} ${hasTip ? 'z-10' : ''}`}
     >
       <div className="flex items-center gap-2">
         <button
@@ -190,14 +211,6 @@ function ClientCard({
           <Settings aria-hidden className="size-5" />
         </button>
         <span className="flex-1" />
-        {badges.length > 0 && (
-          <ul className="relative z-10 flex flex-none gap-1.5">
-            {badges.map((badge) => {
-              const key = `${id}:${badge.kind}`
-              return <BadgeItem key={key} id={key} badge={badge} isOpen={tip === key} onToggle={() => onTip(tip === key ? null : key)} />
-            })}
-          </ul>
-        )}
         {canMove && (
           <button
             ref={setActivatorNodeRef}
@@ -211,38 +224,78 @@ function ClientCard({
           </button>
         )}
       </div>
+      {badges.length > 0 && (
+        <BadgeLine>
+          {badges.map(({ kind, icon, label, tip, count, isUrgent }) => {
+            const key = `${id}:${kind}`
+            return (
+              <TipBadge
+                key={key}
+                id={key}
+                icon={icon}
+                count={count}
+                label={label}
+                tip={tip}
+                isDark={isUrgent}
+                isOpen={tips.open === key}
+                onToggle={() => tips.toggle(key)}
+              />
+            )
+          })}
+        </BadgeLine>
+      )}
       {hasPlan ? (
-        <div className="flex flex-col gap-2 px-1">
+        <div className={`flex flex-col gap-2 ${isOver || isStepEmpty ? ATTENTION : 'px-1'}`}>
           <p className="flex flex-wrap justify-between gap-x-4 text-lg">
             <span className="font-semibold">
               {isOver ? t('cycle.over') : t(isPeriodized ? 'cycle.week' : 'cycle.round', { number: step, all: steps })}
               {mesocycle && `, ${mesocycle}`}
             </span>
-            <span>
-              {span === 'week'
-                ? t('home.doneThisWeek', { number: completedThisWeek })
-                : t('home.doneInCycle', { done: completed, all })}
+            <span className="flex items-center gap-3">
+              {span === 'week' ? (
+                <Figure icon={CircleCheck} says={t('home.doneThisWeek', { number: completedThisWeek })} shows={completedThisWeek} />
+              ) : (
+                <>
+                  <Figure icon={CircleCheck} says={t('home.doneInCycle', { done: completed, all })} shows={t('home.doneOfAll', { done: completed, all })} />
+                  {skipped > 0 && <Figure icon={CircleSlash} says={t('home.skipped', { number: skipped })} shows={skipped} />}
+                </>
+              )}
             </span>
           </p>
           {span === 'cycle' && (
             <div aria-hidden className="flex h-3.5 overflow-hidden border-2 border-ink bg-white">
               <span className="bg-action" style={{ width: `${(100 * completed) / all}%` }} />
-              <span className="bg-map-1" style={{ width: `${(100 * skipped) / all}%` }} />
+              <span className="bg-grid" style={{ width: `${(100 * skipped) / all}%` }} />
             </div>
           )}
-          {span === 'cycle' && skipped > 0 && <p>{t('home.skipped', { number: skipped })}</p>}
         </div>
       ) : (
-        <p className="px-1 text-lg">{t('home.noPlan')}</p>
+        <p className={`text-lg font-semibold ${ATTENTION}`}>{t('home.noPlan')}</p>
+      )}
+      <CardReport report={client.report} />
+      {remarks.newest !== null && (
+        // Three lines are cut off inside the box, so that no fourth one shows in its padding.
+        <div className={ATTENTION}>
+          <span className="sr-only">{t('home.newestRemark')}</span>
+          <p className="line-clamp-3 text-lg leading-snug font-semibold wrap-anywhere">
+            {t('report.quoted', { text: remarks.newest })}
+          </p>
+        </div>
       )}
       {action && (
         <Button
           look={isUrgent ? 'dark' : 'quiet'}
           className={`relative z-10 mt-auto min-h-12! py-2 ${isUrgent ? '' : 'bg-signal!'}`}
-          aria-label={t('home.actionOf', { action: t(action.label), name })}
-          onClick={() => goTo(action.path(id))}
+          aria-label={t('home.actionOf', { action: t(action.label, { count: remarks.new }), name })}
+          onClick={() =>
+            goTo(
+              top === 'recording' && recordings.newest
+                ? recordingsPath(id, recordings.newest.exerciseId, recordings.newest.step)
+                : clientPath(id, action.page),
+            )
+          }
         >
-          {t(action.label)}
+          {t(action.label, { count: remarks.new })}
         </Button>
       )}
       {isSetting && <ClientSettings clientId={id} name={client.name ?? ''} onClose={() => setIsSetting(false)} />}
@@ -252,46 +305,61 @@ function ClientCard({
 
 /** The button for a card's most important badge, and where it leads. */
 const ACTIONS = {
-  plan: { label: 'home.actions.plan', path: clientPath },
-  noPlan: { label: 'home.actions.plan', path: clientPath },
-  week: { label: 'home.actions.week', path: clientPath },
-  review: { label: 'home.actions.review', path: reviewPath },
-  comments: { label: 'home.actions.comments', path: clientPath },
-} as const satisfies Record<Kind, { label: string; path: (id: string) => string }>
+  remark: { label: 'home.actions.remarks', page: 'remarks' },
+  plan: { label: 'home.actions.plan', page: 'plan' },
+  noPlan: { label: 'home.actions.plan', page: 'plan' },
+  week: { label: 'home.actions.week', page: 'plan' },
+  review: { label: 'home.actions.review', page: 'review' },
+  // At the exercise the newest one is of.
+  recording: { label: 'home.actions.recording', page: 'plan' },
+} as const satisfies Record<Exclude<Kind, 'remarks'>, { label: string; page: ClientPageName }>
 
 /**
- * A small badge: an icon, with a count where there is one. A tap or a click shows what it means, and
- * so do hovering and keyboard focus where there is a pointer that hovers.
+ * Two answers from the client's newest weekly report, with the week it is about. One that got worse
+ * than in the week before is yellow. A click on their arrows goes through to the card.
  */
-function BadgeItem({ id, badge, isOpen, onToggle }: { id: string; badge: Badge; isOpen: boolean; onToggle: () => void }) {
-  const { icon: Icon, label, tip, count, isUrgent } = badge
-  const tipId = `tip-${id}`
+function CardReport({ report }: { report: ClientSummary['report'] }) {
+  const { t } = useTranslation()
+  const language = currentLanguage()
+  if (!report) return <p className="px-1">{t('home.noReport')}</p>
   return (
-    <li className="group/badge relative flex">
-      <button
-        type="button"
-        aria-label={label}
-        aria-describedby={tipId}
-        aria-expanded={isOpen}
-        onClick={(event) => {
-          event.stopPropagation()
-          onToggle()
-        }}
-        className={`relative flex h-6 min-w-6 cursor-pointer items-center justify-center gap-1 border-2 border-ink text-xs leading-none font-extrabold shadow-[2px_2px_0_var(--color-ink)] before:absolute before:-inset-2.5 before:content-[''] md:h-6.5 md:min-w-6.5 ${count === undefined ? '' : 'px-1.5'} ${isUrgent ? 'bg-ink text-white' : 'bg-white text-ink'} ${FOCUS}`}
-      >
-        <Icon aria-hidden strokeWidth={2.5} className="size-3.5 flex-none md:size-4" />
-        {count !== undefined && <span aria-hidden>{count}</span>}
-      </button>
-      <span
-        id={tipId}
-        role="tooltip"
-        className={`absolute top-full right-0 z-20 mt-2.5 w-58 bg-ink px-3 py-2.5 text-sm leading-snug text-white shadow-[4px_4px_0_var(--color-signal)] group-hover/badge:block group-has-[:focus-visible]/badge:block ${isOpen ? 'block' : 'hidden'}`}
-      >
-        <span aria-hidden className="absolute -top-1.5 right-2 size-3 rotate-45 bg-ink" />
-        <strong className="relative block font-extrabold">{label}</strong>
-        <span className="relative">{tip}</span>
-      </span>
-    </li>
+    <div className="flex flex-col gap-1.5">
+      <p className="px-1">{t('home.reportFor', { week: formatWeek(report.weekStart, language) })}</p>
+      {/* Side by side only where the card has room for both, so that no word has to break inside. */}
+      <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2">
+        {report.shown.map(({ name, change }) => {
+          const Icon = REPORT_ICONS[name]
+          return (
+            <div
+              key={name}
+              className={`flex min-w-0 flex-col gap-0.5 border-2 border-ink px-2.5 py-2 ${change === 'worse' ? 'bg-signal' : 'bg-quiet'}`}
+            >
+              <dt className="flex min-h-6.5 items-center gap-1.5 text-sm">
+                <Icon className="size-4.5 flex-none" />
+                <span className="min-w-0 flex-1 wrap-anywhere">{t(`report.shortNames.${name}`)}</span>
+                {change && (
+                  <span className="pointer-events-none flex">
+                    <ChangeBadge change={change} />
+                  </span>
+                )}
+              </dt>
+              <dd className="text-lg leading-tight font-bold wrap-anywhere">{answerText(name, report.answers, t, language)}</dd>
+            </div>
+          )
+        })}
+      </dl>
+    </div>
+  )
+}
+
+/** An icon with a figure beside it. A screen reader says `says`, which has the word for the icon. */
+function Figure({ icon: Icon, says, shows }: { icon: LucideIcon; says: string; shows: ReactNode }) {
+  return (
+    <span className="flex items-center gap-1.5 whitespace-nowrap">
+      <Icon aria-hidden className="size-5 flex-none" />
+      <span className="sr-only">{says}</span>
+      <span aria-hidden>{shows}</span>
+    </span>
   )
 }
 

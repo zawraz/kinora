@@ -2,15 +2,16 @@
 import { registerCore, sessionIdentity } from '@convex-dev/auth/test'
 import { registerGoogleOauth } from '@convex-dev/auth/components/google/test'
 import { convexTest } from 'convex-test'
+import type { TransactionLimits } from 'convex/server'
 import { components } from './_generated/api'
 import type { Role } from './model/roles'
 import schema from './schema'
 
 const modules = import.meta.glob('./**/*.ts')
 
-/** An empty backend with the sign-in components mounted. */
-export function setupTest() {
-  const t = convexTest(schema, modules)
+/** An empty backend with the sign-in components mounted. With `limits` a function that reads or writes more fails, as in Convex. */
+export function setupTest(limits: boolean | TransactionLimits = false) {
+  const t = convexTest({ schema, modules, transactionLimits: limits })
   registerCore(t)
   registerGoogleOauth(t)
   return t

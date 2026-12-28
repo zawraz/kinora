@@ -3,6 +3,7 @@ import type { Doc, Id } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
 import { vBodyPart } from './bodyParts'
 import { activeCoaching } from './coachings'
+import { isRir, isRirTarget, vRirTarget } from './effort'
 import type { Role } from './roles'
 import { currentUser } from './users'
 
@@ -16,8 +17,21 @@ export const vMeasure = v.union(v.literal('reps'), v.literal('seconds'))
 export type Measure = Infer<typeof vMeasure>
 
 /** One set as done. `kg` is null without a weight, and negative when a machine takes weight off. */
-export const vSet = v.object({ amount: v.number(), kg: v.union(v.number(), v.null()) })
+export const vSet = v.object({
+  amount: v.number(),
+  kg: v.union(v.number(), v.null()),
+  /** How hard it was, as reps left, whichever scale it was given in; missing when it wasn't rated. */
+  rir: v.optional(v.number()),
+})
 export type TrainingSet = Infer<typeof vSet>
+
+/**
+ * How effort is sent: null for none. An app still open in a version from before there was any sends
+ * nothing, which must not erase what is stored. Null itself is never stored.
+ */
+export const vSentSet = vSet.omit('rir').extend({ rir: v.optional(v.union(v.number(), v.null())) })
+export type SentSet = Infer<typeof vSentSet>
+const vSentTarget = { rir: v.optional(v.union(vRirTarget, v.null())) }
 
 /** What a coach writes about an exercise for one training. */
 export const vPlanFields = v.object({
@@ -30,6 +44,11 @@ export const vPlanFields = v.object({
    * assistance; missing or empty when they gave none.
    */
   weight: v.optional(v.string()),
+  /**
+   * How many reps to leave, whichever scale the coach uses; missing when they gave none. It stays
+   * while the exercise counts time, where reps left are not shown.
+   */
+  rir: v.optional(vRirTarget),
   note: v.string(),
 })
 export type PlanFields = Infer<typeof vPlanFields>
@@ -48,6 +67,9 @@ export type ExerciseFields = Infer<typeof vExerciseFields>
 export const vOwnInPlan = vPlanFields.extend({ ownId: v.id('ownExercises') })
 export const vAnyExercise = v.union(vExerciseFields, vOwnInPlan)
 export type AnyExercise = Infer<typeof vAnyExercise>
+/** The same as it is sent, where null is no target for the effort. */
+export const vSentExercise = v.union(vExerciseFields.omit('rir').extend(vSentTarget), vOwnInPlan.omit('rir').extend(vSentTarget))
+export type SentExercise = Infer<typeof vSentExercise>
 
 // They bound what one screen loads, too.
 export const MAX_TRAININGS = 10
@@ -56,7 +78,7 @@ export const MAX_PLAN_TRAININGS = 260
 export const MAX_EXERCISES = 20
 export const MAX_SETS = 10
 
-/** What can be done to a client's training, and who may: the client, or their current coach. */
+/** What can be done to a client's training, weekly report, goals, visits, points on the body map, body measurements, tests, test results and recordings, and who may: the client, or their current coach. */
 const MAY = {
   changePlan: ['coach'],
   reorder: ['coach', 'client'],
@@ -64,19 +86,28 @@ const MAY = {
   complete: ['client'],
   comment: ['client'],
   reply: ['coach'],
+  settle: ['coach', 'client'],
+  fillReport: ['client'],
+  changeGoals: ['coach'],
+  changeVisits: ['coach'],
+  changePoints: ['coach', 'client'],
+  changeMeasurements: ['coach', 'client'],
+  changeTests: ['coach'],
+  changeTestResults: ['coach', 'client'],
+  answerRecordings: ['coach'],
 } satisfies Record<string, readonly Role[]>
 export type TrainingAction = keyof typeof MAY
 
 export const may = (viewer: Role, action: TrainingAction) => (MAY[action] as readonly Role[]).includes(viewer)
 
+/** A client, and as whom the signed-in user sees them. */
+export type ClientAccess = { client: Doc<'users'>; viewer: Role }
+
 /**
  * The client whose training the signed-in user may see, and as whom they see it; null when they may
  * not. Only the client and their current coach may.
  */
-export async function trainingClient(
-  ctx: QueryCtx,
-  clientId: Id<'users'>,
-): Promise<{ client: Doc<'users'>; viewer: Role } | null> {
+export async function trainingClient(ctx: QueryCtx, clientId: Id<'users'>): Promise<ClientAccess | null> {
   const user = await currentUser(ctx)
   if (user?.role === 'client') return user._id === clientId ? { client: user, viewer: 'client' } : null
   if (user?.role !== 'coach') return null
@@ -84,6 +115,18 @@ export async function trainingClient(
   const client = coaching?.coachId === user._id ? await ctx.db.get('users', clientId) : null
   // The coach sees the name they gave the client, if any.
   return client && { client: { ...client, name: coaching?.name ?? client.name }, viewer: 'coach' }
+}
+
+/** The same for an id from a page's address, which may be no client's at all. */
+export async function clientOf(ctx: QueryCtx, id: string): Promise<ClientAccess | null> {
+  const clientId = ctx.db.normalizeId('users', id)
+  return clientId && (await trainingClient(ctx, clientId))
+}
+
+/** The same, for the client's current coach only. */
+export async function clientOfCoach(ctx: QueryCtx, id: string): Promise<ClientAccess | null> {
+  const access = await clientOf(ctx, id)
+  return access?.viewer === 'coach' ? access : null
 }
 
 /** Throws unless the signed-in user may do this to the client's training. */
@@ -129,18 +172,22 @@ export async function preparedProgram(ctx: QueryCtx, id: Id<'programs'>): Promis
   return program.clientId && !(await trainingClient(ctx, program.clientId)) ? null : program
 }
 
-/** The training, when it is still in use and the signed-in user may do this to it. */
+/** Whether the signed-in user may see the training: the client and their coach, or the coach preparing its plan. */
+export async function canSeeTraining(ctx: QueryCtx, { clientId, programId }: Doc<'trainings'>): Promise<boolean> {
+  return clientId === undefined ? !!programId && (await preparedProgram(ctx, programId)) !== null : (await trainingClient(ctx, clientId)) !== null
+}
+
+/** The training, when it is still in use and the signed-in user may do this to it. Someone else's is like none at all. */
 export async function requireTraining(
   ctx: QueryCtx,
   id: Id<'trainings'>,
   action: TrainingAction,
 ): Promise<Doc<'trainings'>> {
   const training = await ctx.db.get('trainings', id)
-  if (!training || training.endedAt !== undefined) throw new ConvexError({ code: 'TRAINING_NOT_FOUND' })
+  if (!training || training.endedAt !== undefined || !(await canSeeTraining(ctx, training))) throw new ConvexError({ code: 'TRAINING_NOT_FOUND' })
   if (training.clientId === undefined) {
     // Of a plan being prepared, where there is nothing to do but write it.
     if (action !== 'changePlan' && action !== 'reorder') throw new ConvexError({ code: 'NOT_ALLOWED' })
-    await requirePrepared(ctx, training.programId!)
     return training
   }
   await requireTrainingClient(ctx, training.clientId, action)
@@ -159,21 +206,22 @@ export async function requireClientTraining(
   return { ...training, clientId: clientId! }
 }
 
-/** The exercise, when it is still in use and the signed-in user may do this to it. */
+/** The exercise, when it is still in use and the signed-in user may do this to it. Someone else's is like none at all. */
 export async function requireExercise(
   ctx: QueryCtx,
   id: Id<'exercises'>,
   action: TrainingAction,
 ): Promise<Doc<'exercises'>> {
   const exercise = await ctx.db.get('exercises', id)
-  if (!exercise || exercise.endedAt !== undefined) throw new ConvexError({ code: 'EXERCISE_NOT_FOUND' })
+  const training = exercise && (await ctx.db.get('trainings', exercise.trainingId))
+  if (!exercise || exercise.endedAt !== undefined || !training || !(await canSeeTraining(ctx, training))) throw new ConvexError({ code: 'EXERCISE_NOT_FOUND' })
   await requireTraining(ctx, exercise.trainingId, action)
   return exercise
 }
 
-/** The colour the fewest of the client's trainings have, so that neighbours differ. */
-export function nextColor(trainings: Pick<Doc<'trainings'>, 'color'>[]): TrainingColor {
-  const uses = (color: TrainingColor) => trainings.filter((training) => training.color === color).length
+/** The colour the fewest of the client's trainings have, so that neighbours differ. Endurance trainings are all white and don't count. */
+export function nextColor(trainings: Pick<Doc<'trainings'>, 'color' | 'kind'>[]): TrainingColor {
+  const uses = (color: TrainingColor) => trainings.filter((training) => !training.kind && training.color === color).length
   return COLORS.reduce((best, color) => (uses(color) < uses(best) ? color : best))
 }
 
@@ -195,12 +243,14 @@ export function checkName(name: string): string {
 
 const isCount = (value: number, max: number) => Number.isInteger(value) && value >= 1 && value <= max
 
-export function checkExercise(fields: AnyExercise): AnyExercise {
+export function checkExercise({ rir, ...fields }: SentExercise): AnyExercise {
   if (!isCount(fields.sets, MAX_SETS)) throw new ConvexError({ code: 'INVALID_SETS' })
+  if (rir && !isRirTarget(rir)) throw new ConvexError({ code: 'INVALID_EFFORT' })
   const checked = {
     target: checkText(fields.target, MAX_TARGET),
     ...(fields.weight !== undefined && { weight: checkText(fields.weight, MAX_TARGET) }),
     note: checkText(fields.note, MAX_NOTE),
+    ...(rir && { rir }),
   }
   if ('ownId' in fields) return { ...fields, ...checked }
   return { ...fields, ...checked, name: checkName(fields.name), bodyParts: [...new Set(fields.bodyParts)] }
@@ -209,11 +259,22 @@ export function checkExercise(fields: AnyExercise): AnyExercise {
 export const MAX_AMOUNT = 3600
 export const MAX_KG = 1000
 
-export function checkSets(sets: TrainingSet[]): TrainingSet[] {
-  const isValid = ({ amount, kg }: TrainingSet) =>
-    isCount(amount, MAX_AMOUNT) && (kg === null || (Number.isFinite(kg) && Math.abs(kg) <= MAX_KG))
+/**
+ * The sets to store. Where nothing was sent about the effort, a set keeps the rating it had in
+ * `before`: the one in its place, when it is the same or when there are as many sets as there were.
+ */
+export function checkSets(sets: SentSet[], before: TrainingSet[] = []): TrainingSet[] {
+  const isValid = ({ amount, kg, rir }: SentSet) =>
+    isCount(amount, MAX_AMOUNT) &&
+    (kg === null || (Number.isFinite(kg) && Math.abs(kg) <= MAX_KG)) &&
+    (rir === undefined || rir === null || isRir(rir))
   if (sets.length < 1 || sets.length > MAX_SETS || !sets.every(isValid)) {
     throw new ConvexError({ code: 'INVALID_SETS' })
   }
-  return sets
+  return sets.map(({ rir: sent, ...set }, place) => {
+    const old = before[place]
+    const isSame = !!old && (sets.length === before.length || (old.amount === set.amount && old.kg === set.kg))
+    const rir = sent === undefined && isSame ? old.rir : sent
+    return { ...set, ...(typeof rir === 'number' && { rir }) }
+  })
 }

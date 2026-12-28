@@ -1,18 +1,20 @@
 import { ConvexError, v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
 import { mutation, query, type QueryCtx } from './_generated/server'
-import { BODY_PARTS, vBodyPart, type BodyPart } from './model/bodyParts'
+import { vBodyPart } from './model/bodyParts'
+import { countSets, type Work } from './model/bodySets'
 import { arrangedClients } from './model/coachings'
-import { newComments } from './model/comments'
+import { MAX_COMMENTS_SHOWN, newComments } from './model/comments'
 import { mesocycleOf, stepsOf } from './model/cycles'
 import { addDays, checkDate } from './model/dates'
+import { doneInStep, showDone, vShownDone } from './model/enduranceResults'
 import { bodyPartsOf, ownFinder, whatIs } from './model/ownExercises'
 import { showChange, untoldChanges, vPlanChange } from './model/planChanges'
 import { activeProgram, unreviewedSteps } from './model/programs'
 import { MAX_REMARKS } from './model/reviews'
 import { currentStep, finishedSteps } from './model/steps'
-import { checkText, requireTrainingClient, trainingClient, vMeasure, vSet } from './model/trainings'
-import { currentUser, requireCoach } from './model/users'
+import { checkText, clientOfCoach, requireTrainingClient, vMeasure, vSet } from './model/trainings'
+import { authorOf, currentUser, requireCoach, vAuthorGone } from './model/users'
 
 /** The newest reviews a client sees. */
 const MAX_REVIEWS_SHOWN = 10
@@ -66,11 +68,27 @@ async function mesocycleStart(ctx: QueryCtx, program: Doc<'programs'>, reviewed?
   return last ? addDays(last.finishedOn, 1) : null
 }
 
-/** The client, when the signed-in user is their coach. The id comes from the page's address. */
-async function clientOfCoach(ctx: QueryCtx, id: string): Promise<Doc<'users'> | null> {
-  const clientId = ctx.db.normalizeId('users', id)
-  const access = clientId && (await trainingClient(ctx, clientId))
-  return access && access.viewer === 'coach' ? access.client : null
+/** What was decided about the trainings of a finished step. */
+const completionsOf = (ctx: QueryCtx, { programId, step }: Doc<'finishedSteps'>) =>
+  ctx.db
+    .query('completions')
+    .withIndex('by_programId_and_step', (q) => q.eq('programId', programId).eq('step', step))
+    .take(50)
+
+/** The endurance done in the completed trainings of a finished step. */
+async function enduranceOf(ctx: QueryCtx, finished: Doc<'finishedSteps'>) {
+  const { programId, step } = finished
+  const isFollowed = (await ctx.db.get('programs', programId))?.state === 'active'
+  const lines = await Promise.all(
+    (await completionsOf(ctx, finished)).map(async ({ trainingId, isSkipped }) => {
+      const done = isSkipped ? null : await doneInStep(ctx, trainingId, step)
+      const training = done && (await ctx.db.get('trainings', trainingId))
+      if (!training) return null
+      const isInPlan = isFollowed && training.endedAt === undefined
+      return { trainingId, step, name: training.name, isInPlan, done: showDone(done) }
+    }),
+  )
+  return lines.filter((line) => line !== null)
 }
 
 /** What a coach reviews: the steps waiting, oldest first, and what they changed since the last review. */
@@ -89,6 +107,17 @@ export const pending = query({
           trainings: v.array(v.object({ name: v.string(), date: v.string(), isSkipped: v.boolean() })),
         }),
       ),
+      /** The endurance done in the oldest step, a whole training or the section of one, in the order it was completed. */
+      endurance: v.array(
+        v.object({
+          trainingId: v.id('trainings'),
+          step: v.string(),
+          name: v.string(),
+          /** Whether it is still in the plan the client follows, where its screen is. */
+          isInPlan: v.boolean(),
+          done: vShownDone,
+        }),
+      ),
       changes: v.array(vPlanChange),
       /** The first days of the cycle (the mesocycle, if there are any) and of the whole program; empty from the very beginning. */
       cycleFrom: v.string(),
@@ -96,7 +125,7 @@ export const pending = query({
     }),
   ),
   handler: async (ctx, args) => {
-    const client = await clientOfCoach(ctx, args.clientId)
+    const client = (await clientOfCoach(ctx, args.clientId))?.client
     if (!client) return null
     const steps = await unreviewedSteps(ctx, client._id)
     // After the last step the next plan may have started, but the one to look at is the one reviewed.
@@ -109,10 +138,7 @@ export const pending = query({
       name: client.name ?? null,
       steps: await Promise.all(
         steps.map(async (finished) => {
-          const completions = await ctx.db
-            .query('completions')
-            .withIndex('by_programId_and_step', (q) => q.eq('programId', finished.programId).eq('step', finished.step))
-            .take(50)
+          const completions = await completionsOf(ctx, finished)
           return {
             id: finished._id,
             place: await placeOf(ctx, finished),
@@ -127,6 +153,7 @@ export const pending = query({
           }
         }),
       ),
+      endurance: steps[0] ? await enduranceOf(ctx, steps[0]) : [],
       changes: (await untoldChanges(ctx, client._id)).map(showChange),
       cycleFrom: (program && (await mesocycleStart(ctx, program, steps[0]))) ?? startedOn,
       programFrom: program?.seriesStartedOn ?? startedOn,
@@ -146,6 +173,8 @@ export const progress = query({
       completed: v.number(),
       skipped: v.number(),
       sets: v.number(),
+      /** Whether there is any endurance, which isn't among the exercises. */
+      hasEndurance: v.boolean(),
       bodyParts: v.array(v.object({ part: vBodyPart, sets: v.number() })),
       exercises: v.array(
         v.object({
@@ -160,7 +189,7 @@ export const progress = query({
     }),
   ),
   handler: async (ctx, args) => {
-    const client = await clientOfCoach(ctx, args.clientId)
+    const client = (await clientOfCoach(ctx, args.clientId))?.client
     if (!client) return null
     const { _id: coachId } = await requireCoach(ctx)
     const from = args.from && checkDate(args.from)
@@ -175,20 +204,25 @@ export const progress = query({
       .order('desc')
       .take(MAX_RESULTS)
 
+    const endurance = await ctx.db
+      .query('enduranceResults')
+      .withIndex('by_clientId_and_date', (q) => q.eq('clientId', client._id).gte('date', from))
+      .first()
+
     const results = new Map<Id<'exercises'>, Doc<'results'>[]>()
     for (const result of newest.reverse()) {
       const same = results.get(result.exerciseId)
       if (same) same.push(result)
       else results.set(result.exerciseId, [result])
     }
-    const setsOf = new Map<BodyPart, number>()
+    const work: Pick<Work, 'parts' | 'sets'>[] = []
     const exercises = new Map<string, { id: Id<'exercises'>; name: string; measure: 'reps' | 'seconds'; missing?: 'deleted' | 'private'; results: Doc<'results'>[] }>()
     const findOwn = ownFinder(ctx)
     for (const [id, done] of [...results].slice(-MAX_EXERCISES)) {
       const exercise = await ctx.db.get('exercises', id)
       if (!exercise) continue
       const sets = done.reduce((sum, result) => sum + result.sets.length, 0)
-      for (const part of await bodyPartsOf(ctx, exercise, findOwn)) setsOf.set(part, (setsOf.get(part) ?? 0) + sets)
+      work.push({ parts: await bodyPartsOf(ctx, exercise, findOwn), sets })
       const { name, missing } = await whatIs(ctx, exercise, coachId, findOwn)
       const { measure } = exercise
       const key = missing ? id : `${measure} ${name.toLowerCase()}`
@@ -202,7 +236,8 @@ export const progress = query({
       completed: completions.length - skipped,
       skipped,
       sets: newest.reduce((sum, result) => sum + result.sets.length, 0),
-      bodyParts: BODY_PARTS.map((part) => ({ part, sets: setsOf.get(part) ?? 0 })),
+      hasEndurance: endurance !== null,
+      bodyParts: countSets(work),
       exercises: [...exercises.values()].map(({ results, ...exercise }) => ({
         ...exercise,
         results: results
@@ -215,7 +250,7 @@ export const progress = query({
 
 /**
  * The coach is done reviewing: a step, or how things are going so far without one. The client gets
- * the remarks along with what was changed, and nothing they wrote is new any more.
+ * the remarks along with what was changed, and nothing they wrote about the trainings is new any more.
  */
 export const finish = mutation({
   args: { clientId: v.id('users'), stepId: v.optional(v.id('finishedSteps')), text: v.string() },
@@ -230,7 +265,7 @@ export const finish = mutation({
     const reviewId = await ctx.db.insert('reviews', { clientId, coachId, text: checkText(text, MAX_REMARKS) })
     if (step) await ctx.db.patch('finishedSteps', step._id, { reviewId })
     for (const { _id } of await untoldChanges(ctx, clientId)) await ctx.db.patch('planChanges', _id, { reviewId })
-    for (const { _id } of await newComments(ctx, clientId)) await ctx.db.patch('comments', _id, { newFrom: undefined })
+    for (const { _id } of await newComments(ctx, clientId).take(MAX_COMMENTS_SHOWN)) await ctx.db.patch('comments', _id, { newFrom: undefined })
     return null
   },
 })
@@ -242,6 +277,7 @@ export const mine = query({
     v.object({
       id: v.id('reviews'),
       coachName: v.union(v.string(), v.null()),
+      ...vAuthorGone,
       at: v.number(),
       text: v.string(),
       /** Which step it is about; null when it was about how things were going. */
@@ -267,9 +303,11 @@ export const mine = query({
           .query('planChanges')
           .withIndex('by_clientId_and_reviewId', (q) => q.eq('clientId', user._id).eq('reviewId', _id))
           .take(50)
+        const { name: coachName, isAuthorGone } = await authorOf(ctx, coachId)
         return {
           id: _id,
-          coachName: (await ctx.db.get('users', coachId))?.name ?? null,
+          coachName,
+          isAuthorGone,
           at: _creationTime,
           text,
           place: step && (await placeOf(ctx, step)),

@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { getFunctionName, type FunctionReference } from 'convex/server'
 import { ConvexError } from 'convex/values'
@@ -49,7 +49,7 @@ it('gives a draft to its client, now or after the plan they have', async () => {
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Plan dla: Marek')
   await userEvent.click(button(t('plans.confirm')))
   expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('programs:confirm', { id: 'p1', start: 'now', today: today() })
-  expect(window.location.pathname).toBe('/clients/u2')
+  expect(window.location.pathname).toBe('/clients/u2/plan')
   unmount()
   open({ isClientBusy: true })
   await userEvent.click(button(t('plans.startAfter')))
@@ -142,6 +142,18 @@ it('deletes a template only after asking', async () => {
   expect(window.location.pathname).toBe('/plans')
 })
 
+it('leaves whoever went elsewhere while it was being deleted where they are', async () => {
+  let answer = () => {}
+  backend.mutate.mockReturnValueOnce(new Promise<null>((resolve) => (answer = () => resolve(null))))
+  const { unmount } = open({ state: 'template', client: null })
+  await userEvent.click(button(t('plans.remove.template')))
+  await userEvent.click(button(t('plans.remove.template')))
+  unmount()
+  window.history.replaceState(null, '', '/clients/u2/tests')
+  await act(async () => answer())
+  expect(window.location.pathname).toBe('/clients/u2/tests')
+})
+
 it('says when there is no such plan', () => {
   backend.queries['programs:prepared'] = null
   render(<PreparedPlan id="nope" />)
@@ -159,4 +171,14 @@ it('lists the templates, and adds one', async () => {
   await userEvent.click(button(t('client.save')))
   expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('programs:createTemplate', { name: 'Masa' })
   expect(window.location.pathname).toBe('/plans/p9')
+})
+
+it('can confirm a plan with only endurance in it, planned at an address of the plan', async () => {
+  const run = { ...TRAINING, name: 'Bieg', exercises: [], kind: 'endurance', endurance: { parts: [{ role: 'main', level: 'easy', seconds: 1800 }], done: null, last: null } }
+  const { unmount } = open({ trainings: [run] })
+  expect(button(t('plans.confirm'))).toBeEnabled()
+  await userEvent.click(button(t('client.changeTraining', { name: 'Bieg' })))
+  expect(window.location.pathname).toBe('/plans/p1/endurance/t1')
+  expect(screen.getByText('Marek')).toBeInTheDocument()
+  unmount()
 })

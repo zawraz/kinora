@@ -12,6 +12,7 @@ import { SaveButtons } from '../../components/SaveButtons'
 import { Sheet } from '../../components/Sheet'
 import { hasTrainings, type PlanView } from '../../lib/plan'
 import { useSaving } from '../../lib/useSaving'
+import { useWhileHere } from '../../lib/useWhileHere'
 
 /** How the plan is spread over time. The kind can change only until the client has begun. */
 export function CycleSheet({ plan, onClose }: { plan: PlanView; onClose: () => void }) {
@@ -27,11 +28,12 @@ export function CycleSheet({ plan, onClose }: { plan: PlanView; onClose: () => v
     cycle.kind === 'periodized' ? cycle.mesocycles.map(toBlock) : defaultBlocks(t),
   )
   const setCycle = useMutation(api.programs.setCycle)
+  const close = useWhileHere(onClose)
   const { save, state } = useSaving(async () => {
     const next: Cycle =
       kind === 'simple' ? { kind, repeats: Number(repeats) } : { kind, mesocycles: toMesocycles(blocks) }
     await setCycle({ plan: plan.of, cycle: next })
-    onClose()
+    close()
   })
 
   return (
@@ -43,43 +45,46 @@ export function CycleSheet({ plan, onClose }: { plan: PlanView; onClose: () => v
           void save()
         }}
       >
-        {begun.length === 0 ? (
-          <Choice
-            label={t('cycle.kind')}
-            options={(['simple', 'periodized'] as const).map((value) => ({ value, label: t(`cycle.kinds.${value}`) }))}
-            value={kind}
-            onChange={setKind}
-          />
-        ) : (
-          <p className="max-w-3xl rounded-2xl bg-quiet p-4 text-lg">{t('cycle.kindIsSet')}</p>
-        )}
-        <p className="max-w-3xl text-lg md:text-xl">
-          {t(kind === 'simple' ? 'cycle.simpleText' : 'cycle.periodizedText')}
-        </p>
-        {kind === 'simple' ? (
-          <Field
-            className="max-w-xs"
-            label={t('cycle.repeats')}
-            type="number"
-            inputMode="numeric"
-            min={Math.max(1, begun.length)}
-            max={MAX_STEPS}
-            step={1}
-            required
-            value={repeats}
-            onChange={(event) => setRepeats(event.target.value)}
-          />
-        ) : (
-          <Mesocycles blocks={blocks} begun={begun} onChange={setBlocks} />
-        )}
-        {hasTrainings(plan) && kind === 'periodized' && (
-          <p className="max-w-3xl text-lg">
-            {t(cycle.kind === 'simple' ? 'cycle.toPeriodized' : 'cycle.removedWeeks')}
+        {/* What would be changed while it is being saved would be lost once it is. */}
+        <div inert={state === 'saving'} className="flex min-w-0 flex-col gap-6">
+          {begun.length === 0 ? (
+            <Choice
+              label={t('cycle.kind')}
+              options={(['simple', 'periodized'] as const).map((value) => ({ value, label: t(`cycle.kinds.${value}`) }))}
+              value={kind}
+              onChange={setKind}
+            />
+          ) : (
+            <p className="max-w-3xl rounded-2xl bg-quiet p-4 text-lg">{t('cycle.kindIsSet')}</p>
+          )}
+          <p className="max-w-3xl text-lg md:text-xl">
+            {t(kind === 'simple' ? 'cycle.simpleText' : 'cycle.periodizedText')}
           </p>
-        )}
-        {hasTrainings(plan) && kind === 'simple' && cycle.kind === 'periodized' && (
-          <p className="max-w-3xl text-lg">{t('cycle.toSimple')}</p>
-        )}
+          {kind === 'simple' ? (
+            <Field
+              className="max-w-xs"
+              label={t('cycle.repeats')}
+              type="number"
+              inputMode="numeric"
+              min={Math.max(1, begun.length)}
+              max={MAX_STEPS}
+              step={1}
+              required
+              value={repeats}
+              onChange={(event) => setRepeats(event.target.value)}
+            />
+          ) : (
+            <Mesocycles blocks={blocks} begun={begun} onChange={setBlocks} />
+          )}
+          {hasTrainings(plan) && kind === 'periodized' && (
+            <p className="max-w-3xl text-lg">
+              {t(cycle.kind === 'simple' ? 'cycle.toPeriodized' : 'cycle.removedWeeks')}
+            </p>
+          )}
+          {hasTrainings(plan) && kind === 'simple' && cycle.kind === 'periodized' && (
+            <p className="max-w-3xl text-lg">{t('cycle.toSimple')}</p>
+          )}
+        </div>
         <SaveButtons state={state} onCancel={onClose} />
       </form>
     </Sheet>

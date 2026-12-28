@@ -60,14 +60,19 @@ const UNITS: Record<Quantity, string> = { kg: ' kg', reps: '', seconds: ' s' }
 
 /** Such as "8, 8, 7 × 16 kg", or each set on its own when the weight changed. */
 export function formatSets(sets: Result['sets'], measure: Exercise['measure'], language: Language): string {
-  const number = (value: number) => formatNumber(value, language)
-  const unit = UNITS[measure]
-  const weight = (kg: number | null) => (kg === null ? '' : ` × ${number(kg)} kg`)
+  const apart = setsApart(sets, measure, language)
+  if (apart) return apart.weight ? `${apart.amounts} × ${apart.weight}` : apart.amounts
+  return sets.map((set) => formatSets([set], measure, language)).join(', ')
+}
+
+/** The amounts and the weight they share, such as "8, 8, 7" and "16 kg"; null when the weight changed. */
+export function setsApart(sets: Result['sets'], measure: Exercise['measure'], language: Language) {
   const first = sets[0]?.kg ?? null
-  if (sets.every(({ kg }) => kg === first)) {
-    return `${sets.map(({ amount }) => number(amount)).join(', ')}${unit}${weight(first)}`
+  if (sets.some(({ kg }) => kg !== first)) return null
+  return {
+    amounts: `${sets.map(({ amount }) => formatNumber(amount, language)).join(', ')}${UNITS[measure]}`,
+    weight: first === null ? '' : `${formatNumber(first, language)}${UNITS.kg}`,
   }
-  return sets.map(({ amount, kg }) => `${number(amount)}${unit}${weight(kg)}`).join(', ')
 }
 
 /** The first and the latest value with their unit; null without results. */
@@ -81,6 +86,19 @@ export function changeOf(points: Point[], quantity: Quantity, language: Language
   }
 }
 
+/** Whether there is anything to do in a training. */
+export const hasWork = ({ exercises, endurance }: Pick<Training, 'exercises' | 'endurance'>) => exercises.length > 0 || !!endurance
+
+/** Whether the client has begun a training on a day. */
+export const isStartedOn = ({ exercises, endurance }: Pick<Training, 'exercises' | 'endurance'>, day: string) =>
+  exercises.some(({ done }) => done?.date === day) || endurance?.done?.date === day
+
 /** The trainings of the round the client is at that are neither completed nor skipped yet. */
 export const leftOf = ({ trainings, current, shown }: Pick<ClientPage, 'trainings' | 'current' | 'shown'>) =>
   current !== null && current === shown ? trainings.filter(({ decision }) => !decision).map(({ name }) => name) : []
+
+/** Whether a client's card on their start screen leads to the timer of this training or its section. */
+export function opensTimer({ trainings, current, shown }: Pick<ClientPage, 'trainings' | 'current' | 'shown'>, id: string): boolean {
+  const training = trainings.find((each) => each.id === id)
+  return !!training?.endurance && current !== null && shown === current && training.decision?.isSkipped !== false
+}

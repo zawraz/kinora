@@ -1,45 +1,40 @@
 import { ConvexError, v } from 'convex/values'
 import type { Id } from './_generated/dataModel'
-import { mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
-import { BODY_PARTS, vBodyPart, type BodyPart } from './model/bodyParts'
+import { mutation, query, type QueryCtx } from './_generated/server'
+import { vBodyPart } from './model/bodyParts'
+import { countSets, weekResults, workIn } from './model/bodySets'
 import { activeCoaching } from './model/coachings'
 import { DEFAULT_CYCLE, stepsOf, vCycle } from './model/cycles'
-import { addDays, checkDate } from './model/dates'
-import { bodyPartsOf } from './model/ownExercises'
 import {
   activeProgram,
-  checkOpenStep,
-  checkRoom,
   completionsIn,
   copyPreviousStep,
   countTrainings,
-  ensureProgram,
+  decide,
   finishStep,
+  insertTraining,
   microcycleAt,
   programFor,
   requirePlan,
   trainingsIn,
-  trainingsInStep,
   vPlanOf,
 } from './model/programs'
-import { noteChange, type PlanChange } from './model/planChanges'
+import { pacesOf } from './model/enduranceResults'
+import { vPaces } from './model/endurance'
+import { noteTraining } from './model/planChanges'
+import { levelTestsOf, pacesWith, vLevelTests } from './model/tests'
+import { newRecordings } from './model/recordings'
 import { vRole } from './model/roles'
 import { showTrainings, vShownTraining, vStep } from './model/shownTrainings'
 import { currentStep, finishedSteps, stepSpan } from './model/steps'
 import {
   activeExercises,
   checkName,
-  MAX_TRAININGS,
-  nextColor,
-  requireClientTraining,
+  clientOf,
   requireTraining,
-  trainingClient,
 } from './model/trainings'
 import { requireCoach, requireUser } from './model/users'
 import { unseenSummary } from './model/volume'
-
-/** Far more results than one person has in a week. */
-const MAX_WEEK_RESULTS = 500
 
 /**
  * Everything on a client's page; null unless the signed-in user is that client or their coach. `weekStart` is
@@ -70,6 +65,10 @@ export const ofClient = query({
       draft: v.union(v.id('programs'), v.null()),
       next: v.union(v.id('programs'), v.null()),
       trainings: v.array(vShownTraining),
+      /** The pace to go by at each level, in seconds for a kilometre; missing without any endurance to do. */
+      paces: v.optional(vPaces),
+      /** What the client's latest tests say about each level. */
+      tests: vLevelTests,
       week: v.object({ sets: v.number(), bodyParts: v.array(v.object({ part: vBodyPart, sets: v.number() })) }),
       /**
        * A step the client finished and hasn't looked back on yet: where it was in its cycle, and
@@ -89,8 +88,7 @@ export const ofClient = query({
     }),
   ),
   handler: async (ctx, args) => {
-    const clientId = ctx.db.normalizeId('users', args.clientId)
-    const access = clientId && (await trainingClient(ctx, clientId))
+    const access = await clientOf(ctx, args.clientId)
     if (!access) return null
     const { client, viewer } = access
 
@@ -110,6 +108,7 @@ export const ofClient = query({
       // One left by an earlier coach isn't this one's to open.
       return plan && plan.coachId === coachId ? plan._id : null
     }
+    const tests = await levelTestsOf(ctx, client._id)
     return {
       id: client._id,
       name: client.name ?? null,
@@ -124,13 +123,18 @@ export const ofClient = query({
       shown,
       week: await weekOf(ctx, client._id, args.weekStart),
       summary: viewer === 'client' ? await unseenSummary(ctx, client._id) : null,
+      paces: trainings.some(({ parts }) => parts) ? pacesWith(tests, await pacesOf(ctx, client._id)) : undefined,
+      tests,
       draft: await prepared('draft'),
       next: await prepared('next'),
       trainings: await showTrainings(ctx, trainings, {
         clientId: client._id,
         coachId,
         completions,
+        step: shown,
         span: await stepSpan(ctx, client._id, program, shown, current),
+        newRecordings:
+          viewer === 'coach' ? new Set((await newRecordings(ctx, client._id)).map(({ lineId }) => lineId)) : undefined,
       }),
     }
   },
@@ -138,57 +142,11 @@ export const ofClient = query({
 
 /** How many sets the client did in the week starting that day, and how many for each body part. */
 async function weekOf(ctx: QueryCtx, clientId: Id<'users'>, weekStart: string) {
-  const from = checkDate(weekStart)
-  const results = await ctx.db
-    .query('results')
-    .withIndex('by_clientId_and_date', (q) =>
-      q.eq('clientId', clientId).gte('date', from).lt('date', addDays(from, 7)),
-    )
-    .take(MAX_WEEK_RESULTS)
-  const exerciseIds = [...new Set(results.map((result) => result.exerciseId))]
-  const partsOf = new Map(
-    await Promise.all(
-      // Exercises removed from the plan or deleted since then still count: the work was done.
-      exerciseIds.map(async (id) => {
-        const exercise = await ctx.db.get('exercises', id)
-        return [id, exercise ? await bodyPartsOf(ctx, exercise) : []] as const
-      }),
-    ),
-  )
-
-  const setsOf = (part: BodyPart) =>
-    results.reduce(
-      (sum, result) => sum + (partsOf.get(result.exerciseId)?.includes(part) ? result.sets.length : 0),
-      0,
-    )
+  const results = await weekResults(ctx, clientId, weekStart)
   return {
     sets: results.reduce((sum, result) => sum + result.sets.length, 0),
-    bodyParts: BODY_PARTS.map((part) => ({ part, sets: setsOf(part) })),
+    bodyParts: countSets(await workIn(ctx, results)),
   }
-}
-
-/** What the client says about a training in the step they are at. The step goes on once all are decided. */
-async function decide(
-  ctx: MutationCtx,
-  { id, step, date, isSkipped }: { id: Id<'trainings'>; step: string; date: string; isSkipped: boolean },
-): Promise<void> {
-  const training = await requireClientTraining(ctx, id, 'complete')
-  checkDate(date)
-  const program = await ensureProgram(ctx, training.clientId)
-  const decided = (await completionsIn(ctx, program._id, step)).find(({ trainingId }) => trainingId === id)
-  // Pressed twice: the first one counts, also when it has finished the step.
-  if (decided && (isSkipped || !decided.isSkipped)) return
-  const isOfStep = training.microcycle === microcycleAt(program.cycle, step)
-  if (!isOfStep || step !== currentStep(program.cycle, await finishedSteps(ctx, program._id))) {
-    throw new ConvexError({ code: 'NOT_THIS_STEP' })
-  }
-  // A skipped training can still be done while the step lasts.
-  if (decided) await ctx.db.patch('completions', decided._id, { isSkipped: false, date })
-  else {
-    const { clientId } = training
-    await ctx.db.insert('completions', { clientId, trainingId: id, programId: program._id, step, isSkipped, date })
-  }
-  await finishStep(ctx, training.clientId, program)
 }
 
 /** The client has seen the summary of a step they finished, and goes on to the next one. */
@@ -226,30 +184,13 @@ export const skip = mutation({
   },
 })
 
-/** Tells the client with the next review what happened to a training. */
-async function noteTraining(ctx: MutationCtx, id: Id<'trainings'>, kind: PlanChange['kind']): Promise<void> {
-  const training = await ctx.db.get('trainings', id)
-  if (training) await noteChange(ctx, training, { kind, what: 'training', name: training.name, subject: id })
-}
-
 /** Adds a training to a client's plan, or to one being prepared. In a periodized plan, to one of its steps. */
 export const create = mutation({
   args: { plan: vPlanOf, name: v.string(), step: v.optional(v.string()) },
   returns: v.id('trainings'),
   handler: async (ctx, { plan, name, step = '' }) => {
     const program = await requirePlan(ctx, plan)
-    if (program.cycle.kind === 'periodized') await checkOpenStep(ctx, program, step)
-    const trainings = await trainingsInStep(ctx, program, step)
-    if (trainings.length >= MAX_TRAININGS) throw new ConvexError({ code: 'TOO_MANY_TRAININGS' })
-    await checkRoom(ctx, program, 1)
-    const id = await ctx.db.insert('trainings', {
-      // On an active plan only; see the schema.
-      clientId: program.state === 'active' ? program.clientId : undefined,
-      programId: program._id,
-      name: checkName(name),
-      color: nextColor(trainings),
-      microcycle: microcycleAt(program.cycle, step),
-    })
+    const id = await insertTraining(ctx, program, step, { name: checkName(name) })
     await noteTraining(ctx, id, 'added')
     return id
   },

@@ -4,7 +4,15 @@ import { Alert } from './Alert'
 import { Button } from './Button'
 
 /** The end of a form: what went wrong, if anything, then saving and leaving without it. */
-export function SaveButtons({ state, onCancel }: Pick<ReturnType<typeof useSaving>, 'state'> & { onCancel: () => void }) {
+export function SaveButtons({
+  state,
+  onCancel,
+  cancelLabel,
+}: Pick<ReturnType<typeof useSaving>, 'state'> & {
+  onCancel: () => void
+  /** What leaving is called where "Cancel" would promise too much. */
+  cancelLabel?: string
+}) {
   const { t } = useTranslation()
   return (
     <>
@@ -14,7 +22,7 @@ export function SaveButtons({ state, onCancel }: Pick<ReturnType<typeof useSavin
           {t('client.save')}
         </Button>
         <Button look="quiet" className="flex-auto md:flex-none" onClick={onCancel}>
-          {t('client.cancel')}
+          {cancelLabel ?? t('client.cancel')}
         </Button>
       </div>
     </>

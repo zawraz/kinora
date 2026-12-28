@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
 import { currentLanguage } from '../i18n'
 import { formatMoment } from '../lib/dates'
+import { authorName } from '../lib/names'
 import { dismissedReview, dismissReview } from '../lib/reviewToast'
 import { ChangeList } from './ChangeList'
 
@@ -25,7 +26,7 @@ export function ReviewToast() {
     <section
       role="status"
       aria-labelledby="review-toast"
-      className="fixed inset-x-4 top-[calc(var(--spacing-header)+0.75rem)] z-40 mx-auto flex max-h-[60dvh] max-w-lg md:left-auto md:right-6 md:mx-0 md:w-md flex-col gap-3 overflow-y-auto slab bg-panel p-4 animate-card md:p-5"
+      className="fixed inset-x-4 top-[calc(var(--spacing-header)+0.75rem)] z-40 mx-auto flex max-h-[60dvh] max-w-lg md:left-auto md:right-6 md:mx-0 md:w-md flex-col gap-3 overflow-y-auto slab bg-panel p-4 motion-safe:animate-card md:p-5"
     >
       <div className="flex items-start justify-between gap-3">
         <h2 id="review-toast" className="pt-1 text-xl font-bold md:text-2xl">
@@ -48,12 +49,12 @@ export function ReviewToast() {
   )
 }
 
-function ReviewText({ review: { coachName, at, text, place, changes } }: { review: MyReview }) {
+function ReviewText({ review: { coachName, isAuthorGone, at, text, place, changes } }: { review: MyReview }) {
   const { t } = useTranslation()
   return (
     <div className="flex flex-col gap-2">
       <p>
-        <strong>{coachName ?? t('home.noName')}</strong>, {formatMoment(at, currentLanguage())}
+        <strong>{authorName(t, coachName, isAuthorGone)}</strong>, {formatMoment(at, currentLanguage())}
         {place && `, ${t(place.mesocycle === null ? 'review.about' : 'review.aboutWeek', { ...place })}`}
       </p>
       {(text || changes.length === 0) && (

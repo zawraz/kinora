@@ -1,10 +1,12 @@
 import { v } from 'convex/values'
 import { mutation, query } from './_generated/server'
 import { activeCoaching, arrangedClients, clientNameFor, requireOwnClient } from './model/coachings'
-import { newComments } from './model/comments'
+import { cardRemarks } from './model/comments'
 import { addDays, checkDate } from './model/dates'
 import { checkName } from './model/trainings'
-import { progressOf } from './model/programs'
+import { followedPlan, progressOf } from './model/programs'
+import { cardAnswers, newestReport, vAnswerChange, vAnswerName, vReportAnswers } from './model/reports'
+import { cardRecordings } from './model/recordings'
 import { currentUser, requireCoach } from './model/users'
 
 const vName = v.union(v.string(), v.null())
@@ -25,6 +27,13 @@ export const clients = query({
 
 /** Far more trainings than one person does in a week. */
 const MAX_WEEK_COMPLETIONS = 50
+
+/** What a client's card says of their newest report: the two answers it shows, and whether each changed. */
+const vCardReport = v.object({
+  weekStart: v.string(),
+  answers: vReportAnswers,
+  shown: v.array(v.object({ name: vAnswerName, change: v.union(vAnswerChange, v.null()) })),
+})
 
 /**
  * The signed-in coach's clients like `clients`, each with how they are doing. `weekStart` is the
@@ -52,7 +61,18 @@ export const board = query({
       completedThisWeek: v.number(),
       /** How many finished steps the coach hasn't reviewed. */
       toReview: v.number(),
-      newComments: v.number(),
+      /** Each number only up to one past `MAX_CARD_REMARKS`; `newest` is the start of the newest new one. */
+      remarks: v.object({ new: v.number(), current: v.number(), newest: v.union(v.string(), v.null()) }),
+      /**
+       * How many recordings the coach hasn't played, up to one past `MAX_CARD_RECORDINGS`, and the
+       * exercise the newest one is of, with its week when each week of the plan has its own exercises.
+       */
+      recordings: v.object({
+        new: v.number(),
+        newest: v.union(v.null(), v.object({ exerciseId: v.id('exercises'), step: v.union(v.string(), v.null()) })),
+      }),
+      /** Null when there is no report, or only an old one. */
+      report: v.union(vCardReport, v.null()),
     }),
   ),
   handler: async (ctx, { weekStart }) => {
@@ -66,12 +86,20 @@ export const board = query({
           .query('completions')
           .withIndex('by_clientId_and_date', (q) => q.eq('clientId', clientId).gte('date', from).lt('date', addDays(from, 7)))
           .take(MAX_WEEK_COMPLETIONS)
+        const newest = await newestReport(ctx, clientId, from)
+        const plan = await followedPlan(ctx, clientId)
         return {
           id: clientId,
           name: await clientNameFor(ctx, coaching),
-          ...(await progressOf(ctx, clientId)),
+          ...(await progressOf(ctx, clientId, plan)),
           completedThisWeek: week.filter(({ isSkipped }) => !isSkipped).length,
-          newComments: (await newComments(ctx, clientId)).length,
+          remarks: await cardRemarks(ctx, clientId),
+          recordings: await cardRecordings(ctx, clientId, plan),
+          report: newest && {
+            weekStart: newest.report.weekStart,
+            answers: newest.report.answers,
+            shown: cardAnswers(newest.changes).map((name) => ({ name, change: newest.changes[name] ?? null })),
+          },
         }
       }),
     )

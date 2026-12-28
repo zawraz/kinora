@@ -4,13 +4,16 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  '@convex-dev/auth@2.1.0': 84679419aeb250cf8cbf982fc0a081d970d68a3f02f0f161e2837788cb4db18b
+
 importers:
 
   .:
     dependencies:
       '@convex-dev/auth':
         specifier: ^2.1.0
-        version: 2.1.0(convex@1.52.0(react@19.3.1))(prettier@3.10.3)(react@19.3.1)(typescript@7.1.2)
+        version: 2.1.0(patch_hash=84679419aeb250cf8cbf982fc0a081d970d68a3f02f0f161e2837788cb4db18b)(convex@1.52.0(react@19.3.1))(prettier@3.10.3)(react@19.3.1)(typescript@7.1.2)
       '@dnd-kit/core':
         specifier: ^6.3.1
         version: 6.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -3782,7 +3785,7 @@ snapshots:
     dependencies:
       css-tree: 3.2.1
 
-  '@convex-dev/auth@2.1.0(convex@1.52.0(react@19.3.1))(prettier@3.10.3)(react@19.3.1)(typescript@7.1.2)':
+  '@convex-dev/auth@2.1.0(patch_hash=84679419aeb250cf8cbf982fc0a081d970d68a3f02f0f161e2837788cb4db18b)(convex@1.52.0(react@19.3.1))(prettier@3.10.3)(react@19.3.1)(typescript@7.1.2)':
     dependencies:
       '@convex-dev/batch-worker': 0.3.7(convex@1.52.0(react@19.3.1))(prettier@3.10.3)(react@19.3.1)(typescript@7.1.2)
       '@convex-dev/rate-limiter': 0.3.2(convex@1.52.0(react@19.3.1))(react@19.3.1)

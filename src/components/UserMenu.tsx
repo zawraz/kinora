@@ -3,14 +3,18 @@ import { ChevronDown, LogOut, Settings, UserRound } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { goTo, HOME, SETTINGS, usePath } from '../lib/path'
+import { forgetDrafts } from '../lib/unsaved'
+import { discardUploads, useUploads } from '../lib/uploads'
+import { ARMED_TO_READ, useArmed } from '../lib/armed'
+import { TimeLeft } from './TimeLeft'
 import { YourPlan } from './YourPlan'
 
 const ITEM =
   'flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-xl px-4 text-left text-lg font-semibold hover:bg-quiet focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-action md:min-h-14 md:text-xl'
 const ICON = 'size-5 flex-none md:size-6'
 
-/** The signed-in user in the header. It opens a menu with their billing plan, the settings and signing out. */
-export function UserMenu({ name, picture }: { name: string | null; picture: string | null }) {
+/** The signed-in user in the header, by their first name. It opens a menu with their billing plan, the settings and signing out. */
+export function UserMenu({ firstName, picture }: { firstName: string | null; picture: string | null }) {
   const { t } = useTranslation()
   const { signOut } = useAuthActions()
   const path = usePath()
@@ -58,15 +62,15 @@ export function UserMenu({ name, picture }: { name: string | null; picture: stri
       <button
         ref={button}
         type="button"
-        aria-label={name ? `${t('userMenu.label')}: ${name}` : t('userMenu.label')}
+        aria-label={firstName ? `${t('userMenu.label')}: ${firstName}` : t('userMenu.label')}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         onClick={() => setOpen(!open)}
         className="flex h-11 max-w-full cursor-pointer items-center gap-2 rounded-2xl bg-quiet px-1 text-lg font-semibold focus-visible:outline-3 focus-visible:outline-offset-1 focus-visible:outline-action"
       >
-        <Avatar name={name} picture={picture} />
-        {name && <span className="max-w-64 truncate">{name}</span>}
+        <Avatar name={firstName} picture={picture} />
+        {firstName && <span className="max-w-64 truncate">{firstName}</span>}
         <ChevronDown aria-hidden className="mr-1 size-5 flex-none" />
       </button>
       {open && (
@@ -95,24 +99,49 @@ export function UserMenu({ name, picture }: { name: string | null; picture: stri
             {t('settings.title')}
           </button>
           <div role="separator" className="mx-2 my-2 border-t border-grid" />
-          <button
-            type="button"
-            role="menuitem"
-            tabIndex={-1}
-            onClick={() => {
+          <SignOut
+            onSignOut={() => {
               close()
-              void signOut()
+              discardUploads()
+              // Only then are the screens gone that they are for.
+              void Promise.resolve(signOut()).then(forgetDrafts)
               // The settings are open to everyone; without this, nothing there would seem to change.
               if (path === SETTINGS) goTo(HOME)
             }}
-            className={ITEM}
-          >
-            <LogOut aria-hidden className={ICON} />
-            {t('userMenu.signOut')}
-          </button>
+          />
         </div>
       )}
     </div>
+  )
+}
+
+/** Signs out; only on a second press while a video of an exercise would be lost by it, which it then says. */
+function SignOut({ onSignOut }: { onSignOut: () => void }) {
+  const { t } = useTranslation()
+  const uploads = useUploads()
+  const { isArmed, press, onKeyDown, time } = useArmed(onSignOut, ARMED_TO_READ)
+  const warningId = useId()
+  const isWarning = isArmed && uploads.length > 0
+  return (
+    <>
+      <button
+        type="button"
+        role="menuitem"
+        tabIndex={-1}
+        aria-describedby={isWarning ? warningId : undefined}
+        onKeyDown={onKeyDown}
+        onClick={uploads.length > 0 ? press : onSignOut}
+        className={`relative overflow-hidden ${ITEM}`}
+      >
+        <LogOut aria-hidden className={ICON} />
+        {t('userMenu.signOut')}
+        {isWarning && <TimeLeft time={time} />}
+      </button>
+      {/* Below the button, which stays where it is, and no wider than the menu. */}
+      <p id={warningId} aria-live="polite" className={isWarning ? 'w-0 min-w-full px-4 pt-2 pb-1' : 'sr-only'}>
+        {isWarning && t(uploads.some(({ state }) => state === 'sending') ? 'recordings.lost.sending' : 'recordings.lost.unsent')}
+      </p>
+    </>
   )
 }
 

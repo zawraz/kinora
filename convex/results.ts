@@ -1,13 +1,13 @@
 import { ConvexError, v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
 import { mutation, type QueryCtx } from './_generated/server'
-import { checkDate } from './model/dates'
-import { checkSets, requireClientTraining, requireExercise, requireTrainingClient, vSet } from './model/trainings'
+import { checkEnteredDate } from './model/dates'
+import { checkSets, requireClientTraining, requireExercise, requireTrainingClient, trainingClient, vSentSet } from './model/trainings'
 
-/** The result, when the signed-in user may change it. */
+/** The result, when the signed-in user may change it. Someone else's is like none at all. */
 async function requireResult(ctx: QueryCtx, id: Id<'results'>): Promise<Doc<'results'>> {
   const result = await ctx.db.get('results', id)
-  if (!result) throw new ConvexError({ code: 'RESULT_NOT_FOUND' })
+  if (!result || !(await trainingClient(ctx, result.clientId))) throw new ConvexError({ code: 'RESULT_NOT_FOUND' })
   // Also of an earlier plan: its results show in the graphs of the current one.
   await requireTrainingClient(ctx, result.clientId, 'enterResults')
   return result
@@ -15,7 +15,7 @@ async function requireResult(ctx: QueryCtx, id: Id<'results'>): Promise<Doc<'res
 
 /** Records the sets done of one exercise on one day. */
 export const create = mutation({
-  args: { exerciseId: v.id('exercises'), date: v.string(), sets: v.array(vSet) },
+  args: { exerciseId: v.id('exercises'), date: v.string(), sets: v.array(vSentSet) },
   returns: v.id('results'),
   handler: async (ctx, { exerciseId, date, sets }) => {
     const { trainingId, lineId } = await requireExercise(ctx, exerciseId, 'enterResults')
@@ -24,18 +24,22 @@ export const create = mutation({
       clientId,
       exerciseId,
       lineId,
-      date: checkDate(date),
+      date: checkEnteredDate(date),
       sets: checkSets(sets),
     })
   },
 })
 
 export const update = mutation({
-  args: { id: v.id('results'), date: v.string(), sets: v.array(vSet) },
+  args: { id: v.id('results'), date: v.string(), sets: v.array(vSentSet) },
   returns: v.null(),
   handler: async (ctx, { id, date, sets }) => {
-    await requireResult(ctx, id)
-    await ctx.db.patch('results', id, { date: checkDate(date), sets: checkSets(sets) })
+    const result = await requireResult(ctx, id)
+    await ctx.db.patch('results', id, {
+      // One from before there was an earliest day can keep its own.
+      date: date === result.date ? date : checkEnteredDate(date),
+      sets: checkSets(sets, result.sets),
+    })
     return null
   },
 })

@@ -5,8 +5,36 @@ import { CoachNav } from './components/CoachNav'
 import { Header } from './components/Header'
 import { Message } from './components/Message'
 import { RoleSwitch } from './components/RoleSwitch'
-import { clientId, INVITE, invitationCode, planId, PLANS, reviewedClientId, REVIEWS, SETTINGS, trainingId, usePath } from './lib/path'
+import { useDeletedElsewhere } from './lib/accountDeleted'
+import { useDraftsEnd } from './lib/useDraftsEnd'
+import {
+  BODY,
+  EARLIER_REPORTS,
+  GOALS,
+  INVITE,
+  MEASURE,
+  MEASUREMENTS,
+  invitationCode,
+  openedClient,
+  planId,
+  PLANS,
+  POINTS,
+  REMARKS,
+  REPORT,
+  REVIEWS,
+  SETTINGS,
+  SIZES,
+  TESTS,
+  trainingId,
+  usePath,
+  VISITS,
+} from './lib/path'
+import { Body, ClientBody } from './screens/client/Body'
 import { Client } from './screens/client/Client'
+import { ClientGoals, Goals } from './screens/client/Goals'
+import { ClientMeasurements, Measurements } from './screens/client/Measurements'
+import { ClientRemarks, Remarks } from './screens/client/Remarks'
+import { ClientVisits, Visits } from './screens/client/Visits'
 import { ChooseRole } from './screens/ChooseRole'
 import { ClientHome } from './screens/ClientHome'
 import { Home } from './screens/Home'
@@ -14,24 +42,38 @@ import { Invite } from './screens/Invite'
 import { Join } from './screens/Join'
 import { Plans } from './screens/Plans'
 import { PreparedPlan } from './screens/PreparedPlan'
+import { ClientReport } from './screens/report/ClientReport'
+import { EarlierReports } from './screens/report/EarlierReports'
+import { Report } from './screens/report/Report'
 import { Review } from './screens/Review'
 import { Reviews } from './screens/Reviews'
 import { Settings } from './screens/Settings'
 import { SignIn } from './screens/SignIn'
+import { ClientTests, Tests } from './screens/tests/Tests'
 import { Workout } from './screens/Workout'
 
 function SignedIn() {
   const { t } = useTranslation()
   const path = usePath()
   const me = useQuery(api.users.me)
+  useDraftsEnd(me)
   if (me === undefined) return <Message>{t('backend.connecting')}</Message>
   if (me === null) return <SignIn />
   if (me.role === null) return <ChooseRole isAdmin={me.isAdmin} />
   if (path === INVITE && me.role === 'coach') return <Invite />
-  const client = clientId(path)
-  if (client && me.role === 'coach') return <Client key={client} id={client} />
-  const reviewed = reviewedClientId(path)
-  if (reviewed && me.role === 'coach') return <Review key={reviewed} clientId={reviewed} />
+  const client = openedClient(path)
+  if (client && me.role === 'coach') {
+    const { id, page } = client
+    if (page === 'review') return <Review key={id} clientId={id} />
+    if (page === 'report') return <ClientReport key={id} clientId={id} />
+    if (page === 'remarks') return <ClientRemarks key={id} clientId={id} />
+    if (page === 'goals') return <ClientGoals key={id} clientId={id} />
+    if (page === 'visits') return <ClientVisits key={id} clientId={id} />
+    if (page === 'body') return <ClientBody key={id} clientId={id} />
+    if (page === 'measurements') return <ClientMeasurements key={id} clientId={id} />
+    if (page === 'tests') return <ClientTests key={id} clientId={id} userId={me.id} />
+    return <Client key={id} id={id} part={page} />
+  }
   const plan = planId(path)
   if (plan && me.role === 'coach') return <PreparedPlan key={plan} id={plan} />
   if (path === PLANS && me.role === 'coach') return <Plans />
@@ -39,7 +81,15 @@ function SignedIn() {
   if (me.role === 'coach') return <Home />
   const training = trainingId(path)
   if (training) return <Workout key={training} id={training} clientId={me.id} />
-  return <ClientHome id={me.id} name={me.name} />
+  if (path === REPORT) return <Report clientId={me.id} />
+  if (path === EARLIER_REPORTS) return <EarlierReports clientId={me.id} />
+  if (path === REMARKS) return <Remarks clientId={me.id} />
+  if (path === GOALS) return <Goals clientId={me.id} />
+  if (path === VISITS) return <Visits />
+  if (path === BODY || path === BODY + POINTS) return <Body clientId={me.id} />
+  if (path === MEASUREMENTS || path === MEASUREMENTS + SIZES || path === MEASUREMENTS + MEASURE) return <Measurements clientId={me.id} />
+  if (path === TESTS || path.startsWith(`${TESTS}/`)) return <Tests clientId={me.id} />
+  return <ClientHome id={me.id} firstName={me.firstName} />
 }
 
 function Online() {
@@ -65,6 +115,12 @@ function AdminTools() {
   return me?.isAdmin && me.role ? <RoleSwitch role={me.role} /> : null
 }
 
+/** On every screen, also the settings and an invitation. */
+function DeletedElsewhere() {
+  useDeletedElsewhere()
+  return null
+}
+
 export default function App({ online }: { online: boolean }) {
   const { t } = useTranslation()
   const path = usePath()
@@ -72,9 +128,10 @@ export default function App({ online }: { online: boolean }) {
   return (
     <div className="app-frame flex min-h-dvh flex-col pt-header pb-(--footer) pl-(--pane)">
       <Header online={online} />
-      {path === SETTINGS ? <Settings /> : online ? <Online /> : <Message>{t('backend.missing')}</Message>}
+      {path === SETTINGS ? <Settings online={online} /> : online ? <Online /> : <Message>{t('backend.missing')}</Message>}
       {online && <Navigation />}
       {online && <AdminTools />}
+      {online && <DeletedElsewhere />}
     </div>
   )
 }

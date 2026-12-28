@@ -3,7 +3,7 @@ import type { api } from '../../convex/_generated/api'
 import { BODY_PARTS } from '../../convex/model/bodyParts'
 import { CATEGORIES, EQUIPMENT, FORCES, LEVELS, MECHANICS } from '../../convex/model/library'
 import type { Id } from '../../convex/_generated/dataModel'
-import type { ExerciseFields } from '../../convex/model/trainings'
+import type { ExerciseFields, SentExercise } from '../../convex/model/trainings'
 
 /** An exercise to pick: from the library, or one of the coach's own. */
 export type LibraryExercise =
@@ -59,16 +59,26 @@ export function searchLibrary(
   return [...found.filter(isMain), ...found.filter((exercise) => !isMain(exercise))]
 }
 
-/** What is known about an exercise before the coach completes it for a training. */
-export type ExerciseStart = Partial<ExerciseFields> & { ownId?: Id<'ownExercises'> }
+/** An exercise in a plan: what it is, and what the coach asks for in it. */
+export type PlanExercise = ExerciseFields & { ownId?: Id<'ownExercises'> }
 
-/** What an exercise starts with when it is picked. */
-export function fieldsFrom(exercise: LibraryExercise): ExerciseStart {
+/** The same as the server takes it: one of the coach's own has its name and body parts in one place for every plan. */
+export function fieldsOf({ ownId, name, bodyParts, libraryId, rir, ...rest }: PlanExercise): SentExercise {
+  const plan = { ...rest, rir: rir ?? null }
+  return ownId ? { ...plan, ownId } : { ...plan, name, bodyParts, libraryId }
+}
+
+/** What an exercise starts with in a plan when it is picked. */
+export function fieldsFrom(exercise: LibraryExercise): PlanExercise {
   const { name, primary, secondary, force } = exercise
   return {
     ...('isOwn' in exercise ? { ownId: exercise.id } : { libraryId: exercise.id }),
     name,
     bodyParts: [...primary, ...secondary],
+    sets: 3,
     measure: force === 'static' ? 'seconds' : 'reps',
+    target: '',
+    weight: '',
+    note: '',
   }
 }

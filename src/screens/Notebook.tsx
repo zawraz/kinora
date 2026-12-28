@@ -1,0 +1,232 @@
+import { useMutation, useQuery } from 'convex/react'
+import type { FunctionReturnType } from 'convex/server'
+import { NotebookPen, Plus } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { api } from '../../convex/_generated/api'
+import type { Id } from '../../convex/_generated/dataModel'
+import { MAX_ITEM } from '../../convex/model/notebook'
+import { Alert } from '../components/Alert'
+import { Block } from '../components/Block'
+import { Field } from '../components/Field'
+import { Said } from '../components/Said'
+import { TickRow } from '../components/TickRow'
+import { TimeLeft } from '../components/TimeLeft'
+import { useArmed } from '../lib/armed'
+import { notebookProblem } from '../lib/notebook'
+import { useUnsaved } from '../lib/unsaved'
+import { useFailure, type Failures } from '../lib/useFailure'
+import { useFocusAfterLeaving } from '../lib/useFocusAfterLeaving'
+import { useOpenItem } from '../lib/useOpenItem'
+import { useSaving } from '../lib/useSaving'
+import { NameSheet } from './NameSheet'
+
+type Item = NonNullable<FunctionReturnType<typeof api.notebook.mine>>['items'][number]
+
+/** A coach's notebook on their home screen: things to do, which only they see. */
+export function Notebook() {
+  const { t } = useTranslation()
+  const notebook = useQuery(api.notebook.mine)
+  const [said, setSaid] = useState('')
+  const failures = useFailure(notebookProblem)
+  if (!notebook) return null
+  return (
+    <Block title={t('notebook.title')} icon={NotebookPen} look="bg-card-c">
+      <Said text={said} />
+      <Items {...notebook} {...failures} onSay={setSaid} />
+      <NewItem {...failures} onSay={setSaid} />
+      <p>{t('notebook.private')}</p>
+    </Block>
+  )
+}
+
+/** The items to tick off, change and delete, and the button that clears the ticked ones. */
+function Items({
+  items,
+  hasMoreTicked,
+  newestTickedAt,
+  attempt,
+  failureAt,
+  onSay,
+}: {
+  items: Item[]
+  hasMoreTicked: boolean
+  newestTickedAt: number | null
+  onSay: (text: string) => void
+} & Failures) {
+  const { t } = useTranslation()
+  const { list, rest, leave, keep } = useFocusAfterLeaving<HTMLDivElement>()
+  const setTicked = useMutation(api.notebook.setTicked)
+  const update = useMutation(api.notebook.update)
+  const remove = useMutation(api.notebook.remove)
+  const clearTicked = useMutation(api.notebook.clearTicked)
+  const [changed, setChanged] = useState<Id<'notebookItems'> | null>(null)
+  const open = useOpenItem(items, changed)
+  const ticked = items.filter(({ isTicked }) => isTicked)
+
+  const tick = ({ id, isTicked }: Item) =>
+    void attempt({ about: id, at: 'items' }, async () => {
+      onSay('')
+      // Ticking moves the item down; the focus stays on its box.
+      keep(id, '[role="checkbox"]')
+      await setTicked({ id, isTicked: !isTicked })
+    })
+  const clear = useSaving((upTo: number) =>
+    attempt({ about: 'ticked', at: 'items' }, async () => {
+      onSay('')
+      // The first one may stay, when it was unticked meanwhile.
+      await leave(ticked[0]!.id, () => clearTicked({ upTo }), { mayStay: true })
+      onSay(t('notebook.wasCleared'))
+    }),
+  )
+  const failure = failureAt('items')
+
+  return (
+    <div ref={rest} tabIndex={-1} className="flex flex-col gap-4 outline-none empty:-mb-4">
+      {failure && <Alert>{failure}</Alert>}
+      {items.length > 0 && (
+        <ul ref={list} className="grid gap-2 lg:grid-cols-2">
+          {items.map((item) => (
+            <li key={item.id} data-id={item.id} tabIndex={-1} className="flex min-w-0 outline-none">
+              <TickRow
+                text={item.text}
+                isTicked={item.isTicked}
+                onTick={() => tick(item)}
+                opening={{ label: t('notebook.change', { name: item.text }), onOpen: () => setChanged(item.id) }}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+      {ticked.length > 0 && (
+        <ClearTicked
+          number={`${ticked.length}${hasMoreTicked ? '+' : ''}`}
+          newest={newestTickedAt!}
+          isSaving={clear.state === 'saving'}
+          onClear={(upTo) => void clear.save(upTo)}
+        />
+      )}
+      {open && (
+        <NameSheet
+          key={open.id}
+          title={t('notebook.changeTitle')}
+          label={t('notebook.text')}
+          initial={open.text}
+          maxLength={MAX_ITEM}
+          problemOf={(error) => notebookProblem(error, t)}
+          onSave={(text) => attempt({ about: open.id }, () => update({ id: open.id, text }))}
+          remove={{
+            label: t('notebook.remove'),
+            warning: t('notebook.removeWarning'),
+            onRemove: () =>
+              attempt({ about: open.id }, async () => {
+                onSay('')
+                await leave(open.id, () => remove({ id: open.id }))
+                onSay(t('notebook.wasRemoved'))
+              }),
+          }}
+          onClose={() => {
+            keep(open.id)
+            setChanged(null)
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+/**
+ * Deletes the ticked items together, on a second press: they can't be brought back. Only those ticked
+ * by the first press go. While it is saving, presses do nothing, and the button keeps the focus.
+ */
+function ClearTicked({
+  number,
+  newest,
+  isSaving,
+  onClear,
+}: {
+  number: string
+  /** When the last of them was ticked. */
+  newest: number
+  isSaving: boolean
+  onClear: (upTo: number) => void
+}) {
+  const { t } = useTranslation()
+  const upTo = useRef(newest)
+  const { isArmed, press, onKeyDown, time } = useArmed(() => onClear(upTo.current))
+  const armed = t('notebook.clearArmed')
+  return (
+    <>
+      <button
+        type="button"
+        aria-disabled={isSaving}
+        onKeyDown={onKeyDown}
+        onClick={() => {
+          if (isSaving) return
+          if (!isArmed) upTo.current = newest
+          press()
+        }}
+        className="relative min-h-11 cursor-pointer self-start font-semibold underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-action aria-disabled:opacity-60"
+      >
+        {isArmed ? armed : t('notebook.clear', { number })}
+        {isArmed && <TimeLeft time={time} />}
+      </button>
+      <p aria-live="polite" className="sr-only">
+        {isArmed ? armed : ''}
+      </p>
+    </>
+  )
+}
+
+/** The form for one more item. It empties once the item is saved, and keeps the focus. */
+function NewItem({ attempt, failureAt, onSay }: { onSay: (text: string) => void } & Failures) {
+  const { t } = useTranslation()
+  const create = useMutation(api.notebook.create)
+  const [text, setText] = useState('')
+  useUnsaved(text !== '')
+  const input = useRef<HTMLInputElement>(null)
+  const { save, state } = useSaving((sent: string) =>
+    attempt({ about: 'new', at: 'form' }, async () => {
+      onSay('')
+      await create({ text: sent })
+      // What was typed meanwhile stays.
+      setText((now) => (now === sent ? '' : now))
+      onSay(t('notebook.added', { name: sent.trim() }))
+      // The plus has the focus when it was pressed.
+      if (input.current?.form?.contains(document.activeElement)) input.current.focus()
+    }),
+  )
+  const failure = failureAt('form')
+  return (
+    <>
+      <form
+        className="flex items-end gap-2"
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (state !== 'saving') void save(text)
+        }}
+      >
+        <Field
+          ref={input}
+          className="flex-1"
+          label={t('notebook.new')}
+          placeholder={t('notebook.placeholder')}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          required
+          pattern=".*\S.*"
+          maxLength={MAX_ITEM}
+          autoComplete="off"
+        />
+        <button
+          type="submit"
+          aria-label={t('notebook.add')}
+          className="flex size-14 flex-none cursor-pointer items-center justify-center border-3 border-ink bg-ink text-white focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-action"
+        >
+          <Plus aria-hidden className="size-5" />
+        </button>
+      </form>
+      {failure && <Alert>{failure}</Alert>}
+    </>
+  )
+}

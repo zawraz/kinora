@@ -1,7 +1,8 @@
+import type { ComponentProps } from 'react'
 import { planOfClient } from '../../lib/plan'
 import { useIsPhone } from '../../lib/useIsPhone'
 import type { ClientPage } from '../../lib/progress'
-import { TrainingList } from './TrainingList'
+import { TrainingList, type Heading } from './TrainingList'
 import { WeekCard, WeekMap } from './WeekMap'
 
 /**
@@ -11,29 +12,30 @@ import { WeekCard, WeekMap } from './WeekMap'
 export function Plan({
   client,
   onShow,
+  heading,
+  ...recordings
 }: {
   client: ClientPage
   onShow: (step: string) => void
-}) {
+  heading?: Heading
+} & Pick<ComponentProps<typeof TrainingList>, 'recordingsOf' | 'onRecordingsClosed'>) {
   const isPhone = useIsPhone()
-  if (isPhone) {
-    // The week is the deck's last card.
-    return (
-      <div className="flex min-h-0 flex-1 flex-col">
-        <TrainingList
-          plan={planOfClient(client)}
-          onShow={onShow}
-          deck={{ week: <WeekCard client={client} />, summary: client.summary }}
-        />
-      </div>
-    )
-  }
-  const trainings = <TrainingList key="trainings" plan={planOfClient(client)} onShow={onShow} />
-  const map = <WeekMap key="map" client={client} />
   const isCoach = client.viewer === 'coach'
+  const trainings = (
+    <TrainingList
+      key="trainings"
+      plan={planOfClient(client)}
+      onShow={onShow}
+      heading={heading}
+      {...recordings}
+      // The week is the deck's last card.
+      deck={isPhone ? { week: <WeekCard client={client} />, summary: client.summary } : undefined}
+    />
+  )
+  const map = !isPhone && <WeekMap key="map" client={client} />
   return (
-    // On a phone the coach sees the week first, and the client what to do next.
-    <div className={`flex flex-col gap-8 lg:gap-12 ${isCoach ? 'lg:flex-row-reverse' : 'lg:flex-row'}`}>
+    // The same list in both, so that turning a tablet leaves a sheet open, with what is typed in it.
+    <div className={isPhone ? 'flex flex-1 flex-col' : `flex flex-col gap-8 lg:gap-12 ${isCoach ? 'lg:flex-row-reverse' : 'lg:flex-row'}`}>
       {isCoach ? [map, trainings] : [trainings, map]}
     </div>
   )

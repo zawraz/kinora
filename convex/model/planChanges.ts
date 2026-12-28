@@ -46,6 +46,12 @@ export async function noteChange(
   await addChange(ctx, clientId, change)
 }
 
+/** The same for a training. */
+export async function noteTraining(ctx: MutationCtx, id: Id<'trainings'>, kind: PlanChange['kind']): Promise<void> {
+  const training = await ctx.db.get('trainings', id)
+  if (training) await noteChange(ctx, training, { kind, what: 'training', name: training.name, subject: id })
+}
+
 export async function addChange(
   ctx: MutationCtx,
   clientId: Id<'users'>,

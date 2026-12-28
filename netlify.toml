@@ -57,6 +57,61 @@
   status = 200
 
 [[redirects]]
+  from = "/report"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/report/*"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/remarks"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/goals"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/visits"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/body"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/body/*"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/measurements"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/measurements/*"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/tests"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/tests/*"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
   from = "/join/*"
   to = "/index.html"
   status = 200

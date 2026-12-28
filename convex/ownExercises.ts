@@ -65,9 +65,9 @@ export const remove = mutation({
   args: { id: v.id('ownExercises') },
   returns: v.null(),
   handler: async (ctx, { id }) => {
-    const { coachId } = await requireOwn(ctx, id)
+    await requireOwn(ctx, id)
     await ctx.db.patch('ownExercises', id, { endedAt: Date.now() })
-    const favorite = await favoriteOf(ctx, coachId, id)
+    const favorite = await favoriteOf(ctx, (await requireCoach(ctx))._id, id)
     if (favorite) await ctx.db.delete('favorites', favorite._id)
     return null
   },

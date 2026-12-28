@@ -2,7 +2,8 @@ import { useSyncExternalStore } from 'react'
 
 const CHANGED = 'kinora:path'
 
-const subscribe = (onChange: () => void) => {
+/** Tells when another screen is opened. Returns what stops it. */
+export const onScreenChange = (onChange: () => void) => {
   window.addEventListener('popstate', onChange)
   window.addEventListener(CHANGED, onChange)
   return () => {
@@ -12,24 +13,44 @@ const subscribe = (onChange: () => void) => {
 }
 
 /** The address of the current screen; the browser's back button changes it too. */
-export const usePath = () => useSyncExternalStore(subscribe, () => window.location.pathname)
+export const usePath = () => useSyncExternalStore(onScreenChange, () => window.location.pathname)
 
 /** Marks the screens opened from another one, so that there is something to go back to. */
-type Entry = { hasPrevious?: boolean } | null
+type Entry = { hasPrevious?: boolean; draft?: unknown } | null
 
-/** Opens another screen. `replace` leaves the current one out of the browser's history. */
+/**
+ * Opens another screen from its top, however far the one before was scrolled; the browser's back
+ * button returns to the place it was at. `replace` leaves the current one out of the browser's history.
+ */
 export function goTo(path: string, { replace = false } = {}): void {
-  if (path === window.location.pathname) return
-  if (replace) window.history.replaceState(window.history.state, '', path)
-  else window.history.pushState({ hasPrevious: true } satisfies Entry, '', path)
-  window.dispatchEvent(new Event(CHANGED))
+  if (path !== window.location.pathname) {
+    if (replace) window.history.replaceState(window.history.state, '', path)
+    else window.history.pushState({ hasPrevious: true } satisfies Entry, '', path)
+    window.dispatchEvent(new Event(CHANGED))
+  }
+  // Not returned: newer browsers give a promise here, which an effect would take for its cleanup.
+  window.scrollTo(0, 0)
 }
 
-/** Returns to the screen this one was opened from, or home when it was opened by its address. */
-export function goBack(): void {
+/** Returns to the screen this one was opened from, or to `path` when it was opened by its address. */
+export function goBackOr(path: string): void {
   if ((window.history.state as Entry)?.hasPrevious) window.history.back()
-  else goTo(HOME, { replace: true })
+  else goTo(path, { replace: true })
 }
+
+/**
+ * Keeps what is filled in on this screen with its place in the browser's history, before another one
+ * is opened from it, so that going back finds it. Null forgets it.
+ */
+export function keepDraft(draft: unknown): void {
+  window.history.replaceState({ ...(window.history.state as Entry), draft } satisfies Entry, '')
+}
+
+/** What was kept here, if anything. */
+export const keptDraft = <T>(): T | null => ((window.history.state as Entry)?.draft as T | null | undefined) ?? null
+
+/** The same, or home. */
+export const goBack = () => goBackOr(HOME)
 
 // Each address besides HOME needs a rewrite to index.html in netlify.toml.
 export const HOME = '/'
@@ -37,36 +58,153 @@ export const INVITE = '/invite'
 export const SETTINGS = '/settings'
 export const PLANS = '/plans'
 export const REVIEWS = '/reviews'
+/** The client's own weekly report, and all they have sent. */
+export const REPORT = '/report'
+export const EARLIER_REPORTS = '/report/earlier'
+/** All the client's own remarks, current and settled. */
+export const REMARKS = '/remarks'
+/** The client's own goals, current and reached. */
+export const GOALS = '/goals'
+/** The client's visits their coaches made public. */
+export const VISITS = '/visits'
+/** The client's own body map. */
+export const BODY = '/body'
+/** The client's own weight, and their other measurements. */
+export const MEASUREMENTS = '/measurements'
+/** The client's own tests and their results. */
+export const TESTS = '/tests'
+/** The timer of a test, below the address of someone's tests. */
+export const testTimerPath = (tests: string, test: string) => `${tests}/${test}/timer`
+/** Where the max lifts are entered one by one, below the address of someone's tests. */
+export const newMaxesPath = (tests: string) => `${tests}/max`
+/** The coach's form for a test of their own, below the address of a client's tests. */
+export const newTestPath = (tests: string) => `${tests}/new`
+/** The same form for one they have. */
+export const ownTestPath = (tests: string, id: string) => `${tests}/own/${id}`
+/** The test that form is for; null on any other screen. */
+export const openedOwnTest = (path: string): string | null => /\/tests\/own\/([^/]+)$/.exec(path)?.[1] ?? null
+/** The test whose timer an address below someone's tests opens; null on any other screen. */
+export const timedTest = (path: string): string | null => /\/tests\/([^/]+)\/timer$/.exec(path)?.[1] ?? null
+/** After the address of a body map, the client's own or for their coach: its points instead of the sets. */
+export const POINTS = '/points'
+/** After the address of the weight, the client's own or for their coach: the other measurements instead. */
+export const SIZES = '/sizes'
+/** After the same address: the cards for entering those. */
+export const MEASURE = '/measure'
 const CLIENT = '/clients/'
-const REVIEW = '/review'
 const JOIN = '/join/'
 const TRAINING = '/trainings/'
 
-/** A client's page, for their coach. */
-export const clientPath = (id: string) => `${CLIENT}${id}`
+/**
+ * A client's pages, for their coach, by the last part of the address (none for `about`), each with
+ * the part of the navigation it belongs to. A page opened from About is added here with `about`, and
+ * in `App`; the address and the navigation then work by themselves.
+ */
+const CLIENT_PAGES = {
+  about: 'about',
+  plan: 'plan',
+  comments: 'comments',
+  // About the rounds of the plan, and what comes after them.
+  review: 'plan',
+  report: 'about',
+  remarks: 'about',
+  goals: 'about',
+  visits: 'about',
+  body: 'about',
+  measurements: 'about',
+  tests: 'about',
+  endurance: 'plan',
+} as const satisfies Record<string, 'about' | 'plan' | 'comments'>
+export type ClientPageName = keyof typeof CLIENT_PAGES
+export type ClientPart = (typeof CLIENT_PAGES)[ClientPageName]
 
-/** The client whose page an address is; null on any other screen. */
-export const clientId = (path: string) =>
-  (path.startsWith(CLIENT) && !path.endsWith(REVIEW) && path.slice(CLIENT.length)) || null
+/** One of a client's pages, for their coach. */
+export const clientPath = (id: string, page: ClientPageName = 'about') =>
+  page === 'about' ? `${CLIENT}${id}` : `${CLIENT}${id}/${page}`
 
-/** A review of a client's progress, for their coach. */
-export const reviewPath = (id: string) => `${CLIENT}${id}${REVIEW}`
+/** The client and the page an address is of; null on any other screen. An unknown page is About. */
+export function openedClient(path: string): { id: string; page: ClientPageName } | null {
+  if (!path.startsWith(CLIENT)) return null
+  const [id, page = ''] = path.slice(CLIENT.length).split('/')
+  return id ? { id, page: Object.hasOwn(CLIENT_PAGES, page) ? (page as ClientPageName) : 'about' } : null
+}
 
-/** The client whose review an address is; null on any other screen. */
-export const reviewedClientId = (path: string) =>
-  (path.startsWith(CLIENT) && path.endsWith(REVIEW) && path.slice(CLIENT.length, -REVIEW.length)) || null
+/**
+ * A client's plan with the recordings of an exercise open, for their coach. `step` is the week the
+ * exercise is in, when each week of the plan has its own.
+ */
+export const recordingsPath = (id: string, exerciseId: string, step: string | null) =>
+  [clientPath(id, 'plan'), exerciseId, ...(step === null ? [] : [step])].join('/')
+
+/** The exercise whose recordings an address opens, and its week if it says one; null on any other screen. */
+export function openedRecordings(path: string): { exerciseId: string; step?: string } | null {
+  if (openedClient(path)?.page !== 'plan') return null
+  const [, , exerciseId, step] = path.slice(CLIENT.length).split('/')
+  return exerciseId ? { exerciseId, ...(step && { step }) } : null
+}
+
+/** Whether the body map at this address shows its points. */
+export const showsPoints = (path: string) => path.endsWith(`${BODY}${POINTS}`)
+
+/** What the address of someone's measurements shows. */
+export const measurementsShown = (path: string): 'weight' | 'sizes' | 'measure' =>
+  path.endsWith(MEASUREMENTS + SIZES) ? 'sizes' : path.endsWith(MEASUREMENTS + MEASURE) ? 'measure' : 'weight'
+
+/** The part of the client's navigation a page belongs to. */
+export const partOf = (page: ClientPageName): ClientPart => CLIENT_PAGES[page]
 
 /** A plan the coach is preparing: a template, or one for a client. */
 export const planPath = (id: string) => `${PLANS}/${id}`
 
 /** The prepared plan an address shows; null on any other screen. */
-export const planId = (path: string) => (path.startsWith(`${PLANS}/`) && path.slice(PLANS.length + 1)) || null
+export const planId = (path: string) => (path.startsWith(`${PLANS}/`) && path.slice(PLANS.length + 1).split('/')[0]) || null
+
+/** What a new endurance training starts with, and the step of the plan it is in. */
+export type EnduranceStart = { step?: string; name?: string; isCopy?: boolean }
+
+/**
+ * Where the coach plans endurance in a plan, a client's or a prepared one: a new training, or the
+ * endurance of the given one. With `isDone`, how that went.
+ */
+export function endurancePath(
+  of: { clientId: string } | { programId: string },
+  { step, name, isCopy }: EnduranceStart,
+  training?: { id: string; isDone?: boolean },
+): string {
+  const plan = 'clientId' in of ? clientPath(of.clientId, 'endurance') : `${planPath(of.programId)}/endurance`
+  const asked = new URLSearchParams({ ...(step && { step }), ...(name && { name }), ...(isCopy && { copy: '1' }) })
+  return `${[plan, ...(training ? [training.id] : []), ...(training?.isDone ? ['done'] : [])].join('/')}?${asked}`
+}
+
+/** What an address made by `endurancePath` is about; null on any other screen. */
+export function openedEndurance(path: string): { trainingId: string | null; isDone: boolean } | null {
+  const found = /^\/(?:clients|plans)\/[^/]+\/endurance(?:\/([^/]+)(\/done)?)?\/?$/.exec(path)
+  return found && { trainingId: found[1] ?? null, isDone: !!found[2] }
+}
+
+/** The rest of that address, which `usePath` leaves out. */
+export function enduranceStart(search = window.location.search): EnduranceStart {
+  const asked = new URLSearchParams(search)
+  return { step: asked.get('step') ?? undefined, name: asked.get('name') ?? undefined, isCopy: asked.has('copy') }
+}
 
 /** One of the client's own trainings, card by card. */
 export const trainingPath = (id: string) => `${TRAINING}${id}`
 
+/** How the endurance of one of them went, in a step of the plan. */
+export const trainingDonePath = (id: string, step: string) => `${trainingPath(id)}/done?${new URLSearchParams({ step })}`
+
 /** The training whose cards an address shows; null on any other screen. */
-export const trainingId = (path: string) => (path.startsWith(TRAINING) && path.slice(TRAINING.length)) || null
+export const trainingId = (path: string) => (path.startsWith(TRAINING) && path.slice(TRAINING.length).split('/')[0]) || null
+
+/** The live timer of its endurance. */
+export const timerPath = (id: string) => `${trainingPath(id)}/timer`
+
+/** Whether that address is of the timer. */
+export const showsTimer = (path: string) => path.startsWith(TRAINING) && path.endsWith('/timer')
+
+/** Whether that address is of how it went. */
+export const showsTrainingDone = (path: string) => path.startsWith(TRAINING) && path.endsWith('/done')
 
 /** The link a coach shares, also as a QR code. */
 export const invitationLink = (code: string) => `${window.location.origin}${JOIN}${code}`

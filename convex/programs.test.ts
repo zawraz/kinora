@@ -72,7 +72,7 @@ describe('a simple cycle', () => {
     const args = { id: a, step: '1', date: DAY }
     for (const decide of [api.trainings.complete, api.trainings.skip]) {
       await expect(coach.as.mutation(decide, args)).rejects.toThrow('NOT_ALLOWED')
-      await expect(stranger.as.mutation(decide, args)).rejects.toThrow('NOT_YOUR_CLIENT')
+      await expect(stranger.as.mutation(decide, args)).rejects.toThrow('TRAINING_NOT_FOUND')
     }
     const cycle = { kind: 'simple' as const, repeats: 3 }
     await expect(client.as.mutation(api.programs.setCycle, { plan: { clientId }, cycle })).rejects.toThrow('NOT_ALLOWED')
@@ -183,8 +183,8 @@ describe('a template', () => {
         await expect(who.mutation(api.programs.confirm, { id, start: 'now', today: DAY })).rejects.toThrow('PLAN_NOT_FOUND')
         await expect(who.mutation(api.trainings.create, { plan: { programId: id }, name: 'X' })).rejects.toThrow('PLAN_NOT_FOUND')
       }
-      await expect(who.mutation(api.trainings.remove, { id: trainingId })).rejects.toThrow('PLAN_NOT_FOUND')
-      await expect(who.mutation(api.exercises.update, { id: exerciseId, fields: RDL })).rejects.toThrow('PLAN_NOT_FOUND')
+      await expect(who.mutation(api.trainings.remove, { id: trainingId })).rejects.toThrow('TRAINING_NOT_FOUND')
+      await expect(who.mutation(api.exercises.update, { id: exerciseId, fields: RDL })).rejects.toThrow('EXERCISE_NOT_FOUND')
       await expect(who.mutation(api.programs.prepare, { clientId, from: { kind: 'plan', id: template } })).rejects.toThrow(/NOT_YOUR_CLIENT|NOT_ALLOWED/)
     }
     expect(await other.as.query(api.programs.templates, {})).toEqual([])
@@ -284,7 +284,7 @@ describe('another client’s plan', () => {
     const { t, coach, client, a } = setup
     const second = await signInAs(t, { role: 'client' })
     await t.run((ctx) => ctx.db.insert('coachings', { coachId: coach.userId, clientId: second.userId }))
-    const exerciseId = await coach.as.mutation(api.exercises.create, { trainingId: a, fields: RDL })
+    const exerciseId = await coach.as.mutation(api.exercises.create, { trainingId: a, fields: { ...RDL, rir: { min: 1, max: 2 } } })
     await client.as.mutation(api.results.create, { exerciseId, date: DAY, sets: [{ amount: 8, kg: 50 }] })
     await client.as.mutation(api.comments.create, { trainingId: a, text: 'Ciężko' })
     const pageOf = async (clientId: Id<'users'>) =>
@@ -303,7 +303,7 @@ describe('another client’s plan', () => {
     const copied = await pageOf(second.userId)
     expect(copied).toMatchObject({
       cycle: { repeats: 3 },
-      trainings: [{ name: 'A', hasComments: false, exercises: [{ name: 'RDL', results: [] }] }, { name: 'B' }],
+      trainings: [{ name: 'A', hasComments: false, exercises: [{ name: 'RDL', rir: { min: 1, max: 2 }, results: [] }] }, { name: 'B' }],
     })
     const copy = copied.trainings[0]!.exercises[0]!.id
     await second.as.mutation(api.results.create, { exerciseId: copy, date: DAY, sets: [{ amount: 8, kg: 20 }] })

@@ -5,7 +5,17 @@ import { activeCoaching } from './coachings'
 import { DEFAULT_CYCLE, MAX_STEPS, mesocycleOf, stepsOf, type Cycle } from './cycles'
 import { addChange } from './planChanges'
 import { currentStep, finishedSteps } from './steps'
-import { activeExercises, MAX_PLAN_TRAININGS, MAX_TRAININGS, requirePrepared, requireTrainingClient } from './trainings'
+import { lineOfTraining } from './enduranceResults'
+import { checkDate } from './dates'
+import {
+  activeExercises,
+  MAX_PLAN_TRAININGS,
+  MAX_TRAININGS,
+  nextColor,
+  requireClientTraining,
+  requirePrepared,
+  requireTrainingClient,
+} from './trainings'
 
 // A client's plan is a `programs` row with its trainings. Plans from before programs have trainings
 // only: they are read as a simple cycle repeated once, and get their row with the first change.
@@ -76,6 +86,17 @@ export async function trainingsIn(
     )
     .take(MAX_TRAININGS)
 }
+
+/** The plan a client follows now, with its finished steps and trainings, to read once for all that need it. */
+export async function followedPlan(ctx: QueryCtx, clientId: Id<'users'>) {
+  const program = await activeProgram(ctx, clientId)
+  return {
+    program,
+    finished: program ? await finishedSteps(ctx, program._id) : [],
+    trainings: await trainingsIn(ctx, clientId, program),
+  }
+}
+export type FollowedPlan = Awaited<ReturnType<typeof followedPlan>>
 
 /** The client's plan, made now when it has no row yet. */
 export async function ensureProgram(ctx: MutationCtx, clientId: Id<'users'>): Promise<Doc<'programs'>> {
@@ -152,6 +173,30 @@ export async function finishStep(ctx: MutationCtx, clientId: Id<'users'>, progra
   await startNextWhenOver(ctx, clientId, program)
 }
 
+/** What the client says about a training in the step they are at. The step goes on once all are decided. */
+export async function decide(
+  ctx: MutationCtx,
+  { id, step, date, isSkipped }: { id: Id<'trainings'>; step: string; date: string; isSkipped: boolean },
+): Promise<void> {
+  const training = await requireClientTraining(ctx, id, 'complete')
+  checkDate(date)
+  const program = await ensureProgram(ctx, training.clientId)
+  const decided = (await completionsIn(ctx, program._id, step)).find(({ trainingId }) => trainingId === id)
+  // Pressed twice: the first one counts, also when it has finished the step.
+  if (decided && (isSkipped || !decided.isSkipped)) return
+  const isOfStep = training.microcycle === microcycleAt(program.cycle, step)
+  if (!isOfStep || step !== currentStep(program.cycle, await finishedSteps(ctx, program._id))) {
+    throw new ConvexError({ code: 'NOT_THIS_STEP' })
+  }
+  // A skipped training can still be done while the step lasts.
+  if (decided) await ctx.db.patch('completions', decided._id, { isSkipped: false, date })
+  else {
+    const { clientId } = training
+    await ctx.db.insert('completions', { clientId, trainingId: id, programId: program._id, step, isSkipped, date })
+  }
+  await finishStep(ctx, training.clientId, program)
+}
+
 /** After the last step, starts the plan the coach has left for then. Without one, nothing repeats by itself. */
 export async function startNextWhenOver(ctx: MutationCtx, clientId: Id<'users'>, program: Doc<'programs'>): Promise<void> {
   const finished = await finishedSteps(ctx, program._id)
@@ -165,6 +210,27 @@ export async function startNextWhenOver(ctx: MutationCtx, clientId: Id<'users'>,
   await activate(ctx, clientId, next, lastDay)
 }
 
+/** Puts a new training in a step of a plan. An endurance training is white, whatever the others are. */
+export async function insertTraining(
+  ctx: MutationCtx,
+  program: Doc<'programs'>,
+  step: string,
+  fields: Pick<Doc<'trainings'>, 'name' | 'kind' | 'parts' | 'lineId'>,
+): Promise<Id<'trainings'>> {
+  if (program.cycle.kind === 'periodized') await checkOpenStep(ctx, program, step)
+  const trainings = await trainingsInStep(ctx, program, step)
+  if (trainings.length >= MAX_TRAININGS) throw new ConvexError({ code: 'TOO_MANY_TRAININGS' })
+  await checkRoom(ctx, program, 1)
+  return await ctx.db.insert('trainings', {
+    // On an active plan only; see the schema.
+    clientId: program.state === 'active' ? program.clientId : undefined,
+    programId: program._id,
+    color: fields.kind === 'endurance' ? 'a' : nextColor(trainings),
+    microcycle: microcycleAt(program.cycle, step),
+    ...fields,
+  })
+}
+
 /** Makes a prepared plan the one the client follows, in place of the one they have. */
 export async function activate(
   ctx: MutationCtx,
@@ -173,7 +239,7 @@ export async function activate(
   startedOn: string,
 ): Promise<void> {
   const old = await currentProgram(ctx, clientId)
-  if (old) await ctx.db.patch('programs', old._id, { state: 'ended' })
+  if (old) await ctx.db.patch('programs', old._id, { state: 'ended', endedAt: Date.now() })
   for (const { _id } of await trainingsOf(ctx, program._id)) await ctx.db.patch('trainings', _id, { clientId })
   const { continues, name } = program
   const seriesStartedOn = old && continues === old._id ? (old.seriesStartedOn ?? old.startedOn ?? '') : startedOn
@@ -199,8 +265,8 @@ export async function deletePrepared(ctx: MutationCtx, programId: Id<'programs'>
 
 /**
  * Copies a plan's trainings and exercises into another one, without results or comments. For the same
- * client the exercises go on from the old ones, so that their graphs don't start again. A coach's own
- * exercises that `coachId` can't use are left out.
+ * client the exercises and the endurance go on from the old ones, so that their graphs and "last time"
+ * don't start again. A coach's own exercises that `coachId` can't use are left out.
  */
 export async function copyTrainings(
   ctx: MutationCtx,
@@ -211,29 +277,40 @@ export async function copyTrainings(
     isSameClient: boolean
   },
 ): Promise<void> {
-  const lines = new Map<Id<'exercises'>, Id<'exercises'>>()
+  const lines = noLines()
   for (const training of await trainingsOf(ctx, from)) {
     await copyTraining(ctx, training, { programId: to }, { coachId, isSameClient, lines })
   }
 }
 
-/**
- * Copies one training with its exercises. `lines` remembers, for someone else's copies, the first
- * one of each exercise.
- */
+/** For someone else's copies, the first one of each exercise and of each training with endurance. */
+const noLines = () => ({
+  exercises: new Map<Id<'exercises'>, Id<'exercises'>>(),
+  trainings: new Map<Id<'trainings'>, Id<'trainings'>>(),
+})
+
+/** Copies one training with its exercises and its endurance, and remembers the first copies in `lines`. */
 async function copyTraining(
   ctx: MutationCtx,
-  { _id, _creationTime, ...training }: Doc<'trainings'>,
+  { _id, _creationTime, lineId, ...training }: Doc<'trainings'>,
   into: Partial<Doc<'trainings'>>,
   { coachId, isSameClient, lines }: {
     coachId: Id<'users'>
     isSameClient: boolean
-    lines: Map<Id<'exercises'>, Id<'exercises'>>
+    lines: ReturnType<typeof noLines>
   },
 ): Promise<void> {
   // Whose it is comes from `into` alone.
   // The copies are added in the training's order, which makes it theirs.
-  const trainingId = await ctx.db.insert('trainings', { ...training, clientId: undefined, exerciseOrder: undefined, ...into })
+  const ownLine = lineOfTraining({ _id, lineId })
+  const trainingId = await ctx.db.insert('trainings', {
+    ...training,
+    clientId: undefined,
+    exerciseOrder: undefined,
+    ...(training.parts && { lineId: isSameClient ? ownLine : lines.trainings.get(ownLine) }),
+    ...into,
+  })
+  if (!lines.trainings.has(ownLine)) lines.trainings.set(ownLine, trainingId)
   for (const { _id: id, _creationTime, ...exercise } of await activeExercises(ctx, _id)) {
     if ('ownId' in exercise) {
       const own = await ctx.db.get('ownExercises', exercise.ownId)
@@ -243,10 +320,10 @@ async function copyTraining(
     const copy = await ctx.db.insert('exercises', {
       ...exercise,
       trainingId,
-      lineId: isSameClient ? line : lines.get(line),
+      lineId: isSameClient ? line : lines.exercises.get(line),
     })
     // For someone else, the first copy begins a line of its own.
-    if (!lines.has(line)) lines.set(line, copy)
+    if (!lines.exercises.has(line)) lines.exercises.set(line, copy)
   }
 }
 
@@ -267,7 +344,7 @@ export async function copyPreviousStep(
   const clientId = program.state === 'active' ? program.clientId : undefined
   for (const training of trainings) {
     // The same person does both, so the graphs go on.
-    await copyTraining(ctx, training, { clientId, microcycle: step }, { coachId, isSameClient: true, lines: new Map() })
+    await copyTraining(ctx, training, { clientId, microcycle: step }, { coachId, isSameClient: true, lines: noLines() })
   }
 }
 
@@ -309,13 +386,10 @@ const countDecisions = (completions: Doc<'completions'>[]) => {
 }
 
 /** How far a client is in their plan, for a glance. */
-export async function progressOf(ctx: QueryCtx, clientId: Id<'users'>) {
-  const program = await activeProgram(ctx, clientId)
+export async function progressOf(ctx: QueryCtx, clientId: Id<'users'>, { program, finished, trainings }: FollowedPlan) {
   const cycle = program?.cycle ?? DEFAULT_CYCLE
   const steps = stepsOf(cycle)
-  const finished = program ? await finishedSteps(ctx, program._id) : []
   const current = currentStep(cycle, finished)
-  const trainings = await trainingsIn(ctx, clientId, program)
   const decided = program && current !== null ? await completionsIn(ctx, program._id, current) : []
   // A training taken out of the plan is no longer among those counted in this step.
   const now = decided.filter(({ trainingId }) => trainings.some(({ _id }) => _id === trainingId))
