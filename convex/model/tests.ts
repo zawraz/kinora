@@ -34,6 +34,9 @@ export const vNumbers = v.object({
 } satisfies Record<Quantity, unknown>)
 export type Numbers = Infer<typeof vNumbers>
 
+/** The longest instructions a coach can write for a test, max lifts included. */
+export const MAX_HOW = 500
+
 export type TestShape = {
   /** In the order they are entered; all of them are required. */
   measures: {

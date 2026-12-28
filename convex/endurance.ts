@@ -1,13 +1,13 @@
 import { ConvexError, v } from 'convex/values'
 import { mutation, query } from './_generated/server'
-import { checkDate } from './model/dates'
+import { checkPastDate } from './model/dates'
 import { checkDone, checkParts, vDone, vPart } from './model/endurance'
 import { lastEndurance, lineOfTraining } from './model/enduranceResults'
 import { noteTraining } from './model/planChanges'
 import { stepsOf } from './model/cycles'
 import { completionsIn, decide, ensureProgram, insertTraining, microcycleAt, requirePlan, vPlanOf } from './model/programs'
 import { currentStep, finishedSteps } from './model/steps'
-import { checkName, preparedProgram, requireTraining, requireTrainingClient, trainingClient } from './model/trainings'
+import { canSeeTraining, checkName, preparedProgram, requireTraining, requireTrainingClient, trainingClient } from './model/trainings'
 
 /**
  * The client's last endurance training, for a new one in this plan to start from. Null when there is
@@ -94,12 +94,11 @@ export const save = mutation({
   }),
   handler: async (ctx, { id, step, date, done, isComplete }) => {
     const training = await ctx.db.get('trainings', id)
-    // In a plan being prepared there is nothing to do yet.
-    if (!training?.clientId) throw new ConvexError({ code: 'TRAINING_NOT_FOUND' })
+    // In a plan being prepared there is nothing to do yet, and someone else's is like none at all.
+    if (!training?.clientId || !(await canSeeTraining(ctx, training))) throw new ConvexError({ code: 'TRAINING_NOT_FOUND' })
     const { clientId } = training
     await requireTrainingClient(ctx, clientId, isComplete ? 'complete' : 'enterResults')
     const fields = checkDone(done)
-    checkDate(date)
 
     const program = training.programId ? await ctx.db.get('programs', training.programId) : await ensureProgram(ctx, clientId)
     const isStep =
@@ -109,6 +108,8 @@ export const save = mutation({
       .query('enduranceResults')
       .withIndex('by_trainingId_and_step_and_date', (q) => q.eq('trainingId', id).eq('step', known).eq('date', date))
       .first()
+    // One from before this was checked can keep its own, to be corrected.
+    if (!saved) checkPastDate(date)
     const row = {
       clientId,
       trainingId: id,

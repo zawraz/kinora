@@ -1,7 +1,7 @@
 import { ConvexError, v, type Infer } from 'convex/values'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
-import { QUANTITIES, vQuantity, type Quantity } from './tests'
+import { MAX_HOW, QUANTITIES, vQuantity, type Quantity } from './tests'
 import { checkName, checkText } from './trainings'
 
 /*
@@ -24,7 +24,6 @@ export const vTestFields = v.object({
 })
 export type TestFields = Infer<typeof vTestFields>
 
-export const MAX_HOW = 500
 export const MAX_OWN_TESTS = 50
 // The page with a client's tests loads all of them, with two results each.
 export const MAX_CLIENT_TESTS = 30

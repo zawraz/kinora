@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { api } from './_generated/api'
 import type { Id } from './_generated/dataModel'
-import { MAX_CLIENT_TESTS, MAX_HOW, MAX_OWN_TESTS, type TestFields } from './model/ownTests'
+import { MAX_CLIENT_TESTS, MAX_OWN_TESTS, type TestFields } from './model/ownTests'
+import { MAX_HOW } from './model/tests'
 import type { Numbers, TestId } from './model/tests'
 import { setupTest, signInAs } from './test.setup'
 

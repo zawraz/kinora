@@ -187,8 +187,8 @@ describe('changing the plan', () => {
     const stranger = await signInAs(t, { role: 'client' })
     const sets = [{ amount: 1, kg: null }]
     for (const who of [other.as, stranger.as, t]) {
+      await expect(who.mutation(api.trainings.create, { plan: { clientId }, name: 'X' })).rejects.toThrow('NOT_YOUR_CLIENT')
       const attempts = [
-        who.mutation(api.trainings.create, { plan: { clientId }, name: 'X' }),
         who.mutation(api.trainings.rename, { id: trainingId, name: 'X' }),
         who.mutation(api.trainings.remove, { id: trainingId }),
         who.mutation(api.exercises.create, { trainingId, fields: RDL }),
@@ -198,7 +198,7 @@ describe('changing the plan', () => {
         who.mutation(api.results.update, { id: resultId, date: WEEK, sets }),
         who.mutation(api.results.remove, { id: resultId }),
       ]
-      for (const attempt of attempts) await expect(attempt).rejects.toThrow('NOT_YOUR_CLIENT')
+      for (const attempt of attempts) await expect(attempt).rejects.toThrow('_NOT_FOUND')
     }
     expect(await page()).toEqual(before)
   })

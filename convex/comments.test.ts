@@ -51,7 +51,7 @@ describe('comments', () => {
 
     const other = await signInAs(t, { role: 'coach' })
     await expect(client.as.mutation(api.comments.markRead, { id: second })).rejects.toThrow('NOT_ALLOWED')
-    await expect(other.as.mutation(api.comments.markRead, { id: second })).rejects.toThrow('NOT_YOUR_CLIENT')
+    await expect(other.as.mutation(api.comments.markRead, { id: second })).rejects.toThrow('COMMENT_NOT_FOUND')
     expect(await client.as.query(api.comments.fresh, { clientId: client.userId })).toEqual([])
     expect(await other.as.query(api.comments.fresh, { clientId: client.userId })).toEqual([])
     await coach.as.mutation(api.comments.markRead, { id: second })
@@ -107,7 +107,7 @@ describe('comments', () => {
       await ctx.db.insert('coachings', { coachId: next.userId, clientId: client.userId })
     })
     await expect(next.as.mutation(api.comments.update, { id: replyId, text: 'X' })).rejects.toThrow('NOT_YOUR_COMMENT')
-    await expect(coach.as.mutation(api.comments.remove, { id: replyId })).rejects.toThrow('NOT_YOUR_CLIENT')
+    await expect(coach.as.mutation(api.comments.remove, { id: replyId })).rejects.toThrow('COMMENT_NOT_FOUND')
     expect(await coach.as.query(api.comments.list, { trainingId })).toEqual([])
     expect(await next.as.query(api.comments.list, { trainingId })).toHaveLength(1)
   })
@@ -117,10 +117,10 @@ describe('comments', () => {
     const to = await client.as.mutation(api.comments.create, { trainingId, text: 'A' })
     for (const who of [(await signInAs(t, { role: 'coach' })).as, (await signInAs(t, { role: 'client' })).as, t]) {
       expect(await who.query(api.comments.list, { trainingId })).toEqual([])
-      await expect(who.mutation(api.comments.create, { trainingId, exerciseId, text: 'X' })).rejects.toThrow('NOT_YOUR_CLIENT')
-      await expect(who.mutation(api.comments.reply, { to, text: 'X' })).rejects.toThrow('NOT_YOUR_CLIENT')
-      await expect(who.mutation(api.comments.update, { id: to, text: 'X' })).rejects.toThrow('NOT_YOUR_CLIENT')
-      await expect(who.mutation(api.comments.remove, { id: to })).rejects.toThrow('NOT_YOUR_CLIENT')
+      await expect(who.mutation(api.comments.create, { trainingId, exerciseId, text: 'X' })).rejects.toThrow('TRAINING_NOT_FOUND')
+      await expect(who.mutation(api.comments.reply, { to, text: 'X' })).rejects.toThrow('COMMENT_NOT_FOUND')
+      await expect(who.mutation(api.comments.update, { id: to, text: 'X' })).rejects.toThrow('COMMENT_NOT_FOUND')
+      await expect(who.mutation(api.comments.remove, { id: to })).rejects.toThrow('COMMENT_NOT_FOUND')
     }
     await expect(coach.as.mutation(api.comments.create, { trainingId, text: 'X' })).rejects.toThrow('NOT_ALLOWED')
     await expect(client.as.mutation(api.comments.reply, { to, text: 'X' })).rejects.toThrow('NOT_ALLOWED')

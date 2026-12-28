@@ -72,7 +72,7 @@ describe('a simple cycle', () => {
     const args = { id: a, step: '1', date: DAY }
     for (const decide of [api.trainings.complete, api.trainings.skip]) {
       await expect(coach.as.mutation(decide, args)).rejects.toThrow('NOT_ALLOWED')
-      await expect(stranger.as.mutation(decide, args)).rejects.toThrow('NOT_YOUR_CLIENT')
+      await expect(stranger.as.mutation(decide, args)).rejects.toThrow('TRAINING_NOT_FOUND')
     }
     const cycle = { kind: 'simple' as const, repeats: 3 }
     await expect(client.as.mutation(api.programs.setCycle, { plan: { clientId }, cycle })).rejects.toThrow('NOT_ALLOWED')
@@ -183,8 +183,8 @@ describe('a template', () => {
         await expect(who.mutation(api.programs.confirm, { id, start: 'now', today: DAY })).rejects.toThrow('PLAN_NOT_FOUND')
         await expect(who.mutation(api.trainings.create, { plan: { programId: id }, name: 'X' })).rejects.toThrow('PLAN_NOT_FOUND')
       }
-      await expect(who.mutation(api.trainings.remove, { id: trainingId })).rejects.toThrow('PLAN_NOT_FOUND')
-      await expect(who.mutation(api.exercises.update, { id: exerciseId, fields: RDL })).rejects.toThrow('PLAN_NOT_FOUND')
+      await expect(who.mutation(api.trainings.remove, { id: trainingId })).rejects.toThrow('TRAINING_NOT_FOUND')
+      await expect(who.mutation(api.exercises.update, { id: exerciseId, fields: RDL })).rejects.toThrow('EXERCISE_NOT_FOUND')
       await expect(who.mutation(api.programs.prepare, { clientId, from: { kind: 'plan', id: template } })).rejects.toThrow(/NOT_YOUR_CLIENT|NOT_ALLOWED/)
     }
     expect(await other.as.query(api.programs.templates, {})).toEqual([])

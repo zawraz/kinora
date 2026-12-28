@@ -19,6 +19,7 @@ import {
 } from './model/comments'
 import { whatIs } from './model/ownExercises'
 import {
+  canSeeTraining,
   clientOf,
   clientOfCoach,
   may,
@@ -326,6 +327,13 @@ export const settle = mutation({
   },
 })
 
+/** Whether the signed-in user is the client whose training it is about, or who wrote it about none, or their coach. */
+async function canSee(ctx: QueryCtx, { trainingId, clientId }: Doc<'comments'>): Promise<boolean> {
+  if (!trainingId) return !!clientId && (await trainingClient(ctx, clientId)) !== null
+  const training = await ctx.db.get('trainings', trainingId)
+  return !!training && (await canSeeTraining(ctx, training))
+}
+
 type Subject = Pick<Doc<'comments'>, 'trainingId' | 'exerciseId' | 'clientId'>
 
 /**
@@ -348,9 +356,10 @@ async function requireSubject(
   if (exercise.trainingId !== trainingId) throw new ConvexError({ code: 'EXERCISE_NOT_FOUND' })
 }
 
+/** The comment or reply, when the signed-in user may see it. Someone else's is like none at all. */
 async function getComment(ctx: QueryCtx, id: Id<'comments'>): Promise<Doc<'comments'>> {
   const comment = await ctx.db.get('comments', id)
-  if (!comment) throw new ConvexError({ code: 'COMMENT_NOT_FOUND' })
+  if (!comment || !(await canSee(ctx, comment))) throw new ConvexError({ code: 'COMMENT_NOT_FOUND' })
   return comment
 }
 
