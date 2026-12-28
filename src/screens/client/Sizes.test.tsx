@@ -522,6 +522,8 @@ describe('the cards', () => {
 
   it('move on to the new day at midnight and say so, but not from a day picked by hand', () => {
     vi.useFakeTimers({ now: new Date(2026, 11, 20, 23, 59, 50) })
+    // The others go by today's date, so one of them can be of a day used here.
+    backend.entries = [entry('3', '2026-12-13', { chest: 104, waist: 84 })]
     render(asClient())
     type('105')
     fireEvent.click(next())

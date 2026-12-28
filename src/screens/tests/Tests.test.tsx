@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { getFunctionName, type FunctionReference } from 'convex/server'
 import { ConvexError } from 'convex/values'
@@ -180,7 +180,16 @@ describe('the tests on a phone', () => {
     expect(scrollBy).not.toHaveBeenCalled()
     header('mas').getBoundingClientRect = () => ({ top: -200 }) as DOMRect
     await userEvent.click(header('mas'))
-    expect(scrollBy).toHaveBeenCalledWith(0, -200)
+    // Not to the bar all at once: only what it slid up since it was pressed.
+    expect(scrollBy).not.toHaveBeenCalled()
+    header('talk').getBoundingClientRect = vi.fn().mockReturnValueOnce({ top: -20 }).mockReturnValue({ top: -200 })
+    await userEvent.click(header('talk'))
+    await waitFor(() => expect(scrollBy).toHaveBeenCalledWith(0, -180))
+    scrollBy.mockClear()
+    // From further down it goes up to the bar.
+    header('mas').getBoundingClientRect = vi.fn().mockReturnValueOnce({ top: 300 }).mockReturnValue({ top: -200 })
+    await userEvent.click(header('mas'))
+    await waitFor(() => expect(scrollBy).toHaveBeenCalledWith(0, -200))
   })
 })
 
@@ -303,6 +312,12 @@ describe('the timer of a test', () => {
   }
   beforeEach(() => {
     vi.useFakeTimers({ now: new Date(2027, 0, 13, 17, 30) })
+    // The others go by today's date, so one of them can be of a day used here.
+    backend.results = [
+      { id: 'a', test: 'mas', date: '2026-12-24', numbers: { distance: 1420 }, at: 2 },
+      { id: 'b', test: 'mas', date: '2026-10-25', numbers: { distance: 1360 }, at: 1 },
+      { id: 'c', test: 'threshold', date: '2027-01-03', numbers: { pulse: 168, distance: 6316 }, at: 3 },
+    ]
   })
 
   it('is only for a test with a set time', () => {

@@ -192,6 +192,8 @@ describe('the form', () => {
 
   it('keeps a day picked by hand at midnight, also when it was today', () => {
     vi.useFakeTimers({ now: new Date(2026, 11, 20, 23, 59, 50) })
+    // The others go by today's date, so one of them can be of a day used here.
+    backend.entries = [entry('1', '2026-12-13', 82.4)]
     render(asClient())
     fireEvent.change(field(), { target: { value: '82' } })
     fireEvent.change(date(), { target: { value: '2026-12-18' } })

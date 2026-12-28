@@ -66,6 +66,12 @@ const pencil = () => card().getByRole('button', { name: t('tests.changeFor', { n
 const grips = () => sheet().queryAllByRole('button', { name: /^Przesuń/ }).map((grip) => grip.getAttribute('aria-label')!.replace('Przesuń: ', ''))
 const save = () => press(t('client.save'))
 
+/** For results of fixed days: a year later their dates would be shown with the year. */
+const inDecember = () => {
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 28, 12) }))
+  afterEach(() => void vi.useRealTimers())
+}
+
 beforeEach(() => {
   localStorage.clear()
   window.history.replaceState(null, '', '/clients/u2/tests')
@@ -209,6 +215,7 @@ describe('the exercises for max lifts', () => {
 })
 
 describe('the card', () => {
+  inDecember()
   it('has the latest max of each, also from an older day, and nothing to change it for the client', () => {
     window.history.replaceState(null, '', '/tests')
     setMaxes({
@@ -245,6 +252,7 @@ describe('the card', () => {
 })
 
 describe('max lifts on a phone', () => {
+  inDecember()
   beforeEach(setPhone)
   afterEach(() => vi.unstubAllGlobals())
   const header = () => within(card().getByRole('heading')).getByRole('button')
@@ -283,7 +291,26 @@ describe('max lifts on a phone', () => {
   })
 })
 
+describe('max lifts on a phone, after entering them', () => {
+  beforeEach(setPhone)
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('are still open on the way back, and closed when the page is opened anew', async () => {
+    const header = () => within(card().getByRole('heading')).getByRole('button')
+    const { unmount } = render(coachPage())
+    await userEvent.click(header())
+    await userEvent.click(card().getByRole('button', { name: t('tests.newResult') }))
+    expect(window.location.pathname).toBe('/clients/u2/tests/max')
+    await userEvent.click(screen.getByRole('button', { name: t('client.back') }))
+    await waitFor(() => expect(header()).toHaveAttribute('aria-expanded', 'true'))
+    unmount()
+    render(coachPage())
+    expect(header()).toHaveAttribute('aria-expanded', 'false')
+  })
+})
+
 describe('earlier max lifts', () => {
+  inDecember()
   const OFF = lift('l5', 'Martwy ciąg')
   const entry = (id: string, date: string, maxes: Max[]): Entry => ({ id, date, maxes, at: Number(id) })
   const open = () => userEvent.click(card().getByRole('button', { name: t('tests.earlier') }))

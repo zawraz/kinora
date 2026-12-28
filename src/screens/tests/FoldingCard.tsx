@@ -66,8 +66,8 @@ export function FoldingCard({
           aria-expanded={isOpen}
           aria-controls={`${id}-panel`}
           onClick={() => {
-            onToggle()
             keepInSight(header.current!)
+            onToggle()
           }}
           className="flex w-full scroll-mt-[calc(var(--spacing-header)+0.5rem)] cursor-pointer items-center justify-between gap-4 px-4 py-3 text-left focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-action"
         >
@@ -104,22 +104,30 @@ export function FoldingCard({
 /** Somewhat longer than cards take to open and close: `--time-fade-ahead` and `--time-close` in index.css. */
 const UNTIL_STILL = 500
 
+/** Ends the last one, for whoever presses another header before it is done. */
+let stopLast = () => {}
+
 /**
- * Scrolls along while a card above closes, so that this doesn't slide out over the top of the screen,
- * nor under the bar there (its `scroll-margin-top`). Whoever scrolls meanwhile decides.
+ * Scrolls along while a card above closes, so that this doesn't slide out over the top of the screen, nor
+ * under the bar there (its `scroll-margin-top`); one that was partly under it already goes no higher than
+ * it was. Call it before anything closes. Whoever scrolls meanwhile decides.
  */
 function keepInSight(element: HTMLElement) {
+  const top = () => element.getBoundingClientRect().top
+  const highest = Math.min(top(), parseFloat(getComputedStyle(element).scrollMarginTop) || 0)
   const began = performance.now()
-  let isTheirs = false
+  stopLast()
+  let isOver = false
   const stop = () => {
-    isTheirs = true
+    isOver = true
   }
+  stopLast = stop
   const events = ['wheel', 'touchmove'] as const
   events.forEach((event) => window.addEventListener(event, stop, { passive: true, once: true }))
   const follow = () => {
-    const above = element.getBoundingClientRect().top - (parseFloat(getComputedStyle(element).scrollMarginTop) || 0)
-    if (!isTheirs && above < 0) window.scrollBy(0, above)
-    if (!isTheirs && element.isConnected && performance.now() - began < UNTIL_STILL) requestAnimationFrame(follow)
+    const above = top() - highest
+    if (!isOver && above < 0) window.scrollBy(0, above)
+    if (!isOver && element.isConnected && performance.now() - began < UNTIL_STILL) requestAnimationFrame(follow)
     else events.forEach((event) => window.removeEventListener(event, stop))
   }
   // Once React has closed the other one, also when that is without motion.

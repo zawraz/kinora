@@ -114,6 +114,8 @@ function TestsPage(props: PageProps) {
   // Null for the client until their coach has chosen the exercises.
   const maxes = useQuery(api.maxes.about, { clientId })
   const [said, setSaid] = useState('')
+  /** On a phone, the card that is open: a test's id, or `max`. Here, so that it still is after entering max lifts. */
+  const [unfolded, setUnfolded] = useState<string | null>(null)
   const isEntering = usePath() === newMaxesPath(home)
   const isNothingToEnter = isEntering && maxes !== undefined && !maxes?.exercises.some(canEnter)
   useEffect(() => {
@@ -123,7 +125,7 @@ function TestsPage(props: PageProps) {
     <>
       <Said text={said} />
       {!isEntering ? (
-        <TestCards {...props} maxes={maxes} onSaid={setSaid} />
+        <TestCards {...props} maxes={maxes} unfolded={unfolded} onUnfold={setUnfolded} onSaid={setSaid} />
       ) : maxes && !isNothingToEnter ? (
         <EnterMaxes clientId={clientId} name={coaching?.name ?? undefined} maxes={maxes} home={home} onSaid={setSaid} />
       ) : (
@@ -145,10 +147,14 @@ function TestCards({
   header,
   coaching,
   maxes,
+  unfolded,
+  onUnfold,
   onSaid: setSaid,
 }: PageProps & {
   /** Undefined while they are loading, null when the client has no such test. */
   maxes: Maxes | null | undefined
+  unfolded: string | null
+  onUnfold: (id: string | null) => void
   /** Gets what has just happened, for a screen reader. */
   onSaid: (text: string) => void
 }) {
@@ -156,9 +162,7 @@ function TestCards({
   const latest = useQuery(api.tests.latest, { clientId })
   // The test as it was then, for a sheet that is open when the test is taken off the client.
   const [opened, setOpened] = useState<{ test: Test; sheet: OpenedSheet } | null>(null)
-  /** On a phone, the card that is open: a test's id, or `max`. */
-  const [unfolded, setUnfolded] = useState<string | null>(null)
-  const foldOf = (id: string): Fold => ({ isOpen: unfolded === id, onToggle: () => setUnfolded(unfolded === id ? null : id) })
+  const foldOf = (id: string): Fold => ({ isOpen: unfolded === id, onToggle: () => onUnfold(unfolded === id ? null : id) })
   const cards = useRef<HTMLDivElement>(null)
   // The card that opened the form is gone then, and with it the keyboard focus.
   const [timesTakenOff, setTimesTakenOff] = useState(0)
