@@ -47,7 +47,8 @@ export function EntrySheet({
   /** What is wrong when trying again won't help; null for any other error. */
   problemOf: (error: unknown) => string | null
   onSave: () => Promise<unknown>
-  onRemove: () => Promise<unknown>
+  /** Gets whether there was still something to delete. */
+  onRemove: () => Promise<boolean>
   onClose: () => void
   children: ReactNode
 }) {
@@ -95,22 +96,25 @@ export function EntrySheet({
         {failure && <Alert>{failure}</Alert>}
         <SaveButtons state={state} onCancel={onClose} />
       </form>
-      <div className="flex flex-col border-t-2 border-ink pt-6">
-        <Remove
-          label={t('measurements.remove')}
-          warning={t('measurements.removeWarning')}
-          onRemove={async () => {
-            setIsRemoving(true)
-            try {
-              await onRemove()
-            } catch (error) {
+      {!isGoneElsewhere && (
+        <div className="flex flex-col border-t-2 border-ink pt-6">
+          <Remove
+            label={t('measurements.remove')}
+            warning={t('measurements.removeWarning')}
+            onRemove={async () => {
+              setIsRemoving(true)
+              try {
+                if (await onRemove()) return close()
+              } catch (error) {
+                setIsRemoving(false)
+                throw error
+              }
+              // It was gone already, which is then said.
               setIsRemoving(false)
-              throw error
-            }
-            close()
-          }}
-        />
-      </div>
+            }}
+          />
+        </div>
+      )}
     </Sheet>
   )
 }

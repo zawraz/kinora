@@ -7,6 +7,8 @@ export function usePartDrafts(
   parts: Part[] | undefined,
   /** What was filled in here before, instead of the `parts`. */
   kept?: PartDraft[],
+  /** Whenever the person changes something, but not when a ruler only says where it starts. */
+  onEdit?: () => void,
 ) {
   const [first] = useState<PartDraft[]>(() => (parts ? parts.map(draftOf) : [emptyDraft(0, 'main')]))
   const [drafts, setDrafts] = useState(kept ?? first)
@@ -17,8 +19,11 @@ export function usePartDrafts(
   const openPart = (key: number) => setOpened({ open: key, takesFocus: true })
   const [isUnfinished, setIsUnfinished] = useState(false)
 
-  const change = (key: number, fields: Partial<PartDraft>) =>
+  const change = (key: number, fields: Partial<PartDraft>) => {
+    const now = drafts.find((draft) => draft.key === key)
+    if (now && Object.entries(fields).some(([name, value]) => now[name as keyof PartDraft] !== value)) onEdit?.()
     setDrafts((before) => before.map((draft) => (draft.key === key ? { ...draft, ...fields } : draft)))
+  }
 
   return {
     drafts,
@@ -42,11 +47,13 @@ export function usePartDrafts(
     add: (role: Part['role'], isIntervals = false) => {
       const added = emptyDraft(Math.max(...drafts.map(({ key }) => key)) + 1, role, isIntervals)
       setDrafts(withPart(drafts, added))
+      onEdit?.()
       openPart(added.key)
     },
     remove: (key: number) => {
       const left = drafts.filter((draft) => draft.key !== key)
       setDrafts(left)
+      onEdit?.()
       openPart(left.find(({ role }) => role === 'main')!.key)
     },
     /** The parts to save; null when one isn't filled in, which is then opened. */

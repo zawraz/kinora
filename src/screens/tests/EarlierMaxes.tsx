@@ -132,7 +132,7 @@ function MaxesSheet({
   others: Lift[]
   /** Gets only what was changed here, and the entry as it was `seen` when that was saved. */
   onSave: (changes: Partial<Result>, seen: Result) => Promise<unknown>
-  onRemove: () => Promise<unknown>
+  onRemove: () => Promise<boolean>
   onClose: () => void
 }) {
   const { t } = useTranslation()

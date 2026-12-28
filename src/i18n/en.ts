@@ -153,7 +153,6 @@ export const en: Messages = {
     mapLabel: 'Sets this week for each body part: {{parts}}',
     mapEmpty: 'No sets for any body part yet this week',
     legend: 'Sets:',
-    legendLabel: 'Colours on the map: sets this week',
     startNamed: 'Start: {{name}}',
     stillToDo: 'Still to do',
     notInPlan: 'Not in the plan',

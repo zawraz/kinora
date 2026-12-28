@@ -23,10 +23,13 @@ import { useToday } from '../../lib/useToday'
 import { useWhileHere } from '../../lib/useWhileHere'
 import { DateField } from './DateField'
 
-/** Measurements being entered: the card it is at, what was set (null when skipped) and the day, once one is picked. */
+/** What was done on a card: a size was set, it was skipped, or what is entered is no size (null). */
+type Answer = number | 'skipped' | null
+
+/** Measurements being entered: the card it is at, what was set and the day, once one is picked. */
 type Draft = {
   step: number
-  sizes: Partial<Record<MeasureName, number | null>>
+  sizes: Partial<Record<MeasureName, Answer>>
   chosen: string | null
   /** Today when something was entered first. */
   began: string | null
@@ -81,12 +84,12 @@ export function Measure({
     setHasMoved(true)
     change(() => ({ step: to }))
   }
-  const set = (measure: MeasureName, size: number | null) => {
+  const set = (measure: MeasureName, size: Answer) => {
     forget()
     change((before) => ({ sizes: { ...before.sizes, [measure]: size }, began: before.began ?? now }))
   }
 
-  const measured: Sizes = Object.fromEntries(MEASURES.flatMap((measure) => (sizes[measure] == null ? [] : [[measure, sizes[measure]]])))
+  const measured: Sizes = Object.fromEntries(MEASURES.flatMap((measure) => (typeof sizes[measure] === 'number' ? [[measure, sizes[measure]]] : [])))
   const { save, state, problem, forget } = useSaving(
     async () => {
       onSaid('')
@@ -107,7 +110,7 @@ export function Measure({
   const card = cards[step]!
   const measure = MEASURES[step]
   const last = measure && graph && historyOf(graph.points)[measure]?.last
-  const next = (size: number | null) => {
+  const next = (size: number | 'skipped') => {
     set(measure!, size)
     go(step + 1)
   }
@@ -123,7 +126,7 @@ export function Measure({
         </Button>
       )}
       {measure && (
-        <Button look="quiet" className="flex-none" onClick={() => next(null)}>
+        <Button look="quiet" className="flex-none" onClick={() => next('skipped')}>
           {t('sizes.skip')}
         </Button>
       )}
@@ -234,11 +237,11 @@ function MeasureCard({
   card: { name: string; look: string }
   under: { name: string; look: string }[]
   isNext: boolean
-  /** What was set here before; null when it was skipped. */
-  set: number | null | undefined
+  /** What was done here before. */
+  set: Answer | undefined
   /** The last real value, which may be in an older entry than the newest one. */
   last: { day: string; cm: number } | undefined
-  /** Whenever something is set, so that it isn't lost by leaving; null for what isn't a size, as when it is skipped. */
+  /** Whenever something is set, so that it isn't lost by leaving; null for what isn't a size. */
   onSet: (size: number | null) => void
   onNext: (size: number) => void
   buttons: (canGoOn: boolean) => ReactNode
@@ -247,9 +250,9 @@ function MeasureCard({
   const language = currentLanguage()
   const now = useToday()
   // What was skipped stays so until something is set: it never becomes the last value by going on.
-  const { value, isTouched, ruler } = useRulerStart(set === undefined ? (last?.cm ?? null) : set)
+  const { value, isTouched, ruler } = useRulerStart(set === undefined ? (last?.cm ?? null) : typeof set === 'number' ? set : null)
   const isRight = value !== null && isSize(value)
-  const isSkipped = set === null && !isTouched
+  const isSkipped = set === 'skipped' && !isTouched
 
   return (
     <form

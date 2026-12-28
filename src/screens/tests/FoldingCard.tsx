@@ -40,7 +40,8 @@ export function FoldingCard({
 
   if (!folds) {
     return (
-      <section aria-labelledby={id} className={`flex min-w-0 flex-col gap-4 slab bg-card-a p-5 ${className}`}>
+      // Can take the focus when nothing in it had it.
+      <section aria-labelledby={id} tabIndex={-1} className={`flex min-w-0 flex-col gap-4 slab bg-card-a p-5 outline-none ${className}`}>
         <div className="flex items-center justify-between gap-3">
           <h2 id={id} className="min-w-0 text-2xl font-extrabold wrap-anywhere">
             {title}

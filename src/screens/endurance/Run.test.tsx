@@ -1,6 +1,7 @@
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { getFunctionName, type FunctionReference } from 'convex/server'
+import { ConvexError } from 'convex/values'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { totalsOf, type Part } from '../../../convex/model/endurance'
@@ -44,7 +45,7 @@ const open = (training: object, fields: object = {}) => {
 }
 const run = (endurance: object = {}, fields: object = {}, training: object = {}) =>
   open({ kind: 'endurance', endurance: { parts: PARTS, done: null, last: null, ...endurance }, ...training }, fields)
-const button = (name: string) => screen.getByRole('button', { name })
+const button = (name: string | RegExp) => screen.getByRole('button', { name })
 const slider = (what: string) => screen.getByRole('slider', { name: t('workout.ruler', { what }) })
 
 beforeEach(() => {
@@ -188,6 +189,23 @@ describe('an endurance training of the client', () => {
     expect(name).toBe('endurance:save')
     expect(args).toMatchObject({ step: '1', date: '2026-01-13', isComplete: false })
     expect(args.done.parts).toEqual([{ seconds: 600 }, { seconds: 360, meters: 1250, pulse: 165, restSeconds: 120 }, null])
+  })
+
+  it('can’t be changed while a correction is saved, and forgets what was wrong with it once it is changed', async () => {
+    const parts = [{ seconds: 600 }, { seconds: 360, meters: 1250, pulse: 164, restSeconds: 120 }, null]
+    run({ done: { date: '2026-01-13', planned: PARTS, parts, ...totalsOf(parts) } }, {}, { decision: { isSkipped: false, date: '2026-01-13' } })
+    await userEvent.click(button(new RegExp('Interwał 1')))
+    let refuse = () => {}
+    backend.mutate.mockReturnValueOnce(new Promise((_, reject) => (refuse = () => reject(new ConvexError({ code: 'INVALID_RESULT' })))))
+    await userEvent.click(button(t('client.save')))
+    const pulse = slider(t('endurance.totals.pulse'))
+    expect(pulse.closest('[inert]')).not.toBeNull()
+    await act(async () => refuse())
+    expect(screen.getByRole('alert')).toHaveTextContent('Dystans jest za długi')
+    expect(pulse.closest('[inert]')).toBeNull()
+    pulse.focus()
+    await userEvent.keyboard('{ArrowRight}')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('shows how it went in the step the address says', () => {

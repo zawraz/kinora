@@ -81,9 +81,9 @@ describe('a client’s measurements', () => {
     })
     await update({ date: '2026-12-12' }, { date: '2026-12-11', sizes: { arm: 36.4 } })
     expect(await client.as.query(api.sizes.byId, { id })).toEqual({ date: '2026-12-12', sizes: { arm: 36.4 } })
-    await client.as.mutation(api.sizes.remove, { id })
+    expect(await client.as.mutation(api.sizes.remove, { id })).toBe(true)
     expect(await client.as.query(api.sizes.byId, { id })).toBeNull()
-    expect(await coach.as.mutation(api.sizes.remove, { id })).toBeNull()
+    expect(await coach.as.mutation(api.sizes.remove, { id })).toBe(false)
     await expect(update({ sizes: { arm: 37 } }, { date: '2026-12-12', sizes: { arm: 36.4 } })).rejects.toThrow('SIZES_NOT_FOUND')
   })
 
@@ -164,7 +164,7 @@ describe('who may see and change the measurements', () => {
     for (const role of ['coach', 'client'] as const) {
       const { as } = await signInAs(all.t, { role })
       await seesNothing(all, as, all.tried)
-      for (const id of all.tried) expect(await as.mutation(api.sizes.remove, { id })).toBeNull()
+      for (const id of all.tried) expect(await as.mutation(api.sizes.remove, { id })).toBe(false)
     }
     await seesNothing(all, all.t as unknown as Caller, all.tried)
     await expect(all.t.mutation(api.sizes.remove, { id: all.ids[0]! })).rejects.toThrow('NOT_SIGNED_IN')
@@ -179,7 +179,7 @@ describe('who may see and change the measurements', () => {
       await ctx.db.insert('coachings', { coachId: next.userId, clientId: all.clientId })
     })
     await seesNothing(all, all.coach.as, all.tried)
-    for (const id of all.ids) expect(await all.coach.as.mutation(api.sizes.remove, { id })).toBeNull()
+    for (const id of all.ids) expect(await all.coach.as.mutation(api.sizes.remove, { id })).toBe(false)
     expect((await all.list(next.as)).page).toMatchObject([{ addedBy: { isMe: false, name: 'Ola Nowak' } }, { addedBy: null }])
     await next.as.mutation(api.sizes.update, { id: all.ids[1]!, sizes: { arm: 36.4 }, seen: { date: '2026-12-06', sizes: { arm: 36.2 } } })
     expect((await all.list()).page[0]).toMatchObject({ sizes: { arm: 36.4 } })

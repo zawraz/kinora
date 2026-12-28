@@ -13,7 +13,8 @@ const MORE = 10
 export type EntryActions = {
   /** Runs the change, then says to a screen reader what it gives. */
   onSave: (change: () => Promise<string>) => Promise<void>
-  onRemove: () => Promise<void>
+  /** Gets whether there was still something to delete. */
+  onRemove: () => Promise<boolean>
   onClose: () => void
 }
 
@@ -39,7 +40,8 @@ export function EntryList<Entry extends { id: string; date: string; at: number }
   paged: { results: Entry[]; status: PaginationStatus; loadMore: (count: number) => void }
   /** The two lines of an entry. */
   textOf: (entry: Entry) => { title: string; about: ReactNode }
-  remove: (id: Entry['id']) => Promise<unknown>
+  /** Gets whether there was still something to delete. */
+  remove: (id: Entry['id']) => Promise<boolean>
   sheetOf: (entry: Entry, actions: EntryActions) => ReactNode
 }) {
   const { t } = useTranslation()
@@ -91,8 +93,10 @@ export function EntryList<Entry extends { id: string; date: string; at: number }
           },
           onRemove: async () => {
             setSaid('')
-            await leave(open.id, () => remove(open.id))
-            setSaid(t('measurements.wasRemoved'))
+            let isRemoved = false
+            await leave(open.id, async () => (isRemoved = await remove(open.id)))
+            if (isRemoved) setSaid(t('measurements.wasRemoved'))
+            return isRemoved
           },
           onClose: () => {
             keep(open.id)

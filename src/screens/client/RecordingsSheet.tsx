@@ -356,7 +356,7 @@ function Sending({ upload, onRetry }: { upload: Upload; onRetry: () => void }) {
             aria-valuetext={progress}
             className="flex h-5 border-3 border-ink bg-white"
           >
-            <span className="bg-ink transition-[width]" style={{ width: `${(100 * sent) / file.size}%` }} />
+            <span className="bg-ink motion-safe:transition-[width] motion-safe:duration-(--time-glide) motion-safe:ease-glide" style={{ width: `${(100 * sent) / file.size}%` }} />
           </div>
           <p className="text-lg">{t('recordings.keepOpen')}</p>
         </>

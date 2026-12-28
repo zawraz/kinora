@@ -503,6 +503,18 @@ describe('entering max lifts', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(t('maxes.justChanged'))
   })
 
+  it('doesn’t say that a number which can’t be a max was skipped, after going away and back', async () => {
+    const { page } = enter()
+    const { unmount } = render(page())
+    type('100.3')
+    unmount()
+    render(page())
+    expect(field()).toHaveValue(null)
+    expect(next()).toBeDisabled()
+    expect(screen.queryByText(t('sizes.skipped'))).not.toBeInTheDocument()
+    expect(screen.getByText(t('maxes.setOrSkip'))).toBeInTheDocument()
+  })
+
   it('has nothing to save when everything is skipped, and never brings an old max back', async () => {
     const { page } = enter()
     const { unmount } = render(page())

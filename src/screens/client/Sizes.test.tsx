@@ -279,6 +279,8 @@ describe('the entries', () => {
     backend.entries = backend.entries.toSpliced(1, 1)
     rerender(asClient())
     expect(sheet().getByRole('alert')).toHaveTextContent(t('measurements.gone'))
+    // There is nothing left to delete.
+    expect(sheet().queryByRole('button', { name: t('measurements.remove') })).not.toBeInTheDocument()
     expect([field('arm'), field('waist')].map((input) => (input as HTMLInputElement).value)).toEqual(['38', '85.5'])
     await act(() => setLanguage('en'))
     expect(sheet().getByRole('alert')).toHaveTextContent('This entry has been deleted in the meantime.')
@@ -293,7 +295,7 @@ describe('the entries', () => {
   }
   const startRemoving = async (place: number) => {
     await userEvent.click(rows()[place]!)
-    const answer = Promise.withResolvers<null>()
+    const answer = Promise.withResolvers<boolean>()
     backend.mutate.mockReturnValueOnce(answer.promise)
     await userEvent.click(sheet().getByRole('button', { name: t('measurements.remove') }))
     expect(backend.mutate).not.toHaveBeenCalled()
@@ -309,8 +311,19 @@ describe('the entries', () => {
     rerender(asClient())
     // Deleted here, so not taken for a change made elsewhere.
     expect(sheet().queryByText(t('measurements.gone'))).not.toBeInTheDocument()
-    await answerWithoutAct(() => resolve(null), t('measurements.wasRemoved'))
+    await answerWithoutAct(() => resolve(true), t('measurements.wasRemoved'))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(rows()[1]!.closest('li')).toHaveFocus()
+  })
+
+  it('are not said to be deleted when they were gone already, but gone', async () => {
+    const { rerender } = render(asClient())
+    const { resolve } = await startRemoving(1)
+    backend.entries = backend.entries.toSpliced(1, 1)
+    rerender(asClient())
+    await answerWithoutAct(() => resolve(false), t('measurements.gone'))
+    expect(screen.queryByText(t('measurements.wasRemoved'))).not.toBeInTheDocument()
+    await press(t('sheet.close'))
     expect(rows()[1]!.closest('li')).toHaveFocus()
   })
 
@@ -329,7 +342,7 @@ describe('the entries', () => {
     await userEvent.click(rows()[0]!)
     backend.entries = backend.entries.toSpliced(1, 1)
     rerender(asClient())
-    await answerWithoutAct(() => resolve(null), t('measurements.wasRemoved'))
+    await answerWithoutAct(() => resolve(true), t('measurements.wasRemoved'))
     expect(field('waist')).toHaveValue(84)
   })
 })
@@ -410,6 +423,21 @@ describe('the cards', () => {
     type('103')
     await goOn()
     expect(screen.getByRole('heading', { name: t('sizes.names.shoulders') })).toBeInTheDocument()
+  })
+
+  it('don’t say that a number which is no size was skipped, after going on and back', async () => {
+    render(asClient())
+    await goOn()
+    type('999')
+    expect(next()).toBeDisabled()
+    await press(t('report.previous'))
+    await goOn()
+    expect(field()).toHaveValue(null)
+    expect(next()).toBeDisabled()
+    expect(within(screen.getByRole('main')).getByRole('status')).toHaveTextContent(/^Ustaw miarkę/)
+    await skip()
+    await press(t('report.previous'))
+    expect(within(screen.getByRole('main')).getByRole('status')).toHaveTextContent(/^Pominięte$/)
   })
 
   it('keep what was skipped out of the entry, also on the way back to the end from an earlier card', async () => {

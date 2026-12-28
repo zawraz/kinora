@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { getFunctionName, type FunctionReference } from 'convex/server'
+import { ConvexError } from 'convex/values'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Part } from '../../../convex/model/endurance'
 import { openedClient, usePath } from '../../lib/path'
@@ -282,6 +283,25 @@ describe('endurance in the plan', () => {
     await userEvent.click(button(t('endurance.removeSection')))
     await userEvent.click(button(t('endurance.removeSection')))
     expect(backend.mutate).toHaveBeenLastCalledWith('endurance:update', { id: 't1', parts: null })
+  })
+
+  it.each([
+    ['a training', RUN, 'client.changeTraining', 'Bieg', 'endurance.tooLong'],
+    ['a section', { ...STRENGTH, endurance: { parts: [{ role: 'main', level: 'easy', seconds: 1200 }], done: null, last: null } }, 'endurance.changeSection', undefined, 'client.failed'],
+  ] as const)('of %s can’t be changed while it is saved, and forgets what was wrong with it once it is changed', async (_, training, opener, name, problem) => {
+    open([training])
+    await userEvent.click(button(t(opener, { name })))
+    let refuse = () => {}
+    backend.mutate.mockReturnValueOnce(new Promise((_, reject) => (refuse = () => reject(new ConvexError({ code: 'INVALID_PARTS' })))))
+    await userEvent.click(button(t('client.save')))
+    const slider = ruler(time())
+    expect(slider.closest('[inert]')).not.toBeNull()
+    expect(screen.getByRole('group', { name: t('endurance.shape') }).closest('[inert]')).not.toBeNull()
+    await act(async () => refuse())
+    expect(slider.closest('[inert]')).toBeNull()
+    expect(screen.getByText(t(problem))).toBeInTheDocument()
+    fireEvent.keyDown(slider, { key: 'ArrowLeft' })
+    expect(screen.queryByText(t(problem))).not.toBeInTheDocument()
   })
 
   it('says so when the training is gone', async () => {
