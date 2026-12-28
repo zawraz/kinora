@@ -12,7 +12,7 @@ import { setPhone } from '../../test/phone'
 import { t } from '../../test/t'
 import { Body, ClientBody } from './Body'
 
-type Point = { id: string; place: BodyPlace; note: string; at: number; isMine: boolean; author: string | null }
+type Point = { id: string; place: BodyPlace; note: string; at: number; isMine: boolean; author: string | null; isAuthorGone?: boolean }
 const backend = vi.hoisted(() => ({
   points: undefined as unknown,
   sets: undefined as unknown,
@@ -682,4 +682,14 @@ describe('a point that is no longer current', () => {
     await userEvent.click(button(t('comments.more')))
     expect(backend.loadMore).toHaveBeenCalledExactlyOnceWith(10)
   })
+})
+
+it('says that a coach who has deleted their account is a former one, also in an earlier point', async () => {
+  const gone = { author: null, isAuthorGone: true }
+  backend.points = answer([{ ...CURRENT[0]!, ...gone }], { hasEarlier: true })
+  backend.earlier = [{ ...HIP, ...gone }]
+  render(page())
+  expect(row('Rwie')).toHaveTextContent('dodany przez: Były trener')
+  await userEvent.click(within(row('Po rowerze')).getByRole('button'))
+  expect(dialog()).toHaveTextContent('dodany przez: Były trener')
 })

@@ -5,6 +5,7 @@ import { CoachNav } from './components/CoachNav'
 import { Header } from './components/Header'
 import { Message } from './components/Message'
 import { RoleSwitch } from './components/RoleSwitch'
+import { useDeletedElsewhere } from './lib/accountDeleted'
 import { useDraftsEnd } from './lib/useDraftsEnd'
 import {
   BODY,
@@ -114,6 +115,12 @@ function AdminTools() {
   return me?.isAdmin && me.role ? <RoleSwitch role={me.role} /> : null
 }
 
+/** On every screen, also the settings and an invitation. */
+function DeletedElsewhere() {
+  useDeletedElsewhere()
+  return null
+}
+
 export default function App({ online }: { online: boolean }) {
   const { t } = useTranslation()
   const path = usePath()
@@ -124,6 +131,7 @@ export default function App({ online }: { online: boolean }) {
       {path === SETTINGS ? <Settings online={online} /> : online ? <Online /> : <Message>{t('backend.missing')}</Message>}
       {online && <Navigation />}
       {online && <AdminTools />}
+      {online && <DeletedElsewhere />}
     </div>
   )
 }

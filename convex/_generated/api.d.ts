@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as accounts from "../accounts.js";
 import type * as auth from "../auth.js";
 import type * as billing from "../billing.js";
 import type * as body from "../body.js";
@@ -35,6 +36,7 @@ import type * as model_coachings from "../model/coachings.js";
 import type * as model_comments from "../model/comments.js";
 import type * as model_cycles from "../model/cycles.js";
 import type * as model_dates from "../model/dates.js";
+import type * as model_deletions from "../model/deletions.js";
 import type * as model_effort from "../model/effort.js";
 import type * as model_endurance from "../model/endurance.js";
 import type * as model_enduranceResults from "../model/enduranceResults.js";
@@ -88,6 +90,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  accounts: typeof accounts;
   auth: typeof auth;
   billing: typeof billing;
   body: typeof body;
@@ -115,6 +118,7 @@ declare const fullApi: ApiFromModules<{
   "model/comments": typeof model_comments;
   "model/cycles": typeof model_cycles;
   "model/dates": typeof model_dates;
+  "model/deletions": typeof model_deletions;
   "model/effort": typeof model_effort;
   "model/endurance": typeof model_endurance;
   "model/enduranceResults": typeof model_enduranceResults;

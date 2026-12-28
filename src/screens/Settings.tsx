@@ -1,5 +1,6 @@
+import { useAuthActions } from '@convex-dev/auth/react'
 import { useMutation, useQuery } from 'convex/react'
-import { useId, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
 import type { EffortScale } from '../../convex/model/effort'
@@ -7,9 +8,12 @@ import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
 import { Title } from '../components/Title'
 import { currentLanguage, LANGUAGES, setLanguage, type Language } from '../i18n'
+import { leaveDeleted } from '../lib/accountDeleted'
 import { SCALE_NAMES, useEffortScale } from '../lib/effort'
-import { goBack } from '../lib/path'
+import { goBack, goTo, HOME } from '../lib/path'
+import { forgetDrafts } from '../lib/unsaved'
 import { useSaving } from '../lib/useSaving'
+import { DeleteAccount } from './DeleteAccount'
 
 /** Each language in its own words, so people find theirs whatever the app is showing. */
 const LANGUAGE_NAMES: Record<Language, string> = { pl: 'Polski', en: 'English' }
@@ -36,6 +40,7 @@ export function Settings({ online }: { online: boolean }) {
           ))}
         </Setting>
         {online && <EffortSetting />}
+        {online && <AccountSetting />}
       </div>
       <Button look="quiet" className="self-start" onClick={goBack}>
         {t('settings.back')}
@@ -59,6 +64,66 @@ function EffortSetting() {
         </Choice>
       ))}
     </Setting>
+  )
+}
+
+/** The way to delete the account, for everyone signed in, also before they have chosen a role. */
+function AccountSetting() {
+  const { t } = useTranslation()
+  const { signOut } = useAuthActions()
+  const me = useQuery(api.users.me)
+  const isCoach = me?.role === 'coach'
+  const clients = useQuery(api.coachings.clients, isCoach ? {} : 'skip')
+  const remove = useMutation(api.accounts.remove)
+  const [isOpen, setIsOpen] = useState(false)
+  // Here and not in the sheet, which can be closed before the answer.
+  const { save, state, forget } = useSaving(async (userId: string) => {
+    await remove({})
+    leaveDeleted(userId)
+    // The server has ended the session; this is for what the device keeps of it. Only then are the
+    // screens gone that the drafts are for.
+    void Promise.resolve(signOut()).then(forgetDrafts)
+  })
+
+  // Deleted on another device or signed out in another tab: the settings are open to everyone, and
+  // without this nothing here would seem to change.
+  const wasSignedIn = useRef(false)
+  useEffect(() => {
+    if (me) wasSignedIn.current = true
+    else if (me === null && wasSignedIn.current) goTo(HOME)
+  }, [me])
+
+  if (!me) return null
+  return (
+    <div className="flex flex-col gap-2.5 p-4 md:px-6 md:py-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-sans! text-lg font-bold! md:text-xl">{t('account.title')}</h2>
+        <Button
+          look="quiet"
+          // Nobody confirms without seeing how many clients lose their coach.
+          disabled={isCoach && clients === undefined}
+          onClick={() => {
+            forget()
+            setIsOpen(true)
+          }}
+        >
+          {t('account.delete')}
+        </Button>
+      </div>
+      {state === 'failed' && !isOpen && <Alert>{t('client.failed')}</Alert>}
+      {isOpen && (
+        <DeleteAccount
+          isCoach={isCoach}
+          clients={clients?.length ?? 0}
+          state={state}
+          onDelete={() => void save(me.id)}
+          onClose={() => {
+            forget()
+            setIsOpen(false)
+          }}
+        />
+      )}
+    </div>
   )
 }
 

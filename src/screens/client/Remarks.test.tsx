@@ -379,3 +379,9 @@ it('can’t send a remark about a training while the plan is loading or empty', 
     cleanup()
   }
 })
+
+it('has the replies of a coach who has deleted their account as a former one’s', () => {
+  backend.current = [remark('1', { isMine: true, replies: [{ ...REPLY, authorName: null, isAuthorGone: true }] })]
+  asClient()
+  expect(item('Uwaga 1').getByText('Były trener')).toBeInTheDocument()
+})

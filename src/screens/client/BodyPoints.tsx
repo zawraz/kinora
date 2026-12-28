@@ -17,6 +17,7 @@ import { Sheet } from '../../components/Sheet'
 import { ShowMore } from '../../components/ShowMore'
 import { currentLanguage } from '../../i18n'
 import { dayOf, formatPastDay, formatPastDays } from '../../lib/dates'
+import { authorName } from '../../lib/names'
 import { middleOf, placeName, placeUnder, pointProblem, pointUnder } from '../../lib/points'
 import { useFailure } from '../../lib/useFailure'
 import { useFocusAfterLeaving } from '../../lib/useFocusAfterLeaving'
@@ -370,7 +371,7 @@ function PointDate({ point }: { point: Point }) {
   const date = formatPastDay(dayOf(point.at), now, currentLanguage())
   return point.isMine
     ? t('points.byMe', { date })
-    : t('points.by', { date, name: point.author ?? t('home.noName') })
+    : t('points.by', { date, name: authorName(t, point.author, point.isAuthorGone) })
 }
 
 /** A point in a list, which opens it. The current ones have the number they have on the figure. */
@@ -475,7 +476,7 @@ function EarlierPoints({
           dates={
             open.isMine
               ? t('points.byMe', { date: datesOf(open) })
-              : t('points.by', { date: datesOf(open), name: open.author ?? t('home.noName') })
+              : t('points.by', { date: datesOf(open), name: authorName(t, open.author, open.isAuthorGone) })
           }
           isGone={isGone}
           onAgain={() => {

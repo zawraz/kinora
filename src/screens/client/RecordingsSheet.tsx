@@ -8,6 +8,7 @@ import { MAX_COMMENT } from '../../../convex/model/comments'
 import { RECORDING_KEPT_MS } from '../../../convex/model/recordings'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
+import { Refusal } from '../../components/Refusal'
 import { INPUT } from '../../components/classes'
 import { Notice } from '../../components/Notice'
 import { Player } from '../../components/Player'
@@ -191,14 +192,6 @@ function useChoosing(onChoose: (file: File) => void) {
       if (!why) onChoose(file)
     },
   }
-}
-
-function Refusal({ children }: { children: string }) {
-  return (
-    <p role="alert" className="border-2 border-ink bg-signal px-4 py-3 text-lg font-semibold">
-      {children}
-    </p>
-  )
 }
 
 /** A button that opens the device's own way to choose a video, or its camera. */

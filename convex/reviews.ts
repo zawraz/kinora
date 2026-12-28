@@ -14,7 +14,7 @@ import { activeProgram, unreviewedSteps } from './model/programs'
 import { MAX_REMARKS } from './model/reviews'
 import { currentStep, finishedSteps } from './model/steps'
 import { checkText, clientOfCoach, requireTrainingClient, vMeasure, vSet } from './model/trainings'
-import { currentUser, requireCoach } from './model/users'
+import { authorOf, currentUser, requireCoach, vAuthorGone } from './model/users'
 
 /** The newest reviews a client sees. */
 const MAX_REVIEWS_SHOWN = 10
@@ -277,6 +277,7 @@ export const mine = query({
     v.object({
       id: v.id('reviews'),
       coachName: v.union(v.string(), v.null()),
+      ...vAuthorGone,
       at: v.number(),
       text: v.string(),
       /** Which step it is about; null when it was about how things were going. */
@@ -302,9 +303,11 @@ export const mine = query({
           .query('planChanges')
           .withIndex('by_clientId_and_reviewId', (q) => q.eq('clientId', user._id).eq('reviewId', _id))
           .take(50)
+        const { name: coachName, isAuthorGone } = await authorOf(ctx, coachId)
         return {
           id: _id,
-          coachName: (await ctx.db.get('users', coachId))?.name ?? null,
+          coachName,
+          isAuthorGone,
           at: _creationTime,
           text,
           place: step && (await placeOf(ctx, step)),

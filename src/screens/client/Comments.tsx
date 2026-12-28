@@ -12,6 +12,7 @@ import { Remove } from '../../components/Remove'
 import { SaveButtons } from '../../components/SaveButtons'
 import { currentLanguage } from '../../i18n'
 import { formatMoment } from '../../lib/dates'
+import { authorName } from '../../lib/names'
 import { remarkCount } from '../../lib/remarks'
 import { useFocusAfterLeaving } from '../../lib/useFocusAfterLeaving'
 import { useOpenItem, withOpen } from '../../lib/useOpenItem'
@@ -272,18 +273,18 @@ export function MessageText({
   onChange,
   children,
 }: {
-  message: Pick<Message, 'authorName' | 'isMine' | 'text' | 'at'>
+  message: Pick<Message, 'authorName' | 'isMine' | 'text' | 'at'> & { isAuthorGone?: boolean }
   /** Yellow: it waits for whoever is looking. */
   isUrgent?: boolean
   onChange?: () => void
   children?: ReactNode
 }) {
   const { t } = useTranslation()
-  const { authorName, isMine, text, at } = message
+  const { isMine, text, at } = message
   return (
     <div className={`flex flex-col gap-1 rounded-2xl px-4 py-3 ${isUrgent ? 'border-3 border-ink bg-signal' : isMine ? 'bg-panel' : 'bg-quiet'}`}>
       <p className="flex flex-wrap items-baseline gap-x-3">
-        <strong className="wrap-anywhere">{isMine ? t('comments.you') : (authorName ?? t('home.noName'))}</strong>
+        <strong className="wrap-anywhere">{isMine ? t('comments.you') : authorName(t, message.authorName, message.isAuthorGone)}</strong>
         <time dateTime={new Date(at).toISOString()} className="text-sm">
           {formatMoment(at, currentLanguage())}
         </time>

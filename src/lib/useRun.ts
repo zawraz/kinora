@@ -97,6 +97,11 @@ export function useRuns(userId: string): { trainingId: string; run: Run }[] {
   })
 }
 
+/** Forgets all of them, once the user's account is deleted. */
+export function forgetRuns(userId: string) {
+  for (const key of keysOf(prefixOf(userId))) set(key, null)
+}
+
 /** The time now, a few times a second and as soon as the page is seen again. */
 export function useNow() {
   const [now, setNow] = useState(() => Date.now())

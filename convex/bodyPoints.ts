@@ -15,7 +15,7 @@ import {
 } from './model/bodyPoints'
 import { activeCoaching } from './model/coachings'
 import { clientOf, requireTrainingClient } from './model/trainings'
-import { firstNameOf, requireUser } from './model/users'
+import { firstNameOf, requireUser, vAuthorGone } from './model/users'
 
 const vPoint = v.object({
   id: v.id('bodyPoints'),
@@ -27,6 +27,7 @@ const vPoint = v.object({
   isMine: v.boolean(),
   /** Who added it, as the signed-in user calls them; null without a name. */
   author: v.union(v.string(), v.null()),
+  ...vAuthorGone,
 })
 
 /**

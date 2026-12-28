@@ -26,7 +26,10 @@ const inTraining = {
 }
 
 export default defineSchema({
-  // Google account ids and sessions live in the Convex Auth components.
+  // Google account ids and sessions live in the Convex Auth components. Someone who has deleted their
+  // account has no row here, though what a coach wrote for their clients stays: see `authorOf` in
+  // convex/model/users.ts.
+  // **A new table needs its place in convex/model/deletions.ts**, or its rows outlive the account.
   users: defineTable({
     name: v.optional(v.string()),
     /** The first name in the Google account, renewed at every sign-in; missing when it has none. */
@@ -174,7 +177,8 @@ export default defineSchema({
     ),
   )
     .index('by_trainingId_and_endedAt', ['trainingId', 'endedAt'])
-    .index('by_lineId', ['lineId']),
+    .index('by_lineId', ['lineId'])
+    .index('by_ownId', ['ownId']),
 
   // Exercises to pick from, the same for every coach, from a public dataset; `sourceId` is the id
   // there. A training gets its own copy of the name and the body parts.
@@ -182,9 +186,10 @@ export default defineSchema({
 
   // Exercises a coach added, for their own clients only. Trainings point at them and have no copy, so
   // a change shows everywhere. Ended ones are deleted for everyone; they stay for their muscles,
-  // which the results still count towards.
+  // which the results still count towards. Once the coach has deleted their account, there is no
+  // `coachId`, and nothing but the muscles is theirs any more; see convex/model/deletions.ts.
   ownExercises: defineTable(
-    vOwnFields.extend({ coachId: v.id('users'), endedAt: v.optional(v.number()) }),
+    vOwnFields.extend({ coachId: v.optional(v.id('users')), endedAt: v.optional(v.number()) }),
   ).index('by_coachId_and_endedAt', ['coachId', 'endedAt']),
 
   // The exercises a coach has marked to find them faster, from the library or their own.
@@ -261,6 +266,7 @@ export default defineSchema({
     settledAt: v.optional(v.number()),
   })
     .index('by_trainingId_and_exerciseId_and_replyTo', ['trainingId', 'exerciseId', 'replyTo'])
+    .index('by_clientId', ['clientId'])
     .index('by_newFrom', ['newFrom'])
     .index('by_newFrom_and_clientId', ['newFrom', 'clientId'])
     .index('by_authorId_and_replyTo_and_newFrom_and_clientId', ['authorId', 'replyTo', 'newFrom', 'clientId'])
@@ -308,7 +314,9 @@ export default defineSchema({
     isPublic: v.boolean(),
   })
     .index('by_coachId_and_clientId_and_date', ['coachId', 'clientId', 'date'])
-    .index('by_clientId_and_isPublic_and_date', ['clientId', 'isPublic', 'date']),
+    .index('by_clientId_and_isPublic_and_date', ['clientId', 'isPublic', 'date'])
+    // For deleting the coach's account.
+    .index('by_coachId_and_isPublic_and_next', ['coachId', 'isPublic', 'next']),
 
   // Points on a client's body map, such as where something hurts. They are the client's: the client and
   // whoever coaches them now both see and change all of them. When one was added is its `_creationTime`.
@@ -425,4 +433,18 @@ export default defineSchema({
     text: v.string(),
     tickedAt: v.optional(v.number()),
   }).index('by_coachId_and_tickedAt', ['coachId', 'tickedAt']),
+
+  // Whose data is still to be deleted, after they deleted their account: `convex/model/deletions.ts`. The
+  // user is gone already. The row goes with the last of the data.
+  deletions: defineTable({
+    userId: v.id('users'),
+    /** When the last step was, in milliseconds; a job goes on with one that stopped. */
+    steppedAt: v.number(),
+  })
+    .index('by_userId', ['userId'])
+    .index('by_steppedAt', ['steppedAt']),
+
+  // The sessions a deleted account had, for `accounts.deletedHere`. The hourly job deletes
+  // those older than an hour, so they are there for two at most, unless a run fails.
+  endedSessions: defineTable({ sessionId: v.string(), userId: v.id('users') }).index('by_sessionId', ['sessionId']),
 })

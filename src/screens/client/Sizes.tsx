@@ -12,6 +12,7 @@ import { SizesChart } from '../../components/SizesChart'
 import { currentLanguage } from '../../i18n'
 import { formatPastDay } from '../../lib/dates'
 import { ENTRIES_AT_FIRST } from '../../lib/entries'
+import { authorName } from '../../lib/names'
 import { formatNumber } from '../../lib/progress'
 import { historyOf, MEASURE_COLORS, placeSizes, sizeText, weeksSince, type SizeHistory } from '../../lib/sizes'
 import { useToday } from '../../lib/useToday'
@@ -88,7 +89,7 @@ function Banner({
   const isDue = !isCoach && weeks !== 0
   const byClient = isCoach ? t('sizes.lastBy', { name: firstName ?? t('home.noName') }) : t('sizes.lastByMe')
   const by = (addedBy: NonNullable<typeof last>['addedBy']) =>
-    addedBy === null ? byClient : addedBy.isMe ? t('sizes.lastByMe') : t('sizes.lastBy', { name: addedBy.name ?? t('home.noName') })
+    addedBy === null ? byClient : addedBy.isMe ? t('sizes.lastByMe') : t('sizes.lastBy', { name: authorName(t, addedBy.name, addedBy.isAuthorGone) })
   const button = !isCoach ? t('sizes.measure') : firstName ? t('measurements.enterFor', { name: firstName }) : t('measurements.enterForNoName')
 
   return (
@@ -215,7 +216,7 @@ function Entries({ clientId }: { clientId: Id<'users'> }) {
   const about = ({ sizes, addedBy }: Entry) => {
     const what = t('sizes.count', { count: countSizes(sizes) })
     if (!addedBy) return what
-    return addedBy.isMe ? t('sizes.byMe', { what }) : t('sizes.by', { what, name: addedBy.name ?? t('home.noName') })
+    return addedBy.isMe ? t('sizes.byMe', { what }) : t('sizes.by', { what, name: authorName(t, addedBy.name, addedBy.isAuthorGone) })
   }
 
   return (
