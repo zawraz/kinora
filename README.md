@@ -48,12 +48,30 @@ The Google OAuth client must allow the redirect address `<CONVEX_SITE_URL>/oauth
 
 Admins can switch between the coach's and the client's app at any time; everyone else keeps the role they chose. The list is checked at sign-in, so after changing it, sign out and in again.
 
+### Deleting an account
+
+Everyone signed in can delete their account in the settings, on a second press (`accounts.remove`). It can't be undone.
+
+| | A client deletes | Their coach deletes |
+| --- | --- | --- |
+| Plans, results, reports, remarks, goals, measurements, tests, recordings with their files | all deleted, whoever wrote them | the client keeps them, with "Former coach" as the name |
+| Plans being prepared, and private visits | deleted | deleted |
+| The coach's templates, own exercises and tests, notebook and invitation | stay | deleted |
+| The coaching | deleted | deleted; the client can join another coach |
+
+- At once, in one transaction, the person is gone for everyone: their user, sessions, link to the Google account, coachings and invitation. Signing in again with the same Google account makes a new, empty user.
+- Their other rows go right after that, in steps of `ROWS_AT_ONCE` (`convex/model/deletions.ts`). `deletions` says whose are still to go, and a job in `convex/crons.ts` goes on with one that stopped.
+- An admin may have been both, so both sides are always gone through.
+- An own exercise that is in a client's plan leaves its muscles behind, without a name or a coach, for as long as it is in one. "For next time" of public visits goes too.
+- What stays points at a user who isn't there. Use `authorOf` in `convex/model/users.ts` for a name, and `authorName` in `src/lib/names.ts` to show it.
+- **A new table needs a decision** in `DECISIONS` in `convex/accounts.test.ts`, which fails without one, and its place in `convex/model/deletions.ts`.
+
 ## Invitations
 
 A coach's **invitation** is a link (`/join/<code>`) shown as text and as a QR code at `/invite`. One works for any number of clients. Changing the link makes the old one, and its QR code, stop working. Whoever opens it signs in and accepts, which makes them a client of that coach; a client has one coach at a time.
 
 - `convex/invitations.ts` has the functions, `convex/model/invitations.ts` the rules for who can accept. Admins can accept their own invitation, to try both sides with one account.
-- `coachings` says who trains with whom. Ended ones are kept as history.
+- `coachings` says who trains with whom. Ended ones are kept as history, until either of the two deletes their account.
 - Links point at the site they were made on: on a preview they open that preview, and on `localhost` a phone can't open them.
 
 ## Training
@@ -131,7 +149,7 @@ Everyone changes and deletes only their own `comments`. Deleting a comment delet
 - `ownTests` are the tests a coach made; only they see them. Adding one to a client makes a copy in `clientTests`, which is the client's: it stays with its results when the coach changes, and the new coach goes on with it. The copy says nothing of the test it was made from, so neither follows the other. One that was taken off with results has `takenOffAt`: every query and mutation of results treats it as if it wasn't there. `convex/model/ownTests.ts` has what both can be made of and how many there can be. A result keeps every number it was entered with: one that is no longer measured is still shown in it and can be corrected, but isn't asked for in a new result.
 - `maxTests` has the exercises for a client's max lifts, one row for each client, and `maxResults` what they lifted, one entry a day like the `sizes`. Both name the exercise of the library or the coach's own (`libraryId` and `ownId` of a plan's exercises), never a row of a plan, so results go on from plan to plan; one typed in for a single training can't be chosen. A skipped exercise is missing from the entry, and an exercise taken off the list stays in the entries it is in. `convex/model/maxes.ts` has the rules.
 - `recordings` belong to an exercise and, like results, are shown at every copy of it (`lineId`). `convex/model/recordings.ts` has the rules. The browser gets an upload address from `start`, sends the file to Convex's storage and calls `attach`, which checks everything again: the exercise, the places left, and the size and type of the stored file. It deletes a file it refuses, and never touches one that is in a recording. A file can be `MAX_RECORDING_SIZE` at most (50 MB); its length isn't limited. A recording is new to the coach until one plays it (`watchedAt`).
-- A recording is deleted with its file 30 days after it was sent, also when its exercise has left the plan. Two jobs in `convex/crons.ts` do the cleaning: one deletes those recordings, every hour, and the other the files that never became one, such as those of cancelled uploads. **Before another table gets files, add it to `isFileUsed`**, or that job deletes them; a test reminds of it.
+- A recording is deleted with its file 30 days after it was sent, also when its exercise has left the plan. It also goes with the client's account. Two jobs in `convex/crons.ts` do the cleaning: one deletes those recordings, every hour, and the other the files that never became one, such as those of cancelled uploads. **Before another table gets files, add it to `isFileUsed`**, or that job deletes them; a test reminds of it.
 - `trainings` (A, B, C…) have `exercises`, which have `results`: the sets done on one day. Removed trainings and exercises stay in the database, because results point at them; a deleted result is gone.
 - A training with `kind: 'endurance'` has `parts` instead of exercises; a strength training with `parts` has an endurance section after its exercises. `convex/model/endurance.ts` has the rules: a part is a steady effort or intervals, at one of three levels, and everything is in whole seconds, metres and heartbeats a minute. The pace is always worked out, never stored.
 - `enduranceResults` has what a client did of it, one row for a training, a step and a day, with the parts as they were planned then. It has only totals, or with the live timer every part too. It is saved whatever the coach has changed or removed meanwhile (`save` in `convex/endurance.ts`), and can be corrected but not deleted. In a copy for the same client a training keeps a link to the one it comes from (`lineId`), so that "last time" goes on.

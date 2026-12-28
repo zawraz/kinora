@@ -271,3 +271,10 @@ it('tells the client the newest remarks and what was changed, until they close i
   render(<ReviewToast />)
   expect(screen.getByText(t('review.allWell'))).toBeInTheDocument()
 })
+
+it('says that a review is by a former coach once they have deleted their account', () => {
+  localStorage.clear()
+  backend.queries['reviews:mine'] = [{ id: 'v3', coachName: null, isAuthorGone: true, at: 0, text: 'Świetnie', place: null, changes: [] }]
+  render(<ReviewToast />)
+  expect(screen.getByText('Były trener')).toBeInTheDocument()
+})

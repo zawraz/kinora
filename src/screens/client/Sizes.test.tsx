@@ -12,7 +12,7 @@ import { goTo } from '../../lib/path'
 import { t } from '../../test/t'
 import { ClientMeasurements, Measurements } from './Measurements'
 
-type Entry = { id: string; date: string; sizes: Sizes; at: number; addedBy: { isMe: boolean; name: string | null } | null }
+type Entry = { id: string; date: string; sizes: Sizes; at: number; addedBy: { isMe: boolean; name: string | null; isAuthorGone?: boolean } | null }
 const backend = vi.hoisted(() => ({
   /** The newest first, as the list is. */
   entries: [] as Entry[],
@@ -565,4 +565,12 @@ describe('the cards', () => {
     expect(date()).toHaveValue('2026-12-21')
     expect(date()).toHaveAccessibleDescription('')
   })
+})
+
+it('says that a coach who has deleted their account is a former one, on the card and in the list', () => {
+  const addedBy = { isMe: false, name: null, isAuthorGone: true }
+  backend.entries = [entry('3', now, { waist: 84 }, addedBy)]
+  render(asClient())
+  expect(rows()[0]).toHaveTextContent('wpis dodany przez: Były trener')
+  expect(document.body).toHaveTextContent(t('sizes.lastBy', { name: 'Były trener' }))
 })

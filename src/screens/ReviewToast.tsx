@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
 import { currentLanguage } from '../i18n'
 import { formatMoment } from '../lib/dates'
+import { authorName } from '../lib/names'
 import { dismissedReview, dismissReview } from '../lib/reviewToast'
 import { ChangeList } from './ChangeList'
 
@@ -48,12 +49,12 @@ export function ReviewToast() {
   )
 }
 
-function ReviewText({ review: { coachName, at, text, place, changes } }: { review: MyReview }) {
+function ReviewText({ review: { coachName, isAuthorGone, at, text, place, changes } }: { review: MyReview }) {
   const { t } = useTranslation()
   return (
     <div className="flex flex-col gap-2">
       <p>
-        <strong>{coachName ?? t('home.noName')}</strong>, {formatMoment(at, currentLanguage())}
+        <strong>{authorName(t, coachName, isAuthorGone)}</strong>, {formatMoment(at, currentLanguage())}
         {place && `, ${t(place.mesocycle === null ? 'review.about' : 'review.aboutWeek', { ...place })}`}
       </p>
       {(text || changes.length === 0) && (

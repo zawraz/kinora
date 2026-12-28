@@ -12,6 +12,7 @@ import { TrendChart } from '../../components/TrendChart'
 import { currentLanguage } from '../../i18n'
 import { formatPastDay, formatShortPastDay } from '../../lib/dates'
 import { ENTRIES_AT_FIRST } from '../../lib/entries'
+import { authorName } from '../../lib/names'
 import { formatNumber } from '../../lib/progress'
 import { levelsAround } from '../../lib/trend'
 import { useIsPhone } from '../../lib/useIsPhone'
@@ -172,7 +173,7 @@ function Entries({ clientId }: { clientId: Id<'users'> }) {
     if (!addedBy) return day
     return addedBy.isMe
       ? t('weights.byMe', { date: day })
-      : t('weights.by', { date: day, name: addedBy.name ?? t('home.noName') })
+      : t('weights.by', { date: day, name: authorName(t, addedBy.name, addedBy.isAuthorGone) })
   }
 
   return (

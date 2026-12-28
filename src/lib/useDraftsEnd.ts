@@ -4,6 +4,7 @@ import { api } from '../../convex/_generated/api'
 import { MAX_CLIENTS_SHOWN } from '../../convex/model/coachings'
 import { openWeek } from '../../convex/model/reports'
 import type { Role } from '../../convex/model/roles'
+import { forgetDeletionOfOthers } from './accountDeleted'
 import { forgetClosedReports } from './reportDrafts'
 import { forgetOfClients, forgetOfOthers, onUnsavedChange } from './unsaved'
 import { useToday } from './useToday'
@@ -19,7 +20,9 @@ export function useDraftsEnd(me: { id: string; role: Role | null } | null | unde
   const week = openWeek(useToday())
 
   useEffect(() => {
-    if (id !== undefined) forgetOfOthers(id)
+    if (id === undefined) return
+    forgetOfOthers(id)
+    forgetDeletionOfOthers(id)
   }, [id])
   useEffect(() => forgetClosedReports(week), [week])
   useEffect(() => {

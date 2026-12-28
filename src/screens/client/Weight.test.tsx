@@ -11,7 +11,7 @@ import { setPhone } from '../../test/phone'
 import { t } from '../../test/t'
 import { ClientMeasurements, Measurements } from './Measurements'
 
-type Entry = { id: string; date: string; kg: number; at: number; addedBy: { isMe: boolean; name: string | null } | null }
+type Entry = { id: string; date: string; kg: number; at: number; addedBy: { isMe: boolean; name: string | null; isAuthorGone?: boolean } | null }
 const backend = vi.hoisted(() => ({
   about: undefined as unknown,
   /** The newest first, as the list is. */
@@ -596,4 +596,11 @@ it('is not there for someone who isn’t the client’s coach', () => {
   backend.about = null
   render(asCoach())
   expect(screen.getByText(t('client.notFound'))).toBeInTheDocument()
+})
+
+it('says that a coach who has deleted their account is a former one', () => {
+  backend.entries = [entry('3', ago(2), 82.2, { isMe: false, name: null, isAuthorGone: true }), entry('2', ago(5), 81, { isMe: false, name: null })]
+  render(asClient())
+  expect(rows()[0]).toHaveTextContent('dodany przez: Były trener')
+  expect(rows()[1]).toHaveTextContent(`dodany przez: ${t('home.noName')}`)
 })
