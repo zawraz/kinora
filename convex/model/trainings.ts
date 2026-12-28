@@ -172,18 +172,22 @@ export async function preparedProgram(ctx: QueryCtx, id: Id<'programs'>): Promis
   return program.clientId && !(await trainingClient(ctx, program.clientId)) ? null : program
 }
 
-/** The training, when it is still in use and the signed-in user may do this to it. */
+/** Whether the signed-in user may see the training: the client and their coach, or the coach preparing its plan. */
+export async function canSeeTraining(ctx: QueryCtx, { clientId, programId }: Doc<'trainings'>): Promise<boolean> {
+  return clientId === undefined ? !!programId && (await preparedProgram(ctx, programId)) !== null : (await trainingClient(ctx, clientId)) !== null
+}
+
+/** The training, when it is still in use and the signed-in user may do this to it. Someone else's is like none at all. */
 export async function requireTraining(
   ctx: QueryCtx,
   id: Id<'trainings'>,
   action: TrainingAction,
 ): Promise<Doc<'trainings'>> {
   const training = await ctx.db.get('trainings', id)
-  if (!training || training.endedAt !== undefined) throw new ConvexError({ code: 'TRAINING_NOT_FOUND' })
+  if (!training || training.endedAt !== undefined || !(await canSeeTraining(ctx, training))) throw new ConvexError({ code: 'TRAINING_NOT_FOUND' })
   if (training.clientId === undefined) {
     // Of a plan being prepared, where there is nothing to do but write it.
     if (action !== 'changePlan' && action !== 'reorder') throw new ConvexError({ code: 'NOT_ALLOWED' })
-    await requirePrepared(ctx, training.programId!)
     return training
   }
   await requireTrainingClient(ctx, training.clientId, action)
@@ -202,14 +206,15 @@ export async function requireClientTraining(
   return { ...training, clientId: clientId! }
 }
 
-/** The exercise, when it is still in use and the signed-in user may do this to it. */
+/** The exercise, when it is still in use and the signed-in user may do this to it. Someone else's is like none at all. */
 export async function requireExercise(
   ctx: QueryCtx,
   id: Id<'exercises'>,
   action: TrainingAction,
 ): Promise<Doc<'exercises'>> {
   const exercise = await ctx.db.get('exercises', id)
-  if (!exercise || exercise.endedAt !== undefined) throw new ConvexError({ code: 'EXERCISE_NOT_FOUND' })
+  const training = exercise && (await ctx.db.get('trainings', exercise.trainingId))
+  if (!exercise || exercise.endedAt !== undefined || !training || !(await canSeeTraining(ctx, training))) throw new ConvexError({ code: 'EXERCISE_NOT_FOUND' })
   await requireTraining(ctx, exercise.trainingId, action)
   return exercise
 }

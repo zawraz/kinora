@@ -182,13 +182,14 @@ export const update = mutation({
   },
 })
 
-/** Deletes a result for good. Nothing when it is gone already, or of someone else, which must look the same. */
+/** Deletes a result for good, and says whether it did. Nothing when it is gone already, or of someone else, which must look the same. */
 export const remove = mutation({
   args: { id: v.id('testResults') },
-  returns: v.null(),
+  returns: v.boolean(),
   handler: async (ctx, { id }) => {
     await requireUser(ctx)
-    if (await resultToChange(ctx, id)) await ctx.db.delete('testResults', id)
-    return null
+    if (!(await resultToChange(ctx, id))) return false
+    await ctx.db.delete('testResults', id)
+    return true
   },
 })

@@ -22,6 +22,7 @@ import { sameLastTime, type PartDraft } from '../../lib/partDrafts'
 import { goBackOr, keepDraft, type EnduranceStart } from '../../lib/path'
 import { isPrepared, type PlanView } from '../../lib/plan'
 import type { Training } from '../../lib/progress'
+import { useUnsaved } from '../../lib/unsaved'
 import { useKeptDraft } from '../../lib/useKeptDraft'
 import { usePartDrafts } from '../../lib/usePartDrafts'
 import { useSaving } from '../../lib/useSaving'
@@ -80,13 +81,11 @@ function Form({
   const { t } = useTranslation()
   const kept = useKeptDraft<{ name: string; drafts: PartDraft[] }>()
   const [name, setName] = useState(kept?.name ?? initialName)
-  const parts = usePartDrafts(initial, kept?.drafts)
-  const { drafts, filled, main, open } = parts
   const create = useMutation(api.endurance.create)
   const update = useMutation(api.endurance.update)
   const remove = useMutation(api.trainings.remove)
   const leave = useWhileHere(() => goBackOr(home))
-  const { save, state, problem } = useSaving(
+  const { save, state, problem, forget } = useSaving(
     async (parts: Part[]) => {
       if (training) await update({ id: training.id, name, parts })
       else await create({ plan: plan.of, name, step: plan.shown, parts, from })
@@ -94,6 +93,9 @@ function Form({
     },
     (error) => (error instanceof ConvexError && error.data?.code === 'INVALID_PARTS' ? t('endurance.tooLong') : null),
   )
+  const parts = usePartDrafts(initial, kept?.drafts, forget)
+  const { drafts, filled, main, open } = parts
+  useUnsaved(parts.isChanged || name !== initialName)
   const place = plan.steps.findIndex(({ key }) => key === plan.shown)
   // Of what is being set, whether or not the part is complete.
   const test = <TestHint plan={plan} level={mainLevel(drafts)} onLeave={() => keepDraft({ name, drafts })} />
@@ -110,16 +112,19 @@ function Form({
           if (ready) void save(ready)
         }}
       >
-        <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-10">
+        {/* What would be changed while it is being saved would be lost once it is. */}
+        <div inert={state === 'saving'} className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-10">
           <div className="flex min-w-0 flex-1 flex-col gap-6">
             <Field
               label={t('client.trainingName')}
               value={name}
-              onChange={(event) => setName(event.target.value)}
+              onChange={(event) => {
+                setName(event.target.value)
+                forget()
+              }}
               required
               pattern=".*\S.*"
               maxLength={MAX_NAME}
-              readOnly={state === 'saving'}
             />
             <ShapeChoice isIntervals={main.isIntervals} onChange={parts.setShape} />
             <ol className="flex flex-col gap-4">

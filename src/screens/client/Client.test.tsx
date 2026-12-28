@@ -1039,6 +1039,154 @@ describe('comments', () => {
   })
 })
 
+describe('an answer that comes late', () => {
+  /** Holds the next change back until it is answered. */
+  const hold = () => {
+    let answer = () => {}
+    backend.mutate.mockReturnValueOnce(new Promise<null>((resolve) => (answer = () => resolve(null))))
+    return () => act(async () => answer())
+  }
+  const fresh = (id: string) => ({ id, text: `Komentarz ${id}`, authorName: 'Marek', at: 0, training: 'Trening A', exercise: null, canReply: true })
+  const replyTo = (id: string) => userEvent.click(within(screen.getByText(`Komentarz ${id}`).closest('li')!).getByRole('button', { name: t('comments.reply') }))
+  const text = () => screen.getByLabelText<HTMLTextAreaElement>(t('comments.yourReply'))
+
+  it('to a reply leaves the one written since alone', async () => {
+    backend.fresh = [fresh('1'), fresh('2')]
+    showPage(undefined, 'comments')
+    await replyTo('1')
+    await userEvent.type(text(), 'A')
+    const answer = hold()
+    await userEvent.click(button(t('client.save')))
+    // What would be typed now would be lost.
+    expect(text()).toHaveAttribute('readonly')
+    await userEvent.click(button(t('client.cancel')))
+    await replyTo('2')
+    await userEvent.type(text(), 'B')
+    await answer()
+    expect(text()).toHaveValue('B')
+  })
+
+  it('to deleting a message leaves the one written since alone', async () => {
+    backend.comments = [
+      { id: 'c1', text: 'Boli', authorName: 'Marek', isMine: false, at: 0, isNew: false, replies: [{ id: 'c2', text: 'Mniej', authorName: 'Ola', isMine: true, at: 0 }] },
+    ]
+    showPage([{ id: 't1', name: 'A', color: 'a', hasComments: true, exercises: [] }])
+    await userEvent.click(button('Komentarze: A'))
+    await userEvent.click(button(t('comments.change')))
+    await userEvent.click(button(t('comments.remove')))
+    const answer = hold()
+    await userEvent.click(button(t('comments.remove')))
+    await userEvent.click(button(t('client.cancel')))
+    await userEvent.click(button(t('comments.reply')))
+    await userEvent.type(text(), 'B')
+    await answer()
+    expect(text()).toHaveValue('B')
+  })
+
+  it.each([
+    ['saving a result', /5 stycznia 2026/, 'client.save'],
+    ['deleting a result', /5 stycznia 2026/, 'client.removeResult'],
+    ['saving an exercise', 'client.changeExercise', 'client.save'],
+    ['taking an exercise out', 'client.changeExercise', 'client.removeExercise'],
+  ] as const)('to %s leaves the form opened since alone', async (_, form, action) => {
+    showPage()
+    await userEvent.click(button(/^RDL/))
+    await userEvent.click(button(typeof form === 'string' ? t(form) : form))
+    if (action !== 'client.save') await userEvent.click(button(t(action)))
+    const answer = hold()
+    await userEvent.click(button(t(action)))
+    // What would be entered now would be lost.
+    if (action === 'client.save') expect(sheet().getAllByRole('spinbutton', { hidden: true })[0]!.closest('[inert]')).not.toBeNull()
+    await userEvent.click(button(t('client.cancel')))
+    await userEvent.click(button(t('client.addResult')))
+    const reps = () => within(sheet().getByRole('group', { name: 'Seria 1' })).getByLabelText('Powtórzenia')
+    await userEvent.clear(reps())
+    await userEvent.type(reps(), '11')
+    await answer()
+    expect(reps()).toHaveValue(11)
+  })
+
+  it('to deleting a reply closes its form also when the list is there first', async () => {
+    const thread = { id: 'c1', text: 'Boli', authorName: 'Marek', isMine: false, at: 0, isNew: false }
+    backend.comments = [{ ...thread, replies: [{ id: 'c2', text: 'Mniej', authorName: 'Ola', isMine: true, at: 0 }] }]
+    const { rerender } = showPage([{ id: 't1', name: 'A', color: 'a', hasComments: true, exercises: [] }])
+    await userEvent.click(button('Komentarze: A'))
+    await userEvent.click(button(t('comments.change')))
+    await userEvent.click(button(t('comments.remove')))
+    const answer = hold()
+    await userEvent.click(button(t('comments.remove')))
+    backend.comments = [{ ...thread, replies: [] }]
+    rerender(<Client id="u2" part="plan" />)
+    // A press beside the sheet closes it only when there is nothing to lose.
+    fireEvent.click(screen.getByRole('dialog'))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    await answer()
+    fireEvent.click(screen.getByRole('dialog'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('to taking an exercise out closes its sheet also when the plan is there first', async () => {
+    window.history.replaceState(null, '', '/clients/u2/plan/e1')
+    const { rerender } = showPage()
+    await userEvent.click(button(t('client.changeExercise')))
+    await userEvent.click(button(t('client.removeExercise')))
+    const answer = hold()
+    await userEvent.click(button(t('client.removeExercise')))
+    const page = backend.page as { trainings: { exercises: { id: string }[] }[] }
+    backend.page = { ...page, trainings: page.trainings.map((each) => ({ ...each, exercises: each.exercises.filter(({ id }) => id !== 'e1') })) }
+    rerender(<Client id="u2" part="plan" />)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await answer()
+    // Its address goes with it.
+    expect(window.location.pathname).toBe('/clients/u2/plan')
+  })
+
+  it('to a change of the cycle leaves the sheet opened since alone', async () => {
+    showPage()
+    await userEvent.click(button(t('cycle.change')))
+    const answer = hold()
+    await userEvent.click(button(t('client.save')))
+    await userEvent.click(button(t('client.cancel')))
+    await userEvent.click(button(t('cycle.change')))
+    fireEvent.change(sheet().getByLabelText(t('cycle.repeats')), { target: { value: '7' } })
+    await answer()
+    expect(sheet().getByLabelText(t('cycle.repeats'))).toHaveValue(7)
+  })
+})
+
+it('keeps an open sheet with what is typed in it when a tablet is turned', async () => {
+  let isPhone = false
+  const listeners = new Set<() => void>()
+  vi.stubGlobal('matchMedia', () => ({
+    get matches() {
+      return isPhone
+    },
+    addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+  }))
+  const turn = () => {
+    isPhone = !isPhone
+    act(() => listeners.forEach((listener) => listener()))
+  }
+  for (const viewer of ['coach', 'client']) {
+    showPage()
+    backend.page = { ...(backend.page as object), viewer }
+    cleanup()
+    render(<Client id="u2" part="plan" />)
+    await userEvent.click(button(/^RDL/))
+    await userEvent.click(button(t('client.addResult')))
+    const reps = () => within(sheet().getByRole('group', { name: 'Seria 1' })).getByLabelText('Powtórzenia')
+    await userEvent.clear(reps())
+    await userEvent.type(reps(), '11')
+    turn()
+    expect(reps()).toHaveValue(11)
+    turn()
+    expect(reps()).toHaveValue(11)
+    cleanup()
+  }
+  vi.unstubAllGlobals()
+})
+
 it('offers a new plan only when the client has nothing left to do', () => {
   showPage([])
   expect(screen.getByRole('button', { name: t('plans.give') })).toBeInTheDocument()

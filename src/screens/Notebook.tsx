@@ -14,6 +14,7 @@ import { TickRow } from '../components/TickRow'
 import { TimeLeft } from '../components/TimeLeft'
 import { useArmed } from '../lib/armed'
 import { notebookProblem } from '../lib/notebook'
+import { useUnsaved } from '../lib/unsaved'
 import { useFailure, type Failures } from '../lib/useFailure'
 import { useFocusAfterLeaving } from '../lib/useFocusAfterLeaving'
 import { useOpenItem } from '../lib/useOpenItem'
@@ -182,6 +183,7 @@ function NewItem({ attempt, failureAt, onSay }: { onSay: (text: string) => void 
   const { t } = useTranslation()
   const create = useMutation(api.notebook.create)
   const [text, setText] = useState('')
+  useUnsaved(text !== '')
   const input = useRef<HTMLInputElement>(null)
   const { save, state } = useSaving((sent: string) =>
     attempt({ about: 'new', at: 'form' }, async () => {

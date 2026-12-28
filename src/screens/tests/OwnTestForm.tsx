@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
-import type { TestFields as Fields } from '../../../convex/model/ownTests'
+import { areSameFields, type TestFields as Fields } from '../../../convex/model/ownTests'
 import { ActionBar } from '../../components/ActionBar'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
@@ -12,7 +12,8 @@ import { Message } from '../../components/Message'
 import { Page, PageHeader } from '../../components/Page'
 import { Remove } from '../../components/Remove'
 import { goBackOr } from '../../lib/path'
-import { missingIn, NO_FIELDS, testProblem } from '../../lib/tests'
+import { fieldsOf, missingIn, NO_FIELDS, testProblem } from '../../lib/tests'
+import { useUnsaved } from '../../lib/unsaved'
 import { useKept } from '../../lib/useKept'
 import { useOnce } from '../../lib/useOnce'
 import { useSaving } from '../../lib/useSaving'
@@ -24,6 +25,7 @@ import { TestFields } from './TestFields'
 export function OwnTestForm({ home, onSaved }: { home: string; onSaved: (id: Id<'ownTests'>) => void }) {
   const { t } = useTranslation()
   const [fields, setFields] = useState(NO_FIELDS)
+  useUnsaved(!areSameFields(fields, NO_FIELDS))
   const create = useMutation(api.ownTests.create)
   const leave = useWhileHere((id: Id<'ownTests'>) => {
     onSaved(id)
@@ -74,6 +76,7 @@ function Change({
 }) {
   const { t } = useTranslation()
   const { fields, isChanged, change, send } = useTestChanges(test)
+  useUnsaved(!areSameFields(fields, fieldsOf(test)))
   /** From the second tap on; the answer may come after the test is gone. */
   const [isRemoving, setIsRemoving] = useState(false)
   const update = useMutation(api.ownTests.update)

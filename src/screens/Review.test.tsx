@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { getFunctionName, type FunctionReference } from 'convex/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -190,6 +190,32 @@ it('stays for the next round of the same client, and keeps the remarks when savi
   expect(screen.getByLabelText(t('review.remarks'))).toHaveValue('Super')
   await userEvent.click(button(t('review.finish')))
   expect(onDone).not.toHaveBeenCalled()
+})
+
+it('leaves whoever went elsewhere while it was being finished where they are, and takes no typing meanwhile', async () => {
+  let answer = () => {}
+  backend.mutate.mockReturnValueOnce(new Promise<null>((resolve) => (answer = () => resolve(null))))
+  show()
+  cleanup()
+  // On its own, not among those waiting.
+  render(<Review clientId="u2" />)
+  await userEvent.type(screen.getByLabelText(t('review.remarks')), 'Super')
+  await userEvent.click(button(t('review.finish')))
+  expect(screen.getByLabelText(t('review.remarks'))).toHaveAttribute('readonly')
+  cleanup()
+  await act(async () => answer())
+  expect(window.location.pathname).toBe('/clients/u2/review')
+})
+
+it('is done also when the finished round is gone before the answer comes', async () => {
+  let answer = () => {}
+  backend.mutate.mockReturnValueOnce(new Promise<null>((resolve) => (answer = () => resolve(null))))
+  const onDone = show()
+  await userEvent.click(button(t('review.finishWell')))
+  backend.queries['reviews:pending'] = { ...(backend.queries['reviews:pending'] as object), steps: [] }
+  refresh()
+  await act(async () => answer())
+  expect(onDone).toHaveBeenCalledOnce()
 })
 
 it('starts the next cycle as a copy, or another plan', async () => {

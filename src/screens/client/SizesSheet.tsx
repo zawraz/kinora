@@ -30,7 +30,7 @@ export function SizesSheet({
   entry: Fields & { id: Id<'sizes'> }
   /** Gets only what was changed here, and the entry as it was `seen` when that was saved. */
   onSave: (changes: Partial<Fields>, seen: Fields) => Promise<unknown>
-  onRemove: () => Promise<unknown>
+  onRemove: () => Promise<boolean>
   onClose: () => void
 }) {
   const { t } = useTranslation()

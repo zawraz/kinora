@@ -1,6 +1,6 @@
 import { useMutation } from 'convex/react'
 import { Pencil } from 'lucide-react'
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { api } from '../../../convex/_generated/api'
@@ -47,9 +47,9 @@ export function NewExerciseSheet({ trainingId, onClose }: { trainingId: Id<'trai
   const { t } = useTranslation()
   const create = useMutation(api.exercises.create)
   const update = useMutation(api.exercises.update)
+  const close = useWhileHere(onClose)
   const [added, setAdded] = useState<{ id: Id<'exercises'>; exercise: PlanExercise } | null>(null)
   const guide = useGuide(added?.exercise ?? {})
-  const close = useWhileHere(onClose)
   // Here the picker says it.
   const forget = useWhileHere(() => forgetFailed(trainingId))
   return (
@@ -74,10 +74,8 @@ export function NewExerciseSheet({ trainingId, onClose }: { trainingId: Id<'trai
             <>
               <ExerciseForm
                 exercise={added.exercise}
-                onSave={async (fields) => {
-                  await update({ id: added.id, fields })
-                  close()
-                }}
+                onSave={(fields) => update({ id: added.id, fields })}
+                onSaved={onClose}
                 // It is in the plan already: leaving takes nothing back.
                 cancelLabel={t('sheet.close')}
                 onCancel={onClose}
@@ -91,7 +89,7 @@ export function NewExerciseSheet({ trainingId, onClose }: { trainingId: Id<'trai
   )
 }
 
-/** Takes the exercise out of its training, after asking. */
+/** Takes the exercise out of its training, after asking. `onRemoved` may come once this has left the screen. */
 function RemoveExercise({ id, onRemoved }: { id: Id<'exercises'>; onRemoved: () => void }) {
   const { t } = useTranslation()
   const remove = useMutation(api.exercises.remove)
@@ -112,7 +110,7 @@ type Mode = { kind: 'progress' } | { kind: 'exercise' } | { kind: 'own' } | { ki
 /**
  * An exercise in detail: its graph, results and comments, with the forms that change them in the same
  * place. Only the coach can change the exercise itself. Without the exercise (`missing`) only what was
- * done is left.
+ * done is left. `onClose` may come once the exercise has left the plan, and this the screen.
  */
 export function ExerciseSheet({
   trainingId,
@@ -149,7 +147,19 @@ export function ExerciseSheet({
     setMode(next)
   }
 
-  const removal = <RemoveExercise id={exercise.id} onRemoved={onClose} />
+  /** What is on the screen; null once the sheet is gone. */
+  const shown = useRef<Mode | null>(null)
+  useLayoutEffect(() => {
+    shown.current = mode
+    return () => {
+      shown.current = null
+    }
+  }, [mode])
+  // Another form may have been opened here since, which stays.
+  const removed = () => {
+    if (shown.current === null || shown.current === mode) onClose()
+  }
+  const removal = <RemoveExercise id={exercise.id} onRemoved={removed} />
 
   return (
     <>
@@ -190,10 +200,8 @@ export function ExerciseSheet({
             )}
             <ExerciseForm
               exercise={exercise}
-              onSave={async (fields) => {
-                await update({ id: exercise.id, fields })
-                leaveForm()
-              }}
+              onSave={(fields) => update({ id: exercise.id, fields })}
+              onSaved={leaveForm}
               onCancel={leaveForm}
             />
             {removal}

@@ -11,6 +11,7 @@ import { sameLastTime, type PartDraft } from '../../lib/partDrafts'
 import { goBackOr, keepDraft } from '../../lib/path'
 import { isPrepared, type PlanView } from '../../lib/plan'
 import type { Training } from '../../lib/progress'
+import { useUnsaved } from '../../lib/unsaved'
 import { useKeptDraft } from '../../lib/useKeptDraft'
 import { usePartDrafts } from '../../lib/usePartDrafts'
 import { useSaving } from '../../lib/useSaving'
@@ -26,14 +27,15 @@ export function SectionForm({ plan, training, who, home }: { plan: PlanView; tra
   const { t } = useTranslation()
   const { id, name, endurance } = training
   const [open, setOpen] = useState<Open | null>(null)
-  const parts = usePartDrafts(endurance?.parts, useKeptDraft<PartDraft[]>() ?? undefined)
-  const { drafts, main, filled } = parts
   const update = useMutation(api.endurance.update)
   const leave = useWhileHere(() => goBackOr(home))
-  const { save, state } = useSaving(async (parts: Part[] | null) => {
+  const { save, state, forget } = useSaving(async (parts: Part[] | null) => {
     await update({ id, parts })
     leave()
   })
+  const parts = usePartDrafts(endurance?.parts, useKeptDraft<PartDraft[]>() ?? undefined, forget)
+  const { drafts, main, filled } = parts
+  useUnsaved(parts.isChanged)
   // The card shows what is being set.
   const shown = filled.length > 0 ? { done: null, last: null, ...endurance, parts: filled } : undefined
 
@@ -63,16 +65,19 @@ export function SectionForm({ plan, training, who, home }: { plan: PlanView; tra
               if (ready) void save(ready)
             }}
           >
-            <ShapeChoice isIntervals={main.isIntervals} onChange={parts.setShape} />
-            <PartFields
-              draft={main}
-              last={sameLastTime(drafts, main, endurance?.last?.planned)}
-              isUnfinished={parts.isUnfinished}
-              isNarrow
-              tests={plan.tests}
-              onChange={(fields) => parts.change(main.key, fields)}
-            />
-            <TestHint plan={plan} level={main.level} onLeave={() => keepDraft(drafts)} />
+            {/* What would be changed while it is being saved would be lost once it is. */}
+            <div inert={state === 'saving'} className="flex min-w-0 flex-col gap-5">
+              <ShapeChoice isIntervals={main.isIntervals} onChange={parts.setShape} />
+              <PartFields
+                draft={main}
+                last={sameLastTime(drafts, main, endurance?.last?.planned)}
+                isUnfinished={parts.isUnfinished}
+                isNarrow
+                tests={plan.tests}
+                onChange={(fields) => parts.change(main.key, fields)}
+              />
+              <TestHint plan={plan} level={main.level} onLeave={() => keepDraft(drafts)} />
+            </div>
             <SaveButtons state={state} onCancel={() => goBackOr(home)} />
           </form>
           {endurance && (
@@ -80,7 +85,7 @@ export function SectionForm({ plan, training, who, home }: { plan: PlanView; tra
           )}
         </section>
       </div>
-      {open && <OpenSheet plan={plan} open={open} onClose={() => setOpen(null)} />}
+      {open && <OpenSheet plan={plan} open={open} onClose={() => setOpen((now) => (now === open ? null : now))} />}
     </Page>
   )
 }

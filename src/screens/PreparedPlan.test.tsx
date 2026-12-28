@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { getFunctionName, type FunctionReference } from 'convex/server'
 import { ConvexError } from 'convex/values'
@@ -140,6 +140,18 @@ it('deletes a template only after asking', async () => {
   await userEvent.click(button(t('plans.remove.template')))
   expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('programs:remove', { id: 'p1' })
   expect(window.location.pathname).toBe('/plans')
+})
+
+it('leaves whoever went elsewhere while it was being deleted where they are', async () => {
+  let answer = () => {}
+  backend.mutate.mockReturnValueOnce(new Promise<null>((resolve) => (answer = () => resolve(null))))
+  const { unmount } = open({ state: 'template', client: null })
+  await userEvent.click(button(t('plans.remove.template')))
+  await userEvent.click(button(t('plans.remove.template')))
+  unmount()
+  window.history.replaceState(null, '', '/clients/u2/tests')
+  await act(async () => answer())
+  expect(window.location.pathname).toBe('/clients/u2/tests')
 })
 
 it('says when there is no such plan', () => {

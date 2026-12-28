@@ -2,12 +2,12 @@ import { ConvexError, v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
 import { mutation, type QueryCtx } from './_generated/server'
 import { checkEnteredDate } from './model/dates'
-import { checkSets, requireClientTraining, requireExercise, requireTrainingClient, vSentSet } from './model/trainings'
+import { checkSets, requireClientTraining, requireExercise, requireTrainingClient, trainingClient, vSentSet } from './model/trainings'
 
-/** The result, when the signed-in user may change it. */
+/** The result, when the signed-in user may change it. Someone else's is like none at all. */
 async function requireResult(ctx: QueryCtx, id: Id<'results'>): Promise<Doc<'results'>> {
   const result = await ctx.db.get('results', id)
-  if (!result) throw new ConvexError({ code: 'RESULT_NOT_FOUND' })
+  if (!result || !(await trainingClient(ctx, result.clientId))) throw new ConvexError({ code: 'RESULT_NOT_FOUND' })
   // Also of an earlier plan: its results show in the graphs of the current one.
   await requireTrainingClient(ctx, result.clientId, 'enterResults')
   return result

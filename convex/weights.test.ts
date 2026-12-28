@@ -120,10 +120,10 @@ describe('a client’s weight', () => {
     await client.as.mutation(api.weights.update, { id, date: '2026-12-06', kg: 82.5, seen })
 
     expect(await coach.as.query(api.weights.byId, { id })).toEqual({ date: '2026-12-06', kg: 82.5 })
-    await coach.as.mutation(api.weights.remove, { id })
+    expect(await coach.as.mutation(api.weights.remove, { id })).toBe(true)
     expect(await coach.as.query(api.weights.byId, { id })).toBeNull()
     expect((await list()).page).toHaveLength(1)
-    expect(await client.as.mutation(api.weights.remove, { id })).toBeNull()
+    expect(await client.as.mutation(api.weights.remove, { id })).toBe(false)
     await expect(client.as.mutation(api.weights.update, { id, kg: 82, seen })).rejects.toThrow('WEIGHT_NOT_FOUND')
   })
 
@@ -199,7 +199,7 @@ describe('who may see and change the weight', () => {
     for (const role of ['coach', 'client'] as const) {
       const { as } = await signInAs(all.t, { role })
       await seesNothing(all, as, all.tried)
-      for (const id of all.tried) expect(await as.mutation(api.weights.remove, { id })).toBeNull()
+      for (const id of all.tried) expect(await as.mutation(api.weights.remove, { id })).toBe(false)
     }
     await seesNothing(all, all.t as unknown as Caller, all.tried)
     await expect(all.t.mutation(api.weights.remove, { id: all.ids[0]! })).rejects.toThrow('NOT_SIGNED_IN')
@@ -211,7 +211,7 @@ describe('who may see and change the weight', () => {
     const all = await withEntries()
     const next = await all.changeCoach()
     await seesNothing(all, all.coach.as, all.tried)
-    for (const id of all.ids) expect(await all.coach.as.mutation(api.weights.remove, { id })).toBeNull()
+    for (const id of all.ids) expect(await all.coach.as.mutation(api.weights.remove, { id })).toBe(false)
     expect((await all.list(next.as)).page).toMatchObject([
       { kg: 82.2, addedBy: { isMe: false, name: 'Ola Nowak' } },
       { kg: 82.4, addedBy: null },

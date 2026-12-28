@@ -6,6 +6,7 @@ import { activeCoaching } from './coachings'
 import { measurementToChange } from './measurements'
 import { ownFinder, partsOf, whatIsOwn } from './ownExercises'
 import { followedPlan } from './programs'
+import { MAX_HOW } from './tests'
 import { activeExercises, checkText, MAX_KG } from './trainings'
 
 /*
@@ -25,7 +26,6 @@ export type Max = Infer<typeof vMax>
 export const MAX_LIFTS = 20
 /** Every max is a multiple of this, as on the ruler; it is the smallest one too. */
 export const MAX_STEP = 0.5
-export const MAX_HOW = 500
 /** The most entries on the graphs, the newest ones: one a week for almost 40 years. */
 const MAX_POINTS = 2000
 

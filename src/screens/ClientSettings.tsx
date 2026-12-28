@@ -12,6 +12,7 @@ import { Sheet } from '../components/Sheet'
 import { TimeLeft } from '../components/TimeLeft'
 import { ARMED_TO_READ, useArmed } from '../lib/armed'
 import { useSaving } from '../lib/useSaving'
+import { useWhileHere } from '../lib/useWhileHere'
 
 /** A client's name as the coach sees it, and ending the coaching. */
 export function ClientSettings({
@@ -27,13 +28,14 @@ export function ClientSettings({
   const rename = useMutation(api.coachings.rename)
   const end = useMutation(api.coachings.end)
   const [name, setName] = useState(initial)
+  const close = useWhileHere(onClose)
   const { save, state } = useSaving(async () => {
     await rename({ clientId, name })
-    onClose()
+    close()
   })
   const { save: remove, state: removing } = useSaving(async () => {
     await end({ clientId })
-    onClose()
+    close()
   })
 
   return (

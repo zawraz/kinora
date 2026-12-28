@@ -487,7 +487,7 @@ describe('the entries', () => {
   /** Opens the form of an entry and deletes it there, up to the answer. */
   const startRemoving = async (place: number) => {
     await userEvent.click(rows()[place]!)
-    const answer = Promise.withResolvers<null>()
+    const answer = Promise.withResolvers<boolean>()
     backend.mutate.mockReturnValueOnce(answer.promise)
     await userEvent.click(sheet().getByRole('button', { name: t('measurements.remove') }))
     await userEvent.click(sheet().getByRole('button', { name: t('measurements.remove') }))
@@ -501,7 +501,7 @@ describe('the entries', () => {
     rerender(asClient())
     // Deleted here, so not taken for a change made elsewhere.
     expect(sheet().queryByText(t('measurements.gone'))).not.toBeInTheDocument()
-    await answerWithoutAct(() => resolve(null), t('measurements.wasRemoved'))
+    await answerWithoutAct(() => resolve(true), t('measurements.wasRemoved'))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(rows()[1]!.closest('li')).toHaveFocus()
     expect(document.activeElement).toHaveTextContent('82,5 kg')
@@ -511,7 +511,7 @@ describe('the entries', () => {
     const last = await startRemoving(0)
     backend.entries = []
     rerender(asClient())
-    await answerWithoutAct(() => last.resolve(null), t('measurements.wasRemoved'))
+    await answerWithoutAct(() => last.resolve(true), t('measurements.wasRemoved'))
     expect(screen.getByRole('heading', { name: t('measurements.entries') }).closest('section')).toHaveFocus()
   })
 
@@ -532,7 +532,7 @@ describe('the entries', () => {
     await userEvent.click(rows()[0]!)
     backend.entries = backend.entries.toSpliced(1, 1)
     rerender(asClient())
-    await answerWithoutAct(() => resolve(null), t('measurements.wasRemoved'))
+    await answerWithoutAct(() => resolve(true), t('measurements.wasRemoved'))
     expect(sheet().getByLabelText(t('weights.weight'))).toHaveValue(82.4)
     await userEvent.click(button(t('sheet.close')))
     expect(rows()[0]).toHaveFocus()
@@ -542,12 +542,13 @@ describe('the entries', () => {
     await userEvent.click(button(t('sheet.close')))
     backend.entries = backend.entries.slice(1)
     rerender(asClient())
-    await answerWithoutAct(() => next.resolve(null), t('measurements.wasRemoved'))
+    await answerWithoutAct(() => next.resolve(true), t('measurements.wasRemoved'))
     expect(rows()[0]!.closest('li')).toHaveFocus()
   })
 
   it('are deleted only with a second tap', async () => {
     const { rerender } = render(asClient())
+    backend.mutate.mockResolvedValue(true)
     await userEvent.click(rows()[0]!)
     await userEvent.click(sheet().getByRole('button', { name: t('measurements.remove') }))
     expect(backend.mutate).not.toHaveBeenCalled()

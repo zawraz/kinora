@@ -33,9 +33,8 @@ export function NumbersSheet({
   const effort = place === undefined ? undefined : effortsOf(done.planned)[place]
   const part = place === undefined ? undefined : done.parts?.[place]
   const [numbers, setNumbers] = useState<Numbers & Partial<EffortDone>>(part ?? done)
-  const change = (fields: Numbers) => setNumbers((before) => ({ ...before, ...fields }))
   const close = useWhileHere(onClose)
-  const { save, state, problem } = useSaving(async () => {
+  const { save, state, problem, forget } = useSaving(async () => {
     const { meters, seconds, pulse } = numbers
     await onSave(
       part
@@ -44,6 +43,10 @@ export function NumbersSheet({
     )
     close()
   }, (error) => (isTooFar(error) ? t('endurance.tooFar', { km: MAX_METERS / 1000 }) : null))
+  const change = (fields: Numbers) => {
+    setNumbers((before) => ({ ...before, ...fields }))
+    forget()
+  }
   return (
     <Sheet title={effort ? effortName(effort, t) : t('endurance.howItWent')} keepOpen onClose={onClose}>
       <form
@@ -53,7 +56,8 @@ export function NumbersSheet({
           void save()
         }}
       >
-        <div className={`grid gap-4 md:gap-6 ${effort ? 'md:grid-cols-2' : 'md:grid-cols-3'}`}>
+        {/* What would be changed while it is being saved would be lost once it is. */}
+        <div inert={state === 'saving'} className={`grid gap-4 md:gap-6 ${effort ? 'md:grid-cols-2' : 'md:grid-cols-3'}`}>
           {effort ? (
             <PartRulers effort={effort} start={part ?? {}} last={sameEffort(last, done.planned, place!)} paces={paces} tests={tests} onChange={change} />
           ) : (

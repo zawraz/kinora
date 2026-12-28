@@ -136,7 +136,7 @@ function ResultSheet({
   isTestGone: boolean
   /** Gets only what was changed here, and the result as it was `seen` when that was saved. */
   onSave: (changes: Partial<Result>, seen: Result) => Promise<unknown>
-  onRemove: () => Promise<unknown>
+  onRemove: () => Promise<boolean>
   onClose: () => void
 }) {
   const { t } = useTranslation()

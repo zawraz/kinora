@@ -25,6 +25,7 @@ import { clientPath, goBack, goTo, newMaxesPath, newTestPath, openedOwnTest, own
 import { TEST_ICONS } from '../../lib/quantityIcons'
 import { testRunId } from '../../lib/testRuns'
 import { builtInTests, changeText, ownTestsOf, quantityName, resultFacts, type Adding, type BuiltInTest, type Test } from '../../lib/tests'
+import { useUnsaved } from '../../lib/unsaved'
 import { useRun, useRuns } from '../../lib/useRun'
 import { useIsNarrow } from '../../lib/useIsPhone'
 import { useToday } from '../../lib/useToday'
@@ -60,6 +61,7 @@ export function ClientTests({ clientId, userId }: { clientId: string; userId: Id
   const about = useQuery(api.weights.about, { clientId })
   // Here, so that it is still there after a visit to the form for a test of the coach's own.
   const [adding, setAdding] = useState<Adding | null>(null)
+  useUnsaved(adding !== null && (adding.chosenId !== undefined || Object.keys(adding.changes).length > 0))
   const home = clientPath(clientId, 'tests')
   const path = usePath()
   const ownId = openedOwnTest(path)
@@ -161,7 +163,7 @@ function TestCards({
   const { t } = useTranslation()
   const latest = useQuery(api.tests.latest, { clientId })
   // The test as it was then, for a sheet that is open when the test is taken off the client.
-  const [opened, setOpened] = useState<{ test: Test; sheet: OpenedSheet } | null>(null)
+  const [opened, setOpened] = useState<{ test: Test; sheet: OpenedSheet; isByTimer?: boolean } | null>(null)
   const foldOf = (id: string): Fold => ({ isOpen: unfolded === id, onToggle: () => onUnfold(unfolded === id ? null : id) })
   const cards = useRef<HTMLDivElement>(null)
   // The card that opened the form is gone then, and with it the keyboard focus.
@@ -169,6 +171,14 @@ function TestCards({
   useEffect(() => {
     if (timesTakenOff > 0) cards.current?.focus({ preventScroll: true })
   }, [timesTakenOff])
+  // Nothing opened the form that a timer's end did, so the focus goes to the card of its test.
+  const [timerClosed, setTimerClosed] = useState<{ place: number } | null>(null)
+  useEffect(() => {
+    const card = timerClosed && cards.current?.children[timerClosed.place]
+    if (!card || document.activeElement !== document.body) return
+    // On a phone, its header.
+    ;(card.querySelector<HTMLElement>('h2 button') ?? (card as HTMLElement)).focus({ preventScroll: true })
+  }, [timerClosed])
   const builtIn = builtInTests(t)
   const tests: Test[] = [...builtIn, ...ownTestsOf(latest ?? [])]
   const resultsOf = (test: Test) => latest?.find((each) => each.test === test.id)
@@ -196,7 +206,7 @@ function TestCards({
         last={resultsOf(timed)?.last?.numbers}
         onBack={() => goTo(home, { replace: true })}
         onEnd={() => {
-          setOpened({ test: timed, sheet: 'new' })
+          setOpened({ test: timed, sheet: 'new', isByTimer: true })
           goTo(home, { replace: true })
         }}
       />
@@ -242,7 +252,10 @@ function TestCards({
           isGone={isGone}
           onTimer={() => openTimer(open)}
           onSaved={setSaid}
-          onClose={close}
+          onClose={() => {
+            close()
+            if (opened.isByTimer) setTimerClosed({ place: tests.findIndex(({ id }) => id === open.id) })
+          }}
         />
       )}
       {open && opened?.sheet === 'earlier' && <EarlierResults clientId={clientId} test={open} isGone={isGone} onClose={close} />}
@@ -279,8 +292,14 @@ function useIsRunning(run: Run | undefined): boolean {
   const isRunning = !!run && settle(run, Date.now()).endedAt === null
   useEffect(() => {
     if (!run || !isRunning) return
-    const timer = setTimeout(() => setChecks((checks) => checks + 1), leftOf(run, Date.now()) * 1000)
-    return () => clearTimeout(timer)
+    const check = () => setChecks((checks) => checks + 1)
+    const timer = setTimeout(check, leftOf(run, Date.now()) * 1000)
+    // A locked phone stops the clock of the page, which would then be late.
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', check)
+    }
   }, [run, isRunning])
   return isRunning
 }

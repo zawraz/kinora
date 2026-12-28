@@ -8,7 +8,8 @@ import { UploadStatus } from '../../components/UploadStatus'
 import i18n from '../../i18n'
 import { goTo } from '../../lib/path'
 import { formatDayOf } from '../../lib/recordings'
-import { discardUpload, whenNoUploads } from '../../lib/uploads'
+import { whenQuiet } from '../../lib/reload'
+import { discardUpload } from '../../lib/uploads'
 import { setPhone } from '../../test/phone'
 import { t } from '../../test/t'
 import { FakeRequest, fileOf, setVideos } from '../../test/video'
@@ -343,7 +344,7 @@ describe('sending', () => {
     expect(leave()).toBe(false)
     await save()
     expect(leave()).toBe(true)
-    whenNoUploads(reload)
+    whenQuiet(reload)
     expect(reload).not.toHaveBeenCalled()
     await FakeRequest.last().answer('s1')
     expect(leave()).toBe(false)
@@ -368,7 +369,7 @@ describe('sending', () => {
       window.history.replaceState(null, '', '/trainings/t1')
       const { unmount } = render(sheet())
       await save()
-      whenNoUploads(reload)
+      whenQuiet(reload)
       await goToAnother('/')
       show('hidden')
       show('visible')
@@ -412,7 +413,7 @@ describe('sending', () => {
       expect(reload).not.toHaveBeenCalled()
       act(() => discardUpload(ID))
       // Still hidden, and nothing is left to lose.
-      expect(reload).toHaveBeenCalledOnce()
+      await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce())
     })
   })
 })

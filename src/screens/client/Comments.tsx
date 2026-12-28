@@ -1,6 +1,6 @@
 import { useMutation, usePaginatedQuery, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
-import { useState, type ComponentType, type MouseEventHandler, type ReactNode } from 'react'
+import { useLayoutEffect, useState, type ComponentType, type MouseEventHandler, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { api } from '../../../convex/_generated/api'
@@ -16,6 +16,8 @@ import { remarkCount } from '../../lib/remarks'
 import { useFocusAfterLeaving } from '../../lib/useFocusAfterLeaving'
 import { useOpenItem, withOpen } from '../../lib/useOpenItem'
 import { useSaving } from '../../lib/useSaving'
+import { useWhileHere } from '../../lib/useWhileHere'
+import { useUnsaved } from '../../lib/unsaved'
 import { INPUT } from '../../components/classes'
 
 type Thread = FunctionReturnType<typeof api.comments.list>[number]
@@ -47,20 +49,20 @@ export function Comments({
   const reply = useMutation(api.comments.reply)
   const markRead = useMutation(api.comments.markRead)
   const { save: read, state: reading } = useSaving((id: Id<'comments'>) => markRead({ id }))
-  const write = (next: Writing | null) => {
-    setWriting(next)
-    onWriting?.(next !== null)
-  }
-  const close = () => write(null)
+  const isWriting = writing !== null
+  useLayoutEffect(() => onWriting?.(isWriting), [onWriting, isWriting])
+  const close = () => setWriting(null)
+  // The answer may come once the message has left the list, or when another form is open.
+  const closeChange = (id: Id<'comments'>) => setWriting((now) => (now?.kind === 'change' && now.id === id ? null : now))
   const isOpen = (kind: 'reply' | 'change', id: Id<'comments'>) => writing?.kind === kind && writing.id === id
 
   if (!threads || (viewer === 'coach' && threads.length === 0)) return null
 
   const show = (message: Message, label: string, warning: string, answer?: ReactNode) =>
     isOpen('change', message.id) ? (
-      <ChangeForm message={message} label={label} warning={warning} onDone={close} />
+      <ChangeForm message={message} label={label} warning={warning} onDone={() => closeChange(message.id)} />
     ) : (
-      <MessageText message={message} onChange={() => write({ kind: 'change', id: message.id })}>
+      <MessageText message={message} onChange={() => setWriting({ kind: 'change', id: message.id })}>
         {answer}
       </MessageText>
     )
@@ -80,7 +82,7 @@ export function Comments({
                 viewer === 'coach' && (
                   <>
                     {thread.replies.length < MAX_REPLIES && (
-                      <TextButton onClick={() => write({ kind: 'reply', id: thread.id })}>{t('comments.reply')}</TextButton>
+                      <TextButton onClick={() => setWriting({ kind: 'reply', id: thread.id })}>{t('comments.reply')}</TextButton>
                     )}
                     {thread.isNew && (
                       <TextButton onClick={() => void read(thread.id)}>{t('comments.markRead')}</TextButton>
@@ -116,7 +118,7 @@ export function Comments({
             onDone={close}
           />
         ) : (
-          <Button look="quiet" className="self-start" onClick={() => write({ kind: 'new' })}>
+          <Button look="quiet" className="self-start" onClick={() => setWriting({ kind: 'new' })}>
             {t('comments.add')}
           </Button>
         ))}
@@ -177,7 +179,7 @@ function EarlierComments({ clientId, count }: { clientId: string; count: number 
                         message={reply}
                         label={t('comments.yourReply')}
                         warning={t('comments.removeWarning')}
-                        onDone={() => setChanged(null)}
+                        onDone={() => setChanged((now) => (now === reply.id ? null : now))}
                       />
                     ) : (
                       <MessageText message={reply} onChange={canChange ? () => setChanged(reply.id) : undefined} />
@@ -318,7 +320,10 @@ export function TextButton({
   )
 }
 
-/** Changes or deletes one's own message. */
+/**
+ * Changes or deletes one's own message. `onDone` closes this form and no other: a deleted message may
+ * leave the list, along with the form, before the answer comes.
+ */
 export function ChangeForm({
   message: { id, text },
   label,
@@ -360,9 +365,11 @@ export function CommentForm({
   onDone: () => void
 }) {
   const [text, setText] = useState(initial)
+  useUnsaved(text !== initial)
+  const close = useWhileHere(onDone)
   const { save, state } = useSaving(async () => {
     await onSave(text)
-    onDone()
+    close()
   })
   return (
     <form
@@ -379,6 +386,8 @@ export function CommentForm({
           required
           autoFocus
           maxLength={MAX_COMMENT}
+          // What would be typed meanwhile would be lost; `disabled` would lose the focus.
+          readOnly={state === 'saving'}
           value={text}
           onChange={(event) => setText(event.target.value)}
           className={`${INPUT} py-3 font-normal`}

@@ -5,6 +5,7 @@ import { CoachNav } from './components/CoachNav'
 import { Header } from './components/Header'
 import { Message } from './components/Message'
 import { RoleSwitch } from './components/RoleSwitch'
+import { useDraftsEnd } from './lib/useDraftsEnd'
 import {
   BODY,
   EARLIER_REPORTS,
@@ -54,6 +55,7 @@ function SignedIn() {
   const { t } = useTranslation()
   const path = usePath()
   const me = useQuery(api.users.me)
+  useDraftsEnd(me)
   if (me === undefined) return <Message>{t('backend.connecting')}</Message>
   if (me === null) return <SignIn />
   if (me.role === null) return <ChooseRole isAdmin={me.isAdmin} />

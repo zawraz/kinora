@@ -79,9 +79,9 @@ describe('a client’s test results', () => {
     await expect(update(client.as, { numbers: { distance: 1415 }, seen: now })).rejects.toThrow('INVALID_RESULT')
     await update(client.as, { date: '2026-12-08', seen: now })
     expect((await list('mas')).map(({ date }) => date)).toEqual(['2026-12-08', '2026-12-07'])
-    await coach.as.mutation(api.tests.remove, { id })
+    expect(await coach.as.mutation(api.tests.remove, { id })).toBe(true)
     expect(await list('mas')).toHaveLength(1)
-    expect(await client.as.mutation(api.tests.remove, { id })).toBeNull()
+    expect(await client.as.mutation(api.tests.remove, { id })).toBe(false)
     await expect(update(client.as, { seen: now })).rejects.toThrow('RESULT_NOT_FOUND')
   })
 
@@ -107,7 +107,7 @@ describe('a client’s test results', () => {
       expect(await list('talk', as)).toEqual([])
       await expect(save('talk', '2026-12-06', TALK, as)).rejects.toThrow('NOT_YOUR_CLIENT')
       await expect(as.mutation(api.tests.update, { id, date: '2026-12-06', seen: { date: DAY, numbers: TALK } })).rejects.toThrow('RESULT_NOT_FOUND')
-      expect(await as.mutation(api.tests.remove, { id })).toBeNull()
+      expect(await as.mutation(api.tests.remove, { id })).toBe(false)
     }
     expect(await client.as.query(api.tests.latest, { clientId: 'nobody' })).toEqual([])
     // The next coach goes on with them.

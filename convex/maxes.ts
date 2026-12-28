@@ -203,13 +203,14 @@ export const update = mutation({
   },
 })
 
-/** Deletes an entry for good. Nothing when it is gone already, or of someone else, which must look the same. */
+/** Deletes an entry for good, and says whether it did. Nothing when it is gone already, or of someone else, which must look the same. */
 export const remove = mutation({
   args: { id: v.id('maxResults') },
-  returns: v.null(),
+  returns: v.boolean(),
   handler: async (ctx, { id }) => {
     await requireUser(ctx)
-    if (await maxesToChange(ctx, id)) await ctx.db.delete('maxResults', id)
-    return null
+    if (!(await maxesToChange(ctx, id))) return false
+    await ctx.db.delete('maxResults', id)
+    return true
   },
 })

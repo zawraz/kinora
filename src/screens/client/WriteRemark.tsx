@@ -11,6 +11,7 @@ import { INPUT } from '../../components/classes'
 import { ChoiceQuestion } from '../../components/Question'
 import { today, weekStart } from '../../lib/dates'
 import { nameOf } from '../../lib/progress'
+import { useUnsaved } from '../../lib/unsaved'
 import { useIsPhone } from '../../lib/useIsPhone'
 import { useSaving } from '../../lib/useSaving'
 
@@ -31,6 +32,7 @@ export function WriteRemark({ clientId, onSent }: { clientId: Id<'users'>; onSen
   const [draft, setDraft] = useState(EMPTY)
   const change = (changes: Partial<Draft>) => setDraft((now) => ({ ...now, ...changes }))
   const { kind, text } = draft
+  useUnsaved(text !== '')
 
   const plan = useQuery(api.trainings.ofClient, kind === 'general' ? 'skip' : { clientId, weekStart: weekStart(today()) })
   // What was chosen may have left the plan since.

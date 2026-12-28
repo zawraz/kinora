@@ -227,12 +227,12 @@ describe('a client’s remarks', () => {
       expect(await who.query(api.comments.remarksOf, { clientId })).toBeNull()
       expect([await read(who), await settled(who)]).toEqual([[], []])
       expect(await who.query(api.comments.currentCount, { clientId })).toEqual({ new: 0, current: 0 })
-      await expect(who.mutation(api.comments.reply, { to: id, text: 'X' })).rejects.toThrow('NOT_YOUR_CLIENT')
-      await expect(who.mutation(api.comments.update, { id, text: 'X' })).rejects.toThrow('NOT_YOUR_CLIENT')
-      await expect(who.mutation(api.comments.update, { id: replyId, text: 'X' })).rejects.toThrow('NOT_YOUR_CLIENT')
-      await expect(who.mutation(api.comments.settle, { id })).rejects.toThrow('NOT_YOUR_CLIENT')
-      await expect(who.mutation(api.comments.markRead, { id: fresh })).rejects.toThrow('NOT_YOUR_CLIENT')
-      await expect(who.mutation(api.comments.remove, { id })).rejects.toThrow('NOT_YOUR_CLIENT')
+      await expect(who.mutation(api.comments.reply, { to: id, text: 'X' })).rejects.toThrow('COMMENT_NOT_FOUND')
+      await expect(who.mutation(api.comments.update, { id, text: 'X' })).rejects.toThrow('COMMENT_NOT_FOUND')
+      await expect(who.mutation(api.comments.update, { id: replyId, text: 'X' })).rejects.toThrow('COMMENT_NOT_FOUND')
+      await expect(who.mutation(api.comments.settle, { id })).rejects.toThrow('COMMENT_NOT_FOUND')
+      await expect(who.mutation(api.comments.markRead, { id: fresh })).rejects.toThrow('COMMENT_NOT_FOUND')
+      await expect(who.mutation(api.comments.remove, { id })).rejects.toThrow('COMMENT_NOT_FOUND')
     }
     // Only a client has remarks to write, and those are their own.
     await expect(coach.as.mutation(api.comments.create, { text: 'X' })).rejects.toThrow('NOT_YOUR_CLIENT')

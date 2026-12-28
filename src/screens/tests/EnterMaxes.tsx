@@ -18,6 +18,7 @@ import { currentLanguage } from '../../i18n'
 import { formatPastDay } from '../../lib/dates'
 import { canEnter, lastMax, listMaxes, MAX_REST, MAX_SCALE, maxesProblem, type Maxes } from '../../lib/maxes'
 import { goBackOr } from '../../lib/path'
+import { draftsByClient } from '../../lib/unsaved'
 import { useRulerStart } from '../../lib/useRulerStart'
 import { useSaving } from '../../lib/useSaving'
 import { useToday } from '../../lib/useToday'
@@ -25,11 +26,14 @@ import { useWhileHere } from '../../lib/useWhileHere'
 import { weightText } from '../../lib/weights'
 import { DateField } from '../client/DateField'
 
-/** Maxes being entered: the card it is at, what was set (null when skipped) and the day, once one is picked. */
+/** What was done on a card: a max was set, it was skipped, or what is entered is no max (null). */
+type Answer = number | 'skipped' | null
+
+/** Maxes being entered: the card it is at, what was set and the day, once one is picked. */
 type Draft = {
   /** Null for the first card. The coach may change the list meanwhile, so it isn't a number. */
   at: LiftId | 'check' | null
-  kgs: Partial<Record<LiftId, number | null>>
+  kgs: Partial<Record<LiftId, Answer>>
   chosen: string | null
   /** Today when something was entered first. */
   began: string | null
@@ -37,7 +41,7 @@ type Draft = {
 const EMPTY: Draft = { at: null, kgs: {}, chosen: null, began: null }
 
 /** Maxes that aren't saved yet, by client, so that leaving the cards doesn't lose them. */
-const drafts = new Map<Id<'users'>, Draft>()
+const drafts = draftsByClient<Draft>(({ kgs, chosen }) => Object.keys(kgs).length > 0 || chosen !== null)
 
 const LOOKS = ['bg-card-a', 'bg-card-c', 'bg-card-b']
 
@@ -92,12 +96,15 @@ export function EnterMaxes({
     setHasMoved(true)
     change(() => ({ at: exercises[to]?.id ?? 'check' }))
   }
-  const set = (id: LiftId, kg: number | null) => {
+  const set = (id: LiftId, kg: Answer) => {
     forget()
     change((before) => ({ kgs: { ...before.kgs, [id]: kg }, began: before.began ?? now }))
   }
 
-  const entered: Max[] = exercises.flatMap(({ id }) => (kgs[id] == null ? [] : [{ exercise: id, kg: kgs[id] }]))
+  const entered: Max[] = exercises.flatMap(({ id }) => {
+    const kg = kgs[id]
+    return typeof kg === 'number' ? [{ exercise: id, kg }] : []
+  })
   const { save, state, problem, forget } = useSaving(
     async () => {
       onSaid('')
@@ -121,7 +128,7 @@ export function EnterMaxes({
   const isReady = !isFirstTime || heaviest !== undefined
   // Only what saving would replace: the rest of the day stays.
   const replaced = taken ? listMaxes(taken.maxes, exercises, t, language) : ''
-  const next = (kg: number | null) => {
+  const next = (kg: number | 'skipped') => {
     set(exercise!.id, kg)
     go(step + 1)
   }
@@ -137,7 +144,7 @@ export function EnterMaxes({
         </Button>
       )}
       {exercise && (
-        <Button look="quiet" className="flex-none" onClick={() => next(null)}>
+        <Button look="quiet" className="flex-none" onClick={() => next('skipped')}>
           {t('sizes.skip')}
         </Button>
       )}
@@ -205,7 +212,7 @@ export function EnterMaxes({
               />
               <ul className="grid gap-2 lg:grid-cols-2">
                 {exercises.map(({ id, name }, index) => {
-                  const kg = kgs[id]
+                  const kg = entered.find(({ exercise }) => exercise === id)?.kg
                   return (
                     <li key={id} className="flex">
                       <button
@@ -215,8 +222,8 @@ export function EnterMaxes({
                       >
                         <span className="min-w-0 wrap-anywhere">
                           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                            <strong className="text-lg leading-snug">{kg == null ? t('sizes.skipped') : weightText(kg, language)}</strong>{' '}
-                            {kg != null && <MaxChange kg={kg} before={lastMax(points, id, date)?.kg} />}
+                            <strong className="text-lg leading-snug">{kg === undefined ? t('sizes.skipped') : weightText(kg, language)}</strong>{' '}
+                            {kg !== undefined && <MaxChange kg={kg} before={lastMax(points, id, date)?.kg} />}
                           </span>{' '}
                           {name}
                         </span>{' '}
@@ -260,13 +267,13 @@ function MaxCard({
   card: { name: string; look: string }
   under: { name: string; look: string }[]
   isNext: boolean
-  /** What was set here before; null when it was skipped. */
-  set: number | null | undefined
+  /** What was done here before. */
+  set: Answer | undefined
   /** The newest max, which may be in an older result than the newest one. */
   last: { day: string; kg: number } | undefined
   /** Where the ruler rests the first time. */
   rest: number
-  /** Whenever something is set, so that it isn't lost by leaving; null for what can't be a max, as when it is skipped. */
+  /** Whenever something is set, so that it isn't lost by leaving; null for what can't be a max. */
   onSet: (kg: number | null) => void
   onNext: (kg: number) => void
   buttons: (canGoOn: boolean) => ReactNode
@@ -274,9 +281,9 @@ function MaxCard({
   const { t } = useTranslation()
   const language = currentLanguage()
   const now = useToday()
-  const { value, isTouched, ruler } = useRulerStart(set ?? null)
+  const { value, isTouched, ruler } = useRulerStart(typeof set === 'number' ? set : null)
   const isRight = value !== null && isMax(value)
-  const isSkipped = set === null && !isTouched
+  const isSkipped = set === 'skipped' && !isTouched
   const label = t('maxes.ruler', { name: exercise.name })
 
   return (

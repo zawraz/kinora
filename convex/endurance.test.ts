@@ -67,9 +67,9 @@ describe('planning endurance', () => {
     const done = { planned: INTERVALS }
     for (const who of [other.as, t]) {
       await expect(who.mutation(api.endurance.create, { plan, name: 'X', parts: STEADY })).rejects.toThrow('NOT_YOUR_CLIENT')
-      await expect(who.mutation(api.endurance.update, { id: run, parts: STEADY })).rejects.toThrow('NOT_YOUR_CLIENT')
+      await expect(who.mutation(api.endurance.update, { id: run, parts: STEADY })).rejects.toThrow('TRAINING_NOT_FOUND')
       for (const isComplete of [true, false])
-        await expect(who.mutation(api.endurance.save, { id: run, step: '1', date: DAY, done, isComplete })).rejects.toThrow('NOT_YOUR_CLIENT')
+        await expect(who.mutation(api.endurance.save, { id: run, step: '1', date: DAY, done, isComplete })).rejects.toThrow('TRAINING_NOT_FOUND')
       expect(await who.query(api.endurance.last, { plan })).toBeNull()
     }
     await expect(client.as.mutation(api.endurance.create, { plan, name: 'X', parts: STEADY })).rejects.toThrow()
@@ -84,6 +84,31 @@ describe('planning endurance', () => {
   })
 })
 
+describe('the day of a result', () => {
+  const inHours = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString().slice(0, 10)
+
+  it('is one that has come where the client is, also when it hasn’t yet in UTC', async () => {
+    const { run, save, rows } = await setup()
+    for (const date of [inHours(72), '1999-12-31', '2026-02-30']) {
+      await expect(save(run, {}, '1', date)).rejects.toThrow('INVALID_DATE')
+    }
+    expect(await rows()).toEqual([])
+    // The farthest ahead a phone can be, and the farthest behind.
+    await save(run, {}, '1', inHours(14))
+    await save(run, {}, '1', inHours(-12))
+    expect(new Set((await rows()).map(({ date }) => date))).toEqual(new Set([inHours(14), inHours(-12)]))
+  })
+
+  it('of one saved before that was checked stays, so that it can still be corrected', async () => {
+    const { t, run, save, rows } = await setup()
+    await save(run, { meters: 5000 })
+    const date = inHours(72)
+    await t.run(async (ctx) => ctx.db.patch('enduranceResults', (await ctx.db.query('enduranceResults').unique())!._id, { date }))
+    await save(run, { meters: 5100 }, '1', date)
+    expect(await rows()).toMatchObject([{ date, meters: 5100 }])
+  })
+})
+
 describe('a former coach', () => {
   it('can neither plan it nor read or change what was done', async () => {
     const { t, coach, clientId, plan, run, save } = await setup()
@@ -93,9 +118,9 @@ describe('a former coach', () => {
     expect(await coach.as.query(api.trainings.ofClient, { clientId, weekStart: DAY, step: '1' })).toBeNull()
     expect(await coach.as.query(api.reviews.pending, { clientId })).toBeNull()
     await expect(coach.as.mutation(api.endurance.create, { plan, name: 'X', parts: STEADY })).rejects.toThrow('NOT_YOUR_CLIENT')
-    await expect(coach.as.mutation(api.endurance.update, { id: run, parts: STEADY })).rejects.toThrow('NOT_YOUR_CLIENT')
+    await expect(coach.as.mutation(api.endurance.update, { id: run, parts: STEADY })).rejects.toThrow('TRAINING_NOT_FOUND')
     const done = { planned: INTERVALS }
-    await expect(coach.as.mutation(api.endurance.save, { id: run, step: '1', date: DAY, done, isComplete: false })).rejects.toThrow('NOT_YOUR_CLIENT')
+    await expect(coach.as.mutation(api.endurance.save, { id: run, step: '1', date: DAY, done, isComplete: false })).rejects.toThrow('TRAINING_NOT_FOUND')
   })
 })
 

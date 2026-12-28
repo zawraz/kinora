@@ -190,7 +190,7 @@ export function WeightSheet({
   entry: WeightFields & { id: Id<'weights'> }
   /** Gets only what was changed here, and the entry as it was `seen` when that was saved. */
   onSave: (changes: Partial<WeightFields>, seen: WeightFields) => Promise<unknown>
-  onRemove: () => Promise<unknown>
+  onRemove: () => Promise<boolean>
   onClose: () => void
 }) {
   const { t } = useTranslation()

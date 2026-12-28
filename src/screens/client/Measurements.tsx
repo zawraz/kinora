@@ -10,6 +10,7 @@ import { Message } from '../../components/Message'
 import { Page, PageHeader } from '../../components/Page'
 import { Said } from '../../components/Said'
 import { clientPath, goBack, goTo, MEASURE, MEASUREMENTS, measurementsShown, SIZES, usePath } from '../../lib/path'
+import { useUnsaved } from '../../lib/unsaved'
 import type { GraphTime } from '../../lib/weights'
 import { ClientHeader } from './ClientHeader'
 import { ClientNotFound } from './ClientNotFound'
@@ -26,6 +27,7 @@ function useKeptOnPage() {
   const [hidden, setHidden] = useState<MeasureName[]>([])
   const [time, setTime] = useState<GraphTime>('month')
   const [draft, setDraft] = useState<WeightDraft | null>(null)
+  useUnsaved(draft !== null)
   /** What the cards have saved, for a screen reader. */
   const [said, setSaid] = useState('')
   return {

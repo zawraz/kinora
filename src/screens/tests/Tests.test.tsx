@@ -388,6 +388,29 @@ describe('the timer of a test', () => {
     expect(sheet(name('mas')).getByText('Minęło 5 min')).toBeInTheDocument()
   })
 
+  it('is seen to have ended when the phone is unlocked, which stops clocks while it is locked', () => {
+    render(<Tests clientId={id} />)
+    begin()
+    press(t('client.back'))
+    expect(card('mas').getByRole('button', { name: t('endurance.toTimer') })).toBeInTheDocument()
+    vi.setSystemTime(Date.now() + 400_000)
+    fireEvent(document, new Event('visibilitychange'))
+    expect(card('mas').getByRole('button', { name: 'Wpisz wynik' })).toBeInTheDocument()
+  })
+
+  it.each(['computer', 'phone'])('gives the focus to the card of its test once the form it opened is closed, on a %s', (device) => {
+    if (device === 'phone') setPhone()
+    render(<Tests clientId={id} />)
+    if (device === 'phone') fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${name('mas')}`) }))
+    begin()
+    wait(301)
+    press(t('client.cancel'))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(
+      device === 'phone' ? screen.getByRole('button', { name: new RegExp(`^${name('mas')}`) }) : screen.getByRole('region', { name: name('mas') }),
+    ).toHaveFocus()
+  })
+
   describe('that is discarded a day later', () => {
     const discardLater = (day?: string) => {
       render(<Tests clientId={id} />)

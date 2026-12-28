@@ -35,10 +35,12 @@ import {
 } from '../lib/progress'
 import { TRAINING_COLORS, TRAINING_TINTS } from '../lib/trainingColors'
 import { QUANTITY_ICONS } from '../lib/quantityIcons'
+import { forgetDoneDraft, useDoneDraftsEnd } from '../lib/useDoneDraft'
 import { useFit } from '../lib/useFit'
 import { useGuide } from '../lib/useGuide'
 import { useRun } from '../lib/useRun'
 import { useSaving } from '../lib/useSaving'
+import { useWhileHere } from '../lib/useWhileHere'
 import { aimRange, isOutside, startFrom, weightRange } from '../lib/targets'
 import { Comments } from './client/Comments'
 import { ExerciseSheet } from './client/ExerciseSheet'
@@ -64,6 +66,7 @@ export function Workout({ id, clientId }: { id: string; clientId: Id<'users'> })
   // How it went may be asked of a step before, which the address says then.
   const step = isAboutDone ? enduranceStart().step : undefined
   const page = useQuery(api.trainings.ofClient, { clientId, weekStart: weekStart(today()), step })
+  useDoneDraftsEnd(page)
   const { run, start, change, discard } = useRun(clientId, id)
   const training = page?.trainings.find((each) => each.id === id)
   const isThere = !!training && hasWork(training)
@@ -239,6 +242,8 @@ function Deck({ page, training, day, timer }: { page: ClientPage; training: Trai
   })
   // The coach can take exercises out meanwhile.
   const index = Math.min(chosen, all)
+  // Whoever left while it was being completed stays where they went.
+  const leave = useWhileHere(() => goTo(HOME))
   const exercise = exercises[index]
   const isOnCard = index < all
   // The endurance has the whole width, for its rulers.
@@ -301,7 +306,7 @@ function Deck({ page, training, day, timer }: { page: ClientPage; training: Trai
           <WeekMap client={page} isBrief />
         </div>
       </div>
-      {!isOnCard && <EndBar training={training} step={page.current} onGo={setChosen} />}
+      {!isOnCard && <EndBar training={training} step={page.current} onGo={setChosen} onDone={leave} />}
     </main>
   )
 }
@@ -630,13 +635,28 @@ function Summary({ training, step, day }: { training: Training; day: string; ste
 const isOver = ({ decision }: Training, step: string | null) => step === null || decision?.isSkipped === false
 
 /** The end card's buttons, in the bar at the bottom: complete the training, or go back a card. */
-function EndBar({ training, step, onGo }: { training: Training; step: string | null; onGo: (index: number) => void }) {
+function EndBar({
+  training,
+  step,
+  onGo,
+  onDone,
+}: {
+  training: Training
+  step: string | null
+  onGo: (index: number) => void
+  /** Once it is completed. */
+  onDone: () => void
+}) {
   const { t } = useTranslation()
   const isCompleted = isOver(training, step)
   const complete = useMutation(api.trainings.complete)
   const { save: finish, state } = useSaving(async () => {
-    if (step !== null) await complete({ id: training.id, step, date: today() })
-    goTo(HOME)
+    if (step !== null) {
+      await complete({ id: training.id, step, date: today() })
+      // Without the endurance, when its numbers are still there.
+      forgetDoneDraft(training.id, step)
+    }
+    onDone()
   })
   return (
     <>

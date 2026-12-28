@@ -207,9 +207,9 @@ describe('max lifts', () => {
     await update(client.as, { date: '2026-12-08', seen: { date: DAY, maxes: corrected } })
     expect((await list()).map(({ date, maxes }) => ({ date, maxes }))[0]).toEqual({ date: '2026-12-08', maxes: corrected })
     expect(await t.run((ctx) => ctx.db.get('maxResults', id))).toMatchObject({ authorId: client.userId })
-    await coach.as.mutation(api.maxes.remove, { id })
+    expect(await coach.as.mutation(api.maxes.remove, { id })).toBe(true)
     expect(await list()).toHaveLength(1)
-    expect(await client.as.mutation(api.maxes.remove, { id })).toBeNull()
+    expect(await client.as.mutation(api.maxes.remove, { id })).toBe(false)
     await expect(update(client.as, {})).rejects.toThrow('RESULT_NOT_FOUND')
   })
 
@@ -251,7 +251,7 @@ describe('max lifts', () => {
       await expect(save('2026-12-06', maxes, as)).rejects.toThrow('NOT_YOUR_CLIENT')
       await expect(choose([], [squat], as)).rejects.toThrow('NOT_YOUR_CLIENT')
       await expect(as.mutation(api.maxes.update, { id, date: '2026-12-06', seen: { date: DAY, maxes } })).rejects.toThrow('RESULT_NOT_FOUND')
-      expect(await as.mutation(api.maxes.remove, { id })).toBeNull()
+      expect(await as.mutation(api.maxes.remove, { id })).toBe(false)
     }
     expect(await list(client.as)).toHaveLength(1)
   })

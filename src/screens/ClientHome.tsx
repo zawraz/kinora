@@ -11,6 +11,7 @@ import { currentLanguage } from '../i18n'
 import { formatWeek, weekStart } from '../lib/dates'
 import { BODY, MEASUREMENTS, TESTS } from '../lib/path'
 import { hasTrainings } from '../lib/plan'
+import { useDoneDraftsEnd } from '../lib/useDoneDraft'
 import { useKept } from '../lib/useKept'
 import { useToday } from '../lib/useToday'
 import { BodyWayIn } from './client/BodyWayIn'
@@ -29,6 +30,7 @@ export function ClientHome({ id, firstName }: { id: Id<'users'>; firstName: stri
   const week = weekStart(useToday())
   const [step, setStep] = useState<string>()
   const page = useKept(useQuery(api.trainings.ofClient, { clientId: id, weekStart: week, step }))
+  useDoneDraftsEnd(page)
   const coach = useQuery(api.coachings.coach)
   const greeting = <Title>{firstName ? t('home.greeting', { name: firstName }) : t('home.greetingNoName')}</Title>
   const yourCoach = coach && (

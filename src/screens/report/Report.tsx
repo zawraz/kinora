@@ -33,18 +33,13 @@ import { currentLanguage } from '../../i18n'
 import { formatWeek, utcOffset } from '../../lib/dates'
 import { EARLIER_REPORTS, goTo, HOME } from '../../lib/path'
 import { REPORT_ICONS } from '../../lib/reportIcons'
+import { reportDrafts as drafts, reportKey, type Entered, type ReportDraft as Draft } from '../../lib/reportDrafts'
 import { useSaving } from '../../lib/useSaving'
 import { useToday } from '../../lib/useToday'
 
 const FOCUS = 'focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action'
 
 type Mine = NonNullable<FunctionReturnType<typeof api.reports.mine>>
-/** A report being filled in, the card it is at, and which sent version it began from. */
-type Draft = { version: string; step: number; answers: Partial<ReportAnswers>; digestionDetails: string; remark: string }
-
-/** Half-filled reports by client and week, so that a look at the earlier ones doesn't lose the answers. */
-const drafts = new Map<string, Draft>()
-
 /** A client's report about their week, topic by topic, while it is open. */
 export function Report({ clientId }: { clientId: Id<'users'> }) {
   const { t } = useTranslation()
@@ -59,7 +54,7 @@ export function Report({ clientId }: { clientId: Id<'users'> }) {
     )
   }
   if (!mine) return <Message>{t('backend.connecting')}</Message>
-  return <Filling key={week} id={`${clientId} ${week}`} week={week} mine={mine} />
+  return <Filling key={week} id={reportKey(clientId, week)} week={week} mine={mine} />
 }
 
 /** The top of the report: which week it is about, how far it is, and the way to the earlier ones. */
@@ -104,13 +99,14 @@ const isComplete = (answers: Partial<ReportAnswers>): answers is ReportAnswers =
 const versionOf = ({ report }: Mine) => JSON.stringify(report)
 
 /** The report as it was sent, or a new one. Only the rulers start at the last numbers; the choices are made anew every week. */
-const freshDraft = (mine: Mine): Draft => ({
-  version: versionOf(mine),
-  step: 0,
-  answers: mine.report?.answers ?? { ...mine.last },
-  digestionDetails: mine.report?.digestionDetails ?? '',
-  remark: mine.report?.remark ?? '',
-})
+const freshDraft = (mine: Mine): Draft => {
+  const began: Entered = {
+    answers: mine.report?.answers ?? { ...mine.last },
+    digestionDetails: mine.report?.digestionDetails ?? '',
+    remark: mine.report?.remark ?? '',
+  }
+  return { ...began, version: versionOf(mine), began, step: 0 }
+}
 
 /** The questions whose answers are offered from the best to the worst; the others go up from the worst, like `CHOICES`. */
 const BEST_FIRST: AnswerName[] = ['sleepQuality', 'diet', 'digestion']
@@ -156,6 +152,7 @@ function Filling({ id, week, mine }: { id: string; week: string; mine: Mine }) {
     } catch (error) {
       // Midnight has passed on the server, whatever this device's clock says.
       if (!(error instanceof ConvexError) || error.data?.code !== 'REPORT_CLOSED') throw error
+      // Or that day hasn't come there yet, so what is entered is kept for it.
       setIsClosed(true)
       return
     }
@@ -166,6 +163,9 @@ function Filling({ id, week, mine }: { id: string; week: string; mine: Mine }) {
   const isSending = state === 'saving'
   // A newer version came from another device. One's own comes too, just before the page closes.
   if (draft.version !== version && !isSending) setDraft(freshDraft(mine))
+  useEffect(() => {
+    if (!isSending && drafts.get(id)?.version !== version) drafts.delete(id)
+  }, [id, version, isSending])
 
   const cards = [
     ...REPORT_TOPICS.map(({ topic, answers: names }) => ({
