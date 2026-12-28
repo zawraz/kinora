@@ -88,6 +88,7 @@ export function Ruler({
   outsideLabel,
   isWhole = false,
   isOptional = false,
+  isSetInPlace = false,
   precision,
   written,
   starts,
@@ -124,6 +125,8 @@ export function Ruler({
   isWhole?: boolean
   /** Whether a form can be sent while it is empty. */
   isOptional?: boolean
+  /** While it is empty, a tap, Enter or Space takes the number it rests at, for where that is a likely one, such as the last time's. */
+  isSetInPlace?: boolean
   /** The finest that can be typed, such as 0.1 or 10, when that matters; the browser refuses anything between. */
   precision?: number
   /** For numbers that aren't typed as plain ones, such as 7:34. */
@@ -164,7 +167,7 @@ export function Ruler({
   const here = written?.exact(value) ?? value
   const isWarning = Number.isFinite(typed) && isOutside(range, typed)
   const buttons = useRef<HTMLDivElement>(null)
-  const drag = useRef<{ x: number; from: number } | null>(null)
+  const drag = useRef<{ x: number; from: number; hasMoved: boolean } | null>(null)
 
   useEffect(() => {
     onChange?.(isInReach ? typed : null)
@@ -198,7 +201,7 @@ export function Ruler({
       setGlidesFrom(null)
       setAt(from)
     }
-    drag.current = { x: event.clientX, from }
+    drag.current = { x: event.clientX, from, hasMoved: false }
   }
   const startAt = (next: number) => {
     setGlidesFrom(here)
@@ -211,13 +214,24 @@ export function Ruler({
   }, [isOffering])
   const move = (event: PointerEvent<HTMLDivElement>) => {
     if (!drag.current) return
+    drag.current.hasMoved = true
     // The ruler follows the finger, so moving it left brings bigger numbers under the needle.
     set(drag.current.from + ((drag.current.x - event.clientX) / scale.gap) * scale.step)
   }
-  const up = () => {
+  const canSetHere = isSetInPlace && text === ''
+  const stop = () => {
     drag.current = null
   }
+  const up = () => {
+    // A quick flick may end before what it set is rendered, so an empty field alone doesn't mean a tap.
+    if (drag.current && !drag.current.hasMoved && canSetHere) set(value)
+    stop()
+  }
   const key = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (canSetHere && (event.key === 'Enter' || event.key === ' ')) {
+      event.preventDefault()
+      return set(value)
+    }
     const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[event.key]
     const far = { PageUp: 1, PageDown: -1 }[event.key]
     if (by === undefined && far === undefined) return
@@ -326,7 +340,7 @@ export function Ruler({
           onPointerDown={down}
           onPointerMove={move}
           onPointerUp={up}
-          onPointerCancel={up}
+          onPointerCancel={stop}
           onKeyDown={key}
           className={`relative h-16 cursor-ew-resize tiny:h-15 tight:max-md:h-12.5 alone:max-md:h-12 touch-none overflow-hidden border-3 border-ink bg-white select-none ${FOCUS}`}
         >

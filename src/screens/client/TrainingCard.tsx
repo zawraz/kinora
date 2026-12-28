@@ -1,14 +1,4 @@
-import {
-  closestCenter,
-  DndContext,
-  KeyboardSensor,
-  PointerSensor,
-  useSensor,
-  useSensors,
-  type Announcements,
-  type DragEndEvent,
-} from '@dnd-kit/core'
-import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useMutation } from 'convex/react'
 import { Check, CircleCheck, CircleSlash, GripVertical, History, MessageCircle, Pencil, Video } from 'lucide-react'
@@ -20,6 +10,7 @@ import { MAX_EXERCISES } from '../../../convex/model/trainings'
 import { Alert } from '../../components/Alert'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
+import { MovableList } from '../../components/MovableList'
 import { ProgressChart } from '../../components/ProgressChart'
 import { Fact, QuantityName, SetsDone } from '../../components/Quantity'
 import { Runner } from '../../components/Runner'
@@ -27,7 +18,6 @@ import { ADD_BUTTON } from '../../components/classes'
 import { currentLanguage } from '../../i18n'
 import { forgetFailed, useAdding } from '../../lib/adding'
 import { formatDay, today } from '../../lib/dates'
-import { upAndDownInOneColumn } from '../../lib/dragging'
 import { goTo, trainingPath } from '../../lib/path'
 import { QUANTITY_ICONS } from '../../lib/quantityIcons'
 import { useSaving } from '../../lib/useSaving'
@@ -225,47 +215,24 @@ function Exercises({
   const ids = moved ?? exercises.map((exercise) => exercise.id)
   const shown = ids.flatMap((each) => exercises.find((exercise) => exercise.id === each) ?? [])
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  )
-  const drop = ({ active, over }: DragEndEvent) => {
-    if (!over || active.id === over.id) return
-    const next = arrayMove(ids, ids.indexOf(active.id as ExerciseId), ids.indexOf(over.id as ExerciseId))
-    setMoved(next)
-    void save(next)
-  }
-  const nameOfId = (each: unknown) => {
+  const nameOfId = (each: ExerciseId) => {
     const exercise = exercises.find((one) => one.id === each)
     return exercise ? nameOf(exercise, t) : ''
-  }
-  const placeOf = (each: unknown) => ids.indexOf(each as ExerciseId) + 1
-  const all = ids.length
-  const announcements: Announcements = {
-    onDragStart: ({ active }) => t('home.moving', { name: nameOfId(active.id), place: placeOf(active.id), all }),
-    onDragOver: ({ active, over }) =>
-      over ? t('home.movedTo', { name: nameOfId(active.id), place: placeOf(over.id), all }) : undefined,
-    onDragEnd: ({ active, over }) =>
-      t('home.dropped', { name: nameOfId(active.id), place: placeOf((over ?? active).id), all }),
-    onDragCancel: ({ active }) => t('home.moveCancelled', { name: nameOfId(active.id) }),
   }
 
   return (
     <>
       {state === 'failed' && <Alert>{t('client.failed')}</Alert>}
-      <DndContext
-        sensors={sensors}
-        collisionDetection={closestCenter}
-        modifiers={[upAndDownInOneColumn]}
-        // Only up and down: the handle sits by the edge of the deck, which would otherwise slide sideways.
-        autoScroll={{ threshold: { x: 0, y: 0.2 } }}
-        onDragEnd={drop}
-        accessibility={{ announcements, screenReaderInstructions: { draggable: t('client.moveHint') } }}
+      <MovableList
+        ids={ids}
+        nameOf={nameOfId}
+        onMove={(next) => {
+          setMoved(next)
+          void save(next)
+        }}
       >
-        <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-          <ul className="flex flex-col gap-2">{shown.map((exercise) => row(exercise, shown.length > 1))}</ul>
-        </SortableContext>
-      </DndContext>
+        <ul className="flex flex-col gap-2">{shown.map((exercise) => row(exercise, shown.length > 1))}</ul>
+      </MovableList>
     </>
   )
 }

@@ -14,6 +14,7 @@ export function QuestionCard({
   under,
   isNext,
   isTight = false,
+  aside,
   children,
 }: {
   card: DeckEntry
@@ -22,6 +23,8 @@ export function QuestionCard({
   isNext: boolean
   /** For a deck with tall cards: on a low screen it has less room around, and on a very low one only the next card peeks out. */
   isTight?: boolean
+  /** Floats at the right of the name, whose first line makes room for it. */
+  aside?: ReactNode
   children: ReactNode
 }) {
   const heading = useRef<HTMLHeadingElement>(null)
@@ -37,15 +40,19 @@ export function QuestionCard({
     <div className="flex flex-1 flex-col motion-safe:animate-card">
       {behind.toReversed().map(({ name, look }, place) => (
         <Peek
-          key={name}
+          // Two may have the same name, such as an exercise of the library and one of the coach's own.
+          key={behind.length - place}
           name={name}
           className={`${['mx-2', 'mx-4', 'mx-6'][behind.length - 1 - place]} ${place > 0 ? '-mt-3' : ''} ${isTight ? (place < behind.length - 1 ? 'tiny:hidden' : 'tiny:mt-0') : ''} ${look}`}
         />
       ))}
       <article className={`relative flex flex-1 flex-col gap-5 slab p-4 md:gap-7 md:p-8 ${isTight ? 'short:gap-4 tiny:gap-2 tiny:py-3 md:short:gap-4 md:short:py-5' : ''} ${behind.length > 0 ? '-mt-3' : ''} ${card.look}`}>
-        <h2 ref={heading} tabIndex={-1} className="text-2xl leading-tight font-extrabold tracking-tight outline-none md:text-4xl">
-          {card.name}
-        </h2>
+        <div>
+          {aside}
+          <h2 ref={heading} tabIndex={-1} className="text-2xl leading-tight font-extrabold tracking-tight wrap-anywhere outline-none md:text-4xl">
+            {card.name}
+          </h2>
+        </div>
         {children}
       </article>
     </div>
