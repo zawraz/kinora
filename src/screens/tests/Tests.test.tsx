@@ -7,6 +7,7 @@ import type { Id } from '../../../convex/_generated/dataModel'
 import { addDays } from '../../../convex/model/dates'
 import type { Numbers } from '../../../convex/model/tests'
 import { formatPastDay, today } from '../../lib/dates'
+import { setPhone } from '../../test/phone'
 import { t } from '../../test/t'
 import { ClientTests, Tests } from './Tests'
 
@@ -67,6 +68,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.unstubAllGlobals()
 })
 
 describe('the tests', () => {
@@ -107,6 +109,78 @@ describe('the tests', () => {
     backend.about = null
     rerender(<ClientTests clientId={id} userId={COACH} />)
     expect(screen.queryByText('Marek Lis')).not.toBeInTheDocument()
+  })
+})
+
+describe('the tests on a phone', () => {
+  const header = (test: 'talk' | 'threshold' | 'mas') => within(card(test).getByRole('heading')).getByRole('button')
+  const areOpen = () => (['talk', 'threshold', 'mas'] as const).filter((test) => header(test).getAttribute('aria-expanded') === 'true')
+
+  it('are closed, with the name and the latest result, and only one opens at a time', async () => {
+    setPhone()
+    render(<Tests clientId={id} />)
+    expect(areOpen()).toEqual([])
+    expect(header('mas')).toHaveAccessibleName('5 minut MAS Dystans:1420 m Prędkość:17,0 km/h')
+    expect(header('talk')).toHaveAccessibleName(`${name('talk')} ${t('tests.none')}`)
+    // What is inside is out of reach.
+    expect(card('mas').queryByRole('button', { name: t('tests.newResult') })).not.toBeInTheDocument()
+    const panel = document.getElementById(header('mas').getAttribute('aria-controls')!)!
+    expect(within(panel).getByText(t('tests.builtIn.mas.how')).closest('[inert]')).not.toBeNull()
+    await userEvent.click(header('mas'))
+    expect(areOpen()).toEqual(['mas'])
+    expect(within(panel).getByRole('button', { name: t('tests.newResult') })).toBeInTheDocument()
+    expect(within(panel).getByText('+60 m')).toBeInTheDocument()
+    await userEvent.click(header('talk'))
+    expect(areOpen()).toEqual(['talk'])
+    // The header has said it.
+    expect(card('talk').getAllByText(t('tests.none'))).toHaveLength(1)
+    await userEvent.click(header('talk'))
+    expect(areOpen()).toEqual([])
+  })
+
+  it('stay open while their results change, and give the focus back after a sheet', async () => {
+    setPhone()
+    // jsdom's dialog doesn't do it; the browser returns it to the button, which must still be there.
+    const { rerender } = render(<Tests clientId={id} />)
+    await userEvent.click(header('talk'))
+    const button = card('talk').getByRole('button', { name: t('tests.newResult') })
+    await userEvent.click(button)
+    backend.results = [...backend.results, { id: 'd', test: 'talk', date: now, numbers: { pulse: 148, speed: 105 }, at: 9 }]
+    rerender(<Tests clientId={id} />)
+    await userEvent.click(sheet(name('talk')).getByRole('button', { name: t('client.cancel') }))
+    expect(areOpen()).toEqual(['talk'])
+    expect(card('talk').getByRole('button', { name: t('tests.newResult') })).toBe(button)
+    expect(header('talk')).toHaveAccessibleName(/148/)
+  })
+
+  it('are whole cards again once the window is wide', () => {
+    let isWide = false
+    const listeners = new Set<() => void>()
+    vi.stubGlobal('matchMedia', () => ({
+      get matches() {
+        return !isWide
+      },
+      addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+      removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+    }))
+    render(<Tests clientId={id} />)
+    expect(header('mas')).toBeInTheDocument()
+    isWide = true
+    act(() => listeners.forEach((listener) => listener()))
+    expect(card('mas').getByRole('button', { name: t('tests.newResult') })).toBeInTheDocument()
+    expect(document.querySelector('[aria-expanded], [inert]')).toBeNull()
+  })
+
+  it('scroll along when the pressed one would leave the screen, as one above it closes', async () => {
+    setPhone()
+    const scrollBy = vi.fn()
+    vi.stubGlobal('scrollBy', scrollBy)
+    render(<Tests clientId={id} />)
+    await userEvent.click(header('talk'))
+    expect(scrollBy).not.toHaveBeenCalled()
+    header('mas').getBoundingClientRect = () => ({ top: -200 }) as DOMRect
+    await userEvent.click(header('mas'))
+    expect(scrollBy).toHaveBeenCalledWith(0, -200)
   })
 })
 

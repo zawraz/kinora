@@ -1,7 +1,7 @@
 import { useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import { Pencil } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
@@ -26,6 +26,7 @@ import { TEST_ICONS } from '../../lib/quantityIcons'
 import { testRunId } from '../../lib/testRuns'
 import { builtInTests, changeText, ownTestsOf, quantityName, resultFacts, type Adding, type BuiltInTest, type Test } from '../../lib/tests'
 import { useRun, useRuns } from '../../lib/useRun'
+import { useIsNarrow } from '../../lib/useIsPhone'
 import { useToday } from '../../lib/useToday'
 import { ClientHeader } from '../client/ClientHeader'
 import { ClientNotFound } from '../client/ClientNotFound'
@@ -33,6 +34,7 @@ import { AddTest } from './AddTest'
 import { AdjustTest } from './AdjustTest'
 import { EarlierResults } from './EarlierResults'
 import { EnterMaxes } from './EnterMaxes'
+import { FoldingCard, type Fold } from './FoldingCard'
 import { MaxLiftsCard } from './MaxLifts'
 import { NewResult } from './NewResult'
 import { CARD_BUTTON } from './cardButton'
@@ -154,6 +156,9 @@ function TestCards({
   const latest = useQuery(api.tests.latest, { clientId })
   // The test as it was then, for a sheet that is open when the test is taken off the client.
   const [opened, setOpened] = useState<{ test: Test; sheet: OpenedSheet } | null>(null)
+  /** On a phone, the card that is open: a test's id, or `max`. */
+  const [unfolded, setUnfolded] = useState<string | null>(null)
+  const foldOf = (id: string): Fold => ({ isOpen: unfolded === id, onToggle: () => setUnfolded(unfolded === id ? null : id) })
   const cards = useRef<HTMLDivElement>(null)
   // The card that opened the form is gone then, and with it the keyboard focus.
   const [timesTakenOff, setTimesTakenOff] = useState(0)
@@ -208,7 +213,7 @@ function TestCards({
   return (
     <Page>
       {header}
-      <div ref={cards} tabIndex={-1} className="grid gap-4 outline-none md:grid-cols-2">
+      <div ref={cards} tabIndex={-1} className="grid gap-4 outline-none max-md:[overflow-anchor:none] md:grid-cols-2">
         {tests.map((test) => (
           <TestCard
             key={test.id}
@@ -216,11 +221,12 @@ function TestCards({
             results={resultsOf(test)}
             run={runOf(test)}
             coaching={coaching}
+            fold={foldOf(test.id)}
             onTimer={() => openTimer(test)}
             onOpen={(sheet) => setOpened({ test, sheet })}
           />
         ))}
-        {maxes && <MaxLiftsCard clientId={clientId} maxes={maxes} coaching={coaching} home={home} onSaid={setSaid} />}
+        {maxes && <MaxLiftsCard clientId={clientId} maxes={maxes} coaching={coaching} home={home} fold={foldOf('max')} onSaid={setSaid} />}
       </div>
       <Levels tests={builtIn} latest={latest} viewer={viewer} />
       {open && opened?.sheet === 'new' && (
@@ -280,6 +286,7 @@ function TestCard({
   results,
   run,
   coaching,
+  fold,
   onTimer,
   onOpen,
 }: {
@@ -288,48 +295,60 @@ function TestCard({
   /** Its timer, until its result is saved. */
   run: Run | undefined
   coaching: Coaching | undefined
+  fold: Fold
   onTimer: () => void
   onOpen: (sheet: OpenedSheet) => void
 }) {
   const { t } = useTranslation()
   const language = currentLanguage()
   const now = useToday()
-  const titleId = useId()
+  const isNarrow = useIsNarrow()
   const isTimed = useIsRunning(run)
   const { last = null, before = null } = results ?? {}
   const change = last && before && changeSince(test, last.numbers, before.numbers)
+  const facts = last ? resultFacts(test, last.numbers, t, language) : []
   return (
-    <section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-4 slab bg-card-a p-4 md:p-5">
-      <div className="flex items-center justify-between gap-3">
-        <h2 id={titleId} className="min-w-0 text-xl font-extrabold wrap-anywhere md:text-2xl">
-          {test.name}
-        </h2>
-        {'isMine' in test && (
-          <div className="flex flex-none items-center gap-2">
-            {!coaching ? <Badge word={t('tests.fromCoach')} /> : test.isMine && <Badge word={t('tests.mine')} />}
-            {coaching && (
-              <button
-                type="button"
-                aria-label={
-                  coaching.firstName
-                    ? t('tests.changeFor', { name: coaching.firstName, test: test.name })
-                    : t('tests.changeForNoName', { test: test.name })
-                }
-                onClick={() => onOpen('adjust')}
-                className={`${ICON_BUTTON} h-12`}
-              >
-                <Pencil aria-hidden className="size-5" />
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-      <p className="wrap-anywhere whitespace-pre-line">{test.how}</p>
+    <FoldingCard
+      title={test.name}
+      summary={
+        last ? (
+          <span className="flex flex-wrap gap-x-4 gap-y-0.5 font-bold">
+            {facts.map(({ what, text }) => (
+              <Fragment key={what}>
+                <Fact icon={TEST_ICONS[what]} label={`${quantityName(test, what, t)}:`}>
+                  {text}
+                </Fact>{' '}
+              </Fragment>
+            ))}
+          </span>
+        ) : (
+          <span>{t('tests.none')}</span>
+        )
+      }
+      badge={'isMine' in test && (!coaching ? <Badge word={t('tests.fromCoach')} /> : test.isMine && <Badge word={t('tests.mine')} />)}
+      action={
+        'isMine' in test &&
+        coaching && (
+          <button
+            type="button"
+            aria-label={
+              coaching.firstName ? t('tests.changeFor', { name: coaching.firstName, test: test.name }) : t('tests.changeForNoName', { test: test.name })
+            }
+            onClick={() => onOpen('adjust')}
+            className={`${ICON_BUTTON} h-12`}
+          >
+            <Pencil aria-hidden className="size-5" />
+          </button>
+        )
+      }
+      how={test.how}
+      fold={fold}
+    >
       {last ? (
         <>
           {/* At the bottom, so that they line up with those of the card beside it. */}
           <NumberRows className="mt-auto">
-            {resultFacts(test, last.numbers, t, language).map(({ what, text }) => (
+            {facts.map(({ what, text }) => (
               <NumberRow key={what} icon={TEST_ICONS[what]} label={quantityName(test, what, t)} value={text} />
             ))}
           </NumberRows>
@@ -344,7 +363,7 @@ function TestCard({
           </p>
         </>
       ) : (
-        <p className="mt-auto">{t('tests.none')}</p>
+        !isNarrow && <p className="mt-auto">{t('tests.none')}</p>
       )}
       <div className="flex flex-wrap gap-3">
         <Button className={CARD_BUTTON} onClick={isTimed ? onTimer : () => onOpen('new')}>
@@ -356,7 +375,7 @@ function TestCard({
           </Button>
         )}
       </div>
-    </section>
+    </FoldingCard>
   )
 }
 

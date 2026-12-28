@@ -2,10 +2,11 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event'
 import { getFunctionName, type FunctionReference } from 'convex/server'
 import { ConvexError } from 'convex/values'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Id } from '../../../convex/_generated/dataModel'
 import type { TestFields } from '../../../convex/model/ownTests'
 import type { Numbers } from '../../../convex/model/tests'
+import { setPhone } from '../../test/phone'
 import { t } from '../../test/t'
 import { ClientTests, Tests } from './Tests'
 
@@ -109,6 +110,31 @@ describe('a coach’s own test on a client’s page', () => {
   })
 })
 
+describe('a coach’s own test on a phone', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('has whose it is, how to do it with the pencil, the numbers, the date and the buttons, in this order', async () => {
+    setPhone()
+    coachPage()
+    const header = within(card().getByRole('heading')).getByRole('button')
+    expect(header).toHaveAccessibleName('Spacer farmera Dystans:85 m Czas:72 s')
+    await userEvent.click(header)
+    const panel = document.getElementById(header.getAttribute('aria-controls')!)!
+    const inOrder = [
+      within(panel).getByText('Twój'),
+      within(panel).getByText('Dwa odważniki po 28 kg.'),
+      within(panel).getByRole('button', { name: 'Marek, zmień test: Spacer farmera' }),
+      within(panel).getByText('85 m'),
+      within(panel).getByText('−10 m'),
+      within(panel).getByRole('button', { name: t('tests.newResult') }),
+      within(panel).getByRole('button', { name: t('tests.earlier') }),
+    ]
+    inOrder.slice(1).forEach((each, index) =>
+      expect(inOrder[index]!.compareDocumentPosition(each) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(),
+    )
+  })
+})
+
 describe('adding a test', () => {
   it('takes one of the coach’s, adjusted for the client', async () => {
     coachPage()
@@ -166,6 +192,7 @@ describe('adding a test', () => {
     }))
     try {
       const { unmount } = coachPage()
+      if (isPhone) await press(/^Spacer farmera/)
       // It is at the top of its own sheet, under the title.
       await press('Marek, zmień test: Spacer farmera')
       await userEvent.click(sheet().getByRole('button', { name: t('client.cancel') }))

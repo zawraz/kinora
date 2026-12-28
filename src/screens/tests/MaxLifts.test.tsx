@@ -2,13 +2,14 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event'
 import { getFunctionName, type FunctionReference } from 'convex/server'
 import { ConvexError } from 'convex/values'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { MAX_LIFTS, type LiftId, type Max } from '../../../convex/model/maxes'
 import type { Maxes } from '../../lib/maxes'
 import { addDays } from '../../../convex/model/dates'
 import { formatPastDay, today } from '../../lib/dates'
 import { drag, layOut } from '../../test/drag'
+import { setPhone } from '../../test/phone'
 import { t } from '../../test/t'
 import { ClientTests, Tests } from './Tests'
 
@@ -240,6 +241,45 @@ describe('the card', () => {
     setMaxes({ exercises: [SQUAT, BENCH], points: points.slice(0, 1) })
     render(coachPage())
     expect(card().getByText(/^24 października/)).toHaveTextContent(/^24 października$/)
+  })
+})
+
+describe('max lifts on a phone', () => {
+  beforeEach(setPhone)
+  afterEach(() => vi.unstubAllGlobals())
+  const header = () => within(card().getByRole('heading')).getByRole('button')
+
+  it('say in the header how many got better, or the day, never the weights', () => {
+    const points = [
+      { day: '2026-10-24', maxes: [max(SQUAT, 117.5), max(BENCH, 90)] },
+      { day: '2026-12-19', maxes: [max(SQUAT, 122.5), max(BENCH, 90)] },
+    ]
+    setMaxes({ exercises: [SQUAT, BENCH], points })
+    const { unmount } = render(clientPage())
+    expect(header()).toHaveAccessibleName('Maksy siłowe Lepiej w 1 z 2 ćwiczeń')
+    unmount()
+    setMaxes({ exercises: [SQUAT, BENCH], points: points.slice(0, 1) })
+    const { unmount: leave } = render(clientPage())
+    expect(header()).toHaveAccessibleName('Maksy siłowe 24 października')
+    leave()
+    setMaxes({ exercises: [SQUAT, BENCH] })
+    render(clientPage())
+    expect(header()).toHaveAccessibleName(`Maksy siłowe ${t('tests.none')}`)
+    expect(card().getAllByText(t('tests.none'))).toHaveLength(1)
+  })
+
+  it('leave the focus on the pencil once the exercises are chosen, and stay open', async () => {
+    setMaxes({})
+    const { rerender } = render(coachPage())
+    expect(header()).toHaveAccessibleName(`Maksy siłowe ${t('maxes.noExercises')}`)
+    await userEvent.click(header())
+    await userEvent.click(card().getByRole('button', { name: t('maxes.choose') }))
+    await press(t('maxes.add', { name: 'Wiosłowanie' }))
+    setMaxes({ exercises: [ROW] })
+    rerender(coachPage())
+    await userEvent.click(sheet().getByRole('button', { name: t('client.cancel') }))
+    expect(header()).toHaveAttribute('aria-expanded', 'true')
+    expect(pencil()).toHaveFocus()
   })
 })
 
