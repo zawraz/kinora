@@ -443,4 +443,7 @@ export default defineSchema({
   })
     .index('by_userId', ['userId'])
     .index('by_steppedAt', ['steppedAt']),
+
+  // The sessions a deleted account had, for `accounts.deletedHere`. Gone within the hour.
+  endedSessions: defineTable({ sessionId: v.string(), userId: v.id('users') }).index('by_sessionId', ['sessionId']),
 })

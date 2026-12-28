@@ -81,6 +81,7 @@ const DECISIONS: Record<TableNames, { client: Fate; coach: Fate; why?: string }>
   maxResults: { client: 'deleted', coach: 'kept' },
   recordings: { client: 'deleted', coach: 'kept' },
   notebookItems: { client: 'nobody’s', coach: 'deleted' },
+  endedSessions: { client: 'nobody’s', coach: 'nobody’s', why: 'of a deleted account, for its other devices to know; gone within the hour' },
   deletions: { client: 'nobody’s', coach: 'nobody’s', why: 'whose data is still being deleted; gone with the last of it' },
 }
 
@@ -179,7 +180,7 @@ async function world() {
           await add(ctx, of, 'completions', { clientId: client, trainingId, programId, step: '1', date: DAY })
           const reviewId = await add(ctx, of, 'reviews', { clientId: client, coachId: coach, text: 'Tak dalej' })
           await add(ctx, of, 'finishedSteps', { clientId: client, programId, step: '1', finishedOn: DAY, completed: 1, skipped: 0, reviewId })
-          await add(ctx, of, 'planChanges', { clientId: client, kind: 'added', what: 'training', name: 'A', subject: trainingId, reviewId })
+          await add(ctx, of, 'planChanges', { clientId: client, kind: 'added', what: 'exercise', name: 'Wyciskanie', subject: exerciseId, reviewId })
           for (const about of [{ trainingId }, { trainingId, exerciseId }, { clientId: client }]) {
             const comment = await add(ctx, of, 'comments', { ...about, authorId: client, text: 'Boli', newFrom: client })
             await add(ctx, of, 'comments', { ...about, authorId: coach, text: 'Odpocznij', replyTo: comment })
@@ -222,7 +223,7 @@ describe('in a database with something in every table', () => {
   it('all of a client’s rows go, whoever wrote them, and nobody else’s', async () => {
     const { t, marek, owners, files } = await world()
     const before = await rowsOf(t)
-    expect(tables.filter((table) => !Object.values(before).some((each) => each.table === table))).toEqual(['deletions'])
+    expect(tables.filter((table) => !Object.values(before).some((each) => each.table === table))).toEqual(['deletions', 'endedSessions'])
     const allFiles = await filesOf(t)
 
     await marek.as.mutation(api.accounts.remove, {})
@@ -271,8 +272,11 @@ describe('in a database with something in every table', () => {
     expect(await filesOf(t)).toEqual(allFiles)
 
     // What the coach wrote for themselves is nowhere, also in the rows that stay for others.
-    const left = JSON.stringify(Object.entries(after).filter(([id]) => isTheirs(id)))
-    for (const text of ['Wyciskanie', 'Pchaj', 'example.com', 'Nogi', 'Barki', 'Rano']) expect(left).not.toContain(text)
+    const kept = Object.entries(after).filter(([id]) => isTheirs(id))
+    const left = JSON.stringify(kept)
+    // But the client's history says what was changed in their plan, by the name it had then.
+    expect([...new Set(kept.filter(([, { row }]) => JSON.stringify(row).includes('Wyciskanie')).map(([, { table }]) => table))]).toEqual(['planChanges'])
+    for (const text of ['Pchaj', 'example.com', 'Nogi', 'Barki', 'Rano']) expect(left).not.toContain(text)
     // Only as whoever wrote what the clients keep.
     const mentions = Object.values(after).filter(({ row }) => JSON.stringify(row).includes(ola.userId))
     expect([...new Set(mentions.map(({ table }) => table))].sort()).toEqual([
@@ -311,6 +315,31 @@ describe('at once, before anything is cleaned up', () => {
     expect(await sessionsOf(t, ewa.userId)).toHaveLength(1)
     expect(await ewa.as.query(api.users.me, {})).toMatchObject({ name: 'Ewa' })
     expect(await linkedTo(t, `google-${ewa.userId}`)).toBe(ewa.userId)
+  })
+
+  it('each of their devices, and nobody else’s, is told that the account is deleted', async () => {
+    const { t, ola, marek, ewa } = await world()
+    const told = (who: Pick<typeof marek, 'as'>) => who.as.query(api.accounts.deletedHere, {})
+    // Signed out in the usual way on one device: that isn't the end of the account.
+    const out = await signInAs(t, { name: 'Ida', role: 'client' })
+    await t.run(async (ctx) => {
+      const sessions = await ctx.runQuery(components.auth.public.listSessions, { userId: out.userId })
+      await ctx.runMutation(components.auth.public.revokeSessions, { sessionIds: sessions.map(({ sessionId }) => sessionId) })
+    })
+    expect(await told(marek)).toBeNull()
+    await marek.as.mutation(api.accounts.remove, {})
+    const look = async () => {
+      expect(await told(marek)).toBe(marek.userId)
+      for (const who of [ola, ewa, out]) expect(await told(who)).toBeNull()
+      expect(await t.query(api.accounts.deletedHere, {})).toBeNull()
+    }
+    await look()
+    // Also once all the data is gone, for as long as a device can still say who it was.
+    for (let step = 0; step < 5; step++) await t.mutation(internal.accounts.deleteData, { userId: marek.userId })
+    expect(await t.run((ctx) => ctx.db.query('deletions').collect())).toEqual([])
+    await look()
+    await finish(t)
+    expect(await told(marek)).toBeNull()
   })
 
   it('a client is gone from the coach’s app', async () => {
@@ -520,7 +549,8 @@ describe('a large account', () => {
     await marek.as.mutation(api.accounts.remove, {})
     let steps = 0
     let last = await count()
-    while (last > 1) {
+    // The coach, and the note for the client's devices.
+    while (last > 2) {
       await t.mutation(internal.accounts.deleteData, { userId: marek.userId })
       steps += 1
       const next = await count()
@@ -544,6 +574,11 @@ describe('a large account', () => {
       for (const { _id } of await ctx.db.system.query('_scheduled_functions').collect()) await ctx.scheduler.cancel(_id)
     })
     await finish(t)
+    // That took the clock on to when the cancelled ones were due.
+    await t.run(async (ctx) => {
+      const { _id } = (await ctx.db.query('deletions').unique())!
+      await ctx.db.patch('deletions', _id, { steppedAt: Date.now() })
+    })
     const left = await count()
     expect(left).toBeGreaterThan(ROWS_AT_ONCE)
 
@@ -552,10 +587,32 @@ describe('a large account', () => {
     await finish(t)
     expect(await count()).toBe(left)
 
-    vi.setSystemTime(Date.now() + STALLED_AFTER_MS + 1)
+    vi.setSystemTime(Date.now() + STALLED_AFTER_MS + 1000)
     await t.mutation(internal.accounts.resumeDeletions, {})
     await finish(t)
-    expect(await count()).toBe(1)
+    // The coach, and the note for the client's devices, whose own job was cancelled too.
+    expect(await count()).toBe(2)
+  })
+
+  it('is reported when it isn’t done after a day', async () => {
+    const { t, marek } = await large()
+    const report = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await marek.as.mutation(api.accounts.remove, {})
+    const DAY_MS = 24 * 60 * 60 * 1000
+    const start = Date.now()
+    vi.setSystemTime(start + DAY_MS - 1000)
+    await t.mutation(internal.accounts.resumeDeletions, {})
+    expect(report).not.toHaveBeenCalled()
+    vi.setSystemTime(start + DAY_MS + STALLED_AFTER_MS)
+    await t.mutation(internal.accounts.resumeDeletions, {})
+    expect(report).toHaveBeenCalledOnce()
+    // By the id alone.
+    expect(report.mock.calls[0]!.join(' ')).toContain(marek.userId)
+    expect(report.mock.calls[0]!.join(' ')).not.toContain('Marek')
+    report.mockRestore()
+    // And it still goes on.
+    await finish(t)
+    expect(await t.run((ctx) => ctx.db.query('deletions').collect())).toEqual([])
   })
 
   it('is never someone’s who hasn’t deleted it', async () => {

@@ -1,6 +1,9 @@
-import { useSyncExternalStore } from 'react'
+import { useQuery } from 'convex/react'
+import { useEffect, useSyncExternalStore } from 'react'
+import { api } from '../../convex/_generated/api'
 import { goTo, HOME, onScreenChange } from './path'
 import { forgetDismissedReview } from './reviewToast'
+import { forgetDrafts } from './unsaved'
 import { discardUploads } from './uploads'
 import { forgetRuns } from './useRun'
 
@@ -13,11 +16,30 @@ function set(userId: string | null) {
   for (const listener of listeners) listener()
 }
 
-/** Forgets what the device keeps of someone whose account is deleted, and opens the screen that says it is. */
-export function leaveDeleted(userId: string) {
+/** Forgets what the device keeps of someone whose account is deleted, besides the drafts. */
+function forgetPerson(userId: string) {
   discardUploads()
   forgetRuns(userId)
   forgetDismissedReview()
+}
+
+/**
+ * For the whole app: does that when the server says that the account was deleted while this device was
+ * signed in to it, as on another one. Being signed out for a moment isn't that, and loses nothing.
+ */
+export function useDeletedElsewhere() {
+  const deletedHere = useQuery(api.accounts.deletedHere)
+  useEffect(() => {
+    if (!deletedHere) return
+    forgetPerson(deletedHere)
+    // The screens they are for went with the user, in the same answer.
+    forgetDrafts()
+  }, [deletedHere])
+}
+
+/** Forgets them on the device the account was deleted on, and opens the screen that says it is. */
+export function leaveDeleted(userId: string) {
+  forgetPerson(userId)
   goTo(HOME, { replace: true })
   set(userId)
   // It is said once: not again after any other screen.

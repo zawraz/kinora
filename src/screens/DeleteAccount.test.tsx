@@ -9,7 +9,7 @@ import { authorName } from '../lib/names'
 import { goTo } from '../lib/path'
 import { dismissedReview, dismissReview } from '../lib/reviewToast'
 import { draftsBy, hasUnsaved } from '../lib/unsaved'
-import { chooseVideo } from '../lib/uploads'
+import { chooseVideo, discardUploads } from '../lib/uploads'
 import { t } from '../test/t'
 import { fileOf } from '../test/video'
 
@@ -70,6 +70,8 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/settings')
 })
 afterEach(() => {
+  // The message goes with the next screen.
+  act(() => goTo('/elsewhere'))
   localStorage.clear()
   drafts.delete('x')
   vi.useRealTimers()
@@ -189,6 +191,62 @@ it('tells of a failure also when the sheet was closed meanwhile', async () => {
   expect(screen.getByRole('alert')).toHaveTextContent(t('client.failed'))
   await open()
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
+it('waits for the number of clients before it says what goes', async () => {
+  show('coach', 3)
+  const { 'coachings:clients': clients } = backend.queries
+  delete backend.queries['coachings:clients']
+  app.rerender(<App online />)
+  await open()
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  // Looks as ever, and the press isn't lost.
+  expect(button(t('account.delete'))).toBeEnabled()
+  backend.queries['coachings:clients'] = clients
+  app.rerender(<App online />)
+  expect(sheet().getByText(t('account.clients', { count: 3 }))).toBeInTheDocument()
+})
+
+/** What is on a device of the client who is signed in there. */
+const leaveThings = () => {
+  localStorage.setItem('kinora.timer.u1.t1', 'x')
+  localStorage.setItem('kinora.timer.u2.t1', 'x')
+  dismissReview('r1')
+  drafts.set('x', 'Boli')
+  act(() => chooseVideo({ exerciseId: 'e1' as Id<'exercises'>, clientId: 'u1' as Id<'users'>, name: 'RDL', file: fileOf(17) }))
+}
+const thingsLeft = () => [localStorage.getItem('kinora.timer.u1.t1'), dismissedReview(), drafts.get('x'), hasUnsaved()]
+
+it.each(['/', '/settings', '/join/abc123'])('is forgotten on another device too, wherever it is (%s)', (path) => {
+  window.history.replaceState(null, '', path)
+  show('client')
+  leaveThings()
+  backend.queries = { 'users:me': null, 'accounts:deletedHere': 'u1' }
+  app.rerender(<App online />)
+  expect(thingsLeft()).toEqual([null, null, undefined, false])
+  expect(localStorage.getItem('kinora.timer.u2.t1')).toBe('x')
+  // Its session ends by itself, and the message is for the device it was deleted on.
+  expect(backend.signOut).not.toHaveBeenCalled()
+  expect(isGoneSaid()).toBe(false)
+})
+
+it('loses nothing when the sign-in is only away for a moment', () => {
+  window.history.replaceState(null, '', '/')
+  show('client')
+  leaveThings()
+  const before = thingsLeft()
+  const { queries } = backend
+  for (const deletedHere of [undefined, null]) {
+    backend.queries = { 'users:me': null, 'accounts:deletedHere': deletedHere }
+    app.rerender(<App online />)
+    backend.isAuthenticated = false
+    app.rerender(<App online />)
+    backend.isAuthenticated = true
+    backend.queries = queries
+    app.rerender(<App online />)
+    expect(thingsLeft()).toEqual(before)
+  }
+  act(() => discardUploads())
 })
 
 it('ends on the sign-in screen on another device, without the message', () => {

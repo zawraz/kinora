@@ -1,7 +1,7 @@
 import { v } from 'convex/values'
 import { internal } from './_generated/api'
-import { internalMutation, mutation } from './_generated/server'
-import { beginDeletion, deleteRows, deletionOf, STALLED_AFTER_MS } from './model/deletions'
+import { internalMutation, mutation, query } from './_generated/server'
+import { beginDeletion, deleteRows, deletionOf, OVERDUE_AFTER_MS, SESSIONS_KEPT_MS, STALLED_AFTER_MS } from './model/deletions'
 import { requireUser } from './model/users'
 
 /**
@@ -13,8 +13,40 @@ export const remove = mutation({
   returns: v.null(),
   handler: async (ctx) => {
     const { _id: userId } = await requireUser(ctx)
-    await beginDeletion(ctx, userId)
+    const notes = await beginDeletion(ctx, userId)
     await ctx.scheduler.runAfter(0, internal.accounts.deleteData, { userId })
+    await ctx.scheduler.runAfter(SESSIONS_KEPT_MS, internal.accounts.forgetSessions, { notes })
+    return null
+  },
+})
+
+/**
+ * Whose account was deleted while this device was signed in to it, so that it can forget what it keeps of
+ * them; null for anyone else. `users.me` can't tell: it is null after any sign-out too. Only a token of
+ * that very session gets the answer, and no session of anyone else is ever in the table.
+ */
+export const deletedHere = query({
+  args: {},
+  returns: v.union(v.id('users'), v.null()),
+  handler: async (ctx) => {
+    const identity = await ctx.auth.getUserIdentity()
+    if (!identity) return null
+    // What `getAuthUserId` looks the session up by.
+    const { subject: sessionId } = identity
+    const ended = await ctx.db
+      .query('endedSessions')
+      .withIndex('by_sessionId', (q) => q.eq('sessionId', sessionId))
+      .unique()
+    return ended?.userId ?? null
+  },
+})
+
+/** Deletes what `deletedHere` goes by, once no token of those sessions can be valid any more. */
+export const forgetSessions = internalMutation({
+  args: { notes: v.array(v.id('endedSessions')) },
+  returns: v.null(),
+  handler: async (ctx, { notes }) => {
+    for (const id of notes) if (await ctx.db.get('endedSessions', id)) await ctx.db.delete('endedSessions', id)
     return null
   },
 })
@@ -49,7 +81,8 @@ export const resumeDeletions = internalMutation({
       .query('deletions')
       .withIndex('by_steppedAt', (q) => q.lt('steppedAt', Date.now() - STALLED_AFTER_MS))
       .take(RESUMED_AT_ONCE)
-    for (const { _id, userId } of stalled) {
+    for (const { _id, _creationTime, userId } of stalled) {
+      if (Date.now() - _creationTime > OVERDUE_AFTER_MS) console.error('The data of a deleted account is still there after a day:', userId)
       // One that keeps failing goes behind the others.
       await ctx.db.patch('deletions', _id, { steppedAt: Date.now() })
       await ctx.scheduler.runAfter(0, internal.accounts.deleteData, { userId })

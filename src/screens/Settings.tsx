@@ -76,6 +76,8 @@ function AccountSetting() {
   const clients = useQuery(api.coachings.clients, isCoach ? {} : 'skip')
   const remove = useMutation(api.accounts.remove)
   const [isOpen, setIsOpen] = useState(false)
+  // It waits for the number of clients, so that nobody confirms without it.
+  const isShown = isOpen && !(isCoach && clients === undefined)
   // Here and not in the sheet, which can be closed before the answer.
   const { save, state, forget } = useSaving(async (userId: string) => {
     await remove({})
@@ -109,7 +111,7 @@ function AccountSetting() {
         </Button>
       </div>
       {state === 'failed' && !isOpen && <Alert>{t('client.failed')}</Alert>}
-      {isOpen && (
+      {isShown && (
         <DeleteAccount
           isCoach={isCoach}
           clients={clients?.length ?? 0}

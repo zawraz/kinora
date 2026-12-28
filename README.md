@@ -60,9 +60,10 @@ Everyone signed in can delete their account in the settings, on a second press (
 | The coaching | deleted | deleted; the client can join another coach |
 
 - At once, in one transaction, the person is gone for everyone: their user, sessions, link to the Google account, coachings and invitation. Signing in again with the same Google account makes a new, empty user.
-- Their other rows go right after that, in steps of `ROWS_AT_ONCE` (`convex/model/deletions.ts`). `deletions` says whose are still to go, and a job in `convex/crons.ts` goes on with one that stopped.
+- Their other rows go right after that, in steps of `ROWS_AT_ONCE` (`convex/model/deletions.ts`). `deletions` says whose are still to go, and a job in `convex/crons.ts` goes on with one that stopped. It logs an error with the id for one that isn't done after a day.
+- The person's other devices forget their videos, drafts and timers when `accounts.deletedHere` tells them, which only the sessions they had can ask, and only while their token is valid: about a minute. One that is asleep then is only signed out.
 - An admin may have been both, so both sides are always gone through.
-- An own exercise that is in a client's plan leaves its muscles behind, without a name or a coach, for as long as it is in one. "For next time" of public visits goes too.
+- An own exercise that is in a client's plan leaves its muscles behind, for as long as it is in one; its name, coach and everything else go. Only the client's history of plan changes still has the name ("Added exercise: …"). "For next time" of public visits goes too.
 - What stays points at a user who isn't there. Use `authorOf` in `convex/model/users.ts` for a name, and `authorName` in `src/lib/names.ts` to show it.
 - **A new table needs a decision** in `DECISIONS` in `convex/accounts.test.ts`, which fails without one, and its place in `convex/model/deletions.ts`.
 
