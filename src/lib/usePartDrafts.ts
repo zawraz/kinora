@@ -8,9 +8,8 @@ export function usePartDrafts(
   /** What was filled in here before, instead of the `parts`. */
   kept?: PartDraft[],
 ) {
-  const [drafts, setDrafts] = useState<PartDraft[]>(() =>
-    kept ?? (parts ? parts.map(draftOf) : [emptyDraft(0, 'main')]),
-  )
+  const [first] = useState<PartDraft[]>(() => (parts ? parts.map(draftOf) : [emptyDraft(0, 'main')]))
+  const [drafts, setDrafts] = useState(kept ?? first)
   const firstMain = drafts.findIndex(({ role }) => role === 'main')
   const main = drafts[firstMain]!
   // `takesFocus` when a button did it that is gone then, and with it the keyboard focus.
@@ -23,6 +22,8 @@ export function usePartDrafts(
 
   return {
     drafts,
+    /** Whether they are no longer those it began with. */
+    isChanged: JSON.stringify(drafts) !== JSON.stringify(first),
     /** The parts that are filled in so far, for the drawing. */
     filled: drafts.flatMap((draft) => partOf(draft) ?? []),
     main,

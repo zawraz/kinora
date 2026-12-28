@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { getFunctionName, type FunctionReference } from 'convex/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -450,6 +450,17 @@ describe('a training, card by card', () => {
       date: '2026-01-05',
       sets: [{ amount: 8, kg: 80, rir: null }, { amount: 7, kg: 80, rir: null }],
     })
+  })
+
+  it('leaves whoever went elsewhere while it was being completed where they are', async () => {
+    let answer = () => {}
+    backend.mutate.mockReturnValueOnce(new Promise<null>((resolve) => (answer = () => resolve(null))))
+    const { unmount } = start([exercise('e1', 'RDL', { sets: 1, results: [todays(1)] })])
+    await userEvent.click(button(t('workout.complete')))
+    unmount()
+    window.history.replaceState(null, '', '/goals')
+    await act(async () => answer())
+    expect(window.location.pathname).toBe('/goals')
   })
 
   it('says that a training is completed, and stays when completing it fails', async () => {

@@ -19,8 +19,10 @@ import { formatDay, formatFullDay, today, weekStart } from '../lib/dates'
 import { clientPath, endurancePath, goBack, goTo, HOME } from '../lib/path'
 import { hasTrainings } from '../lib/plan'
 import { changeOf, nameOf, pointsOf, quantitiesOf } from '../lib/progress'
+import { draftsBy } from '../lib/unsaved'
 import { useIsPhone } from '../lib/useIsPhone'
 import { useSaving } from '../lib/useSaving'
+import { useWhileHere } from '../lib/useWhileHere'
 import { ChangeList } from './ChangeList'
 import { ClientNotFound } from './client/ClientNotFound'
 import { NewComments } from './client/Comments'
@@ -33,7 +35,7 @@ import { levelOf, setsInWords } from '../lib/bodyMap'
 type Pending = NonNullable<FunctionReturnType<typeof api.reviews.pending>>
 
 /** Half-written remarks for each client, so that a look at the plan doesn't lose them. */
-const drafts = new Map<string, string>()
+const drafts = draftsBy<string, string>((text) => text.trim() !== '')
 
 /**
  * A coach goes over what a client has done and decides what comes next. It is about the oldest step
@@ -43,6 +45,12 @@ export function Review({ clientId, onDone = () => goTo(HOME) }: { clientId: stri
   const { t } = useTranslation()
   const pending = useQuery(api.reviews.pending, { clientId })
   const client = useQuery(api.trainings.ofClient, { clientId, weekStart: weekStart(today()) })
+  // Here, as the form for a round goes with the round, which may be before the answer comes.
+  const finished = useWhileHere((isLast: boolean) => {
+    window.scrollTo(0, 0)
+    // With more steps waiting, the next one is already on screen.
+    if (isLast) onDone()
+  })
 
   if (pending === undefined || client === undefined) return <Message>{t('backend.connecting')}</Message>
   if (pending === null || client === null) return <ClientNotFound onBack={goBack} />
@@ -81,7 +89,7 @@ export function Review({ clientId, onDone = () => goTo(HOME) }: { clientId: stri
           </Button>
         )}
       </section>
-      <Finish key={step?.id} pending={pending} onDone={onDone} />
+      <Finish key={step?.id} pending={pending} onDone={finished} />
     </Page>
   )
 }
@@ -272,7 +280,7 @@ function ExerciseProgress({ exercise, isOpen, onToggle }: { exercise: Worked; is
 }
 
 /** The end of a review: what the client will be told, and a word from the coach if there is one. */
-function Finish({ pending: { id, steps, changes }, onDone }: { pending: Pending; onDone: () => void }) {
+function Finish({ pending: { id, steps, changes }, onDone }: { pending: Pending; onDone: (isLast: boolean) => void }) {
   const { t } = useTranslation()
   const [text, setText] = useState(drafts.get(id) ?? '')
   const finish = useMutation(api.reviews.finish)
@@ -281,11 +289,15 @@ function Finish({ pending: { id, steps, changes }, onDone }: { pending: Pending;
     setText(next)
   }
   const { save, state } = useSaving(async () => {
-    await finish({ clientId: id, stepId: steps[0]?.id, text })
+    // Before the answer: the form for the next round may be there first, with remarks of its own.
     drafts.delete(id)
-    window.scrollTo(0, 0)
-    // With more steps waiting, the next one is already on screen.
-    if (steps.length < 2) onDone()
+    try {
+      await finish({ clientId: id, stepId: steps[0]?.id, text })
+    } catch (error) {
+      if (!drafts.get(id)) drafts.set(id, text)
+      throw error
+    }
+    onDone(steps.length < 2)
   })
   const isAllWell = text.trim() === '' && changes.length === 0
 
@@ -308,6 +320,8 @@ function Finish({ pending: { id, steps, changes }, onDone }: { pending: Pending;
         <textarea
           rows={3}
           maxLength={MAX_REMARKS}
+          // What would be typed meanwhile would be lost; `disabled` would lose the focus.
+          readOnly={state === 'saving'}
           value={text}
           onChange={(event) => write(event.target.value)}
           placeholder={isAllWell ? t('review.allWell') : undefined}

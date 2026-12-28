@@ -49,7 +49,6 @@ export function NewExerciseSheet({ trainingId, onClose }: { trainingId: Id<'trai
   const update = useMutation(api.exercises.update)
   const [added, setAdded] = useState<{ id: Id<'exercises'>; exercise: PlanExercise } | null>(null)
   const guide = useGuide(added?.exercise ?? {})
-  const close = useWhileHere(onClose)
   // Here the picker says it.
   const forget = useWhileHere(() => forgetFailed(trainingId))
   return (
@@ -74,15 +73,13 @@ export function NewExerciseSheet({ trainingId, onClose }: { trainingId: Id<'trai
             <>
               <ExerciseForm
                 exercise={added.exercise}
-                onSave={async (fields) => {
-                  await update({ id: added.id, fields })
-                  close()
-                }}
+                onSave={(fields) => update({ id: added.id, fields })}
+                onSaved={onClose}
                 // It is in the plan already: leaving takes nothing back.
                 cancelLabel={t('sheet.close')}
                 onCancel={onClose}
               />
-              <RemoveExercise id={added.id} onRemoved={close} />
+              <RemoveExercise id={added.id} onRemoved={onClose} />
             </>
           ),
         }
@@ -91,17 +88,18 @@ export function NewExerciseSheet({ trainingId, onClose }: { trainingId: Id<'trai
   )
 }
 
-/** Takes the exercise out of its training, after asking. */
+/** Takes the exercise out of its training, after asking. `onRemoved` isn't called once this has left the screen. */
 function RemoveExercise({ id, onRemoved }: { id: Id<'exercises'>; onRemoved: () => void }) {
   const { t } = useTranslation()
   const remove = useMutation(api.exercises.remove)
+  const leave = useWhileHere(onRemoved)
   return (
     <Remove
       label={t('client.removeExercise')}
       warning={t('client.removeExerciseWarning')}
       onRemove={async () => {
         await remove({ id })
-        onRemoved()
+        leave()
       }}
     />
   )
@@ -190,10 +188,8 @@ export function ExerciseSheet({
             )}
             <ExerciseForm
               exercise={exercise}
-              onSave={async (fields) => {
-                await update({ id: exercise.id, fields })
-                leaveForm()
-              }}
+              onSave={(fields) => update({ id: exercise.id, fields })}
+              onSaved={leaveForm}
               onCancel={leaveForm}
             />
             {removal}

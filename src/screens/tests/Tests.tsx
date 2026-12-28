@@ -25,6 +25,7 @@ import { clientPath, goBack, goTo, newMaxesPath, newTestPath, openedOwnTest, own
 import { TEST_ICONS } from '../../lib/quantityIcons'
 import { testRunId } from '../../lib/testRuns'
 import { builtInTests, changeText, ownTestsOf, quantityName, resultFacts, type Adding, type BuiltInTest, type Test } from '../../lib/tests'
+import { useUnsaved } from '../../lib/unsaved'
 import { useRun, useRuns } from '../../lib/useRun'
 import { useIsNarrow } from '../../lib/useIsPhone'
 import { useToday } from '../../lib/useToday'
@@ -60,6 +61,7 @@ export function ClientTests({ clientId, userId }: { clientId: string; userId: Id
   const about = useQuery(api.weights.about, { clientId })
   // Here, so that it is still there after a visit to the form for a test of the coach's own.
   const [adding, setAdding] = useState<Adding | null>(null)
+  useUnsaved(adding !== null && (adding.chosenId !== undefined || Object.keys(adding.changes).length > 0))
   const home = clientPath(clientId, 'tests')
   const path = usePath()
   const ownId = openedOwnTest(path)

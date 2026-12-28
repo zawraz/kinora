@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import type { Done } from '../../convex/model/endurance'
+import { draftsBy } from './unsaved'
 
 /** The numbers of a whole endurance training, as the client enters them without the timer. */
 export type Numbers = Pick<Done, 'meters' | 'seconds' | 'pulse'>
 
 /** What was entered and isn't saved, by training and step, so that leaving for the timer doesn't lose it. */
-const drafts = new Map<string, Numbers>()
+const drafts = draftsBy<string, Numbers>((numbers) => Object.values(numbers).some((number) => number !== undefined))
 const keyOf = (trainingId: string, step: string | null) => `${trainingId}:${step}`
 
 export const forgetDoneDraft = (trainingId: string, step: string | null) => drafts.delete(keyOf(trainingId, step))

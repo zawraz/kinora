@@ -22,6 +22,7 @@ import { sameLastTime, type PartDraft } from '../../lib/partDrafts'
 import { goBackOr, keepDraft, type EnduranceStart } from '../../lib/path'
 import { isPrepared, type PlanView } from '../../lib/plan'
 import type { Training } from '../../lib/progress'
+import { useUnsaved } from '../../lib/unsaved'
 import { useKeptDraft } from '../../lib/useKeptDraft'
 import { usePartDrafts } from '../../lib/usePartDrafts'
 import { useSaving } from '../../lib/useSaving'
@@ -82,6 +83,7 @@ function Form({
   const [name, setName] = useState(kept?.name ?? initialName)
   const parts = usePartDrafts(initial, kept?.drafts)
   const { drafts, filled, main, open } = parts
+  useUnsaved(parts.isChanged || name !== initialName)
   const create = useMutation(api.endurance.create)
   const update = useMutation(api.endurance.update)
   const remove = useMutation(api.trainings.remove)

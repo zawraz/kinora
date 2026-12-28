@@ -19,6 +19,7 @@ import { hasWork } from '../lib/progress'
 import { useKept } from '../lib/useKept'
 import { usePrepare } from '../lib/usePrepare'
 import { useSaving } from '../lib/useSaving'
+import { useWhileHere } from '../lib/useWhileHere'
 import { TrainingList } from './client/TrainingList'
 import { EnduranceScreen } from './endurance/EnduranceScreen'
 import { NameSheet } from './NameSheet'
@@ -34,6 +35,8 @@ export function PreparedPlan({ id }: { id: string }) {
   const [step, setStep] = useState(() => (endurance ? enduranceStart().step : undefined))
   const plan = useKept(useQuery(api.programs.prepared, { id, step }))
   const [isLeaving, setIsLeaving] = useState(false)
+  // Here, as the plan is gone before the answer comes. Whoever left meanwhile stays where they went.
+  const leaveTo = useWhileHere((path: string) => goTo(path, { replace: true }))
 
   // Once it is confirmed or deleted there is no such plan any more, a moment before this screen goes.
   if (plan === undefined || (plan === null && isLeaving)) return <Message>{t('backend.connecting')}</Message>
@@ -51,17 +54,20 @@ export function PreparedPlan({ id }: { id: string }) {
     const who = plan.client ? (plan.client.name ?? t('home.noName')) : (plan.name ?? t('home.noName'))
     return <EnduranceScreen plan={planPrepared(plan)} who={who} home={planPath(id)} opened={endurance} />
   }
-  return <Preparing plan={plan} onShow={setStep} onLeave={setIsLeaving} />
+  return <Preparing plan={plan} onShow={setStep} onLeave={setIsLeaving} onGone={leaveTo} />
 }
 
 function Preparing({
   plan,
   onShow,
   onLeave,
+  onGone,
 }: {
   plan: Prepared
   onShow: (step: string) => void
   onLeave: (isLeaving: boolean) => void
+  /** Once it is confirmed or deleted, with where to go then. */
+  onGone: (path: string) => void
 }) {
   const { t } = useTranslation()
   const { id, state, client } = plan
@@ -99,7 +105,7 @@ function Preparing({
         onShow={onShow}
         bar={(addTraining) => (
           <ActionBar label={t('plans.actions')}>
-            {client ? <Confirm plan={plan} clientId={client.id} onLeave={onLeave} /> : <Assign plan={plan} />}
+            {client ? <Confirm plan={plan} clientId={client.id} onLeave={onLeave} onGone={onGone} /> : <Assign plan={plan} />}
             {addTraining}
             <Remove
               inBar
@@ -113,7 +119,7 @@ function Preparing({
                   onLeave(false)
                   throw error
                 }
-                goTo(client ? clientPath(client.id, 'plan') : PLANS, { replace: true })
+                onGone(client ? clientPath(client.id, 'plan') : PLANS)
               }}
             />
           </ActionBar>
@@ -137,10 +143,12 @@ function Confirm({
   plan,
   clientId,
   onLeave,
+  onGone,
 }: {
   plan: Prepared
   clientId: string
   onLeave: (isLeaving: boolean) => void
+  onGone: (path: string) => void
 }) {
   const { t } = useTranslation()
   const { id, state, isClientBusy, cycle, trainings } = plan
@@ -153,7 +161,7 @@ function Confirm({
       onLeave(false)
       throw error
     }
-    goTo(clientPath(clientId, 'plan'), { replace: true })
+    onGone(clientPath(clientId, 'plan'))
   })
   // Only one week of a periodized plan is here, and it may be an empty one.
   const isEmpty =

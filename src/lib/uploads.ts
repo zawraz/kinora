@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react'
 import type { api } from '../../convex/_generated/api'
 import type { Id } from '../../convex/_generated/dataModel'
 import { MAX_RECORDING_SIZE } from '../../convex/model/recordings'
-import { onScreenChange, trainingId } from './path'
+import { setUnsaved } from './unsaved'
 
 type Attach = typeof api.recordings.attach
 /** Why a video can't be sent, when trying again won't help. */
@@ -47,6 +47,7 @@ function set(exerciseId: string, next: Upload | null) {
   // Only while there is something to lose, as it keeps the browser from resuming the page at once.
   if (all.length > 0) window.addEventListener('beforeunload', askFirst)
   else window.removeEventListener('beforeunload', askFirst)
+  setUnsaved(uploads, all.length > 0)
   for (const listener of listeners) listener()
 }
 
@@ -60,37 +61,6 @@ const askFirst = (event: BeforeUnloadEvent) => event.preventDefault()
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
   return () => listeners.delete(listener)
-}
-
-let stopWaiting = () => {}
-/**
- * Runs `next`, a reload to a new version of the app, at once when there is no video to lose. Otherwise
- * after the last one, and not in the middle of something: once the page is hidden or another screen is
- * opened. Never under an open sheet, where something may be half written, and where choosing or filming
- * a video hides the page too, and in a training only with another screen: a set may be half entered.
- */
-export function whenNoUploads(next: () => void) {
-  stopWaiting()
-  if (all.length === 0) return next()
-  const go = () => {
-    if (all.length > 0 || document.querySelector('dialog[open]')) return
-    stopWaiting()
-    next()
-  }
-  const whenHidden = () => {
-    if (document.visibilityState === 'hidden' && trainingId(window.location.pathname) === null) go()
-  }
-  const stops = [
-    subscribe(whenHidden),
-    // Once the new screen is there, without the sheets of the one before.
-    onScreenChange(() => setTimeout(go)),
-    () => document.removeEventListener('visibilitychange', whenHidden),
-  ]
-  document.addEventListener('visibilitychange', whenHidden)
-  stopWaiting = () => {
-    stopWaiting = () => {}
-    for (const stop of stops) stop()
-  }
 }
 
 /** The video chosen for an exercise; undefined when there is none. */

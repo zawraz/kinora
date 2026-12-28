@@ -11,6 +11,7 @@ import { sameLastTime, type PartDraft } from '../../lib/partDrafts'
 import { goBackOr, keepDraft } from '../../lib/path'
 import { isPrepared, type PlanView } from '../../lib/plan'
 import type { Training } from '../../lib/progress'
+import { useUnsaved } from '../../lib/unsaved'
 import { useKeptDraft } from '../../lib/useKeptDraft'
 import { usePartDrafts } from '../../lib/usePartDrafts'
 import { useSaving } from '../../lib/useSaving'
@@ -28,6 +29,7 @@ export function SectionForm({ plan, training, who, home }: { plan: PlanView; tra
   const [open, setOpen] = useState<Open | null>(null)
   const parts = usePartDrafts(endurance?.parts, useKeptDraft<PartDraft[]>() ?? undefined)
   const { drafts, main, filled } = parts
+  useUnsaved(parts.isChanged)
   const update = useMutation(api.endurance.update)
   const leave = useWhileHere(() => goBackOr(home))
   const { save, state } = useSaving(async (parts: Part[] | null) => {

@@ -16,6 +16,8 @@ import { remarkCount } from '../../lib/remarks'
 import { useFocusAfterLeaving } from '../../lib/useFocusAfterLeaving'
 import { useOpenItem, withOpen } from '../../lib/useOpenItem'
 import { useSaving } from '../../lib/useSaving'
+import { useWhileHere } from '../../lib/useWhileHere'
+import { useUnsaved } from '../../lib/unsaved'
 import { INPUT } from '../../components/classes'
 
 type Thread = FunctionReturnType<typeof api.comments.list>[number]
@@ -333,6 +335,7 @@ export function ChangeForm({
   const { t } = useTranslation()
   const update = useMutation(api.comments.update)
   const remove = useMutation(api.comments.remove)
+  const close = useWhileHere(onDone)
   return (
     <div className="flex flex-col gap-4">
       <CommentForm label={label} initial={text} onSave={(text) => update({ id, text })} onDone={onDone} />
@@ -341,7 +344,7 @@ export function ChangeForm({
         warning={warning}
         onRemove={async () => {
           await remove({ id })
-          onDone()
+          close()
         }}
       />
     </div>
@@ -360,9 +363,11 @@ export function CommentForm({
   onDone: () => void
 }) {
   const [text, setText] = useState(initial)
+  useUnsaved(text !== initial)
+  const close = useWhileHere(onDone)
   const { save, state } = useSaving(async () => {
     await onSave(text)
-    onDone()
+    close()
   })
   return (
     <form
@@ -379,6 +384,8 @@ export function CommentForm({
           required
           autoFocus
           maxLength={MAX_COMMENT}
+          // What would be typed meanwhile would be lost; `disabled` would lose the focus.
+          readOnly={state === 'saving'}
           value={text}
           onChange={(event) => setText(event.target.value)}
           className={`${INPUT} py-3 font-normal`}

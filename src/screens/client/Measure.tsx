@@ -16,6 +16,7 @@ import { currentLanguage } from '../../i18n'
 import { formatPastDay } from '../../lib/dates'
 import { goBackOr } from '../../lib/path'
 import { historyOf, listSizes, SIZE_RESTS, SIZE_SCALE, sizesProblem, sizeText } from '../../lib/sizes'
+import { draftsBy } from '../../lib/unsaved'
 import { useRulerStart } from '../../lib/useRulerStart'
 import { useSaving } from '../../lib/useSaving'
 import { useToday } from '../../lib/useToday'
@@ -33,7 +34,7 @@ type Draft = {
 const EMPTY: Draft = { step: 0, sizes: {}, chosen: null, began: null }
 
 /** Measurements that aren't saved yet, by client, so that leaving the cards doesn't lose them. */
-const drafts = new Map<Id<'users'>, Draft>()
+const drafts = draftsBy<Id<'users'>, Draft>(({ sizes, chosen }) => Object.keys(sizes).length > 0 || chosen !== null)
 
 const LOOKS = ['bg-card-a', 'bg-card-c', 'bg-card-b']
 
