@@ -8,7 +8,7 @@ import type { Id } from '../../convex/_generated/dataModel'
 import type { PlanView } from '../lib/plan'
 import type { Training } from '../lib/progress'
 import { today } from '../lib/dates'
-import { hasUnsaved } from '../lib/unsaved'
+import { forgetDrafts, hasUnsaved } from '../lib/unsaved'
 import { t } from '../test/t'
 import { CommentForm } from './client/Comments'
 import { Measurements } from './client/Measurements'
@@ -327,20 +327,24 @@ describe('a kept draft that nobody can get back to is forgotten', () => {
       expect(pulse()).toHaveValue(150)
     })
   })
+})
 
-  it('of a report the server says is closed, also when more is typed in it', async () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-10T19:15') })
-    const answers = { wellbeing: 'good', recovery: 'mostly', sleepDuration: 7, sleepQuality: 'deep', diet: 'fullDiet', water: 2, digestion: 'fine' }
-    backend.queries['reports:mine'] = { report: { answers, digestionDetails: '', remark: 'A' }, last: null }
-    backend.queries['coachings:coach'] = { name: 'Jan' }
-    backend.mutate.mockRejectedValue(new ConvexError({ code: 'REPORT_CLOSED' }))
-    show(<Report clientId={id} />)
-    for (let card = 0; card < 3; card++) await press(t('report.next'))
-    type(t('report.remark'), 'AB')
-    await press(t('report.send'))
-    expect(screen.getByLabelText(t('report.remark'))).toHaveValue('AB')
-    expect(hasUnsaved()).toBe(false)
-    type(t('report.remark'), 'ABC')
-    expect(hasUnsaved()).toBe(false)
-  })
+it('keeps a report the server says is closed, as it may not be open yet', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-10T19:15') })
+  const answers = { wellbeing: 'good', recovery: 'mostly', sleepDuration: 7, sleepQuality: 'deep', diet: 'fullDiet', water: 2, digestion: 'fine' }
+  backend.queries['reports:mine'] = { report: { answers, digestionDetails: '', remark: 'A' }, last: null }
+  backend.queries['coachings:coach'] = { name: 'Jan' }
+  backend.mutate.mockRejectedValue(new ConvexError({ code: 'REPORT_CLOSED' }))
+  const leave = show(<Report clientId={id} />)
+  for (let card = 0; card < 3; card++) await press(t('report.next'))
+  type(t('report.remark'), 'AB')
+  await press(t('report.send'))
+  expect(screen.getByLabelText(t('report.remark'))).toHaveValue('AB')
+  expect(hasUnsaved()).toBe(true)
+  type(t('report.remark'), 'ABC')
+  leave()
+  expect(hasUnsaved()).toBe(true)
+  render(<Report clientId={id} />)
+  expect(screen.getByLabelText(t('report.remark'))).toHaveValue('ABC')
+  act(() => forgetDrafts())
 })

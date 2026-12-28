@@ -135,8 +135,7 @@ function Filling({ id, week, mine }: { id: string; week: string; mine: Mine }) {
   const change = (changes: (now: Draft) => Partial<Draft>) =>
     setDraft((now) => {
       const next = { ...now, ...changes(now) }
-      // Once it is closed there is no coming back to it.
-      if (!isClosed) drafts.set(id, next)
+      drafts.set(id, next)
       return next
     })
   const answer = (name: AnswerName, value: ReportAnswers[AnswerName] | undefined) => {
@@ -153,8 +152,8 @@ function Filling({ id, week, mine }: { id: string; week: string; mine: Mine }) {
     } catch (error) {
       // Midnight has passed on the server, whatever this device's clock says.
       if (!(error instanceof ConvexError) || error.data?.code !== 'REPORT_CLOSED') throw error
+      // Or that day hasn't come there yet, so what is entered is kept for it.
       setIsClosed(true)
-      drafts.delete(id)
       return
     }
     if (drafts.get(id) === draft) drafts.delete(id)
