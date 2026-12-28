@@ -1,5 +1,5 @@
 import { useMutation } from 'convex/react'
-import { useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
@@ -12,6 +12,7 @@ import { Sheet } from '../../components/Sheet'
 import { hasTrainings, isPrepared, type PlanView } from '../../lib/plan'
 import { hasWork, isStartedOn, type Training } from '../../lib/progress'
 import { useSaving } from '../../lib/useSaving'
+import { useWhileHere } from '../../lib/useWhileHere'
 import { CalendarDays, CircleCheck, CircleSlash } from 'lucide-react'
 import { currentLanguage } from '../../i18n'
 import { formatDay, today } from '../../lib/dates'
@@ -64,6 +65,16 @@ export function TrainingList({
   const [open, setOpen] = useState<Open | null>(() => {
     const exercise = plan.trainings.flatMap(({ exercises }) => exercises).find(({ id }) => id === recordingsOf)
     return exercise ? { kind: 'exercise', id: exercise.id, atRecordings: true } : null
+  })
+  const latest = useRef(open)
+  useLayoutEffect(() => {
+    latest.current = open
+  }, [open])
+  // Here, as what is removed takes its sheet along, maybe before the answer comes. One opened since stays.
+  const close = useWhileHere((closed: Open) => {
+    if (latest.current !== closed) return
+    setOpen(null)
+    if (closed.kind === 'exercise' && closed.atRecordings) onRecordingsClosed?.()
   })
   const { cycle, steps, trainings, viewer, current, shown } = plan
   const isPeriodized = cycle.kind === 'periodized'
@@ -129,10 +140,7 @@ export function TrainingList({
         <OpenSheet
           plan={plan}
           open={open}
-          onClose={() => {
-            setOpen(null)
-            if (open.kind === 'exercise' && open.atRecordings) onRecordingsClosed?.()
-          }}
+          onClose={() => close(open)}
         />
       )}
     </section>
@@ -239,7 +247,7 @@ function CopyPrevious({ plan: { of, shown } }: { plan: PlanView }) {
   )
 }
 
-/** The open sheet; nothing when what it was about is gone. */
+/** The open sheet; nothing when what it was about is gone. `onClose` may come after that, or when another one is open. */
 export function OpenSheet({ plan, open, onClose }: { plan: PlanView; open: Open; onClose: () => void }) {
   const { trainings, viewer } = plan
   switch (open.kind) {

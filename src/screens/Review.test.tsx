@@ -195,13 +195,16 @@ it('stays for the next round of the same client, and keeps the remarks when savi
 it('leaves whoever went elsewhere while it was being finished where they are, and takes no typing meanwhile', async () => {
   let answer = () => {}
   backend.mutate.mockReturnValueOnce(new Promise<null>((resolve) => (answer = () => resolve(null))))
-  const onDone = show()
+  show()
+  cleanup()
+  // On its own, not among those waiting.
+  render(<Review clientId="u2" />)
   await userEvent.type(screen.getByLabelText(t('review.remarks')), 'Super')
   await userEvent.click(button(t('review.finish')))
   expect(screen.getByLabelText(t('review.remarks'))).toHaveAttribute('readonly')
   cleanup()
   await act(async () => answer())
-  expect(onDone).not.toHaveBeenCalled()
+  expect(window.location.pathname).toBe('/clients/u2/review')
 })
 
 it('is done also when the finished round is gone before the answer comes', async () => {

@@ -31,14 +31,20 @@ export function useUnsaved(isUnsaved: boolean) {
   useLayoutEffect(() => () => setUnsaved(owner, false), [owner])
 }
 
+/** What empties each kind of kept drafts. */
+const clearings = new Set<() => void>()
+/** Those that are by client. */
+const kindsByClient = new Set<{ keepOnly: (isKept: (clientId: string) => boolean) => void }>()
+
 /**
  * Drafts kept outside the components, so that leaving a screen doesn't lose them. They are unsaved, as
- * above, while any of them has something entered.
+ * above, while any of them has something entered. Whatever ends the way back to one has to delete it, or
+ * it would hold a new version back for nothing.
  */
 export function draftsBy<Key, Draft>(isEntered: (draft: Draft) => boolean) {
   const drafts = new Map<Key, Draft>()
   const tell = () => setUnsaved(drafts, [...drafts.values()].some(isEntered))
-  return {
+  const kind = {
     get: (key: Key) => drafts.get(key),
     set: (key: Key, draft: Draft) => {
       drafts.set(key, draft)
@@ -48,5 +54,36 @@ export function draftsBy<Key, Draft>(isEntered: (draft: Draft) => boolean) {
       drafts.delete(key)
       tell()
     },
+    keepOnly: (isKept: (key: Key) => boolean) => {
+      for (const key of drafts.keys()) if (!isKept(key)) drafts.delete(key)
+      tell()
+    },
   }
+  clearings.add(() => kind.keepOnly(() => false))
+  return kind
+}
+
+/** The same, by the id of the client they are about. */
+export function draftsByClient<Draft>(isEntered: (draft: Draft) => boolean) {
+  const kind = draftsBy<string, Draft>(isEntered)
+  kindsByClient.add(kind)
+  return kind
+}
+
+/** Forgets every kept draft, once whoever entered them has signed out. */
+export function forgetDrafts() {
+  for (const clear of clearings) clear()
+}
+
+/** Forgets what is kept about the clients who are gone. */
+export function forgetOfClients(isGone: (clientId: string) => boolean) {
+  for (const kind of kindsByClient) kind.keepOnly((id) => !isGone(id))
+}
+
+/** Who the kept drafts are of. */
+let person: string | null = null
+/** Forgets the drafts of whoever was signed in before `id`, also when they signed out in another tab. */
+export function forgetOfOthers(id: string) {
+  if (person !== null && person !== id) forgetDrafts()
+  person = id
 }

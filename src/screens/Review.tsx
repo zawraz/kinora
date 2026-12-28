@@ -19,7 +19,7 @@ import { formatDay, formatFullDay, today, weekStart } from '../lib/dates'
 import { clientPath, endurancePath, goBack, goTo, HOME } from '../lib/path'
 import { hasTrainings } from '../lib/plan'
 import { changeOf, nameOf, pointsOf, quantitiesOf } from '../lib/progress'
-import { draftsBy } from '../lib/unsaved'
+import { draftsByClient } from '../lib/unsaved'
 import { useIsPhone } from '../lib/useIsPhone'
 import { useSaving } from '../lib/useSaving'
 import { useWhileHere } from '../lib/useWhileHere'
@@ -35,22 +35,25 @@ import { levelOf, setsInWords } from '../lib/bodyMap'
 type Pending = NonNullable<FunctionReturnType<typeof api.reviews.pending>>
 
 /** Half-written remarks for each client, so that a look at the plan doesn't lose them. */
-const drafts = draftsBy<string, string>((text) => text.trim() !== '')
+const drafts = draftsByClient<string>((text) => text.trim() !== '')
 
 /**
  * A coach goes over what a client has done and decides what comes next. It is about the oldest step
- * waiting, or about how things are going when there is none. `onDone` comes after the last one.
+ * waiting, or about how things are going when there is none. `onDone` comes after the last one, maybe once the
+ * review has left the screen; without it the coach gets back to the main screen, unless they left.
  */
-export function Review({ clientId, onDone = () => goTo(HOME) }: { clientId: string; onDone?: () => void }) {
+export function Review({ clientId, onDone }: { clientId: string; onDone?: () => void }) {
   const { t } = useTranslation()
   const pending = useQuery(api.reviews.pending, { clientId })
   const client = useQuery(api.trainings.ofClient, { clientId, weekStart: weekStart(today()) })
   // Here, as the form for a round goes with the round, which may be before the answer comes.
-  const finished = useWhileHere((isLast: boolean) => {
-    window.scrollTo(0, 0)
+  const showTop = useWhileHere(() => window.scrollTo(0, 0))
+  const leave = useWhileHere(() => goTo(HOME))
+  const finished = (isLast: boolean) => {
+    showTop()
     // With more steps waiting, the next one is already on screen.
-    if (isLast) onDone()
-  })
+    if (isLast) (onDone ?? leave)()
+  }
 
   if (pending === undefined || client === undefined) return <Message>{t('backend.connecting')}</Message>
   if (pending === null || client === null) return <ClientNotFound onBack={goBack} />

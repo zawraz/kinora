@@ -244,6 +244,21 @@ describe('while something is being written', () => {
     await userEvent.type(reply(), 'Mniej')
   }
 
+  it('closes the form of a deleted reply also when the list is there before the answer', async () => {
+    backend.current = [remark('1', { replies: [{ ...REPLY, isMine: true }] })]
+    const { rerender } = asCoach()
+    await userEvent.click(button(t('comments.change')))
+    await userEvent.click(button(t('comments.remove')))
+    let answer = () => {}
+    backend.mutate.mockReturnValueOnce(new Promise<null>((resolve) => (answer = () => resolve(null))))
+    await userEvent.click(button(t('comments.remove')))
+    backend.current = [remark('1')]
+    rerender(<ClientRemarks clientId="u2" />)
+    await act(async () => answer())
+    // Not while something is being written in it.
+    expect(button(t('remarks.settle'))).toBeInTheDocument()
+  })
+
   it('keeps a remark on a phone that newer ones push out of the first three', async () => {
     setPhone()
     const { rerender } = asCoach()

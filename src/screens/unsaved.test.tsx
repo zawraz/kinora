@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { getFunctionName, type FunctionReference } from 'convex/server'
+import { ConvexError } from 'convex/values'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Id } from '../../convex/_generated/dataModel'
@@ -14,6 +15,8 @@ import { Measurements } from './client/Measurements'
 import { WriteRemark } from './client/WriteRemark'
 import { EnduranceForm } from './endurance/EnduranceForm'
 import { SectionForm } from './endurance/SectionForm'
+import { ClientHome } from './ClientHome'
+import { SkipTraining } from './client/SkipTraining'
 import { Notebook } from './Notebook'
 import { Report } from './report/Report'
 import { Review } from './Review'
@@ -240,6 +243,104 @@ describe('something entered and not saved is said to be', () => {
     await press(t('endurance.markDone'))
     expect(backend.mutate).toHaveBeenCalledWith('endurance:save', expect.objectContaining({ date: today() }))
     await act(async () => {})
+    expect(hasUnsaved()).toBe(false)
+  })
+})
+
+// Else it would hold a new version back until the app is closed.
+describe('a kept draft that nobody can get back to is forgotten', () => {
+  describe('of how endurance went', () => {
+    const PARTS = [{ role: 'main', level: 'easy', seconds: 1200 }]
+    const page = (changes: object = {}, training: object = {}) => ({
+      id: 'u2', name: 'Marek', viewer: 'client', cycle: { kind: 'simple', repeats: 2 },
+      steps: [{ key: '1', finishedOn: null, trainings: 1 }, { key: '2', finishedOn: null, trainings: 1 }],
+      current: '1', shown: '1', week: { sets: 0, bodyParts: [] }, paces: {},
+      trainings: [{ id: 't1', name: 'Bieg', color: 'a', hasComments: false, decision: null, exercises: [], kind: 'endurance', endurance: { parts: PARTS, done: null, last: null }, ...training }],
+      ...changes,
+    })
+    const pulse = () => screen.getByRole('spinbutton', { name: t('endurance.totals.pulse') })
+    const showTraining = (training: object = {}) => {
+      backend.queries['trainings:ofClient'] = page({}, training)
+      at('/trainings/t1')
+      return render(<Workout id="t1" clientId={id} />).unmount
+    }
+    const enter = () => {
+      const leave = showTraining()
+      fireEvent.change(pulse(), { target: { value: '150' } })
+      leave()
+      expect(hasUnsaved()).toBe(true)
+    }
+    const showHome = (answer: object | undefined) => {
+      backend.queries['trainings:ofClient'] = answer
+      return render(<ClientHome id={id} firstName="Marek" />)
+    }
+    afterEach(() => {
+      cleanup()
+      showHome(page({ current: null }))
+    })
+
+    it('once the training is skipped, but not when that fails', async () => {
+      enter()
+      render(<SkipTraining id={'t1' as Id<'trainings'>} step="1" />)
+      await press(t('cycle.skip'))
+      backend.mutate.mockRejectedValueOnce(new Error('offline'))
+      await press(t('cycle.skip'))
+      expect(hasUnsaved()).toBe(true)
+      await press(t('cycle.skip'))
+      expect(hasUnsaved()).toBe(false)
+    })
+
+    it('once the training is completed without it', async () => {
+      const leave = showTraining({ kind: 'strength' })
+      fireEvent.change(pulse(), { target: { value: '150' } })
+      await press(t('workout.skip'))
+      // A card back it is still there.
+      await press(t('workout.previous'))
+      expect(pulse()).toHaveValue(150)
+      await press(t('workout.skip'))
+      expect(hasUnsaved()).toBe(true)
+      await press(t('workout.complete'))
+      expect(hasUnsaved()).toBe(false)
+      leave()
+    })
+
+    it.each([
+      ['its step is over', page({ current: '2', shown: '2' })],
+      ['the cycle is over', page({ current: null })],
+      ['it was saved on another device', page({}, { endurance: { parts: PARTS, done: { planned: PARTS, seconds: 1200 }, last: null } })],
+      ['the coach has taken the training out', page({ trainings: [] })],
+    ])('once %s', (_, answer) => {
+      enter()
+      showHome(answer)
+      expect(hasUnsaved()).toBe(false)
+    })
+
+    it('but not while the page is loading, another step is shown or a skipped one can still be done', () => {
+      enter()
+      const answers = [undefined, page(), page({ shown: '2', trainings: [] }), page({}, { decision: { isSkipped: true, date: today() } })]
+      for (const answer of answers) {
+        showHome(answer)
+        cleanup()
+        expect(hasUnsaved()).toBe(true)
+      }
+      showTraining({ decision: { isSkipped: true, date: today() } })
+      expect(pulse()).toHaveValue(150)
+    })
+  })
+
+  it('of a report the server says is closed, also when more is typed in it', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-10T19:15') })
+    const answers = { wellbeing: 'good', recovery: 'mostly', sleepDuration: 7, sleepQuality: 'deep', diet: 'fullDiet', water: 2, digestion: 'fine' }
+    backend.queries['reports:mine'] = { report: { answers, digestionDetails: '', remark: 'A' }, last: null }
+    backend.queries['coachings:coach'] = { name: 'Jan' }
+    backend.mutate.mockRejectedValue(new ConvexError({ code: 'REPORT_CLOSED' }))
+    show(<Report clientId={id} />)
+    for (let card = 0; card < 3; card++) await press(t('report.next'))
+    type(t('report.remark'), 'AB')
+    await press(t('report.send'))
+    expect(screen.getByLabelText(t('report.remark'))).toHaveValue('AB')
+    expect(hasUnsaved()).toBe(false)
+    type(t('report.remark'), 'ABC')
     expect(hasUnsaved()).toBe(false)
   })
 })

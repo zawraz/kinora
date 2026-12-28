@@ -33,22 +33,13 @@ import { currentLanguage } from '../../i18n'
 import { formatWeek, utcOffset } from '../../lib/dates'
 import { EARLIER_REPORTS, goTo, HOME } from '../../lib/path'
 import { REPORT_ICONS } from '../../lib/reportIcons'
-import { draftsBy } from '../../lib/unsaved'
+import { reportDrafts as drafts, reportKey, type Entered, type ReportDraft as Draft } from '../../lib/reportDrafts'
 import { useSaving } from '../../lib/useSaving'
 import { useToday } from '../../lib/useToday'
 
 const FOCUS = 'focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action'
 
 type Mine = NonNullable<FunctionReturnType<typeof api.reports.mine>>
-type Entered = { answers: Partial<ReportAnswers>; digestionDetails: string; remark: string }
-/** A report being filled in, the card it is at, and which sent version it began from, with what was in it. */
-type Draft = Entered & { version: string; began: Entered; step: number }
-const textOf = ({ answers, digestionDetails, remark }: Entered) =>
-  JSON.stringify([Object.entries(answers).filter(([, answer]) => answer !== undefined).sort(), digestionDetails, remark])
-
-/** Half-filled reports by client and week, so that a look at the earlier ones doesn't lose the answers. */
-const drafts = draftsBy<string, Draft>((draft) => textOf(draft) !== textOf(draft.began))
-
 /** A client's report about their week, topic by topic, while it is open. */
 export function Report({ clientId }: { clientId: Id<'users'> }) {
   const { t } = useTranslation()
@@ -63,7 +54,7 @@ export function Report({ clientId }: { clientId: Id<'users'> }) {
     )
   }
   if (!mine) return <Message>{t('backend.connecting')}</Message>
-  return <Filling key={week} id={`${clientId} ${week}`} week={week} mine={mine} />
+  return <Filling key={week} id={reportKey(clientId, week)} week={week} mine={mine} />
 }
 
 /** The top of the report: which week it is about, how far it is, and the way to the earlier ones. */
@@ -144,7 +135,8 @@ function Filling({ id, week, mine }: { id: string; week: string; mine: Mine }) {
   const change = (changes: (now: Draft) => Partial<Draft>) =>
     setDraft((now) => {
       const next = { ...now, ...changes(now) }
-      drafts.set(id, next)
+      // Once it is closed there is no coming back to it.
+      if (!isClosed) drafts.set(id, next)
       return next
     })
   const answer = (name: AnswerName, value: ReportAnswers[AnswerName] | undefined) => {
@@ -162,6 +154,7 @@ function Filling({ id, week, mine }: { id: string; week: string; mine: Mine }) {
       // Midnight has passed on the server, whatever this device's clock says.
       if (!(error instanceof ConvexError) || error.data?.code !== 'REPORT_CLOSED') throw error
       setIsClosed(true)
+      drafts.delete(id)
       return
     }
     if (drafts.get(id) === draft) drafts.delete(id)

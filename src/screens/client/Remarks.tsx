@@ -182,6 +182,7 @@ function RemarkList({
                 viewer={viewer}
                 writing={writing}
                 onWrite={setWriting}
+                onClose={(id) => setWriting((now) => (now?.id === id ? null : now))}
                 onRead={(button) => void read(remark.id, button)}
                 onSettle={isCurrent && writing?.remark !== remark.id ? () => void settleOne(remark.id) : undefined}
               />
@@ -213,13 +214,16 @@ function RemarkThread({
   viewer,
   writing,
   onWrite,
+  onClose,
   onRead,
   onSettle,
 }: {
   remark: Remark
   viewer: Role
   writing: Writing | null
-  onWrite: (writing: Writing | null) => void
+  onWrite: (writing: Writing) => void
+  /** Closes the form about a message, unless another one is open by then. */
+  onClose: (id: Id<'comments'>) => void
   onRead: (button: HTMLElement) => void
   /** Left out when it is settled already, or being written in. */
   onSettle?: () => void
@@ -229,7 +233,6 @@ function RemarkThread({
   const { training, exercise, isNew, canWrite, replies, ...message } = remark
   const { id } = message
   const isUrgent = isNew && viewer === 'coach'
-  const close = () => onWrite(null)
   const isOpen = (kind: Writing['kind'], id: Id<'comments'>) => writing?.kind === kind && writing.id === id
 
   return (
@@ -243,7 +246,7 @@ function RemarkThread({
           message={message}
           label={t('remarks.yours')}
           warning={t(replies.length > 0 ? 'remarks.removeWithReplies' : 'comments.removeWarning')}
-          onDone={close}
+          onDone={() => onClose(id)}
         />
       ) : (
         <MessageText message={message} isUrgent={isUrgent}>
@@ -272,7 +275,7 @@ function RemarkThread({
                   message={each}
                   label={t('comments.yourReply')}
                   warning={t('comments.removeWarning')}
-                  onDone={close}
+                  onDone={() => onClose(each.id)}
                 />
               ) : (
                 <MessageText message={each} onChange={canWrite ? () => onWrite({ kind: 'change', id: each.id, remark: id }) : undefined} />
@@ -283,7 +286,7 @@ function RemarkThread({
       )}
       {isOpen('reply', id) && (
         <div className="pl-6 md:pl-10">
-          <CommentForm label={t('comments.yourReply')} onSave={(text) => reply({ to: id, text })} onDone={close} />
+          <CommentForm label={t('comments.yourReply')} onSave={(text) => reply({ to: id, text })} onDone={() => onClose(id)} />
         </div>
       )}
     </>

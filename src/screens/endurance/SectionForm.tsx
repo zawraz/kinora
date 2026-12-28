@@ -85,7 +85,7 @@ export function SectionForm({ plan, training, who, home }: { plan: PlanView; tra
           )}
         </section>
       </div>
-      {open && <OpenSheet plan={plan} open={open} onClose={() => setOpen(null)} />}
+      {open && <OpenSheet plan={plan} open={open} onClose={() => setOpen((now) => (now === open ? null : now))} />}
     </Page>
   )
 }

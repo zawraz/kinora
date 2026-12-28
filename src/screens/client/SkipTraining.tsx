@@ -6,6 +6,7 @@ import { api } from '../../../convex/_generated/api'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
 import { today } from '../../lib/dates'
+import { forgetDoneDraft } from '../../lib/useDoneDraft'
 import { useSaving } from '../../lib/useSaving'
 
 /** Leaves a training out of the current step, after a second press: the last one finishes the step. */
@@ -15,6 +16,7 @@ export function SkipTraining({ id, step }: { id: Id<'trainings'>; step: string }
   const skip = useMutation(api.trainings.skip)
   const { save, state } = useSaving(async () => {
     await skip({ id, step, date: today() })
+    forgetDoneDraft(id, step)
     setIsAsking(false)
   })
 

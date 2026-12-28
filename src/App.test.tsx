@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { getFunctionName, type FunctionReference } from 'convex/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -6,6 +6,7 @@ import type { Id } from '../convex/_generated/dataModel'
 import App from './App'
 import { loadLanguage, setLanguage } from './i18n'
 import { ARMED_AFTER } from './lib/armed'
+import { hasUnsaved } from './lib/unsaved'
 import { chooseVideo, discardUploads, sendUpload } from './lib/uploads'
 import { t } from './test/t'
 import { fileOf } from './test/video'
@@ -297,6 +298,24 @@ it('leads through the reviews waiting, and shows how many there are', async () =
   rerender(<App online />)
   expect(screen.getByText(t('review.none'))).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /czeka/ })).not.toBeInTheDocument()
+})
+
+it('starts the next review at its top, also when it is there before the answer', async () => {
+  signedInAs('coach')
+  backend.queries['reviews:queue'] = [{ id: 's1', clientId: 'u2' }, { id: 's2', clientId: 'u3' }]
+  backend.queries['reviews:pending'] = { id: 'u2', name: 'Marek', steps: [], endurance: [], changes: [], cycleFrom: '2026-01-01', programFrom: '' }
+  backend.queries['comments:fresh'] = []
+  window.history.replaceState(null, '', '/reviews')
+  const { rerender } = render(<App online />)
+  let answer = () => {}
+  backend.mutate.mockReturnValueOnce(new Promise<null>((resolve) => (answer = () => resolve(null))))
+  await userEvent.click(screen.getByRole('button', { name: t('review.finishWell') }))
+  backend.queries['reviews:queue'] = [{ id: 's2', clientId: 'u3' }]
+  rerender(<App online />)
+  vi.mocked(window.scrollTo).mockClear()
+  await act(async () => answer())
+  expect(window.scrollTo).toHaveBeenCalledWith(0, 0)
+  expect(window.location.pathname).toBe('/reviews')
 })
 
 it('has no such navigation for clients', () => {
@@ -970,5 +989,116 @@ describe('weight and sizes', () => {
     expect(screen.getByText('Marek Lis')).toBeInTheDocument()
     const marked = screen.getAllByRole('button', { name: t('client.parts.about') })
     expect(marked.some((each) => each.hasAttribute('aria-current'))).toBe(true)
+  })
+})
+
+// Else it would hold a new version back until the app is closed.
+describe('a kept draft that nobody can get back to is forgotten', () => {
+  const openReview = () => {
+    window.history.replaceState(null, '', '/clients/u2/review')
+    const pending = { id: 'u2', name: 'Marek', steps: [], endurance: [], changes: [], cycleFrom: '2026-01-01', programFrom: '' }
+    Object.assign(backend.queries, { 'reviews:pending': pending, 'comments:fresh': [], 'coachings:clients': [{ id: 'u2', name: 'Marek' }] })
+    return render(<App online />)
+  }
+  const remarks = () => screen.getByLabelText(t('review.remarks'))
+  /** A half-written review, left for the coach's main screen. */
+  const writeReview = () => {
+    signedInAs('coach')
+    const { rerender } = openReview()
+    fireEvent.change(remarks(), { target: { value: 'X' } })
+    act(() => {
+      window.history.replaceState(null, '', '/')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    expect(screen.queryByLabelText(t('review.remarks'))).not.toBeInTheDocument()
+    expect(hasUnsaved()).toBe(true)
+    return () => rerender(<App online />)
+  }
+  afterEach(() => {
+    cleanup()
+    vi.useRealTimers()
+    signedInAs('client')
+    backend.queries['users:me'] = { ...(backend.queries['users:me'] as object), id: 'nobody' }
+    render(<App online />)
+    expect(hasUnsaved()).toBe(false)
+  })
+
+  it('once signed out', async () => {
+    writeReview()
+    let signedOut = () => {}
+    backend.signOut.mockReturnValue(new Promise<void>((resolve) => (signedOut = resolve)))
+    await openMenu()
+    await userEvent.click(screen.getByRole('menuitem', { name: t('userMenu.signOut') }))
+    // The screens are still there until then.
+    expect(hasUnsaved()).toBe(true)
+    await act(async () => signedOut())
+    expect(hasUnsaved()).toBe(false)
+  })
+
+  it('once someone else is signed in, but not when the same person is again', () => {
+    const refresh = writeReview()
+    const signedIn = { ...backend.queries }
+    // Connecting anew, signed out for a moment, and loading.
+    backend.auth = { isLoading: true, isAuthenticated: false }
+    refresh()
+    backend.auth = { isLoading: false, isAuthenticated: false }
+    refresh()
+    backend.auth = { isLoading: false, isAuthenticated: true }
+    for (const queries of [{}, { 'users:me': null, 'coachings:clients': [] }, signedIn]) {
+      backend.queries = queries
+      refresh()
+      expect(hasUnsaved()).toBe(true)
+    }
+    signedInAs('client')
+    backend.queries['users:me'] = { ...(backend.queries['users:me'] as object), id: 'u9' }
+    refresh()
+    expect(hasUnsaved()).toBe(false)
+  })
+
+  it('of a review once the client is gone, but not while the clients are loading', () => {
+    const refresh = writeReview()
+    backend.queries['coachings:clients'] = undefined
+    refresh()
+    expect(hasUnsaved()).toBe(true)
+    backend.queries['coachings:clients'] = [{ id: 'u3', name: 'Ewa' }]
+    refresh()
+    expect(hasUnsaved()).toBe(false)
+  })
+
+  it('of a review once the client is gone, also when finishing it fails for that', async () => {
+    signedInAs('coach')
+    const { rerender } = openReview()
+    fireEvent.change(remarks(), { target: { value: 'X' } })
+    let refuse = (_: Error) => {}
+    backend.mutate.mockReturnValueOnce(new Promise((_, reject) => (refuse = reject)))
+    await userEvent.click(screen.getByRole('button', { name: t('review.finish') }))
+    Object.assign(backend.queries, { 'coachings:clients': [], 'reviews:pending': null })
+    rerender(<App online />)
+    await act(async () => refuse(new Error('NOT_YOUR_CLIENT')))
+    expect(hasUnsaved()).toBe(false)
+  })
+
+  it('of a review, not when more clients are there than are listed', () => {
+    const refresh = writeReview()
+    backend.queries['coachings:clients'] = Array.from({ length: 200 }, (_, index) => ({ id: `c${index}`, name: null }))
+    refresh()
+    expect(hasUnsaved()).toBe(true)
+  })
+
+  it('of a weekly report once its time is over, on any screen', () => {
+    vi.useFakeTimers({ now: new Date('2027-01-13T23:59') })
+    signedInAs('client')
+    const answers = { wellbeing: 'good', recovery: 'mostly', sleepDuration: 7, sleepQuality: 'deep', diet: 'fullDiet', water: 2, digestion: 'fine' }
+    backend.queries['reports:mine'] = { report: { answers, digestionDetails: '', remark: 'A' }, last: null }
+    window.history.replaceState(null, '', '/report')
+    const { unmount } = render(<App online />)
+    for (let card = 0; card < 3; card++) fireEvent.click(screen.getByRole('button', { name: t('report.next') }))
+    fireEvent.change(screen.getByLabelText(t('report.remark')), { target: { value: 'AB' } })
+    unmount()
+    window.history.replaceState(null, '', '/remarks')
+    render(<App online />)
+    expect(hasUnsaved()).toBe(true)
+    act(() => void vi.advanceTimersByTime(2 * 60_000))
+    expect(hasUnsaved()).toBe(false)
   })
 })

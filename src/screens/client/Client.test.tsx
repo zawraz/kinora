@@ -1106,6 +1106,41 @@ describe('an answer that comes late', () => {
     expect(reps()).toHaveValue(11)
   })
 
+  it('to deleting a reply closes its form also when the list is there first', async () => {
+    const thread = { id: 'c1', text: 'Boli', authorName: 'Marek', isMine: false, at: 0, isNew: false }
+    backend.comments = [{ ...thread, replies: [{ id: 'c2', text: 'Mniej', authorName: 'Ola', isMine: true, at: 0 }] }]
+    const { rerender } = showPage([{ id: 't1', name: 'A', color: 'a', hasComments: true, exercises: [] }])
+    await userEvent.click(button('Komentarze: A'))
+    await userEvent.click(button(t('comments.change')))
+    await userEvent.click(button(t('comments.remove')))
+    const answer = hold()
+    await userEvent.click(button(t('comments.remove')))
+    backend.comments = [{ ...thread, replies: [] }]
+    rerender(<Client id="u2" part="plan" />)
+    // A press beside the sheet closes it only when there is nothing to lose.
+    fireEvent.click(screen.getByRole('dialog'))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    await answer()
+    fireEvent.click(screen.getByRole('dialog'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('to taking an exercise out closes its sheet also when the plan is there first', async () => {
+    window.history.replaceState(null, '', '/clients/u2/plan/e1')
+    const { rerender } = showPage()
+    await userEvent.click(button(t('client.changeExercise')))
+    await userEvent.click(button(t('client.removeExercise')))
+    const answer = hold()
+    await userEvent.click(button(t('client.removeExercise')))
+    const page = backend.page as { trainings: { exercises: { id: string }[] }[] }
+    backend.page = { ...page, trainings: page.trainings.map((each) => ({ ...each, exercises: each.exercises.filter(({ id }) => id !== 'e1') })) }
+    rerender(<Client id="u2" part="plan" />)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await answer()
+    // Its address goes with it.
+    expect(window.location.pathname).toBe('/clients/u2/plan')
+  })
+
   it('to a change of the cycle leaves the sheet opened since alone', async () => {
     showPage()
     await userEvent.click(button(t('cycle.change')))

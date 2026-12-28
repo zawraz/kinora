@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Done } from '../../convex/model/endurance'
+import type { ClientPage } from './progress'
 import { draftsBy } from './unsaved'
 
 /** The numbers of a whole endurance training, as the client enters them without the timer. */
@@ -10,6 +11,21 @@ const drafts = draftsBy<string, Numbers>((numbers) => Object.values(numbers).som
 const keyOf = (trainingId: string, step: string | null) => `${trainingId}:${step}`
 
 export const forgetDoneDraft = (trainingId: string, step: string | null) => drafts.delete(keyOf(trainingId, step))
+
+/**
+ * Forgets what was entered for a step that is over, or for a training that is gone or has its numbers
+ * saved. Nothing while the client's page is loading.
+ */
+export function useDoneDraftsEnd(page: Pick<ClientPage, 'trainings' | 'current' | 'shown'> | null | undefined) {
+  useEffect(() => {
+    if (!page) return
+    const { trainings, current, shown } = page
+    const isOpen = (key: string) =>
+      // The page of another step doesn't say which trainings the current one has.
+      shown !== current || trainings.some(({ id, endurance }) => endurance && !endurance.done && keyOf(id, current) === key)
+    drafts.keepOnly((key) => current !== null && key.endsWith(keyOf('', current)) && isOpen(key))
+  }, [page])
+}
 
 /**
  * Those numbers, starting with what is saved already, or else with what was entered before. They belong to

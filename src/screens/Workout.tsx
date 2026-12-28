@@ -35,6 +35,7 @@ import {
 } from '../lib/progress'
 import { TRAINING_COLORS, TRAINING_TINTS } from '../lib/trainingColors'
 import { QUANTITY_ICONS } from '../lib/quantityIcons'
+import { forgetDoneDraft, useDoneDraftsEnd } from '../lib/useDoneDraft'
 import { useFit } from '../lib/useFit'
 import { useGuide } from '../lib/useGuide'
 import { useRun } from '../lib/useRun'
@@ -65,6 +66,7 @@ export function Workout({ id, clientId }: { id: string; clientId: Id<'users'> })
   // How it went may be asked of a step before, which the address says then.
   const step = isAboutDone ? enduranceStart().step : undefined
   const page = useQuery(api.trainings.ofClient, { clientId, weekStart: weekStart(today()), step })
+  useDoneDraftsEnd(page)
   const { run, start, change, discard } = useRun(clientId, id)
   const training = page?.trainings.find((each) => each.id === id)
   const isThere = !!training && hasWork(training)
@@ -649,7 +651,11 @@ function EndBar({
   const isCompleted = isOver(training, step)
   const complete = useMutation(api.trainings.complete)
   const { save: finish, state } = useSaving(async () => {
-    if (step !== null) await complete({ id: training.id, step, date: today() })
+    if (step !== null) {
+      await complete({ id: training.id, step, date: today() })
+      // Without the endurance, when its numbers are still there.
+      forgetDoneDraft(training.id, step)
+    }
     onDone()
   })
   return (

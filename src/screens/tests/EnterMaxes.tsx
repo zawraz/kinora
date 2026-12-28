@@ -18,7 +18,7 @@ import { currentLanguage } from '../../i18n'
 import { formatPastDay } from '../../lib/dates'
 import { canEnter, lastMax, listMaxes, MAX_REST, MAX_SCALE, maxesProblem, type Maxes } from '../../lib/maxes'
 import { goBackOr } from '../../lib/path'
-import { draftsBy } from '../../lib/unsaved'
+import { draftsByClient } from '../../lib/unsaved'
 import { useRulerStart } from '../../lib/useRulerStart'
 import { useSaving } from '../../lib/useSaving'
 import { useToday } from '../../lib/useToday'
@@ -41,7 +41,7 @@ type Draft = {
 const EMPTY: Draft = { at: null, kgs: {}, chosen: null, began: null }
 
 /** Maxes that aren't saved yet, by client, so that leaving the cards doesn't lose them. */
-const drafts = draftsBy<Id<'users'>, Draft>(({ kgs, chosen }) => Object.keys(kgs).length > 0 || chosen !== null)
+const drafts = draftsByClient<Draft>(({ kgs, chosen }) => Object.keys(kgs).length > 0 || chosen !== null)
 
 const LOOKS = ['bg-card-a', 'bg-card-c', 'bg-card-b']
 
