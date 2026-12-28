@@ -30,12 +30,13 @@ import {
   type ClientAccess,
   type TrainingAction,
 } from './model/trainings'
-import { firstNameOf, requireUser } from './model/users'
+import { authorOf, firstNameOf, requireUser, vAuthorGone } from './model/users'
 
 const vMessage = v.object({
   id: v.id('comments'),
   text: v.string(),
   authorName: v.union(v.string(), v.null()),
+  ...vAuthorGone,
   /** Whether the signed-in user wrote it, and so may change it. */
   isMine: v.boolean(),
   /** When it was written, in milliseconds. */
@@ -65,12 +66,14 @@ const actionFor = ({ replyTo }: Pick<Doc<'comments'>, 'replyTo'>): TrainingActio
 
 /** A comment or a reply as the signed-in user, who may see this client's trainings, reads it. */
 async function show(ctx: QueryCtx, { client, viewer }: ClientAccess, userId: Id<'users'>, comment: Doc<'comments'>) {
+  // The coach sees the name they gave the client.
+  const { name: authorName, isAuthorGone } =
+    comment.authorId === client._id ? { name: client.name ?? null } : await authorOf(ctx, comment.authorId)
   return {
     id: comment._id,
     text: comment.text,
-    // The coach sees the name they gave the client.
-    authorName:
-      comment.authorId === client._id ? (client.name ?? null) : ((await ctx.db.get('users', comment.authorId))?.name ?? null),
+    authorName,
+    isAuthorGone,
     isMine: comment.authorId === userId && may(viewer, actionFor(comment)),
     at: comment._creationTime,
   }

@@ -3,7 +3,7 @@ import type { Doc, Id } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
 import { isOnFigure, roundedPlace, type BodyPlace } from './bodyPlaces'
 import { checkText, may, trainingClient, type ClientAccess } from './trainings'
-import { currentUser, firstNameOf } from './users'
+import { authorOf, currentUser, firstNameOf } from './users'
 
 /** The most characters in a point's note. */
 export const MAX_POINT_NOTE = 500
@@ -26,27 +26,23 @@ export const earlierPoints = (ctx: QueryCtx, clientId: Id<'users'>) =>
 
 /** Points as someone who may see them reads them, with who added each. */
 export async function showPoints(ctx: QueryCtx, { client }: ClientAccess, points: Doc<'bodyPoints'>[]) {
-  const names = new Map<Id<'users'>, Promise<string | null>>()
-  const nameOf = async (id: Id<'users'>) => {
+  const authors = new Map<Id<'users'>, ReturnType<typeof authorOf>>()
+  const read = async (id: Id<'users'>): ReturnType<typeof authorOf> => {
     // The coach sees the client under the name they gave them, so not the one in the Google account.
-    if (id === client._id) return firstNameOf({ name: client.name })
-    return (await ctx.db.get('users', id))?.name ?? null
+    if (id === client._id) return { name: firstNameOf({ name: client.name }) }
+    return await authorOf(ctx, id)
   }
-  const authorOf = (id: Id<'users'>) => {
-    const name = names.get(id) ?? nameOf(id)
-    names.set(id, name)
-    return name
+  const find = (id: Id<'users'>) => {
+    const author = authors.get(id) ?? read(id)
+    authors.set(id, author)
+    return author
   }
   const viewerId = (await currentUser(ctx))?._id
   return await Promise.all(
-    points.map(async ({ _id, _creationTime, place, note, authorId }) => ({
-      id: _id,
-      place,
-      note,
-      at: _creationTime,
-      isMine: authorId === viewerId,
-      author: await authorOf(authorId),
-    })),
+    points.map(async ({ _id, _creationTime, place, note, authorId }) => {
+      const { name: author, isAuthorGone } = await find(authorId)
+      return { id: _id, place, note, at: _creationTime, isMine: authorId === viewerId, author, isAuthorGone }
+    }),
   )
 }
 

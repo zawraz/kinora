@@ -2,7 +2,7 @@ import { v, type Infer } from 'convex/values'
 import type { Id } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
 import { may, trainingClient, type ClientAccess, type TrainingAction } from './trainings'
-import { currentUser } from './users'
+import { authorOf, currentUser, vAuthorGone } from './users'
 
 /*
  * What every measurement of a client's body has in common. They are the client's: the client and
@@ -29,6 +29,7 @@ export const vAddedBy = v.union(
     /** Whether it was the signed-in user. */
     isMe: v.boolean(),
     name: v.union(v.string(), v.null()),
+    ...vAuthorGone,
   }),
 )
 export type AddedBy = Infer<typeof vAddedBy>
@@ -39,7 +40,7 @@ export async function addedByFinder(ctx: QueryCtx, { client }: ClientAccess) {
   const coaches = new Map<Id<'users'>, Promise<AddedBy>>()
   const read = async (id: Id<'users'>): Promise<AddedBy> => ({
     isMe: id === viewerId,
-    name: (await ctx.db.get('users', id))?.name ?? null,
+    ...(await authorOf(ctx, id)),
   })
   return async (authorId: Id<'users'>): Promise<AddedBy> => {
     if (authorId === client._id) return null

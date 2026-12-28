@@ -24,7 +24,7 @@ import {
   UNUSED_FILE_KEPT_MS,
 } from './model/recordings'
 import { checkText, requireTrainingClient, trainingClient, type ClientAccess } from './model/trainings'
-import { requireUser } from './model/users'
+import { authorOf, requireUser, vAuthorGone } from './model/users'
 
 const vText = v.union(v.string(), v.null())
 
@@ -45,6 +45,7 @@ const vRecording = v.object({
     v.object({
       text: v.string(),
       authorName: vText,
+      ...vAuthorGone,
       /** Whether the signed-in user wrote it, and so may change it. */
       isMine: v.boolean(),
       at: v.number(),
@@ -140,6 +141,7 @@ async function otherRecordings(ctx: QueryCtx, clientId: Id<'users'>, lineId: Id<
 /** A recording with its link, for someone `trainingClient` has let see this client. */
 async function show(ctx: QueryCtx, { viewer }: ClientAccess, userId: Id<'users'>, recording: Doc<'recordings'>) {
   const { _id, _creationTime, storageId, seconds, question, answer, watchedAt } = recording
+  const author = answer && (await authorOf(ctx, answer.authorId))
   return {
     id: _id,
     at: _creationTime,
@@ -148,10 +150,11 @@ async function show(ctx: QueryCtx, { viewer }: ClientAccess, userId: Id<'users'>
     url: await ctx.storage.getUrl(storageId),
     isNew: viewer === 'coach' && watchedAt === undefined,
     question: question ?? null,
-    answer: answer
+    answer: answer && author
       ? {
           text: answer.text,
-          authorName: (await ctx.db.get('users', answer.authorId))?.name ?? null,
+          authorName: author.name,
+          isAuthorGone: author.isAuthorGone,
           isMine: viewer === 'coach' && answer.authorId === userId,
           at: answer.at,
         }
