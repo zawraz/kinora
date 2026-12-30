@@ -15,9 +15,11 @@ import { Page } from '../../components/Page'
 import { Said } from '../../components/Said'
 import { levelOf, setsInWords } from '../../lib/bodyMap'
 import { weekStart } from '../../lib/dates'
-import { BODY, clientPath, goBack, goTo, POINTS, showsPoints, usePath } from '../../lib/path'
+import { BODY, BODY_VIEWS, bodyPath, bodyShown, clientPath, goBack, goTo, usePath } from '../../lib/path'
 import { useKept } from '../../lib/useKept'
 import { useToday } from '../../lib/useToday'
+import { BodyLayers } from './BodyLayers'
+import { BodyPlanes } from './BodyPlanes'
 import { BodyPoints } from './BodyPoints'
 import { ClientConnecting, ClientHeader } from './ClientHeader'
 import { ClientNotFound } from './ClientNotFound'
@@ -51,30 +53,32 @@ export function Body({ clientId }: { clientId: Id<'users'> }) {
   )
 }
 
-const VIEWS = ['sets', 'points'] as const
-
 /**
- * What is below the header: the switch, and the sets or the points, whichever the address says, so
- * that going back and reloading return to it. `about` is whose they are; null for no client of the viewer.
+ * What is below the header: the switch, and what the address says, so that
+ * going back and reloading return to it. `about` is whose they are; null for no client of the viewer.
  */
 function useBody(clientId: string, viewer: Role, address: string) {
   const { t } = useTranslation()
-  const shown = showsPoints(usePath()) ? 'points' : 'sets'
-  const { sets, setTime } = useSets(clientId, shown === 'sets')
+  const shown = bodyShown(usePath())
+  // The layers and planes are the same for everyone; there the sets only tell whose page it is.
+  const { sets, setTime } = useSets(clientId, shown !== 'points')
   const points = useKept(useQuery(api.bodyPoints.ofClient, shown === 'points' ? { clientId } : 'skip'))
   const answer = shown === 'points' ? points : sets
   const content = (
     <>
       <Choice
+        isTight
         label={t('points.shown')}
-        options={VIEWS.map((value) => ({ value, label: t(`points.views.${value}`) }))}
+        options={BODY_VIEWS.map((value) => ({ value, label: t(`points.views.${value}`) }))}
         value={shown}
         // Not a step of its own for "Back", which leaves the page.
-        onChange={(view) => goTo(view === 'points' ? address + POINTS : address, { replace: true })}
+        onChange={(view) => goTo(bodyPath(address, view), { replace: true })}
       />
-      {!answer && <p role="status">{t('backend.connecting')}</p>}
+      {!answer && (shown === 'sets' || shown === 'points') && <p role="status">{t('backend.connecting')}</p>}
       {shown === 'sets' && sets && <BodySets sets={sets} onTime={setTime} />}
       {shown === 'points' && points && <BodyPoints points={points} viewer={viewer} />}
+      {shown === 'layers' && <BodyLayers />}
+      {shown === 'planes' && <BodyPlanes />}
     </>
   )
   // The header stays while what was switched to loads.

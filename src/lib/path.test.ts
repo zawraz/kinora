@@ -18,10 +18,11 @@ import {
   ownPlaceOf,
   planId,
   planPath,
-  POINTS,
   recordingsPath,
   REPORT,
-  showsPoints,
+  bodyPath,
+  bodyShown,
+  BODY_VIEWS,
   SIZES,
   TESTS,
   testTimerPath,
@@ -39,12 +40,13 @@ describe('the addresses of a client', () => {
     }
   })
 
-  it('of the body map also say whether it shows the points', () => {
-    for (const path of [BODY, clientPath('u2', 'body')]) {
-      expect(showsPoints(path)).toBe(false)
-      expect(showsPoints(path + POINTS)).toBe(true)
+  it('of the body map also say what it shows', () => {
+    for (const view of BODY_VIEWS) {
+      for (const path of [BODY, clientPath('u2', 'body')]) expect(bodyShown(bodyPath(path, view))).toBe(view)
+      expect(openedClient(bodyPath(clientPath('u2', 'body'), view))).toEqual({ id: 'u2', page: 'body' })
+      expect(isMainScreen(bodyPath(BODY, view))).toBe(true)
+      expect(ownPlaceOf(bodyPath(BODY, view))).toBe('progress')
     }
-    expect(openedClient(clientPath('u2', 'body') + POINTS)).toEqual({ id: 'u2', page: 'body' })
   })
 
   it('of the measurements also say which of them it shows', () => {
@@ -64,7 +66,7 @@ describe('the addresses of a client', () => {
       expect(openedRecordings(path)).toEqual(opened)
       expect(openedClient(path)).toEqual({ id: 'u2', page: 'plan' })
     }
-    for (const path of ['/', clientPath('u2'), clientPath('u2', 'plan'), clientPath('u2', 'body') + POINTS]) {
+    for (const path of ['/', clientPath('u2'), clientPath('u2', 'plan'), bodyPath(clientPath('u2', 'body'), 'points')]) {
       expect(openedRecordings(path)).toBeNull()
     }
   })
@@ -107,7 +109,7 @@ it('knows the timer of a test, a client’s own and at the coach’s', () => {
 })
 
 it('each address of a client is in one of their three places, or in none', () => {
-  const places = { training: ['/', '/trainings/t1', '/comments/c1'], progress: [MEASUREMENTS + SIZES, BODY + POINTS, TESTS, '/goals'], contact: ['/remarks', REPORT, EARLIER_REPORTS, '/visits'] }
+  const places = { training: ['/', '/trainings/t1', '/comments/c1'], progress: [MEASUREMENTS + SIZES, bodyPath(BODY, 'points'), TESTS, '/goals'], contact: ['/remarks', REPORT, EARLIER_REPORTS, '/visits'] }
   for (const [place, paths] of Object.entries(places)) for (const path of paths) expect(ownPlaceOf(path)).toBe(place)
   for (const path of ['/settings', '/join/x', '/bodybuilding']) expect(ownPlaceOf(path)).toBeNull()
 })
