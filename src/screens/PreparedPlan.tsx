@@ -1,30 +1,28 @@
 import { useMutation, useQuery } from 'convex/react'
 import type { FunctionArgs } from 'convex/server'
-import { Pencil } from 'lucide-react'
+import { Check, Pencil, Play, Send } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
 import { Back } from '../components/Back'
-import { ActionBar } from '../components/ActionBar'
 import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
 import { Connecting } from '../components/Connecting'
-import { Remove } from '../components/Remove'
 import { Sheet } from '../components/Sheet'
 import { Page } from '../components/Page'
-import { Title } from '../components/Title'
 import { today } from '../lib/dates'
 import { clientPath, enduranceStart, goBack, goTo, openedEndurance, planPath, PLANS, usePath } from '../lib/path'
 import { hasTrainings, planPrepared, type PreparedPlan as Prepared } from '../lib/plan'
 import { hasWork } from '../lib/progress'
+import { useIsPhone } from '../lib/useIsPhone'
 import { useKept } from '../lib/useKept'
 import { usePrepare } from '../lib/usePrepare'
 import { useSaving } from '../lib/useSaving'
 import { useWhileHere } from '../lib/useWhileHere'
+import { CycleSheet } from './client/CycleSheet'
+import { Action, Step } from './client/PlanHeader'
 import { TrainingList } from './client/TrainingList'
 import { EnduranceScreen } from './endurance/EnduranceScreen'
-import { NameSheet } from './NameSheet'
-import { BAR_BUTTON } from '../components/classes'
 
 /**
  * A plan no client follows yet: a template, or one for a client, who gets it only once the coach
@@ -56,6 +54,9 @@ export function PreparedPlan({ id }: { id: string }) {
   return <Preparing plan={plan} onShow={setStep} onLeave={setIsLeaving} onGone={leaveTo} />
 }
 
+/** The main thing to do with it: give a template to a client, confirm a draft, start the next plan early. */
+const MAIN_ICONS = { template: Send, draft: Check, next: Play }
+
 function Preparing({
   plan,
   onShow,
@@ -70,85 +71,83 @@ function Preparing({
 }) {
   const { t } = useTranslation()
   const { id, state, client } = plan
-  const [isNaming, setIsNaming] = useState(false)
+  const isPhone = useIsPhone()
+  const [open, setOpen] = useState<'main' | 'edit' | null>(null)
   const rename = useMutation(api.programs.rename)
   const remove = useMutation(api.programs.remove)
   const name = plan.name ?? t('home.noName')
   const clientName = client?.name ?? t('home.noName')
 
+  const view = planPrepared(plan)
+  const status = state !== 'template' && t(`plans.status.${state}`)
+
   return (
-    <Page>
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <div className="flex items-start gap-3">
-            <Title>{client ? t('plans.forClient', { name: clientName }) : name}</Title>
-            {!client && (
-              <button
-                type="button"
-                aria-label={t('plans.rename')}
-                onClick={() => setIsNaming(true)}
-                className="flex size-12 flex-none cursor-pointer items-center justify-center rounded-2xl bg-quiet focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-action"
-              >
-                <Pencil aria-hidden className="size-5" />
-              </button>
-            )}
+    // On a phone the plan is as tall as the room for it, so that only the training scrolls.
+    <Page className="max-lg:h-[calc(100dvh-var(--spacing-header)-var(--footer))] max-lg:flex-none max-lg:gap-3 max-lg:overflow-y-auto max-lg:py-3">
+      <div className="flex items-center justify-between gap-4 md:items-start">
+        <div className="flex min-w-0 flex-1 items-center gap-3 md:flex-initial md:items-start md:gap-6">
+          <div className="min-w-0 flex-1 md:flex-initial">
+            <h1 className="text-2xl leading-tight font-extrabold tracking-tight wrap-anywhere md:text-4xl">
+              {client ? t('plans.forClient', { name: clientName }) : name}
+            </h1>
+            <Step plan={view} onShow={onShow} />
+            {status && <p className="md:text-lg">{status}</p>}
           </div>
-          <p className="max-w-3xl pt-1 text-lg md:text-xl">{t(`plans.about.${state}`)}</p>
+          <div className="flex flex-none gap-2">
+            <Action isMain={hasTrainings(plan)} icon={MAIN_ICONS[state]} label={t(`plans.main.${state}`)} onClick={() => setOpen('main')} />
+            <Action icon={Pencil} label={t('client.editPlan')} onClick={() => setOpen('edit')} />
+          </div>
         </div>
-        <Back onBack={goBack} />
+        <Back className="flex-none" onBack={goBack} />
       </div>
-      <TrainingList
-        plan={planPrepared(plan)}
-        onShow={onShow}
-        bar={(addTraining) => (
-          <ActionBar label={t('plans.actions')}>
-            {client ? <Confirm plan={plan} clientId={client.id} onLeave={onLeave} onGone={onGone} /> : <Assign plan={plan} />}
-            {addTraining}
-            <Remove
-              inBar
-              label={t(`plans.remove.${state}`)}
-              warning={t(`plans.removeWarning.${state}`)}
-              onRemove={async () => {
-                onLeave(true)
-                try {
-                  await remove({ id })
-                } catch (error) {
-                  onLeave(false)
-                  throw error
-                }
-                onGone(client ? clientPath(client.id, 'plan') : PLANS)
-              }}
-            />
-          </ActionBar>
-        )}
-      />
-      {isNaming && (
-        <NameSheet
-          title={t('plans.rename')}
-          label={t('plans.name')}
-          initial={plan.name ?? ''}
-          onSave={(name) => rename({ id, name })}
-          onClose={() => setIsNaming(false)}
+      <TrainingList plan={view} deck={isPhone ? { summary: null } : undefined} />
+      {open === 'edit' && (
+        <CycleSheet
+          plan={view}
+          naming={client ? undefined : { name: plan.name ?? '', onRename: (name) => rename({ id, name }) }}
+          remove={{
+            label: t(`plans.remove.${state}`),
+            warning: t(`plans.removeWarning.${state}`),
+            onRemove: async () => {
+              onLeave(true)
+              try {
+                await remove({ id })
+              } catch (error) {
+                onLeave(false)
+                throw error
+              }
+              onGone(client ? clientPath(client.id, 'plan') : PLANS)
+            },
+          }}
+          onClose={() => setOpen(null)}
         />
       )}
+      {open === 'main' &&
+        (client ? (
+          <ConfirmSheet plan={plan} client={client} onLeave={onLeave} onGone={onGone} onClose={() => setOpen(null)} />
+        ) : (
+          <ClientPicker title={t('plans.assign')} from={{ kind: 'plan', id }} onClose={() => setOpen(null)} />
+        ))}
     </Page>
   )
 }
 
 /** Gives the plan to its client. While they still follow another one, the coach chooses when. */
-function Confirm({
+function ConfirmSheet({
   plan,
-  clientId,
+  client,
   onLeave,
   onGone,
+  onClose,
 }: {
   plan: Prepared
-  clientId: string
+  client: NonNullable<Prepared['client']>
   onLeave: (isLeaving: boolean) => void
   onGone: (path: string) => void
+  onClose: () => void
 }) {
   const { t } = useTranslation()
-  const { id, state, isClientBusy, cycle, trainings } = plan
+  const { id, state, isClientBusy, cycle, steps, trainings } = plan
   const confirm = useMutation(api.programs.confirm)
   const { save, state: saving } = useSaving(async (start: 'now' | 'after') => {
     onLeave(true)
@@ -158,54 +157,33 @@ function Confirm({
       onLeave(false)
       throw error
     }
-    onGone(clientPath(clientId, 'plan'))
+    onGone(clientPath(client.id, 'plan'))
   })
   // Only one week of a periodized plan is here, and it may be an empty one.
-  const isEmpty =
-    cycle.kind === 'periodized' ? !hasTrainings(plan) : !trainings.some(hasWork)
+  const isPeriodized = cycle.kind === 'periodized'
+  const isEmpty = isPeriodized ? !hasTrainings(plan) : !trainings.some(hasWork)
+  const emptyWeeks = isPeriodized ? steps.flatMap((step, index) => (step.trainings > 0 ? [] : index + 1)) : []
   const isDisabled = isEmpty || saving === 'saving'
+  const canWait = isClientBusy && state === 'draft'
 
-  // In the bar: the hint and a failure take its whole width, the buttons share a row on a phone.
-  const button = `${isClientBusy && state === 'draft' ? 'flex-[1_1_40%]' : 'flex-[1_1_100%]'} md:flex-none ${BAR_BUTTON}`
   return (
-    <>
-      {saving === 'failed' && (
-        <div className="basis-full">
-          <Alert>{t('client.failed')}</Alert>
-        </div>
-      )}
-      {isEmpty && <p className="basis-full md:text-lg">{t('plans.emptyPlan')}</p>}
-      {isClientBusy ? (
-        <>
-          {state === 'draft' && (
-            <Button look="action" className={button} disabled={isDisabled} onClick={() => void save('after')}>
-              {t('plans.startAfter')}
-            </Button>
-          )}
-          <Button look={state === 'draft' ? 'dark' : 'action'} className={button} disabled={isDisabled} onClick={() => void save('now')}>
-            {t('plans.startNow')}
+    <Sheet title={t(`plans.main.${state}`)} onClose={onClose}>
+      <p className="max-w-3xl text-lg md:text-xl">
+        {isEmpty ? t('plans.emptyPlan') : t(canWait ? 'plans.whenToStart' : 'plans.startsAtOnce', { name: client.name ?? t('home.noName') })}
+      </p>
+      {!isEmpty && emptyWeeks.length > 0 && <p className="text-lg">{t('cycle.emptyWeeks', { weeks: emptyWeeks.join(', ') })}</p>}
+      {saving === 'failed' && <Alert>{t('client.failed')}</Alert>}
+      <div className="flex flex-col gap-3 md:flex-row">
+        {canWait && (
+          <Button look="action" disabled={isDisabled} onClick={() => void save('after')}>
+            {t('plans.startAfter')}
           </Button>
-        </>
-      ) : (
-        <Button look="action" className={button} disabled={isDisabled} onClick={() => void save('now')}>
-          {t('plans.confirm')}
+        )}
+        <Button look={canWait ? 'quiet' : 'action'} disabled={isDisabled} onClick={() => void save('now')}>
+          {t(isClientBusy ? 'plans.startNow' : 'plans.confirm')}
         </Button>
-      )}
-    </>
-  )
-}
-
-/** Makes a copy of the template for one of the coach's clients, to adjust and confirm. */
-function Assign({ plan }: { plan: Prepared }) {
-  const { t } = useTranslation()
-  const [isChoosing, setIsChoosing] = useState(false)
-  return (
-    <>
-      <Button look="action" className={`flex-[1_1_100%] md:flex-none ${BAR_BUTTON}`} onClick={() => setIsChoosing(true)}>
-        {t('plans.assign')}
-      </Button>
-      {isChoosing && <ClientPicker title={t('plans.assign')} from={{ kind: 'plan', id: plan.id }} onClose={() => setIsChoosing(false)} />}
-    </>
+      </div>
+    </Sheet>
   )
 }
 

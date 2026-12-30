@@ -42,7 +42,7 @@ const page = (changes: Partial<ClientPage> = {}) =>
     ...changes,
   }) as ClientPage
 
-const show = (client: ClientPage) => render(<Plan client={client} onShow={() => {}} />)
+const show = (client: ClientPage) => render(<Plan client={client} />)
 const plates = () => within(screen.getByRole('group', { name: t('client.trainings') }))
 const button = (name: string) => screen.getByRole('button', { name })
 /** The buttons on the card in view: the others are out of reach. */

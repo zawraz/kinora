@@ -1,6 +1,6 @@
 import { useMutation } from 'convex/react'
 import type { TFunction } from 'i18next'
-import { useState } from 'react'
+import { useState, type ComponentProps } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import { MAX_GOAL, MAX_STEPS, type Cycle, type Mesocycle } from '../../../convex/model/cycles'
@@ -8,20 +8,35 @@ import { MAX_NAME } from '../../../convex/model/trainings'
 import { Button } from '../../components/Button'
 import { Choice } from '../../components/Choice'
 import { Field } from '../../components/Field'
+import { Remove } from '../../components/Remove'
 import { SaveButtons } from '../../components/SaveButtons'
 import { Sheet } from '../../components/Sheet'
-import { hasTrainings, type PlanView } from '../../lib/plan'
+import { hasTrainings, isPrepared, type PlanView } from '../../lib/plan'
 import { useSaving } from '../../lib/useSaving'
 import { useWhileHere } from '../../lib/useWhileHere'
 
-/** How the plan is spread over time. The kind can change only until the client has begun. */
-export function CycleSheet({ plan, onClose }: { plan: PlanView; onClose: () => void }) {
+/**
+ * How the plan is spread over time. The kind can change only until the client has begun. A plan that is
+ * being prepared is also deleted here, and named if it is a template.
+ */
+export function CycleSheet({
+  plan,
+  naming,
+  remove,
+  onClose,
+}: {
+  plan: PlanView
+  naming?: { name: string; onRename: (name: string) => Promise<unknown> }
+  remove?: ComponentProps<typeof Remove>
+  onClose: () => void
+}) {
   const { t } = useTranslation()
   const { cycle, steps, current, shown, trainings } = plan
   // What the client has begun can't be taken away.
   const isCurrentBegun = shown === current && trainings.some(({ decision }) => decision)
   const begun = steps.filter(({ key, finishedOn }) => finishedOn || (key === current && isCurrentBegun)).map(({ key }) => key)
 
+  const [name, setName] = useState(naming?.name ?? '')
   const [kind, setKind] = useState(cycle.kind)
   const [repeats, setRepeats] = useState(String(cycle.kind === 'simple' ? cycle.repeats : steps.length))
   const [blocks, setBlocks] = useState(() =>
@@ -32,12 +47,13 @@ export function CycleSheet({ plan, onClose }: { plan: PlanView; onClose: () => v
   const { save, state } = useSaving(async () => {
     const next: Cycle =
       kind === 'simple' ? { kind, repeats: Number(repeats) } : { kind, mesocycles: toMesocycles(blocks) }
+    if (naming && name !== naming.name) await naming.onRename(name)
     await setCycle({ plan: plan.of, cycle: next })
     close()
   })
 
   return (
-    <Sheet title={t('cycle.title')} keepOpen onClose={onClose}>
+    <Sheet title={t(isPrepared(plan) ? 'client.editPlan' : 'cycle.title')} keepOpen onClose={onClose}>
       <form
         className="flex flex-col gap-6"
         onSubmit={(event) => {
@@ -47,6 +63,16 @@ export function CycleSheet({ plan, onClose }: { plan: PlanView; onClose: () => v
       >
         {/* What would be changed while it is being saved would be lost once it is. */}
         <div inert={state === 'saving'} className="flex min-w-0 flex-col gap-6">
+          {naming && (
+            <Field
+              label={t('plans.name')}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              required
+              pattern=".*\S.*"
+              maxLength={MAX_NAME}
+            />
+          )}
           {begun.length === 0 ? (
             <Choice
               label={t('cycle.kind')}
@@ -87,6 +113,7 @@ export function CycleSheet({ plan, onClose }: { plan: PlanView; onClose: () => v
         </div>
         <SaveButtons state={state} onCancel={onClose} />
       </form>
+      {remove && <Remove {...remove} />}
     </Sheet>
   )
 }

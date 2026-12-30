@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { mesocycleOf } from '../../../convex/model/cycles'
 import { Back } from '../../components/Back'
 import { clientPath, goTo } from '../../lib/path'
-import { hasTrainings, planOfClient, type PlanView } from '../../lib/plan'
+import { hasTrainings, isPrepared, lengthOf, planOfClient, type PlanView } from '../../lib/plan'
 import type { ClientPage } from '../../lib/progress'
 import { CycleSheet } from './CycleSheet'
 
@@ -53,27 +53,30 @@ export function PlanHeader({
   )
 }
 
-/** Only an icon on a phone, with its name beside it from a tablet up. */
-function Action({
+/** Only an icon on a phone and a tablet, with its name beside it on a computer. */
+export function Action({
   icon: Icon,
   label,
   isUrgent = false,
+  isMain = false,
   onClick,
 }: {
   icon: LucideIcon
   label: string
   /** Yellow, for what waits for the coach. */
   isUrgent?: boolean
+  /** Black, for what the screen is there for. */
+  isMain?: boolean
   onClick: () => void
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`flex h-11 min-w-11 cursor-pointer items-center justify-center gap-2 border-2 border-ink font-bold md:px-4 ${isUrgent ? 'bg-signal' : 'bg-white'} ${FOCUS}`}
+      className={`flex h-11 min-w-11 cursor-pointer items-center justify-center gap-2 border-2 border-ink font-bold lg:px-4 ${isUrgent ? 'bg-signal' : isMain ? 'bg-action text-white' : 'bg-white'} ${FOCUS}`}
     >
       <Icon aria-hidden className="size-5" />
-      <span className="max-md:sr-only">{label}</span>
+      <span className="max-lg:sr-only">{label}</span>
     </button>
   )
 }
@@ -83,6 +86,7 @@ export function Step({ plan, onShow }: { plan: PlanView; onShow: (step: string) 
   const { t } = useTranslation()
   const { cycle, steps, current, shown } = plan
   const all = steps.length
+  if (cycle.kind === 'simple' && isPrepared(plan)) return <p className="font-semibold md:text-xl">{lengthOf(cycle, t)}</p>
   const placeOf = (step: string | null) => steps.findIndex(({ key }) => key === step)
   if (cycle.kind === 'simple')
     return <p className="font-semibold md:text-xl">{current === null ? t('cycle.over') : t('cycle.round', { number: placeOf(current) + 1, all })}</p>

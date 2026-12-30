@@ -11,11 +11,9 @@ import { WeekCard, WeekMap } from './WeekMap'
  */
 export function Plan({
   client,
-  onShow,
   ...first
 }: {
   client: ClientPage
-  onShow: (step: string) => void
 } & Pick<ComponentProps<typeof TrainingList>, 'first' | 'onFirstClosed'>) {
   const isPhone = useIsPhone()
   const isCoach = client.viewer === 'coach'
@@ -23,8 +21,6 @@ export function Plan({
     <TrainingList
       key="trainings"
       plan={planOfClient(client)}
-      onShow={onShow}
-      isTabbed
       {...first}
       // The week is the deck's last card.
       deck={isPhone ? { week: (action) => <WeekCard client={client} action={action} />, summary: client.summary } : undefined}

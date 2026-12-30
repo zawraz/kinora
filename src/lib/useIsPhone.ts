@@ -10,7 +10,7 @@ const watch = (query: string) => {
   return () => useSyncExternalStore(subscribe, () => window.matchMedia?.(query).matches ?? false)
 }
 
-/** Below Tailwind's `lg`: where the trainings are a deck to swipe through instead of a grid. */
+/** Below Tailwind's `lg`: where the trainings are a deck to swipe through. */
 export const useIsPhone = watch('(max-width: 63.999rem)')
 
 /** Below Tailwind's `md`: where cards are under each other. */

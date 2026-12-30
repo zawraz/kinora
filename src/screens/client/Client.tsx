@@ -84,7 +84,6 @@ function CurrentPlan({
       )}
       <Plan
         client={client}
-        onShow={onShow}
         first={recordingsOf === undefined ? undefined : { at: 'recordings', exerciseId: recordingsOf }}
         onFirstClosed={() => goTo(clientPath(client.id, 'plan'), { replace: true })}
       />
