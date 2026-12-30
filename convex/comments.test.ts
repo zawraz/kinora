@@ -64,9 +64,9 @@ describe('comments', () => {
     const count = (who: Pick<typeof t, 'query'> = coach.as) => who.query(api.comments.freshCount, { clientId })
     expect(await count()).toBe(0)
     await client.as.mutation(api.comments.create, { trainingId, text: 'A' })
-    // A general one is among the remarks instead.
+    // A general one counts as much.
     await client.as.mutation(api.comments.create, { text: 'B' })
-    expect(await count()).toBe(1)
+    expect(await count()).toBe(2)
     await t.run(async (ctx) => {
       for (let index = 0; index <= MAX_COMMENTS_SHOWN; index++) {
         await ctx.db.insert('comments', { trainingId, authorId: clientId, newFrom: clientId, text: String(index) })

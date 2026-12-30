@@ -10,6 +10,7 @@ import { formatPastDay, today } from '../../lib/dates'
 import { setPhone } from '../../test/phone'
 import { t } from '../../test/t'
 import { ClientMeasurements, Measurements } from './Measurements'
+import { HEADER } from '../../test/header'
 
 type Entry = { id: string; date: string; kg: number; at: number; addedBy: { isMe: boolean; name: string | null; isAuthorGone?: boolean } | null }
 const backend = vi.hoisted(() => ({
@@ -30,6 +31,7 @@ vi.mock('convex/react', async (original) => ({
   useQuery: (query: FunctionReference<'query'>, args: { id: string; date: string; from: string | null } | 'skip') => {
     if (args === 'skip') return undefined
     const name = getFunctionName(query)
+    if (name in HEADER) return HEADER[name]
     if (name === 'weights:about') return backend.about
     if (name === 'sizes:last') return null
     if (name === 'sizes:graph') return NO_SIZES

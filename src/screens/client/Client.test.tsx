@@ -4,7 +4,7 @@ import { ConvexError } from 'convex/values'
 import { getFunctionName, type FunctionReference } from 'convex/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { BODY_PARTS } from '../../../convex/model/bodyParts'
-import { formatPastDay, today, weekStart } from '../../lib/dates'
+import { today } from '../../lib/dates'
 import { t } from '../../test/t'
 import { Client } from './Client'
 
@@ -17,42 +17,23 @@ const backend = vi.hoisted(() => ({
   favorites: [] as string[],
   comments: undefined as unknown,
   recordings: undefined as unknown,
-  newest: null as unknown,
-  lastTest: null as string | null,
-  asked: {} as Record<string, unknown>,
-  remarks: undefined as unknown,
-  fresh: [] as unknown[],
-  earlier: [] as unknown[],
-  earlierCount: 0,
-  loadMore: vi.fn(),
+  reviews: [] as unknown[],
   mutate: vi.fn(),
 }))
 vi.mock('convex/react', () => ({
   useQuery: (query: FunctionReference<'query'>, args: unknown) => {
     if (args === 'skip') return undefined
     const name = getFunctionName(query)
-    backend.asked[name] = args
     if (name === 'library:list') return backend.library
     if (name === 'library:guide') return backend.guide
     if (name === 'ownExercises:list') return backend.own
     if (name === 'ownExercises:get') return backend.ownInFull
     if (name === 'favorites:list') return backend.favorites
-    if (name === 'comments:fresh') return backend.fresh
-    if (name === 'comments:earlierCount') return backend.earlierCount
-    if (name === 'comments:currentCount') return backend.remarks
+    if (name === 'reviews:queue') return backend.reviews
     if (name === 'recordings:ofExercise') return backend.recordings
-    if (name === 'goals:ofClient') return { id: 'u2', name: 'Marek', current: [], hasReached: false }
-    if (name === 'visits:last') return null
-    if (name === 'tests:lastDay') return backend.lastTest
-    if (name === 'reports:newest') return backend.newest
     if (name === 'coachings:clients') return [{ id: 'u2', name: 'Marek' }, { id: 'u3', name: 'Ewa' }]
     return name === 'comments:list' ? backend.comments : backend.page
   },
-  usePaginatedQuery: () => ({
-    results: backend.earlier,
-    status: backend.earlier.length < backend.earlierCount ? 'CanLoadMore' : 'Exhausted',
-    loadMore: backend.loadMore,
-  }),
   useMutation: (mutation: FunctionReference<'mutation'>) => (args: unknown) =>
     backend.mutate(getFunctionName(mutation), args),
 }))
@@ -69,7 +50,7 @@ const RDL = {
 }
 const SPLIT_SQUAT = { ...EXERCISE, id: 'e2', name: 'Split squat', bodyParts: ['quads'], results: [] }
 
-const showPage = (trainings: unknown[] = [{ id: 't1', name: 'Trening A', color: 'a', exercises: [RDL, SPLIT_SQUAT] }], part: 'about' | 'plan' | 'comments' = 'plan') => {
+const showPage = (trainings: unknown[] = [{ id: 't1', name: 'Trening A', color: 'a', exercises: [RDL, SPLIT_SQUAT] }]) => {
   backend.page = {
     id: 'u2',
     name: 'Marek',
@@ -89,11 +70,11 @@ const showPage = (trainings: unknown[] = [{ id: 't1', name: 'Trening A', color: 
     trainings,
     week: { sets: 2, bodyParts: BODY_PARTS.map((part) => ({ part, sets: part === 'hamstrings' ? 2 : 0 })) },
   }
-  return render(<Client id="u2" part={part} />)
+  return render(<Client id="u2" />)
 }
 
 /** The same for a coach who has changed the plan and not saved it. */
-const showUnsaved = (more: object = {}, part: 'about' | 'plan' | 'comments' = 'plan') => {
+const showUnsaved = (more: object = {}) => {
   showPage()
   cleanup()
   Object.assign(backend.page as object, {
@@ -112,7 +93,7 @@ const showUnsaved = (more: object = {}, part: 'about' | 'plan' | 'comments' = 'p
     ],
     ...more,
   })
-  return render(<Client id="u2" part={part} />)
+  return render(<Client id="u2" />)
 }
 
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
@@ -153,12 +134,7 @@ beforeEach(() => {
   backend.library = [BENCH_PRESS, { ...BENCH_PRESS, id: 'l2', name: 'Plank', primary: ['abs'], equipment: 'body only' }]
   backend.comments = []
   backend.recordings = { clientName: 'Marek', recordings: [], places: null, isGone: false, isInPlan: true, elsewhere: [] }
-  backend.newest = null
-  backend.remarks = { new: 0, current: 0 }
-  backend.fresh = []
-  backend.earlier = []
-  backend.earlierCount = 0
-  backend.loadMore.mockReset()
+  backend.reviews = []
   backend.guide = { instructions: ['Lie down.', 'Push.'], images: ['https://example.test/0.jpg', 'https://example.test/1.jpg'] }
   backend.mutate.mockReset().mockResolvedValue(null)
   vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -175,63 +151,19 @@ describe('a client’s page', () => {
     expect(screen.getByText(t('bodyParts.traps')).closest('div')).toHaveTextContent(t('client.notInPlan'))
   })
 
-  it('has one part at a time', () => {
-    backend.fresh = [{ id: 'c1', text: 'Boli kolano', authorName: 'Marek', at: 0, training: 'Trening A', exercise: 'RDL', canReply: true }]
-    const headings = () => screen.getAllByRole('heading', { level: 2 }).map(({ textContent }) => textContent)
-    showPage(undefined, 'about')
-    expect(headings()).toEqual([t('client.parts.about'), t('goals.now'), t('visits.last')])
-    expect(button(t('report.title'))).toHaveClass('bg-card-a')
+  it('leads to a review from beside the name only while one waits for this client', async () => {
+    showPage()
+    expect(screen.queryByRole('button', { name: t('home.actions.review') })).not.toBeInTheDocument()
     cleanup()
-    showPage(undefined, 'plan')
-    expect(headings()).toEqual([t('client.thisWeek'), t('client.trainings')])
-    expect(screen.queryByText('Boli kolano')).not.toBeInTheDocument()
+    backend.reviews = [{ clientId: 'u3', name: 'Ewa' }]
+    showPage()
+    expect(screen.queryByRole('button', { name: t('home.actions.review') })).not.toBeInTheDocument()
     cleanup()
-    showPage(undefined, 'comments')
-    expect(headings()).toEqual([t('comments.new')])
-  })
-
-  it('leads to the tests, with the day of the latest result', async () => {
-    showPage([], 'about')
-    expect(screen.getByRole('button', { name: 'Testy' })).toBeInTheDocument()
-    cleanup()
-    backend.lastTest = today()
-    showPage([], 'about')
-    await userEvent.click(screen.getByRole('button', { name: new RegExp(`^Testy ?${formatPastDay(today(), today(), 'pl')}$`) }))
-    expect(window.location.pathname).toBe('/clients/u2/tests')
-    backend.lastTest = null
-  })
-
-  it('marks the weekly report when answers got worse, and opens it', async () => {
-    backend.newest = { weekStart: '2027-01-04', worse: ['wellbeing', 'water'] }
-    showPage(undefined, 'about')
-    const report = button(new RegExp(`^${t('report.title')}.*${t('report.worseCount', { number: 2 })}`))
-    expect(report).toHaveClass('bg-signal')
-    // An old report counts no more here than on the client's card, which goes by the same week.
-    expect(backend.asked['reports:newest']).toEqual({ clientId: 'u2', weekStart: weekStart(today()) })
-    await userEvent.click(report)
-    expect(window.location.pathname).toBe('/clients/u2/report')
-  })
-
-  it('marks the remarks while some are new, else counts the current ones, and opens them', async () => {
-    backend.remarks = { new: 2, current: 5 }
-    showPage(undefined, 'about')
-    const remarks = button(new RegExp(`^${t('remarks.title')}.*${t('remarks.newCount', { number: 2 })}`))
-    expect(remarks).toHaveClass('bg-signal')
-    await userEvent.click(remarks)
-    expect(window.location.pathname).toBe('/clients/u2/remarks')
-    cleanup()
-    backend.remarks = { new: 0, current: 5 }
-    showPage(undefined, 'about')
-    expect(button(new RegExp(t('remarks.currentCount', { number: 5 })))).toHaveClass('bg-card-a')
-    cleanup()
-    // They are counted only so far.
-    backend.remarks = { new: 201, current: 201 }
-    showPage(undefined, 'about')
-    expect(button(new RegExp(t('remarks.newCount', { number: '200\\+' })))).toHaveTextContent(/200\+$/)
-    cleanup()
-    backend.remarks = { new: 0, current: 0 }
-    showPage(undefined, 'about')
-    expect(button(t('remarks.title'))).toHaveClass('bg-card-a')
+    backend.reviews = [{ clientId: 'u2', name: 'Marek' }]
+    // Also when the plan has nothing left to change or copy.
+    showPage([])
+    await userEvent.click(button(t('home.actions.review')))
+    expect(window.location.pathname).toBe('/clients/u2/review')
   })
 
   it('has the changing and the copying of the plan beside the name, on a phone too', () => {
@@ -249,7 +181,7 @@ describe('a client’s page', () => {
 
   it('says when the person is not a client of this coach', () => {
     backend.page = null
-    render(<Client id="nope" part="about" />)
+    render(<Client id="nope" />)
     expect(screen.getByText(t('client.notFound'))).toBeInTheDocument()
   })
 
@@ -304,7 +236,7 @@ describe('changing it', () => {
       shown: '3',
     }
     cleanup()
-    render(<Client id="u2" part="plan" />)
+    render(<Client id="u2" />)
     expect(screen.getByText('Tydzień 3 z 4, B')).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: t('cycle.shownWeek') })).toHaveDisplayValue(`${t('cycle.weekNumber', { number: 3 })}, ${t('cycle.now')}, B`)
     await userEvent.click(button(t('client.editPlan')))
@@ -605,7 +537,7 @@ describe('effort', () => {
   const show = (exercise: object, scale: 'rir' | 'rpe' = 'rir') => {
     const shown = showPage([{ id: 't1', name: 'Trening A', color: 'a', exercises: [exercise] }])
     Object.assign(backend.page as object, { effortScale: scale })
-    shown.rerender(<Client id="u2" part="plan" />)
+    shown.rerender(<Client id="u2" />)
     return shown
   }
   const openForm = async () => {
@@ -677,7 +609,7 @@ describe('effort', () => {
     await userEvent.clear(sheet().getByLabelText(RIR))
     await userEvent.type(sheet().getByLabelText(RIR), '0–1')
     Object.assign(backend.page as object, { effortScale: 'rpe' })
-    rerender(<Client id="u2" part="plan" />)
+    rerender(<Client id="u2" />)
     expect(sheet().getByLabelText(RPE)).toHaveValue('9–10')
     await userEvent.click(button(t('client.save')))
     expect(saved().rir).toEqual({ min: 0, max: 1 })
@@ -897,128 +829,8 @@ describe('the coach’s own exercises', () => {
 })
 
 describe('comments', () => {
-  it('lists the new ones first, to answer or mark as read', async () => {
-    const COMMENT = { text: 'Boli kolano', authorName: 'Marek', at: 0, training: 'Trening A', exercise: 'RDL', canReply: true }
-    backend.fresh = [
-      { ...COMMENT, id: 'c1' },
-      { ...COMMENT, id: 'c2', text: 'Super', exercise: null, canReply: false },
-    ]
-    showPage(undefined, 'comments')
-    expect(screen.getByText('Trening A, RDL')).toBeInTheDocument()
-    await userEvent.click(button(t('comments.reply')))
-    await userEvent.type(screen.getByLabelText(t('comments.yourReply')), 'Zmniejsz ciężar')
-    await userEvent.click(button(t('client.save')))
-    expect(backend.mutate).toHaveBeenLastCalledWith('comments:reply', { to: 'c1', text: 'Zmniejsz ciężar' })
-    await userEvent.click(screen.getAllByRole('button', { name: t('comments.markRead') })[1]!)
-    expect(backend.mutate).toHaveBeenLastCalledWith('comments:markRead', { id: 'c2' })
-  })
-
-  describe('that are new', () => {
-    const fresh = (id: string, at: number) => ({
-      id, text: `Komentarz ${id}`, authorName: 'Marek', at, training: 'Trening A', exercise: null, canReply: true,
-    })
-    const texts = () => screen.getAllByText(/^Komentarz \d$/).map(({ textContent }) => textContent)
-    const item = (text: string) => within(screen.getByText(text).closest('li')!)
-    const reply = () => screen.getByLabelText(t('comments.yourReply'))
-    /** The page once a comment is no longer new, whoever did that. */
-    const without = (id: string, { rerender }: ReturnType<typeof showPage>) => {
-      backend.fresh = backend.fresh.filter((each) => (each as { id: string }).id !== id)
-      rerender(<Client id="u2" part="comments" />)
-    }
-    beforeEach(() => {
-      backend.fresh = [fresh('1', 1), fresh('2', 2), fresh('3', 3)]
-    })
-
-    it('keep a half-typed reply in its place when the client settles the comment, until it is sent', async () => {
-      const page = showPage(undefined, 'comments')
-      await userEvent.click(item('Komentarz 2').getByRole('button', { name: t('comments.reply') }))
-      await userEvent.type(reply(), 'Mniej')
-      // Nor can it be marked as read from under one's own reply.
-      expect(item('Komentarz 2').queryByRole('button', { name: t('comments.markRead') })).not.toBeInTheDocument()
-      expect(item('Komentarz 1').getByRole('button', { name: t('comments.markRead') })).toBeInTheDocument()
-      without('2', page)
-      expect(texts()).toEqual(['Komentarz 1', 'Komentarz 2', 'Komentarz 3'])
-      expect(reply()).toHaveValue('Mniej')
-      await userEvent.type(reply(), ' kg')
-      await userEvent.click(button(t('client.save')))
-      expect(backend.mutate).toHaveBeenLastCalledWith('comments:reply', { to: '2', text: 'Mniej kg' })
-      expect(texts()).toEqual(['Komentarz 1', 'Komentarz 3'])
-      expect(screen.getByText('Komentarz 3').closest('li')).toHaveFocus()
-    })
-
-    it('keep the reply to the only one too, until it is cancelled', async () => {
-      backend.fresh = [fresh('1', 1)]
-      const page = showPage(undefined, 'comments')
-      await userEvent.click(button(t('comments.reply')))
-      await userEvent.type(reply(), 'Mniej')
-      without('1', page)
-      expect(reply()).toHaveValue('Mniej')
-      await userEvent.click(button(t('client.cancel')))
-      expect(screen.queryByText('Komentarz 1')).not.toBeInTheDocument()
-    })
-
-    it('hand the focus on once one marked as read is gone', async () => {
-      const page = showPage(undefined, 'comments')
-      const read = async (id: string) => {
-        await userEvent.click(item(`Komentarz ${id}`).getByRole('button', { name: t('comments.markRead') }))
-        await act(async () => {})
-        without(id, page)
-      }
-      await read('1')
-      expect(screen.getByText('Komentarz 2').closest('li')).toHaveFocus()
-      await read('3')
-      expect(screen.getByText('Komentarz 2').closest('li')).toHaveFocus()
-      await read('2')
-      expect(screen.getByText(t('comments.noneNew'))).toHaveFocus()
-    })
-  })
-
   const MESSAGE = { text: 'Boli kolano', authorName: 'Marek', isMine: false, at: Date.UTC(2026, 11, 21, 12) }
   const REPLY = { id: 'c2', text: 'Mniej kg', authorName: 'Ola', isMine: true, at: Date.UTC(2026, 11, 21, 13) }
-
-  it('lists the earlier ones after them, with the coach’s replies to change', async () => {
-    const EARLIER = { ...MESSAGE, training: 'Trening A', exercise: 'RDL', canChange: true }
-    backend.earlier = [
-      { ...EARLIER, id: 'c1', replies: [REPLY] },
-      { ...EARLIER, id: 'c3', text: 'Super', exercise: null, canChange: false, replies: [{ ...REPLY, id: 'c4', text: 'Dzięki' }] },
-    ]
-    backend.earlierCount = 8
-    showPage(undefined, 'comments')
-    expect(screen.queryByRole('heading', { name: t('comments.new') })).not.toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 2, name: t('comments.earlier') })).toBeInTheDocument()
-    expect(screen.getByText('Trening A, RDL')).toBeInTheDocument()
-    expect(screen.getByText('Dzięki')).toBeInTheDocument()
-    // What has left the plan stays as it was.
-    await userEvent.click(button(t('comments.change')))
-    await userEvent.type(screen.getByLabelText(t('comments.yourReply')), '!')
-    await userEvent.click(button(t('client.save')))
-    expect(backend.mutate).toHaveBeenLastCalledWith('comments:update', { id: 'c2', text: 'Mniej kg!' })
-    await userEvent.click(button('Pokaż więcej (6)'))
-    expect(backend.loadMore).toHaveBeenCalledOnce()
-  })
-
-  it('still offers the older ones when all of those shown are gone', async () => {
-    backend.earlierCount = 3
-    showPage(undefined, 'comments')
-    expect(screen.getByRole('heading', { level: 2, name: t('comments.earlier') })).toBeInTheDocument()
-    await userEvent.click(button('Pokaż więcej (3)'))
-    expect(backend.loadMore).toHaveBeenCalledOnce()
-  })
-
-  it('has a plus on the number of the older ones past the limit of the counting', () => {
-    for (const [count, name] of [[200, 'Pokaż więcej (200)'], [201, 'Pokaż więcej (200+)']] as const) {
-      backend.earlierCount = count
-      showPage(undefined, 'comments')
-      expect(button(name)).toBeInTheDocument()
-      cleanup()
-    }
-  })
-
-  it('says when there are none at all', () => {
-    showPage(undefined, 'comments')
-    expect(screen.getByRole('heading', { level: 2, name: t('comments.title') })).toBeInTheDocument()
-    expect(screen.getByText(t('comments.none'))).toBeInTheDocument()
-  })
 
   it('shows nothing about comments to a coach when there are none', async () => {
     showPage()
@@ -1072,25 +884,7 @@ describe('an answer that comes late', () => {
     backend.mutate.mockReturnValueOnce(new Promise<null>((resolve) => (answer = () => resolve(null))))
     return () => act(async () => answer())
   }
-  const fresh = (id: string) => ({ id, text: `Komentarz ${id}`, authorName: 'Marek', at: 0, training: 'Trening A', exercise: null, canReply: true })
-  const replyTo = (id: string) => userEvent.click(within(screen.getByText(`Komentarz ${id}`).closest('li')!).getByRole('button', { name: t('comments.reply') }))
   const text = () => screen.getByLabelText<HTMLTextAreaElement>(t('comments.yourReply'))
-
-  it('to a reply leaves the one written since alone', async () => {
-    backend.fresh = [fresh('1'), fresh('2')]
-    showPage(undefined, 'comments')
-    await replyTo('1')
-    await userEvent.type(text(), 'A')
-    const answer = hold()
-    await userEvent.click(button(t('client.save')))
-    // What would be typed now would be lost.
-    expect(text()).toHaveAttribute('readonly')
-    await userEvent.click(button(t('client.cancel')))
-    await replyTo('2')
-    await userEvent.type(text(), 'B')
-    await answer()
-    expect(text()).toHaveValue('B')
-  })
 
   it('to deleting a message leaves the one written since alone', async () => {
     backend.comments = [
@@ -1142,7 +936,7 @@ describe('an answer that comes late', () => {
     const answer = hold()
     await userEvent.click(button(t('comments.remove')))
     backend.comments = [{ ...thread, replies: [] }]
-    rerender(<Client id="u2" part="plan" />)
+    rerender(<Client id="u2" />)
     // A press beside the sheet closes it only when there is nothing to lose.
     fireEvent.click(screen.getByRole('dialog'))
     expect(screen.getByRole('dialog')).toBeInTheDocument()
@@ -1160,7 +954,7 @@ describe('an answer that comes late', () => {
     await userEvent.click(button(t('client.removeExercise')))
     const page = backend.page as { trainings: { exercises: { id: string }[] }[] }
     backend.page = { ...page, trainings: page.trainings.map((each) => ({ ...each, exercises: each.exercises.filter(({ id }) => id !== 'e1') })) }
-    rerender(<Client id="u2" part="plan" />)
+    rerender(<Client id="u2" />)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     await answer()
     // Its address goes with it.
@@ -1198,7 +992,7 @@ it('keeps an open sheet with what is typed in it when a tablet is turned', async
     showPage()
     backend.page = { ...(backend.page as object), viewer }
     cleanup()
-    render(<Client id="u2" part="plan" />)
+    render(<Client id="u2" />)
     await userEvent.click(button(/^RDL/))
     await userEvent.click(button(t('client.addResult')))
     const reps = () => within(sheet().getByRole('group', { name: 'Seria 1' })).getByLabelText('Powtórzenia')
@@ -1221,7 +1015,7 @@ it('offers a new plan only when the client has nothing left to do', () => {
   expect(screen.queryByRole('button', { name: t('plans.replace') })).not.toBeInTheDocument()
   cleanup()
   backend.page = { ...(backend.page as object), current: null }
-  render(<Client id="u2" part="plan" />)
+  render(<Client id="u2" />)
   expect(screen.getByRole('button', { name: t('plans.extend') })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: t('plans.replace') })).toBeInTheDocument()
 })
@@ -1245,7 +1039,7 @@ describe('changes that aren’t saved yet', () => {
   const bar = () => within(screen.getByRole('region', { name: t('unsaved.title') }))
 
   it('open a reminder each time the coach comes to the plan, which can save them all', async () => {
-    const { rerender } = showUnsaved()
+    const { unmount } = showUnsaved()
     expect(sheet().getByRole('heading', { name: t('unsaved.notYet') })).toBeInTheDocument()
     expect(sheet().getByText(/Marek trenuje według starego/)).toHaveTextContent('dzisiaj o')
     expect(sheet().getAllByRole('listitem').map(({ textContent }) => textContent)).toEqual([
@@ -1254,9 +1048,9 @@ describe('changes that aren’t saved yet', () => {
     await userEvent.click(sheet().getByRole('button', { name: t('unsaved.goOn') }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
-    rerender(<Client id="u2" part="about" />)
-    expect(screen.queryByRole('region', { name: t('unsaved.title') })).not.toBeInTheDocument()
-    rerender(<Client id="u2" part="plan" />)
+    // Another page of the client is another screen.
+    unmount()
+    showUnsaved()
     await userEvent.click(sheet().getByRole('button', { name: t('unsaved.save') }))
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('savedPlans:save', { clientId: 'u2' })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -1265,7 +1059,7 @@ describe('changes that aren’t saved yet', () => {
   it('open no reminder when they are made here, only a bar that leads to their list', async () => {
     const { rerender } = showPage()
     backend.page = { ...(backend.page as object), unsaved: { at: Date.now(), changes: [{ kind: 'changed', what: 'cycle', name: '' }] } }
-    rerender(<Client id="u2" part="plan" />)
+    rerender(<Client id="u2" />)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(bar().getByText('1 niezapisana zmiana')).toBeInTheDocument()
     await userEvent.click(bar().getByRole('button', { name: t('unsaved.show') }))

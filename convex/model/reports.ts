@@ -86,11 +86,17 @@ export function changesOf(now: ReportAnswers, before: ReportAnswers): AnswerChan
 export const worseOf = (changes: AnswerChanges) => ANSWER_NAMES.filter((name) => changes[name] === 'worse')
 
 /**
- * The two answers a client's card shows: those that got worse first, in the order of the report, and
- * what is left goes to fitness.
+ * The answers a coach should look at: those that got worse, then those that are still the worst
+ * there is to choose. A number has no worst, so it is here only when it got worse.
  */
-export function cardAnswers(changes: AnswerChanges): AnswerName[] {
-  return [...new Set([...worseOf(changes), ...REPORT_TOPICS[0].answers])].slice(0, 2)
+export function problemsOf(answers: ReportAnswers, changes: AnswerChanges): AnswerName[] {
+  const stillBad = ANSWER_NAMES.filter((name) => !isMeasured(name) && !changes[name] && scoreOf(name, answers) === 0)
+  return [...worseOf(changes), ...stillBad]
+}
+
+/** The two answers a client's card shows: the problems first, and what is left goes to fitness. */
+export function cardAnswers(answers: ReportAnswers, changes: AnswerChanges): AnswerName[] {
+  return [...new Set([...problemsOf(answers, changes), ...REPORT_TOPICS[0].answers])].slice(0, 2)
 }
 
 /**

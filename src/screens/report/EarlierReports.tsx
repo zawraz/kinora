@@ -3,31 +3,34 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
-import type { AnswerName } from '../../../convex/model/reports'
+import { openWeek, type AnswerName } from '../../../convex/model/reports'
+import { AreaConnecting, AreaHeader } from '../../components/Area'
 import { Button } from '../../components/Button'
 import { FoldingBlock } from '../../components/FoldingBlock'
-import { Connecting } from '../../components/Connecting'
-import { Page, PageHeader } from '../../components/Page'
+import { Page } from '../../components/Page'
 import { currentLanguage } from '../../i18n'
 import { formatWeek } from '../../lib/dates'
+import { goTo, REPORT } from '../../lib/path'
 import { answerText, type Report } from '../../lib/report'
 import { REPORT_ICONS } from '../../lib/reportIcons'
+import { useToday } from '../../lib/useToday'
 import { AnswerBlocks } from './AnswerBlocks'
 import { AnswerGraph } from './AnswerGraph'
 
-/** All of a client's own reports: one graph for each answer, then what they wrote. Nothing is compared here. */
+/** The report of the week, and all of a client's own reports: one graph for each answer, then what they wrote. Nothing is compared here. */
 export function EarlierReports({ clientId }: { clientId: Id<'users'> }) {
   const { t } = useTranslation()
   const page = useQuery(api.reports.ofClient, { clientId })
   const [open, setOpen] = useState<AnswerName | null>(null)
-  if (!page) return <Connecting />
+  if (!page) return <AreaConnecting page="report" />
   const { reports } = page
   const last = reports.at(-1)
 
   return (
     // As wide as the report it is opened from.
     <Page className="min-[150rem]:max-w-[100rem]!">
-      <PageHeader title={t('report.yourEarlier')} />
+      <AreaHeader page="report" />
+      <ThisWeek />
       <p className="text-lg">{t(last ? 'report.howToRead' : 'report.none')}</p>
       {last && (
         <AnswerBlocks>
@@ -47,6 +50,27 @@ export function EarlierReports({ clientId }: { clientId: Id<'users'> }) {
       )}
       <Comments reports={reports} />
     </Page>
+  )
+}
+
+/** The report of the week, to send, or to change for as long as it can be. Only with a coach to read it. */
+function ThisWeek() {
+  const { t } = useTranslation()
+  const week = openWeek(useToday())
+  const coach = useQuery(api.coachings.coach)
+  const mine = useQuery(api.reports.mine, week === null ? 'skip' : { weekStart: week })
+  if (week === null || !mine || !coach) return null
+  const isDue = mine.report === null
+  return (
+    <section className={`flex flex-wrap items-center justify-between gap-4 slab p-4 md:p-5 ${isDue ? 'bg-signal' : 'bg-card-a'}`}>
+      <div>
+        <h2 className="text-xl font-extrabold md:text-2xl">{t(isDue ? 'report.isDue' : 'report.isSent')}</h2>
+        <p className="text-lg">{formatWeek(week, currentLanguage())}</p>
+      </div>
+      <Button look={isDue ? 'dark' : 'quiet'} className="max-md:w-full" onClick={() => goTo(REPORT)}>
+        {t(isDue ? 'report.fillIn' : 'report.change')}
+      </Button>
+    </section>
   )
 }
 

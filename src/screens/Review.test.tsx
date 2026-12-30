@@ -29,14 +29,13 @@ const STEP = {
 }
 /** Shows what has changed in the backend since. */
 let refresh: () => void
-const show = (pending: object = {}, client: object = {}, onDone = vi.fn()) => {
+const show = (pending: object = {}, client: object = {}) => {
   backend.queries['reviews:pending'] = {
     id: 'u2', name: 'Marek', steps: [STEP], endurance: [], changes: [], cycleFrom: '2026-01-01', programFrom: '', ...pending,
   }
   backend.queries['trainings:ofClient'] = { id: 'u2', steps: [{ key: '1', trainings: 1 }], trainings: [{ id: 't1' }], current: '2', draft: null, next: null, ...client }
-  const { rerender } = render(<Review clientId="u2" onDone={onDone} />)
-  refresh = () => rerender(<Review clientId="u2" onDone={onDone} />)
-  return onDone
+  const { rerender } = render(<Review clientId="u2" />)
+  refresh = () => rerender(<Review clientId="u2" />)
 }
 const button = (name: string) => screen.getByRole('button', { name })
 
@@ -157,10 +156,10 @@ it('names the mesocycle a week belongs to', () => {
 })
 
 it('finishes with nothing to add, or with remarks', async () => {
-  const onDone = show()
+  show()
   await userEvent.click(button(t('review.finishWell')))
   expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('reviews:finish', { clientId: 'u2', stepId: 's1', text: '' })
-  expect(onDone).toHaveBeenCalledOnce()
+  expect(window.location.pathname).toBe('/')
   await userEvent.type(screen.getByLabelText(t('review.remarks')), 'Więcej snu')
   await userEvent.click(button(t('review.finish')))
   expect(backend.mutate).toHaveBeenLastCalledWith('reviews:finish', { clientId: 'u2', stepId: 's1', text: 'Więcej snu' })
@@ -183,13 +182,13 @@ it('keeps a half-typed reply to a comment that the client settles meanwhile', as
 
 it('stays for the next round of the same client, and keeps the remarks when saving fails', async () => {
   backend.mutate.mockRejectedValueOnce(new Error('offline'))
-  const onDone = show({ steps: [STEP, { ...STEP, id: 's2' }] })
+  show({ steps: [STEP, { ...STEP, id: 's2' }] })
   await userEvent.type(screen.getByLabelText(t('review.remarks')), 'Super')
   await userEvent.click(button(t('review.finish')))
   expect(screen.getByRole('alert')).toHaveTextContent(t('client.failed'))
   expect(screen.getByLabelText(t('review.remarks'))).toHaveValue('Super')
   await userEvent.click(button(t('review.finish')))
-  expect(onDone).not.toHaveBeenCalled()
+  expect(window.location.pathname).toBe('/clients/u2/review')
 })
 
 it('leaves whoever went elsewhere while it was being finished where they are, and takes no typing meanwhile', async () => {
@@ -197,7 +196,6 @@ it('leaves whoever went elsewhere while it was being finished where they are, an
   backend.mutate.mockReturnValueOnce(new Promise<null>((resolve) => (answer = () => resolve(null))))
   show()
   cleanup()
-  // On its own, not among those waiting.
   render(<Review clientId="u2" />)
   await userEvent.type(screen.getByLabelText(t('review.remarks')), 'Super')
   await userEvent.click(button(t('review.finish')))
@@ -210,12 +208,12 @@ it('leaves whoever went elsewhere while it was being finished where they are, an
 it('is done also when the finished round is gone before the answer comes', async () => {
   let answer = () => {}
   backend.mutate.mockReturnValueOnce(new Promise<null>((resolve) => (answer = () => resolve(null))))
-  const onDone = show()
+  show()
   await userEvent.click(button(t('review.finishWell')))
   backend.queries['reviews:pending'] = { ...(backend.queries['reviews:pending'] as object), steps: [] }
   refresh()
   await act(async () => answer())
-  expect(onDone).toHaveBeenCalledOnce()
+  expect(window.location.pathname).toBe('/')
 })
 
 it('starts the next cycle as a copy, or another plan', async () => {

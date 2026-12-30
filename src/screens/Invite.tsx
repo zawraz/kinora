@@ -5,10 +5,11 @@ import { api } from '../../convex/_generated/api'
 import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
 import { Connecting } from '../components/Connecting'
+import { Back } from '../components/Back'
 import { QrCode } from '../components/QrCode'
 import { SplitScreen } from '../components/SplitScreen'
 import { Title } from '../components/Title'
-import { goTo, HOME, invitationLink } from '../lib/path'
+import { goBack, invitationLink } from '../lib/path'
 import { useSaving } from '../lib/useSaving'
 
 /** The coach's invitation: a QR code to scan on the spot, and the same link to send. */
@@ -30,9 +31,7 @@ export function Invite() {
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-4 p-6 md:max-w-xl">
       <Alert>{t('invite.failed')}</Alert>
       <Button onClick={() => void make()}>{t('invite.retry')}</Button>
-      <Button look="quiet" className="max-md:hidden" onClick={() => goTo(HOME)}>
-        {t('invite.back')}
-      </Button>
+      <Back onBack={goBack} />
     </main>
   )
 }
@@ -83,9 +82,7 @@ function Invitation({ link }: { link: string }) {
             <Button look="quiet" onClick={() => setIsReplacing(true)}>
               {t('invite.replace')}
             </Button>
-            <Button look="quiet" className="max-md:hidden" onClick={() => goTo(HOME)}>
-              {t('invite.back')}
-            </Button>
+            <Back onBack={goBack} />
           </div>
         </div>
       )}

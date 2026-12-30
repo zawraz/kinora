@@ -1,10 +1,10 @@
-import { useMutation, usePaginatedQuery, useQuery } from 'convex/react'
+import { useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import { useLayoutEffect, useRef, useState, type ComponentType, type MouseEventHandler, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { api } from '../../../convex/_generated/api'
-import { MAX_COMMENT, MAX_REMARKS_COUNTED, MAX_REPLIES } from '../../../convex/model/comments'
+import { MAX_COMMENT, MAX_REPLIES } from '../../../convex/model/comments'
 import type { Role } from '../../../convex/model/roles'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
@@ -15,7 +15,6 @@ import { currentLanguage } from '../../i18n'
 import { formatMoment } from '../../lib/dates'
 import { authorName } from '../../lib/names'
 import { useCommentOffer } from '../../lib/notificationOffers'
-import { remarkCount } from '../../lib/remarks'
 import { useFocusAfterLeaving } from '../../lib/useFocusAfterLeaving'
 import { useOpenItem, withOpen } from '../../lib/useOpenItem'
 import { useSaving } from '../../lib/useSaving'
@@ -152,85 +151,6 @@ export function Comments({
             {t('comments.add')}
           </Button>
         ))}
-    </section>
-  )
-}
-
-/** Everything the client wrote, for their coach: what is new first, then the rest with the replies. */
-export function ClientComments({ clientId }: { clientId: string }) {
-  const { t } = useTranslation()
-  const fresh = useQuery(api.comments.fresh, { clientId })
-  const count = useQuery(api.comments.earlierCount, { clientId })
-  return (
-    <>
-      <NewComments clientId={clientId} />
-      <EarlierComments clientId={clientId} count={count ?? 0} />
-      {fresh?.length === 0 && count === 0 && (
-        <section className="flex flex-col gap-4">
-          <h2 className="text-2xl font-bold md:text-3xl">{t('comments.title')}</h2>
-          <p className="text-lg">{t('comments.none')}</p>
-        </section>
-      )}
-    </>
-  )
-}
-
-/** How many earlier comments come at a time. */
-const EARLIER_AT_ONCE = 10
-
-/** What the coach has answered or marked as read, newest first. They can still change their replies. */
-function EarlierComments({ clientId, count }: { clientId: string; count: number }) {
-  const { t } = useTranslation()
-  const { results, status, loadMore } = usePaginatedQuery(
-    api.comments.earlier,
-    { clientId },
-    { initialNumItems: EARLIER_AT_ONCE },
-  )
-  const [changed, setChanged] = useState<Id<'comments'> | null>(null)
-  // Those shown may all be gone while there are older ones to load.
-  if (status === 'LoadingFirstPage' || (results.length === 0 && status === 'Exhausted')) return null
-  // None is known to be left once as many are shown as are counted.
-  const left = Math.min(count, MAX_REMARKS_COUNTED) - results.length
-
-  return (
-    <section className="flex flex-col gap-4">
-      <h2 className="text-2xl font-bold md:text-3xl">{t('comments.earlier')}</h2>
-      <ul className="flex max-w-3xl flex-col gap-5">
-        {results.map(({ training, exercise, replies, canChange, ...comment }) => (
-          <li key={comment.id} className="flex flex-col gap-2">
-            <Subject training={training} exercise={exercise} />
-            <MessageText message={comment} />
-            {replies.length > 0 && (
-              <ul aria-label={t('comments.replies')} className="flex flex-col gap-2 pl-6 md:pl-10">
-                {replies.map((reply) => (
-                  <li key={reply.id}>
-                    {changed === reply.id ? (
-                      <ChangeForm
-                        message={reply}
-                        label={t('comments.yourReply')}
-                        warning={t('comments.removeWarning')}
-                        onDone={() => setChanged((now) => (now === reply.id ? null : now))}
-                      />
-                    ) : (
-                      <MessageText message={reply} onChange={canChange ? () => setChanged(reply.id) : undefined} />
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </li>
-        ))}
-      </ul>
-      {status !== 'Exhausted' && (
-        <Button
-          look="quiet"
-          className="md:self-start"
-          disabled={status !== 'CanLoadMore'}
-          onClick={() => loadMore(EARLIER_AT_ONCE)}
-        >
-          {left > 0 ? t('comments.moreLeft', { number: remarkCount(count, left) }) : t('comments.more')}
-        </Button>
-      )}
     </section>
   )
 }

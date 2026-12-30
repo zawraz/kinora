@@ -77,15 +77,21 @@ A coach's **invitation** is a link (`/join/<code>`) shown as text and as a QR co
 
 ## Training
 
-Coaches move around with a pane beside the page, which folds to icons, or a footer on a phone (`src/components/CoachNav.tsx`). `.app-frame` in `src/index.css` leaves room for it. While a client is open, their three parts are in it too; on a phone they replace the usual items.
+Coaches have two places, **Clients** and **Plans**, and move around with a pane beside the page, which folds to icons, or a footer on a phone (`src/components/CoachNav.tsx`). `.app-frame` in `src/index.css` leaves room for it. While a client is open, their three parts are in it too; on a phone they replace the usual items. Inviting clients is in the menu under the coach's name.
 
-A coach opens a client from their list, one part at a time:
+The cards on the home screen are in groups (`src/screens/ClientCards.tsx`): clients with nothing to train, those with a round to review, those who wrote, and below a line everyone else. Within a group they keep the coach's own order. A card's button is for what brought it to the top. On a phone the cards are folded at first.
 
-- **About**, at `/clients/<id>`: the ways in to what the client tells the coach besides the trainings. Now they are the weekly report, at `/clients/<id>/report`, and the remarks, at `/clients/<id>/remarks`. The way in to the body map is there too, at `/clients/<id>/body`, with the number of points marked on it, the one to the weight and sizes, at `/clients/<id>/measurements`, with the newest weight, and the one to the tests, at `/clients/<id>/tests`, with the day of the latest result. Below them are the client's current goals, with all of them at `/clients/<id>/goals`, and the last visit, with all of them at `/clients/<id>/visits`.
-- **Current plan**, at `/clients/<id>/plan`: the client's trainings with the progress in every exercise, and the week on a body map. The coach changes the plan and enters results there.
-- **Comments**, at `/clients/<id>/comments`: the new ones about trainings and exercises, then the earlier ones with the coach's replies.
+Answers in the weekly report that need a look are marked on the cards: those that got worse than the week before, and those that are the worst there is, except for hours of sleep and water, where only a change counts (`problemsOf` in `convex/model/reports.ts`).
 
-A page opened from About gets an address below the client's too: add it to `CLIENT_PAGES` in `src/lib/path.ts` and to `src/App.tsx`, and the navigation stays with About marked.
+A coach opens a client from their list at the plan. The client has three parts:
+
+- **Plan**, at `/clients/<id>/plan`: the client's trainings with the progress in every exercise, and the week on a body map. The coach changes the plan and enters results there. A round that waits for a review is counted on it, and the button beside the name opens the review.
+- **Progress**, in tabs: weight and sizes at `/clients/<id>/measurements`, the body map at `/clients/<id>/body`, the tests at `/clients/<id>/tests` and the goals at `/clients/<id>/goals`.
+- **Contact**, in tabs: everything the client wrote at `/clients/<id>/remarks`, the weekly reports at `/clients/<id>/report` and the visits at `/clients/<id>/visits`.
+
+A client has the same three: **Training** is their start screen, **Progress** starts at `/measurements` and **Contact** at `/remarks`. They are in the header, or in a footer on a phone (`src/components/ClientNav.tsx`), which is gone while something is filled in.
+
+Another page of Progress or Contact goes into `AREA_PAGES` in `src/lib/area.ts`, `CLIENT_PAGES` in `src/lib/path.ts` and `src/App.tsx`. The tabs and the navigation then work by themselves.
 
 A client sees the same trainings on their start screen, without the buttons that change the plan. Starting one opens it card by card, at `/trainings/<id>`: every set is saved as soon as it is entered, so a training can be left and picked up again the same day.
 
@@ -95,11 +101,11 @@ The timer (`src/lib/enduranceTimer.ts`) keeps only the moments when something ha
 
 A client can send their coach **recordings** of an exercise: videos of any length, up to 50 MB each, with a question. The camera button on the exercise's card opens them, with the coach's answers; so does "Recordings" in the exercise's details. The upload goes on when that is closed (`src/lib/uploads.ts`), and a button in the header leads back to it. The app doesn't reload to a newer version until it is done, nor while anything else is unsaved: `src/lib/reload.ts` waits for a quiet moment, and a form that isn't in a sheet says with `useUnsaved` that it has something to lose. What is kept after leaving a form (`draftsBy`) counts too, until it is saved or nobody can get back to it any more (`src/lib/useDraftsEnd.ts`). Each recording is deleted 30 days after it was sent. Both sides see that date. The coach plays and answers them in the exercise's details, where the client's card and the exercise in the plan lead while there are new ones, at `/clients/<id>/plan/<exercise>`.
 
-Clients also fill in a **weekly report**, at `/report`: how they felt, recovered, slept and ate. A week goes from Monday to Sunday, and its report is open from that Sunday to the end of Wednesday, where the client is. Their earlier reports are at `/report/earlier`.
+Clients also fill in a **weekly report**, at `/report`: how they felt, recovered, slept and ate. A week goes from Monday to Sunday, and its report is open from that Sunday to the end of Wednesday, where the client is. The report of the week and the earlier ones are at `/report/earlier`, and a number on Contact says when one is due.
 
-Everything a client writes to their coach, about an exercise, a training or nothing in particular, is a **remark**. The client has them all at `/remarks`, where they can write a new one. A remark is current until the client or the coach marks it as settled; a reply doesn't settle it.
+Everything a client writes to their coach, about an exercise, a training or nothing in particular, is a **remark**, called a message in the app. The client has them all at `/remarks`, where they can write a new one. A remark is current until the client or the coach marks it as settled; a reply doesn't settle it.
 
-A client's **goals** are what matters now, in the coach's words. The coach keeps them; the client reads them on their start screen and at `/goals`. One that is reached is ticked off and kept with its date, and one that no longer matters is deleted.
+A client's **goals** are what matters now, in the coach's words. The coach keeps them; the client reads them at `/goals`. One that is reached is ticked off and kept with its date, and one that no longer matters is deleted.
 
 A coach also has a **notebook** on their home screen, below the client cards: things to do, about nobody in particular. Items are ticked off, which moves them to the bottom, and the ticked ones are cleared together, for good. Only the coach who wrote them ever gets them (`convex/notebook.ts`, table `notebookItems`).
 
@@ -164,7 +170,7 @@ Everyone changes and deletes only their own `comments`. Deleting a comment delet
 - A `periodized` cycle has mesocycles made of microcycles (weeks). Each week is a step with trainings of its own (`trainings.microcycle`), which the coach can copy from the week before. A week keeps its key when others are added or removed, and nothing can change before what the client has begun. The default template is a suggestion for coaches to change, and the app doesn't claim it works better than the simple one.
 - A client's comment is new to the coach (`newFrom`) until they reply, mark it as read or either of them settles it. It is settled only with `settledAt`, so all comments from before there were remarks are current. A general one has the client's id instead of a training's. `convex/model/comments.ts` has these rules. `coachings.board` has what the client cards show: the number of new and of current remarks, each read only up to one past `MAX_CARD_REMARKS`, as it reads every client at once, and shown with a plus above that limit, and the start of the newest new one.
 - A coach reviews each finished round at `/clients/<id>/review`, or how things are going without one. `reviews` has their remarks. `planChanges` notes what they change in a plan the client has begun, and the next review tells the client. The client goes on without waiting.
-- `/reviews` leads the coach through every round waiting for a review, oldest first.
+- `/reviews`, where the coach went through all of them, now leads to the clients.
 - A review shows progress over this week, this cycle (since the plan's `startedOn`), the whole program (this plan and the ones it `continues`) or everything ever. It puts exercises of the same name together, whichever plan they were in.
 - Plans from before `programs` have no row there. They are read as one round, and get their row with the first change (`ensureProgram`).
 - The body map counts the sets done from Monday to Sunday, and on its own page also in the whole plan followed now: everything entered in that plan, whatever day it is for. Exercises without body parts don't count towards it. `convex/model/bodySets.ts` has the rule, the same for every map. A cycle with more results than one query can read gets no numbers at all rather than wrong ones.

@@ -4,7 +4,7 @@ import { getFunctionName, type FunctionReference } from 'convex/server'
 import { ConvexError } from 'convex/values'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Part } from '../../../convex/model/endurance'
-import { openedClient, usePath } from '../../lib/path'
+import { usePath } from '../../lib/path'
 import { t } from '../../test/t'
 import { Client } from '../client/Client'
 import { TestHint } from './TestHint'
@@ -33,10 +33,10 @@ const STRENGTH = {
 }
 const RUN = { id: 't2', name: 'Bieg', color: 'a', decision: null, hasComments: false, exercises: [], kind: 'endurance', endurance: { parts: PARTS, done: null, last: null } }
 
-/** The coach's screens of a client, as the address says. */
+/** The coach's screens of a client, drawn again when the address changes. */
 function Screen() {
-  const page = openedClient(usePath())?.page
-  return <Client id="u2" part={page === 'endurance' ? 'endurance' : 'plan'} />
+  usePath()
+  return <Client id="u2" />
 }
 const open = (trainings: unknown[] = [STRENGTH], path = '/clients/u2/plan') => {
   backend.queries['trainings:ofClient'] = {

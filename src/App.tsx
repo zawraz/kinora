@@ -1,6 +1,8 @@
 import { useConvexAuth, useQuery } from 'convex/react'
+import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../convex/_generated/api'
+import { ClientFooter } from './components/ClientNav'
 import { CoachNav } from './components/CoachNav'
 import { Header } from './components/Header'
 import { Connecting } from './components/Connecting'
@@ -13,6 +15,8 @@ import {
   BODY,
   EARLIER_REPORTS,
   GOALS,
+  goTo,
+  HOME,
   INVITE,
   MEASURE,
   MEASUREMENTS,
@@ -49,11 +53,16 @@ import { ClientReport } from './screens/report/ClientReport'
 import { EarlierReports } from './screens/report/EarlierReports'
 import { Report } from './screens/report/Report'
 import { Review } from './screens/Review'
-import { Reviews } from './screens/Reviews'
 import { Settings } from './screens/Settings'
 import { SignIn } from './screens/SignIn'
 import { ClientTests, Tests } from './screens/tests/Tests'
 import { Workout } from './screens/Workout'
+
+/** At the address of a screen that is gone: opens the one that has what it had. */
+function Moved({ to }: { to: string }) {
+  useEffect(() => goTo(to, { replace: true }), [to])
+  return null
+}
 
 function SignedIn() {
   const path = usePath()
@@ -74,12 +83,12 @@ function SignedIn() {
     if (page === 'body') return <ClientBody key={id} clientId={id} />
     if (page === 'measurements') return <ClientMeasurements key={id} clientId={id} />
     if (page === 'tests') return <ClientTests key={id} clientId={id} userId={me.id} />
-    return <Client key={id} id={id} part={page} />
+    return <Client key={id} id={id} />
   }
   const plan = planId(path)
   if (plan && me.role === 'coach') return <PreparedPlan key={plan} id={plan} />
   if (path === PLANS && me.role === 'coach') return <Plans />
-  if (path === REVIEWS && me.role === 'coach') return <Reviews />
+  if (path === REVIEWS && me.role === 'coach') return <Moved to={HOME} />
   if (me.role === 'coach') return <Home />
   const training = trainingId(path)
   if (training) return <Workout key={training} id={training} clientId={me.id} />
@@ -102,12 +111,13 @@ function Online() {
   return isAuthenticated ? <SignedIn /> : <SignIn />
 }
 
-/** Beside every screen, for coaches only. Someone opening an invitation is about to be a client. */
+/** Beside every screen. Someone opening an invitation is about to be a client. */
 function Navigation() {
   const { isAuthenticated } = useConvexAuth()
   const me = useQuery(api.users.me)
   const isJoining = invitationCode(usePath()) !== null
-  return isAuthenticated && me?.role === 'coach' && !isJoining ? <CoachNav /> : null
+  if (!isAuthenticated || isJoining || !me?.role) return null
+  return me.role === 'coach' ? <CoachNav /> : <ClientFooter />
 }
 
 /** On top of every screen, for admins only. */

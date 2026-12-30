@@ -104,7 +104,7 @@
 /* And the very last of them, without another card behind it. */
 @custom-variant alone (&:where([data-fit~='alone'] *));
 
-/* The room a coach's navigation takes, where there is one: a pane, or a footer on a phone. */
+/* The room the navigation takes, where there is one: a coach's pane, or a footer on a phone. */
 .app-frame {
   --pane: 0rem;
   --footer: 0rem;
@@ -114,6 +114,11 @@
     }
     @variant md {
       --pane: 5rem;
+    }
+  }
+  &:has([data-own-nav]) {
+    @variant max-md {
+      --footer: calc(4rem + env(safe-area-inset-bottom));
     }
   }
   &:has([data-pane='open']) {

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from './_generated/api'
 import { addDays } from './model/dates'
-import { cardAnswers, changesOf, dayAt, openWeek, type ReportAnswers } from './model/reports'
+import { cardAnswers, changesOf, dayAt, openWeek, problemsOf, type ReportAnswers } from './model/reports'
 import { setupTest, signInAs } from './test.setup'
 
 const ANSWERS: ReportAnswers = {
@@ -228,7 +228,27 @@ describe('the two answers on a client’s card', () => {
     ['exactly two got worse', { sleepQuality: 'worse', water: 'worse' }, ['sleepQuality', 'water']],
     ['recovery and a later one got worse', { diet: 'worse', recovery: 'worse' }, ['recovery', 'diet']],
     ['three got worse', { digestion: 'worse', water: 'worse', sleepDuration: 'worse' }, ['sleepDuration', 'water']],
-  ] as const)('when %s', (_, changes, names) => expect(cardAnswers(changes)).toEqual(names))
+  ] as const)('when %s', (_, changes, names) => expect(cardAnswers(ANSWERS, changes)).toEqual(names))
+
+  it('are first those that got worse, then those still the worst there is', () => {
+    const answers: ReportAnswers = { ...ANSWERS, diet: 'largeDeviations', recovery: 'notAtAll' }
+    expect(cardAnswers(answers, {})).toEqual(['recovery', 'diet'])
+    expect(cardAnswers(answers, { water: 'worse' })).toEqual(['water', 'recovery'])
+  })
+})
+
+describe('a problem in a report', () => {
+  const worst: ReportAnswers = {
+    wellbeing: 'bad', recovery: 'notAtAll', sleepDuration: 0, sleepQuality: 'insomnia', diet: 'largeDeviations', water: 0, digestion: 'muchTrouble',
+  }
+  it('is an answer that stays the worst there is, but never a number that stays', () => {
+    expect(problemsOf(worst, {})).toEqual(['wellbeing', 'recovery', 'sleepQuality', 'diet', 'digestion'])
+    expect(problemsOf(ANSWERS, {})).toEqual([])
+    expect(problemsOf({ ...ANSWERS, wellbeing: 'soSo' }, {})).toEqual([])
+  })
+  it('is one that got worse, a number too, and not one that got better', () => {
+    expect(problemsOf(ANSWERS, { sleepDuration: 'worse', wellbeing: 'worse', diet: 'better' })).toEqual(['wellbeing', 'sleepDuration'])
+  })
 })
 
 describe('the report on the coach’s cards', () => {
@@ -258,8 +278,8 @@ describe('the report on the coach’s cards', () => {
       weekStart: WEEK,
       answers: { ...ANSWERS, wellbeing: 'great', diet: 'largeDeviations' },
       shown: [
-        { name: 'diet', change: 'worse' },
-        { name: 'wellbeing', change: 'better' },
+        { name: 'diet', change: 'worse', isProblem: true },
+        { name: 'wellbeing', change: 'better', isProblem: false },
       ],
     })
   })
@@ -269,8 +289,9 @@ describe('the report on the coach’s cards', () => {
     await add('2026-12-21', { wellbeing: 'great' })
     await add(WEEK, { wellbeing: 'bad' })
     expect((await report())!.shown).toEqual([
-      { name: 'wellbeing', change: null },
-      { name: 'recovery', change: null },
+      // Compared with nothing, it is a problem all the same: there is no worse answer.
+      { name: 'wellbeing', change: null, isProblem: true },
+      { name: 'recovery', change: null, isProblem: false },
     ])
   })
 
@@ -279,7 +300,7 @@ describe('the report on the coach’s cards', () => {
     ['2027-01-04', true],
     ['2026-12-28', false],
     ['2027-01-18', true],
-  ])('shows the report of the week of %s: %s, and About counts it the same', async (week, isShown) => {
+  ])('shows the report of the week of %s: %s, and Contact counts it the same', async (week, isShown) => {
     const { coach, client, add, report, worse } = await cards('2027-01-18')
     await add(addDays(week, -7), { water: 9 })
     await add(week)

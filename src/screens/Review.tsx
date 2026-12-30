@@ -39,10 +39,10 @@ const drafts = draftsByClient<string>((text) => text.trim() !== '')
 
 /**
  * A coach goes over what a client has done and decides what comes next. It is about the oldest step
- * waiting, or about how things are going when there is none. `onDone` comes after the last one, maybe once the
- * review has left the screen; without it the coach gets back to the main screen, unless they left.
+ * waiting, or about how things are going when there is none. After the last one the coach gets back to the
+ * main screen, unless they left.
  */
-export function Review({ clientId, onDone }: { clientId: string; onDone?: () => void }) {
+export function Review({ clientId }: { clientId: string }) {
   const { t } = useTranslation()
   const pending = useQuery(api.reviews.pending, { clientId })
   const client = useQuery(api.trainings.ofClient, { clientId, weekStart: weekStart(today()) })
@@ -52,7 +52,7 @@ export function Review({ clientId, onDone }: { clientId: string; onDone?: () => 
   const finished = (isLast: boolean) => {
     showTop()
     // With more steps waiting, the next one is already on screen.
-    if (isLast) (onDone ?? leave)()
+    if (isLast) leave()
   }
 
   if (pending === undefined || client === undefined) return <Connecting />

@@ -7,14 +7,13 @@ import { addDays } from '../../../convex/model/dates'
 import { changesOf, worseOf, type AnswerName } from '../../../convex/model/reports'
 import { ChangeBadge } from '../../components/ChangeBadge'
 import { FoldingBlock } from '../../components/FoldingBlock'
-import { Connecting } from '../../components/Connecting'
 import { Page } from '../../components/Page'
 import { currentLanguage } from '../../i18n'
 import { formatMoment, formatWeek } from '../../lib/dates'
 import { goBack } from '../../lib/path'
 import { answerText, type Report } from '../../lib/report'
 import { REPORT_ICONS } from '../../lib/reportIcons'
-import { ClientHeader } from '../client/ClientHeader'
+import { ClientConnecting, ClientHeader } from '../client/ClientHeader'
 import { ClientNotFound } from '../client/ClientNotFound'
 import { AnswerBlocks } from './AnswerBlocks'
 import { AnswerGraph } from './AnswerGraph'
@@ -31,7 +30,7 @@ export function ClientReport({ clientId }: { clientId: string }) {
   // Kept from week to week, to follow one answer.
   const [open, setOpen] = useState<AnswerName | null>(null)
 
-  if (page === undefined) return <Connecting />
+  if (page === undefined) return <ClientConnecting clientId={clientId} page="report" />
   if (page === null) return <ClientNotFound onBack={goBack} />
   const { reports } = page
   const name = page.name ?? t('home.noName')
@@ -40,7 +39,7 @@ export function ClientReport({ clientId }: { clientId: string }) {
 
   return (
     <Page>
-      <ClientHeader name={t('report.title')} text={name} onBack={goBack} />
+      <ClientHeader clientId={clientId} page="report" name={page.name} />
       {first && last && week ? (
         <>
           <div className="flex items-center gap-2 md:max-w-md">

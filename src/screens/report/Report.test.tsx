@@ -5,14 +5,15 @@ import { ConvexError } from 'convex/values'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { t } from '../../test/t'
-import { WeekAndBody } from '../WeekAndBody'
+import { EarlierReports } from './EarlierReports'
 import { Report } from './Report'
 
 const backend = vi.hoisted(() => ({ mine: undefined as unknown, coach: null as unknown, save: vi.fn() }))
 vi.mock('convex/react', () => ({
   useQuery: (query: FunctionReference<'query'>, args: unknown) => {
     const name = getFunctionName(query)
-    if (args === 'skip' || name === 'goals:ofClient' || name === 'visits:myLast' || name === 'tests:lastDay') return undefined
+    if (args === 'skip') return undefined
+    if (name === 'reports:ofClient') return { name: null, reports: [] }
     return name === 'reports:mine' ? backend.mine : backend.coach
   },
   useMutation: () => backend.save,
@@ -86,7 +87,7 @@ it('goes on only when a card is answered, back again, and sends it all', async (
     digestionDetails: 'Wzdęcia',
     remark: 'Mało snu',
   })
-  await waitFor(() => expect(window.location.pathname).toBe('/'))
+  await waitFor(() => expect(window.location.pathname).toBe('/report/earlier'))
 })
 
 it('starts the rulers at the last numbers, without the last choices, and keeps what is not sent yet', async () => {
@@ -122,23 +123,32 @@ it('is closed from Thursday to Saturday, also when only the server knows', async
   expect(button(t('report.earlier'))).toBeInTheDocument()
 })
 
-it('is due on the main screen until it is sent or its time is over, and only with a coach', async () => {
-  const due = () => screen.queryByText(t('report.due'))
-  const { rerender } = render(<WeekAndBody clientId={CLIENT} hasCoach />)
+it('is due among the client’s reports until it is sent or its time is over, and only with a coach', async () => {
+  const due = () => screen.queryByText(t('report.isDue'))
+  const page = <EarlierReports clientId={CLIENT} />
+  const { rerender } = render(page)
   expect(due()).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: new RegExp(t('report.title')) }))
+  expect(button(`${t('area.report')}, ${t('report.isDue')}`)).toHaveTextContent('1')
+  await press(t('report.fillIn'))
   expect(window.location.pathname).toBe('/report')
 
-  rerender(<WeekAndBody clientId={CLIENT} hasCoach={false} />)
+  backend.coach = null
+  rerender(<EarlierReports clientId={CLIENT} />)
   expect(due()).not.toBeInTheDocument()
+  expect(button(t('area.report'))).toBeInTheDocument()
+  backend.coach = { name: 'Jan' }
   backend.mine = { report: { answers: ANSWERS, digestionDetails: null, remark: null }, last: null }
-  rerender(<WeekAndBody clientId={CLIENT} hasCoach />)
+  rerender(<EarlierReports clientId={CLIENT} />)
   expect(due()).not.toBeInTheDocument()
+  // What was sent can still be changed.
+  expect(screen.getByText(t('report.isSent'))).toBeInTheDocument()
+  expect(button(t('report.change'))).toBeInTheDocument()
   backend.mine = { report: null, last: null }
   at('2027-01-14T00:00')
   // The app was open over midnight.
   fireEvent(document, new Event('visibilitychange'))
   expect(due()).not.toBeInTheDocument()
+  expect(screen.queryByText(t('report.isSent'))).not.toBeInTheDocument()
 })
 
 it('offers the answers in the order of the ticket', async () => {
@@ -184,13 +194,13 @@ describe('while a report is being sent', () => {
     expect(screen.getByLabelText(t('report.remark'))).toHaveValue('Mało snu')
   })
 
-  it('goes home also when its own news comes before the answer', async () => {
+  it('goes back to the reports also when its own news comes before the answer', async () => {
     const { rerender } = await startSending()
     backend.mine = { report: { answers: ANSWERS, digestionDetails: null, remark: 'Mało snu' }, last: null }
     rerender(<Report clientId={`client${person}` as Id<'users'>} />)
     expect(screen.getByLabelText(t('report.remark'))).toBeDisabled()
     await act(async () => finish())
-    expect(window.location.pathname).toBe('/')
+    expect(window.location.pathname).toBe('/report/earlier')
   })
 
   it('doesn’t pull anyone home who has left', async () => {

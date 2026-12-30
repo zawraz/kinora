@@ -7,11 +7,15 @@ import { setLanguage } from '../../i18n'
 import { today, weekStart } from '../../lib/dates'
 import { t } from '../../test/t'
 import { Body, ClientBody } from './Body'
+import { getFunctionName, type FunctionReference } from 'convex/server'
+import { HEADER } from '../../test/header'
 
 type Time = 'week' | 'lastWeek' | 'cycle'
 const backend = vi.hoisted(() => ({ answers: {} as Record<string, unknown>, asked: [] as unknown[] }))
 vi.mock('convex/react', () => ({
-  useQuery: (_: unknown, args: { time: string }) => {
+  useQuery: (query: FunctionReference<'query'>, args: { time: string }) => {
+    const name = getFunctionName(query)
+    if (name in HEADER) return HEADER[name]
     backend.asked.push(args)
     return backend.answers[args.time]
   },
@@ -57,8 +61,8 @@ describe('the body page', () => {
   it('starts on this week with the part worked most, its exercises and the week before', () => {
     render(<ClientBody clientId={id} />)
     expect(backend.asked[0]).toEqual({ clientId: id, weekStart: weekStart(today()), time: 'week' })
-    expect(screen.getByRole('heading', { level: 1, name: 'Ciało' })).toBeInTheDocument()
-    expect(screen.getByText('Marek Lis')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Marek Lis' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ciało' })).toHaveAttribute('aria-current', 'page')
     expect(isOn('Ten tydzień')).toBe(true)
     expect(card()).toHaveTextContent('Czworogłowe uda5 serii')
     expect(within(card()).getAllByRole('listitem').map(({ textContent }) => textContent)).toEqual([

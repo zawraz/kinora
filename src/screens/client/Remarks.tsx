@@ -9,11 +9,11 @@ import type { Id } from '../../../convex/_generated/dataModel'
 import { MAX_REMARKS_COUNTED, MAX_REPLIES } from '../../../convex/model/comments'
 import type { Role } from '../../../convex/model/roles'
 import { Alert } from '../../components/Alert'
+import { AreaConnecting, AreaHeader } from '../../components/Area'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
 import { Choice } from '../../components/Choice'
-import { Connecting } from '../../components/Connecting'
-import { Page, PageHeader } from '../../components/Page'
+import { Page } from '../../components/Page'
 import { goBack } from '../../lib/path'
 import { remarkCount } from '../../lib/remarks'
 import { useFocusAfterLeaving } from '../../lib/useFocusAfterLeaving'
@@ -21,7 +21,7 @@ import { useFocusOnMore } from '../../lib/useFocusOnMore'
 import { useIsPhone } from '../../lib/useIsPhone'
 import { useOpenItem, withOpen } from '../../lib/useOpenItem'
 import { useSaving } from '../../lib/useSaving'
-import { ClientHeader } from './ClientHeader'
+import { ClientConnecting, ClientHeader } from './ClientHeader'
 import { ClientNotFound } from './ClientNotFound'
 import { ChangeForm, CommentForm, MessageText, Subject, TextButton } from './Comments'
 import { WriteRemark } from './WriteRemark'
@@ -31,16 +31,15 @@ type Remark = FunctionReturnType<typeof api.comments.current>['page'][number]
 const LISTS = ['current', 'settled'] as const
 type Shown = (typeof LISTS)[number]
 
-/** A client's remarks for their coach, who answers and settles them, or takes that back. */
+/** Everything a client wrote, for their coach, who answers and settles them, or takes that back. */
 export function ClientRemarks({ clientId }: { clientId: string }) {
-  const { t } = useTranslation()
   const [shown, setShown] = useState<Shown>('current')
   const about = useQuery(api.comments.remarksOf, { clientId })
-  if (about === undefined) return <Connecting />
+  if (about === undefined) return <ClientConnecting clientId={clientId} page="remarks" />
   if (about === null) return <ClientNotFound onBack={goBack} />
   return (
     <Page>
-      <ClientHeader name={t('remarks.title')} text={about.name ?? t('home.noName')} onBack={goBack} />
+      <ClientHeader clientId={clientId} page="remarks" name={about.name} />
       <div className="flex flex-col gap-6">
         <CurrentOrSettled about={about} shown={shown} onShow={setShown} />
         {LISTS.map((each) => (
@@ -51,22 +50,23 @@ export function ClientRemarks({ clientId }: { clientId: string }) {
   )
 }
 
-/** A client's own remarks, which they write, change and settle here. */
+/** A client's own messages, which they write, change and settle here. */
 export function Remarks({ clientId }: { clientId: Id<'users'> }) {
-  const { t } = useTranslation()
   const [shown, setShown] = useState<Shown>('current')
   const about = useQuery(api.comments.remarksOf, { clientId })
-  if (!about) return <Connecting />
+  const hasCoach = useQuery(api.coachings.coach) !== null
+  if (!about) return <AreaConnecting page="remarks" />
   return (
     <Page>
-      <PageHeader title={t('remarks.title')} text={t('remarks.text')} />
+      <AreaHeader page="remarks" />
       {/* The form is above the remarks on a phone, and beside them on a computer. */}
       <div className="grid gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr] lg:items-start">
         <div className="flex">
           <CurrentOrSettled about={about} shown={shown} onShow={setShown} />
         </div>
         <div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-          <WriteRemark clientId={clientId} onSent={() => setShown('current')} />
+          {/* Without a coach there is no one to write to. */}
+          {hasCoach && <WriteRemark clientId={clientId} onSent={() => setShown('current')} />}
         </div>
         {LISTS.map((each) => (
           <RemarkList key={each} clientId={clientId} about={about} list={each} isShown={each === shown} viewer="client" />
