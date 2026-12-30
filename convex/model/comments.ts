@@ -19,9 +19,10 @@ export const MAX_COMMENT = 1000
 
 /*
  * A remark is anything a client wrote: about an exercise, a training or nothing in particular. It is
- * - settled, with `settledAt`, only once the coach or the client has marked it so;
+ * - settled, with `settledAt`, only once the coach or the client has marked it so, until either makes it current again;
  * - current until then, whether or not it was answered or read;
- * - new, with `newFrom`, until the coach replies, marks it as read or either of them settles it.
+ * - new, with `newFrom`, until the coach replies, marks it as read or either of them settles it. One settled
+ *   while new keeps that in `wasNew`, for when it is made current again.
  */
 
 export const isNew = ({ newFrom }: Doc<'comments'>) => newFrom !== undefined

@@ -1,6 +1,6 @@
 import { useMutation, usePaginatedQuery, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
-import { Check, MessageCircle } from 'lucide-react'
+import { Check, MessageCircle, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
@@ -31,7 +31,7 @@ type Remark = FunctionReturnType<typeof api.comments.current>['page'][number]
 const LISTS = ['current', 'settled'] as const
 type Shown = (typeof LISTS)[number]
 
-/** A client's remarks for their coach, who answers and settles them. */
+/** A client's remarks for their coach, who answers and settles them, or takes that back. */
 export function ClientRemarks({ clientId }: { clientId: string }) {
   const { t } = useTranslation()
   const [shown, setShown] = useState<Shown>('current')
@@ -127,15 +127,16 @@ function RemarkList({
     { initialNumItems: AT_ONCE[list] },
   )
   const [isUnfolded, setIsUnfolded] = useState(false)
-  const [isSettled, setIsSettled] = useState(false)
+  const [isMoved, setIsMoved] = useState(false)
   const { list: items, rest: box, itemOf, leave } = useFocusAfterLeaving<HTMLDivElement>()
   const focusOnMore = useFocusOnMore(items, status === 'Exhausted')
-  const settle = useMutation(api.comments.settle)
+  // Settles a current one, or makes a settled one current again; either way it leaves this list.
+  const move = useMutation(isCurrent ? api.comments.settle : api.comments.makeCurrent)
   const markRead = useMutation(api.comments.markRead)
-  const { save: settleOne, state: settling } = useSaving(async (id: Id<'comments'>) => {
-    setIsSettled(false)
-    await leave(id, () => settle({ id }))
-    setIsSettled(true)
+  const { save: moveOne, state: moving } = useSaving(async (id: Id<'comments'>) => {
+    setIsMoved(false)
+    await leave(id, () => move({ id }))
+    setIsMoved(true)
   })
   const { save: read, state: reading } = useSaving(async (id: Id<'comments'>, button: HTMLElement) => {
     await markRead({ id })
@@ -166,9 +167,9 @@ function RemarkList({
   return (
     <div ref={box} hidden={!isShown} tabIndex={-1} className="flex min-w-0 flex-col gap-6 outline-none">
       <p role="status" className="sr-only">
-        {isSettled && t('remarks.wasSettled')}
+        {isMoved && t(isCurrent ? 'remarks.wasSettled' : 'remarks.isCurrentAgain')}
       </p>
-      {(settling === 'failed' || reading === 'failed') && <Alert>{t('client.failed')}</Alert>}
+      {(moving === 'failed' || reading === 'failed') && <Alert>{t('client.failed')}</Alert>}
       {/* Those shown may all be gone while there are older ones to load. */}
       {remarks.length === 0 && status === 'Exhausted' && (
         <p className="text-lg">{t(isCurrent ? 'remarks.noCurrent' : 'remarks.noSettled')}</p>
@@ -184,7 +185,8 @@ function RemarkList({
                 onWrite={setWriting}
                 onClose={(id) => setWriting((now) => (now?.id === id ? null : now))}
                 onRead={(button) => void read(remark.id, button)}
-                onSettle={isCurrent && writing?.remark !== remark.id ? () => void settleOne(remark.id) : undefined}
+                isCurrent={isCurrent}
+                onMove={writing?.remark !== remark.id ? () => void moveOne(remark.id) : undefined}
               />
             </li>
           ))}
@@ -216,7 +218,8 @@ function RemarkThread({
   onWrite,
   onClose,
   onRead,
-  onSettle,
+  isCurrent,
+  onMove,
 }: {
   remark: Remark
   viewer: Role
@@ -225,8 +228,9 @@ function RemarkThread({
   /** Closes the form about a message, unless another one is open by then. */
   onClose: (id: Id<'comments'>) => void
   onRead: (button: HTMLElement) => void
-  /** Left out when it is settled already, or being written in. */
-  onSettle?: () => void
+  isCurrent: boolean
+  /** Settles a current one, or makes a settled one current. Left out while it is being written in. */
+  onMove?: () => void
 }) {
   const { t } = useTranslation()
   const reply = useMutation(api.comments.reply)
@@ -259,9 +263,9 @@ function RemarkThread({
           {isUrgent && (
             <TextButton onClick={(event) => onRead(event.currentTarget)}>{t('remarks.markRead')}</TextButton>
           )}
-          {onSettle && (
-            <TextButton icon={Check} onClick={onSettle}>
-              {t('remarks.settle')}
+          {onMove && (
+            <TextButton icon={isCurrent ? Check : Undo2} onClick={onMove}>
+              {t(isCurrent ? 'remarks.settle' : 'remarks.makeCurrent')}
             </TextButton>
           )}
         </MessageText>

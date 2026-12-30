@@ -352,7 +352,30 @@ export const settle = mutation({
     if (comment.replyTo) throw new ConvexError({ code: 'NOT_A_COMMENT' })
     // Only clients write comments, and only their own.
     await requireTrainingClient(ctx, comment.authorId, 'settle')
-    if (comment.settledAt === undefined) await ctx.db.patch('comments', id, { settledAt: Date.now(), newFrom: undefined })
+    if (comment.settledAt !== undefined) return null
+    await ctx.db.patch('comments', id, {
+      settledAt: Date.now(),
+      newFrom: undefined,
+      wasNew: isNew(comment) ? true : undefined,
+    })
+    return null
+  },
+})
+
+/** Takes the settling back, whoever settled it. The remark is new to the coach again if it was then. */
+export const makeCurrent = mutation({
+  args: { id: v.id('comments') },
+  returns: v.null(),
+  handler: async (ctx, { id }) => {
+    const comment = await getComment(ctx, id)
+    if (comment.replyTo) throw new ConvexError({ code: 'NOT_A_COMMENT' })
+    await requireTrainingClient(ctx, comment.authorId, 'settle')
+    if (comment.settledAt === undefined) return null
+    await ctx.db.patch('comments', id, {
+      settledAt: undefined,
+      newFrom: comment.wasNew ? comment.authorId : undefined,
+      wasNew: undefined,
+    })
     return null
   },
 })
@@ -425,7 +448,7 @@ export const reply = mutation({
     if ((await repliesTo(ctx, comment)).length >= MAX_REPLIES) throw new ConvexError({ code: 'TOO_MANY_REPLIES' })
     const { trainingId, exerciseId, clientId } = comment
     const { _id: authorId } = await requireUser(ctx)
-    if (isNew(comment)) await ctx.db.patch('comments', to, { newFrom: undefined })
+    if (isNew(comment) || comment.wasNew) await ctx.db.patch('comments', to, { newFrom: undefined, wasNew: undefined })
     const id = await ctx.db.insert('comments', {
       trainingId,
       exerciseId,

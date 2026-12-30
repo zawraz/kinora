@@ -83,6 +83,7 @@ it('an id of someone else’s is answered like one that is gone, whatever is tri
   const withComment = (who: Caller, id: Id<'comments'>) => ({
     markRead: who.mutation(api.comments.markRead, { id }),
     settle: who.mutation(api.comments.settle, { id }),
+    makeCurrent: who.mutation(api.comments.makeCurrent, { id }),
     reply: who.mutation(api.comments.reply, { to: id, text: 'X' }),
     change: who.mutation(api.comments.update, { id, text: 'X' }),
     remove: who.mutation(api.comments.remove, { id }),
