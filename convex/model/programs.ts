@@ -9,6 +9,7 @@ import { lineOfTraining } from './enduranceResults'
 import { checkDate } from './dates'
 import { discardUnsaved, keptExercises, keptTrainings, loseUnsaved, planned } from './unsaved'
 import {
+  inOrder,
   MAX_PLAN_TRAININGS,
   MAX_TRAININGS,
   nextColor,
@@ -41,26 +42,28 @@ export async function programFor(
     .unique()
 }
 
-/** Every training of a plan, each step's oldest first. */
+/** Every training of a plan, each step's in the plan's order. */
 export async function trainingsOf(ctx: QueryCtx, programId: Id<'programs'>): Promise<Doc<'trainings'>[]> {
-  return await ctx.db
+  const trainings = await ctx.db
     .query('trainings')
     .withIndex('by_programId_and_endedAt_and_microcycle', (q) => q.eq('programId', programId).eq('endedAt', undefined))
     .take(MAX_PLAN_TRAININGS)
+  return inOrder(trainings, (await ctx.db.get('programs', programId))?.trainingOrder)
 }
 
-/** The trainings of one step, oldest first. In a simple cycle they are the same in each. */
+/** The trainings of one step, in the plan's order. In a simple cycle they are the same in each. */
 export async function trainingsInStep(
   ctx: QueryCtx,
-  { _id, cycle }: Pick<Doc<'programs'>, '_id' | 'cycle'>,
+  { _id, cycle, trainingOrder }: Pick<Doc<'programs'>, '_id' | 'cycle' | 'trainingOrder'>,
   step: string,
 ): Promise<Doc<'trainings'>[]> {
-  return await ctx.db
+  const trainings = await ctx.db
     .query('trainings')
     .withIndex('by_programId_and_endedAt_and_microcycle', (q) =>
       q.eq('programId', _id).eq('endedAt', undefined).eq('microcycle', microcycleAt(cycle, step)),
     )
     .take(MAX_TRAININGS)
+  return inOrder(trainings, trainingOrder)
 }
 
 /** What the trainings of a step have as their `microcycle`. */
@@ -73,7 +76,7 @@ export function countTrainings(cycle: Cycle, trainings: Pick<Doc<'trainings'>, '
   return new Map(stepsOf(cycle).map((step) => [step, counts.get(microcycleAt(cycle, step)) ?? 0]))
 }
 
-/** Every training a client has now, each step's oldest first. */
+/** Every training a client has now, each step's in the plan's order. */
 export async function trainingsIn(
   ctx: QueryCtx,
   clientId: Id<'users'>,

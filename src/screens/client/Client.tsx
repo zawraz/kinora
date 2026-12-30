@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import { Badge } from '../../components/Badge'
 import { Blocks } from '../../components/Block'
-import { Button } from '../../components/Button'
 import { Connecting } from '../../components/Connecting'
 import { Page } from '../../components/Page'
 import { WayIn, WaysIn } from '../../components/WayIn'
@@ -28,6 +27,7 @@ import { ClientNotFound } from './ClientNotFound'
 import { ClientComments } from './Comments'
 import { ClientGoalsNow } from './Goals'
 import { Plan } from './Plan'
+import { PlanHeader } from './PlanHeader'
 import { PreparedNotice } from './PreparedNotice'
 import { ClientLastVisit } from './Visits'
 import { TestsWayIn } from './TestsWayIn'
@@ -58,15 +58,17 @@ export function Client({ id, part }: { id: string; part: ClientPart | 'endurance
       // On a phone the plan is as tall as the room for it, so that only the training scrolls.
       className={
         part === 'plan'
-          ? `${client.unsaved ? 'max-lg:h-auto max-lg:min-h-210' : 'max-lg:h-[calc(100dvh-var(--spacing-header)-var(--footer))]'} max-lg:[interpolate-size:allow-keywords] motion-safe:max-lg:transition-[height] motion-safe:max-lg:duration-(--time-close) motion-safe:max-lg:ease-glide max-lg:flex-none max-lg:gap-3 max-lg:overflow-y-auto max-lg:py-3 max-md:pt-6`
+          ? `${client.unsaved ? 'max-lg:h-auto max-lg:min-h-210' : 'max-lg:h-[calc(100dvh-var(--spacing-header)-var(--footer))]'} max-lg:[interpolate-size:allow-keywords] motion-safe:max-lg:transition-[height] motion-safe:max-lg:duration-(--time-close) motion-safe:max-lg:ease-glide max-lg:flex-none max-lg:gap-3 max-lg:overflow-y-auto max-lg:py-3`
           : ''
       }
     >
-      <ClientHeader
-        name={client.name}
-        text={t('client.week', { week: formatWeek(week, currentLanguage()) })}
-        onBack={() => goTo(HOME)}
-      />
+      {part !== 'plan' && (
+        <ClientHeader
+          name={client.name}
+          text={t('client.week', { week: formatWeek(week, currentLanguage()) })}
+          onBack={() => goTo(HOME)}
+        />
+      )}
       {part === 'about' && (
         <>
           <About clientId={client.id} week={week} />
@@ -158,6 +160,7 @@ function CurrentPlan({
 
   return (
     <>
+      <PlanHeader client={client} onShow={onShow} onCopy={() => setIsCopying(true)} onBack={() => goTo(HOME)} />
       <LostChanges client={client} />
       <PreparedNotice client={client} />
       {needsPlan && client.draft === null && client.next === null && (
@@ -168,18 +171,6 @@ function CurrentPlan({
         onShow={onShow}
         first={recordingsOf === undefined ? undefined : { at: 'recordings', exerciseId: recordingsOf }}
         onFirstClosed={() => goTo(clientPath(client.id, 'plan'), { replace: true })}
-        heading={{
-          title: t('client.parts.plan'),
-          action: hasTrainings(client) && (
-            <Button
-              look="quiet"
-              className="flex-none max-md:min-h-11 max-md:px-3 max-md:text-base md:min-h-12! md:text-lg!"
-              onClick={() => setIsCopying(true)}
-            >
-              {t('plans.copy')}
-            </Button>
-          ),
-        }}
       />
       {isCopying && (
         <ClientPicker

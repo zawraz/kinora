@@ -248,6 +248,7 @@ describe('a new endurance training', () => {
 describe('endurance in the plan', () => {
   it('has a card with its numbers, without exercises to add', async () => {
     open([STRENGTH, { ...RUN, endurance: { ...RUN.endurance, last: { id: 'x', date: '2026-01-06', planned: PARTS, meters: 9000, seconds: 2880 } } }])
+    await userEvent.click(button('Bieg'))
     const card = within(screen.getByRole('heading', { name: 'Bieg' }).closest('article')!)
     expect(card.getByText('5 × 6 min na progu')).toBeInTheDocument()
     expect(card.getByText('56 min')).toBeInTheDocument()

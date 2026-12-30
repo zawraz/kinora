@@ -2,6 +2,7 @@ import { useMutation, useQuery } from 'convex/react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
+import type { Id } from '../../../convex/_generated/dataModel'
 import { plannedSeconds } from '../../../convex/model/endurance'
 import { MAX_NAME } from '../../../convex/model/trainings'
 import { Barbell } from '../../components/Barbell'
@@ -56,7 +57,7 @@ export function TrainingSheet({
  * Asks for the kind and the name of a new training. A strength training is added at once, and gets its
  * exercises on its card. For endurance a form opens, filled in from the client's last one or empty.
  */
-export function NewTrainingSheet({ plan, onClose }: { plan: PlanView; onClose: () => void }) {
+export function NewTrainingSheet({ plan, onAdded, onClose }: { plan: PlanView; onAdded?: (id: Id<'trainings'>) => void; onClose: () => void }) {
   const { t } = useTranslation()
   const create = useMutation(api.trainings.create)
   const [kind, setKind] = useState<'strength' | 'endurance'>('strength')
@@ -70,8 +71,10 @@ export function NewTrainingSheet({ plan, onClose }: { plan: PlanView; onClose: (
   const name = typed ?? copied?.name ?? ''
   const pulse = copied && mainPulse(copied.parts)
   const close = useWhileHere(onClose)
+  const added = useWhileHere((id: Id<'trainings'>) => onAdded?.(id))
   const { save, state } = useSaving(async () => {
-    await create({ plan: plan.of, name, step: plan.shown })
+    const id = await create({ plan: plan.of, name, step: plan.shown })
+    added(id)
     close()
   })
 

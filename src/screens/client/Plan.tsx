@@ -2,7 +2,7 @@ import type { ComponentProps } from 'react'
 import { planOfClient } from '../../lib/plan'
 import { useIsPhone } from '../../lib/useIsPhone'
 import type { ClientPage } from '../../lib/progress'
-import { TrainingList, type Heading } from './TrainingList'
+import { TrainingList } from './TrainingList'
 import { WeekCard, WeekMap } from './WeekMap'
 
 /**
@@ -12,12 +12,10 @@ import { WeekCard, WeekMap } from './WeekMap'
 export function Plan({
   client,
   onShow,
-  heading,
   ...first
 }: {
   client: ClientPage
   onShow: (step: string) => void
-  heading?: Heading
 } & Pick<ComponentProps<typeof TrainingList>, 'first' | 'onFirstClosed'>) {
   const isPhone = useIsPhone()
   const isCoach = client.viewer === 'coach'
@@ -26,7 +24,7 @@ export function Plan({
       key="trainings"
       plan={planOfClient(client)}
       onShow={onShow}
-      heading={heading}
+      isTabbed={isCoach}
       {...first}
       // The week is the deck's last card.
       deck={isPhone ? { week: <WeekCard client={client} />, summary: client.summary } : undefined}

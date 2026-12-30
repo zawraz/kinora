@@ -134,6 +134,7 @@ export function TrainingCard({
                   key={exercise.id}
                   exercise={exercise}
                   isPrepared={isPrepared}
+                  isBrief={isCoach && inDeck}
                   isCompleted={!!decision && !decision.isSkipped}
                   canMove={canMove && !isRemoved}
                   // Of a new or removed training it goes without saying.
@@ -298,12 +299,15 @@ function ExerciseRow({
   exercise,
   mark,
   isPrepared,
+  isBrief,
   isCompleted,
   canMove,
   onOpen,
 }: {
   exercise: Exercise
   isPrepared: boolean
+  /** For the coach on a phone: without how far the client has come. */
+  isBrief: boolean
   /** The training is completed: nothing in it is still to do. */
   isCompleted: boolean
   canMove: boolean
@@ -404,7 +408,7 @@ function ExerciseRow({
             </span>
           )}
         </span>
-        <span className="font-semibold">{progress ?? (isPrepared ? '' : t('client.noResults'))}</span>
+        {!isBrief && <span className="font-semibold">{progress ?? (isPrepared ? '' : t('client.noResults'))}</span>}
       </button>
       {canMove && (
         <button

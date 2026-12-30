@@ -1,5 +1,5 @@
 import { useMutation } from 'convex/react'
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
@@ -11,6 +11,7 @@ import { Runner } from '../../components/Runner'
 import { Sheet } from '../../components/Sheet'
 import { hasTrainings, isPrepared, isUnsaved, type PlanView } from '../../lib/plan'
 import { hasWork, isStartedOn, type Training } from '../../lib/progress'
+import { shortNames } from '../../lib/shortNames'
 import { useSaving } from '../../lib/useSaving'
 import { useWhileHere } from '../../lib/useWhileHere'
 import { CalendarDays, CircleCheck, CircleSlash } from 'lucide-react'
@@ -25,6 +26,7 @@ import { SkipTraining } from './SkipTraining'
 import { ExerciseSheet, NewExerciseSheet } from './ExerciseSheet'
 import { StepPicker } from './StepPicker'
 import { TrainingCard } from './TrainingCard'
+import { TrainingTabs, type Tab } from './TrainingTabs'
 import { NewTrainingSheet, TrainingSheet } from './TrainingSheet'
 import { BAR_BUTTON } from '../../components/classes'
 
@@ -47,13 +49,43 @@ function openFirst({ trainings }: PlanView, first: First): Open | null {
   return training ? { kind: 'comments', id: training.id } : null
 }
 
-export type Heading = { title: string; action?: ReactNode }
+/** The exercise that an address opens, or the training. */
+const wantedBy = (first: First) => first.exerciseId ?? (first.at === 'comments' ? first.trainingId : undefined)
+
+/** Whether it is the training with this id, or the one that has the exercise with it. */
+const isAbout = ({ id, exercises }: Training, wanted: string | undefined) => id === wanted || exercises.some((each) => each.id === wanted)
+
+/** The plan's trainings, and a way to put them in another order, which is shown at once, until the server's arrives. */
+function useOrder({ of, shown, trainings }: PlanView) {
+  const change = useMutation(api.trainings.move)
+  const [moved, setMoved] = useState<Id<'trainings'>[] | null>(null)
+  const { save, state } = useSaving(async (order: Id<'trainings'>[]) => {
+    try {
+      await change({ plan: of, step: shown, order })
+    } catch (error) {
+      setMoved(null)
+      throw error
+    }
+  })
+  const serverOrder = trainings.map(({ id }) => id).join()
+  useEffect(() => setMoved(null), [serverOrder])
+  // Until that effect has run, `moved` may be about others.
+  const isMoved = moved?.length === trainings.length && trainings.every(({ id }) => moved.includes(id))
+  return {
+    trainings: isMoved ? moved.map((each) => trainings.find(({ id }) => id === each)!) : trainings,
+    move: (order: Id<'trainings'>[]) => {
+      setMoved(order)
+      void save(order)
+    },
+    hasFailed: state === 'failed',
+  }
+}
 
 /** A plan's cycle and trainings. The coach changes them here, the client starts one. */
 export function TrainingList({
   plan,
   onShow,
-  heading,
+  isTabbed = false,
   deck,
   bar,
   first,
@@ -62,8 +94,8 @@ export function TrainingList({
   plan: PlanView
   /** Shows another step of the plan. */
   onShow: (step: string) => void
-  /** What the list is called, with a button beside it. Without one it is only "Trainings", hidden above a deck. */
-  heading?: Heading
+  /** For the coach of a client: one training at a time below small tabs, under a header that says how far the client is. */
+  isTabbed?: boolean
   /** On a phone: the trainings as a deck to swipe through, ending with the week's card. */
   deck?: { week: ReactNode; summary: Summary | null }
   /** The screen's bar of buttons, given the button that adds a training (if one can be added), to put among them. */
@@ -84,7 +116,8 @@ export function TrainingList({
     setOpen(null)
     if (closed === openAtFirst) onFirstClosed?.()
   })
-  const { cycle, steps, trainings, viewer, current, shown } = plan
+  const { trainings, move, hasFailed } = useOrder(plan)
+  const { cycle, steps, viewer, current, shown } = plan
   const isPeriodized = cycle.kind === 'periodized'
   const place = steps.findIndex(({ key }) => key === shown)
   const isPast = isPeriodized && !!steps[place]?.finishedOn
@@ -98,7 +131,7 @@ export function TrainingList({
       isPrepared={isPrepared(plan)}
       inDeck={!!deck}
       onOpen={setOpen}
-      onEndurance={(isDone) => 
+      onEndurance={(isDone) =>
         goTo(
           viewer === 'client' ? trainingDonePath(training.id, shown) : endurancePath(plan.of, { step: shown }, { id: training.id, isDone }),
         )
@@ -116,18 +149,34 @@ export function TrainingList({
     </Button>
   )
 
+  const shorts = shortNames(trainings.map(({ name }) => name))
+  const [added, setAdded] = useState<Id<'trainings'>>()
+  // One that is gone, or of another week, gives way to the next one to do.
+  const [openTab, setOpenTab] = useState(() => trainings.find((training) => first && isAbout(training, wantedBy(first)))?.id as string | undefined)
+  const nextUp = trainings.find(({ decision, mark }) => !decision && mark !== 'removed') ?? trainings[0]
+  const tabShown = trainings.some(({ id }) => id === openTab) ? openTab : nextUp?.id
+  if (tabShown !== undefined && tabShown !== openTab) setOpenTab(tabShown)
+  const tabsOf = (at: string, onOpenTab: (key: string) => void, last?: Tab) => (
+    <TrainingTabs
+      tabs={trainings.map(({ id, name, kind, decision }, index) => ({
+        key: id,
+        name,
+        short: kind === 'endurance' ? <Runner className="size-5" /> : shorts[index],
+        isDone: !!decision && !decision.isSkipped,
+      }))}
+      shown={at}
+      onShow={onOpenTab}
+      onMove={isPast ? undefined : (order) => move(order as Id<'trainings'>[])}
+      onAdd={addTraining ? () => setOpen({ kind: 'newTraining' }) : undefined}
+      last={last}
+    />
+  )
+
   return (
-    <section className="flex min-w-0 flex-1 flex-col gap-4">
-      {heading ? (
-        <div className="flex items-center justify-between gap-4">
-          <h2 className="min-w-0 text-2xl font-bold md:text-3xl">{heading.title}</h2>
-          {heading.action}
-        </div>
-      ) : (
-        <h2 className={deck ? 'sr-only' : 'text-2xl font-bold md:text-3xl'}>{t('client.trainings')}</h2>
-      )}
-      {(hasTrainings(plan) || isPrepared(plan)) && <CycleBar plan={plan} isCompact={!!deck} />}
-      <StepPicker plan={plan} onShow={onShow} />
+    <section className={`flex min-w-0 flex-1 flex-col ${isTabbed && deck ? 'gap-3' : 'gap-4'}`}>
+      <h2 className={deck || isTabbed ? 'sr-only' : 'text-2xl font-bold md:text-3xl'}>{t('client.trainings')}</h2>
+      {!isTabbed && (hasTrainings(plan) || isPrepared(plan)) && <CycleBar plan={plan} isCompact={!!deck} />}
+      {!isTabbed && <StepPicker plan={plan} onShow={onShow} />}
       {trainings.length === 0 && (
         <p className="slab bg-card-a p-6 text-lg md:p-10 md:text-2xl">
           {t(!isPeriodized ? 'client.noTrainings' : viewer === 'coach' ? 'cycle.emptyWeek' : 'cycle.emptyWeekForClient')}
@@ -136,18 +185,38 @@ export function TrainingList({
       {viewer === 'coach' && isPeriodized && trainings.length === 0 && !isPast && !!steps[place - 1]?.trainings && (
         <CopyPrevious plan={plan} />
       )}
+      {hasFailed && <Alert>{t('client.failed')}</Alert>}
       {deck ? (
-        <TrainingDeck plan={plan} step={step} deck={deck} card={card} first={first?.exerciseId ?? (first?.at === 'comments' ? first.trainingId : undefined)} />
+        <TrainingDeck
+          plan={{ ...plan, trainings }}
+          tabsOf={isTabbed ? tabsOf : undefined}
+          step={step}
+          deck={deck}
+          card={card}
+          first={first && wantedBy(first)}
+          added={added}
+        />
+      ) : isTabbed ? (
+        tabShown !== undefined && (
+          <div className="flex flex-col gap-4">
+            {tabsOf(tabShown, setOpenTab)}
+            {trainings.filter(({ id }) => id === tabShown).map(card)}
+          </div>
+        )
       ) : (
         <div className="grid items-start gap-4 md:grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))]">
           {trainings.map(card)}
         </div>
       )}
-      {bar ? bar(addTraining) : addTraining}
+      {bar ? bar(addTraining) : (!isTabbed || trainings.length === 0) && addTraining}
       {open && (
         <OpenSheet
           plan={plan}
           open={open}
+          onAdded={(id) => {
+            setAdded(id)
+            setOpenTab(id)
+          }}
           onClose={() => close(open)}
         />
       )}
@@ -165,13 +234,19 @@ function TrainingDeck({
   deck: { week, summary },
   card,
   first,
+  added,
+  tabsOf,
 }: {
   plan: PlanView
   step: string | null
+  /** The coach's tabs instead of the deck's plates. */
+  tabsOf?: (at: string, onOpenTab: (key: string) => void, last?: Tab) => ReactNode
   deck: { week: ReactNode; summary: Summary | null }
   card: (training: Training) => ReactNode
   /** A training, or an exercise in it, that it opens on instead, and stays on when this is gone. */
   first?: string
+  /** A training the coach has just added, which it goes to. */
+  added?: string
 }) {
   const { t } = useTranslation()
   const { trainings, viewer } = plan
@@ -194,8 +269,8 @@ function TrainingDeck({
     },
   ]
   const [wantedId] = useState(first)
-  const wanted =
-    wantedId === undefined ? -1 : trainings.findIndex(({ id, exercises }) => id === wantedId || exercises.some((each) => each.id === wantedId))
+  const wantedAt = (id: string | undefined) => (id === undefined ? -1 : trainings.findIndex((training) => isAbout(training, id)))
+  const wanted = wantedAt(added) !== -1 ? wantedAt(added) : wantedAt(wantedId)
   const start = wanted !== -1 ? wanted : summary ? trainings.length : Math.max(next, 0)
   const isClient = viewer === 'client' && !isPrepared(plan)
   const footer = (place: number) => {
@@ -205,7 +280,18 @@ function TrainingDeck({
     const coming = trainings[next]
     return coming && hasActions(coming, step) && <TrainingActions training={coming} step={step} isNamed />
   }
-  return <Deck label={t('client.trainings')} cards={cards} start={start} isLow={!isClient} isWhole={isUnsaved(plan)} footer={isClient ? footer : undefined} />
+  const last = cards.at(-1)!
+  return (
+    <Deck
+      label={t('client.trainings')}
+      cards={cards}
+      start={start}
+      isLow={!isClient}
+      isWhole={isUnsaved(plan)}
+      footer={isClient ? footer : undefined}
+      tabs={tabsOf && ((at, go) => tabsOf(at, go, last))}
+    />
+  )
 }
 
 /** Whether the footer has anything to say about a training. */
@@ -257,7 +343,7 @@ function CopyPrevious({ plan: { of, shown } }: { plan: PlanView }) {
 }
 
 /** The open sheet; nothing when what it was about is gone. `onClose` may come after that, or when another one is open. */
-export function OpenSheet({ plan, open, onClose }: { plan: PlanView; open: Open; onClose: () => void }) {
+export function OpenSheet({ plan, open, onAdded, onClose }: { plan: PlanView; open: Open; onAdded?: (id: Id<'trainings'>) => void; onClose: () => void }) {
   const { trainings, viewer } = plan
   switch (open.kind) {
     case 'exercise': {
@@ -283,7 +369,7 @@ export function OpenSheet({ plan, open, onClose }: { plan: PlanView; open: Open;
       return training ? <TrainingSheet training={training} onClose={onClose} /> : null
     }
     case 'newTraining':
-      return <NewTrainingSheet plan={plan} onClose={onClose} />
+      return <NewTrainingSheet plan={plan} onAdded={onAdded} onClose={onClose} />
     case 'comments': {
       const training = trainings.find(({ id }) => id === open.id)
       return training ? <CommentsSheet training={training} viewer={viewer} onClose={onClose} /> : null

@@ -2,10 +2,10 @@ import { v, type Infer } from 'convex/values'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 
-/** One thing a coach did to a client's plan. `name` is what it was called then; a cycle has none. */
+/** One thing a coach did to a client's plan. `name` is what it was called then; the order of trainings and a cycle have none. */
 export const vPlanChange = v.object({
   kind: v.union(v.literal('added'), v.literal('changed'), v.literal('removed')),
-  what: v.union(v.literal('training'), v.literal('exercise'), v.literal('cycle'), v.literal('plan'), v.literal('nextPlan')),
+  what: v.union(v.literal('training'), v.literal('exercise'), v.literal('order'), v.literal('cycle'), v.literal('plan'), v.literal('nextPlan')),
   name: v.string(),
 })
 export type PlanChange = Infer<typeof vPlanChange>

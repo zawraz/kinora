@@ -149,14 +149,14 @@ export async function activeExercises(ctx: QueryCtx, trainingId: Id<'trainings'>
   return inOrder(exercises, (await ctx.db.get('trainings', trainingId))?.exerciseOrder)
 }
 
-/** Exercises in the order of their training. */
-export function inOrder(exercises: Doc<'exercises'>[], order: Id<'exercises'>[] = []): Doc<'exercises'>[] {
-  const place = (id: Id<'exercises'>) => {
+/** The exercises of a training, or the trainings of a plan, in its order. */
+export function inOrder<Row extends Doc<'exercises'> | Doc<'trainings'>>(rows: Row[], order: Row['_id'][] = []): Row[] {
+  const place = (id: Row['_id']) => {
     const at = order.indexOf(id)
     return at === -1 ? order.length : at
   }
   // A stable sort: those not in the order keep theirs, by when they were added.
-  return exercises.toSorted((a, b) => place(a._id) - place(b._id))
+  return rows.toSorted((a, b) => place(a._id) - place(b._id))
 }
 
 /**

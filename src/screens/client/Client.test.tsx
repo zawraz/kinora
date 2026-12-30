@@ -183,7 +183,7 @@ describe('a client’s page', () => {
     expect(button(t('report.title'))).toHaveClass('bg-card-a')
     cleanup()
     showPage(undefined, 'plan')
-    expect(headings()).toEqual([t('client.thisWeek'), t('client.parts.plan')])
+    expect(headings()).toEqual([t('client.thisWeek'), t('client.trainings')])
     expect(screen.queryByText('Boli kolano')).not.toBeInTheDocument()
     cleanup()
     showPage(undefined, 'comments')
@@ -234,15 +234,14 @@ describe('a client’s page', () => {
     expect(button(t('remarks.title'))).toHaveClass('bg-card-a')
   })
 
-  it('shows the plan’s name and its copying above the deck of a phone too', () => {
+  it('has the changing and the copying of the plan beside the name, on a phone too', () => {
     window.matchMedia = (() => ({
       matches: true, addEventListener: () => {}, removeEventListener: () => {},
     })) as unknown as typeof window.matchMedia
     try {
       showPage()
-      const heading = screen.getByRole('heading', { level: 2, name: t('client.parts.plan') })
-      expect(heading).not.toHaveClass('sr-only')
-      expect(heading.parentElement).toContainElement(button(t('plans.copy')))
+      const header = screen.getByRole('heading', { level: 1, name: 'Marek' }).parentElement!.parentElement!
+      for (const name of [t('client.editPlan'), t('plans.copy')]) expect(header).toContainElement(button(name))
     } finally {
       delete (window as { matchMedia?: unknown }).matchMedia
     }
@@ -277,7 +276,7 @@ describe('changing it', () => {
   it('sets how many times the trainings are repeated', async () => {
     showPage()
     expect(screen.getByText('Runda 2 z 2')).toBeInTheDocument()
-    await userEvent.click(button(t('cycle.change')))
+    await userEvent.click(button(t('client.editPlan')))
     await userEvent.clear(sheet().getByLabelText(t('cycle.repeats')))
     await userEvent.type(sheet().getByLabelText(t('cycle.repeats')), '4')
     await userEvent.click(button(t('client.save')))
@@ -306,8 +305,9 @@ describe('changing it', () => {
     }
     cleanup()
     render(<Client id="u2" part="plan" />)
-    expect(screen.getByText('Tydzień 3 z 4')).toBeInTheDocument()
-    await userEvent.click(button(t('cycle.change')))
+    expect(screen.getByText('Tydzień 3 z 4, B')).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: t('cycle.shownWeek') })).toHaveDisplayValue(`${t('cycle.weekNumber', { number: 3 })}, ${t('cycle.now')}, B`)
+    await userEvent.click(button(t('client.editPlan')))
     expect(screen.queryByRole('group', { name: t('cycle.kind') })).not.toBeInTheDocument()
     const weeks = (number: number) =>
       within(sheet().getByRole('group', { name: `Mezocykl ${number}` })).getByLabelText(t('cycle.weekCount'))
@@ -1169,11 +1169,11 @@ describe('an answer that comes late', () => {
 
   it('to a change of the cycle leaves the sheet opened since alone', async () => {
     showPage()
-    await userEvent.click(button(t('cycle.change')))
+    await userEvent.click(button(t('client.editPlan')))
     const answer = hold()
     await userEvent.click(button(t('client.save')))
     await userEvent.click(button(t('client.cancel')))
-    await userEvent.click(button(t('cycle.change')))
+    await userEvent.click(button(t('client.editPlan')))
     fireEvent.change(sheet().getByLabelText(t('cycle.repeats')), { target: { value: '7' } })
     await answer()
     expect(sheet().getByLabelText(t('cycle.repeats'))).toHaveValue(7)
@@ -1278,10 +1278,14 @@ describe('changes that aren’t saved yet', () => {
     const row = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) })
     expect(row('RDL')).toHaveTextContent(t('unsaved.marks.changed'))
     expect(row('Split squat')).toHaveTextContent(t('unsaved.marks.removed'))
+    expect(button(t('client.addExercise'))).toBeInTheDocument()
+    await userEvent.click(button('Stary'))
+    expect(screen.queryByRole('button', { name: t('client.addExercise') })).not.toBeInTheDocument()
+    await userEvent.click(button('Nowy'))
     // The training says it for everything in it.
     expect(row('Dipy')).not.toHaveTextContent(t('unsaved.marks.added'))
     expect(screen.getByRole('heading', { name: new RegExp(`Nowy.*${t('unsaved.marks.added')}`) })).toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: t('client.addExercise') })).toHaveLength(2)
+    await userEvent.click(button('Trening A'))
     expect(screen.queryByRole('button', { name: t('client.moveExercise', { name: 'Split squat' }) })).not.toBeInTheDocument()
 
     await userEvent.click(row('Split squat'))
