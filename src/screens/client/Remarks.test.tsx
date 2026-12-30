@@ -237,6 +237,27 @@ it('says when there are none, in English too', async () => {
   expect(screen.getByText('No remark has been settled yet.')).toBeInTheDocument()
 })
 
+it('makes a settled one current again, for the coach and the client', async () => {
+  backend.settled = [remark('9', { training: 'Trening A', canWrite: false }), remark('8')]
+  for (const show of [asCoach, asClient]) {
+    show()
+    expect(screen.queryByRole('button', { name: t('remarks.makeCurrent') })).not.toBeInTheDocument()
+    await userEvent.click(button('Załatwione: 11'))
+    await userEvent.click(item('Uwaga 9').getByRole('button', { name: t('remarks.makeCurrent') }))
+    expect(backend.mutate).toHaveBeenLastCalledWith('comments:makeCurrent', { id: '9' })
+    await waitFor(() => expect(screen.getByText(t('remarks.isCurrentAgain'))).toHaveAttribute('role', 'status'))
+    cleanup()
+  }
+})
+
+it('does not make a settled one current from under one’s own reply', async () => {
+  backend.settled = [remark('9')]
+  asCoach()
+  await userEvent.click(button('Załatwione: 11'))
+  await userEvent.click(button(t('comments.reply')))
+  expect(screen.queryByRole('button', { name: t('remarks.makeCurrent') })).not.toBeInTheDocument()
+})
+
 describe('while something is being written', () => {
   const reply = () => screen.getByLabelText(t('comments.yourReply'))
   const openReply = async (text: string) => {

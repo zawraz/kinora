@@ -281,6 +281,8 @@ export default defineSchema({
     newFrom: v.optional(v.id('users')),
     /** When the coach or the client marked a client's comment as settled, in milliseconds; missing until then. */
     settledAt: v.optional(v.number()),
+    /** Only on a settled one that was new until then and that the coach hasn't answered since: it is new again once current. */
+    wasNew: v.optional(v.literal(true)),
   })
     .index('by_trainingId_and_exerciseId_and_replyTo', ['trainingId', 'exerciseId', 'replyTo'])
     .index('by_clientId', ['clientId'])
