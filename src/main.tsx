@@ -10,6 +10,7 @@ import './i18n'
 import './index.css'
 import App from './App'
 import { convex } from './lib/convex'
+import { openFromNotifications } from './lib/notifications'
 import { whenQuiet } from './lib/reload'
 
 // An installed PWA resumed from the background never re-navigates, so the browser
@@ -28,6 +29,8 @@ registerSW({
     })
   },
 })
+
+openFromNotifications()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

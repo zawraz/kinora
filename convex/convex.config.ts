@@ -13,6 +13,9 @@ const app = defineApp({
     PREVIEW_SITE: v.optional(v.string()),
     /** Google addresses of the admins, separated by commas. */
     ADMIN_EMAILS: v.optional(v.string()),
+    /** The pair of keys that signs notifications. Without both nobody is offered any. */
+    VAPID_PUBLIC_KEY: v.optional(v.string()),
+    VAPID_PRIVATE_KEY: v.optional(v.string()),
   },
 })
 

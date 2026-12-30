@@ -143,6 +143,10 @@ export function openedRecordings(path: string): { exerciseId: string; step?: str
   return exerciseId ? { exerciseId, ...(step && { step }) } : null
 }
 
+/** The client's home screen with a comment of theirs open, for a notification about an answer (`convex/comments.ts` writes it). */
+const COMMENTS = '/comments/'
+export const openedComment = (path: string) => (path.startsWith(COMMENTS) && path.slice(COMMENTS.length)) || null
+
 /** Whether the body map at this address shows its points. */
 export const showsPoints = (path: string) => path.endsWith(`${BODY}${POINTS}`)
 
@@ -214,4 +218,4 @@ export const invitationCode = (path: string) => (path.startsWith(JOIN) && path.s
 
 /** The screens the app is entered by. They have the logo in the header; any other one has "Back" there on a phone. */
 export const isMainScreen = (path: string) =>
-  [HOME, INVITE, PLANS, REVIEWS].includes(path) || invitationCode(path) !== null
+  [HOME, INVITE, PLANS, REVIEWS].includes(path) || openedComment(path) !== null || invitationCode(path) !== null

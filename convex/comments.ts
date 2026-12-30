@@ -17,6 +17,7 @@ import {
   repliesTo,
   settledRemarks,
 } from './model/comments'
+import { notify } from './model/notifications'
 import { whatIs } from './model/ownExercises'
 import {
   canSeeTraining,
@@ -30,7 +31,7 @@ import {
   type ClientAccess,
   type TrainingAction,
 } from './model/trainings'
-import { authorOf, firstNameOf, requireUser, vAuthorGone } from './model/users'
+import { authorOf, currentUser, firstNameOf, requireUser, vAuthorGone } from './model/users'
 
 const vMessage = v.object({
   id: v.id('comments'),
@@ -303,6 +304,32 @@ export const currentCount = query({
   },
 })
 
+/**
+ * Where the signed-in client has their comment on the screen, for a notification about an answer to it.
+ * Null when that is only among all of their remarks: it is a general one, or what it is about has left
+ * the plan. `step` is the week of the training, when each has its own.
+ */
+export const placeOf = query({
+  args: { id: v.string() },
+  returns: v.union(
+    v.null(),
+    v.object({
+      trainingId: v.id('trainings'),
+      exerciseId: v.union(v.id('exercises'), v.null()),
+      step: v.union(v.string(), v.null()),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    const id = ctx.db.normalizeId('comments', args.id)
+    const comment = id && (await ctx.db.get('comments', id))
+    const user = await currentUser(ctx)
+    if (!comment?.trainingId || !user || comment.authorId !== user._id) return null
+    const training = await ctx.db.get('trainings', comment.trainingId)
+    if (!training || !(await subjectOf(ctx, comment, undefined)).isInPlan) return null
+    return { trainingId: training._id, exerciseId: comment.exerciseId ?? null, step: training.microcycle ?? null }
+  },
+})
+
 /** The coach has read a client's comment, and has nothing to add. */
 export const markRead = mutation({
   args: { id: v.id('comments') },
@@ -399,7 +426,7 @@ export const reply = mutation({
     const { trainingId, exerciseId, clientId } = comment
     const { _id: authorId } = await requireUser(ctx)
     if (isNew(comment)) await ctx.db.patch('comments', to, { newFrom: undefined })
-    return await ctx.db.insert('comments', {
+    const id = await ctx.db.insert('comments', {
       trainingId,
       exerciseId,
       clientId,
@@ -407,6 +434,9 @@ export const reply = mutation({
       replyTo: to,
       text: checkComment(text),
     })
+    // Only clients write comments. The app finds the place of this one with `placeOf`.
+    await notify(ctx, comment.authorId, 'reply', `/comments/${to}`)
+    return id
   },
 })
 

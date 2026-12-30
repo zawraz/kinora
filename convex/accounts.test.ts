@@ -70,6 +70,7 @@ const DECISIONS: Record<TableNames, { client: Fate; coach: Fate; why?: string }>
   savedPlans: { client: 'deleted', coach: 'kept' },
   trainings: { client: 'deleted', coach: 'partly', why: 'as their plan' },
   exercises: { client: 'deleted', coach: 'partly', why: 'as their plan' },
+  pushDevices: { client: 'deleted', coach: 'nobody’s', why: 'only clients have them' },
   library: { client: 'nobody’s', coach: 'nobody’s' },
   ownExercises: { client: 'nobody’s', coach: 'partly', why: 'of one in a client’s plan only the muscles stay' },
   favorites: { client: 'nobody’s', coach: 'deleted' },
@@ -119,6 +120,11 @@ async function world() {
   for (const { userId } of [ola, jan, marek, ewa]) {
     owners.set(userId, { client: userId, coach: userId, left: null })
     await link(t, `google-${userId}`, userId)
+  }
+  for (const { userId } of [marek, ewa]) {
+    await t.run((ctx) =>
+      add(ctx, { client: userId }, 'pushDevices', { userId, endpoint: `https://fcm.googleapis.com/fcm/send/${userId}`, p256dh: 'k', auth: 'a', language: 'pl' }),
+    )
   }
   const libraryId = await t.run((ctx) =>
     add(ctx, {}, 'library', { ...TRAITS, name: 'Squat', primary: ['quads'], secondary: [], instructions: [], images: [], sourceId: 'Squat' }),

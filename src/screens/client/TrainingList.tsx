@@ -30,11 +30,22 @@ import { BAR_BUTTON } from '../../components/classes'
 
 /** What is open over the page. Ids only: what they name comes from the page's live data. */
 export type Open =
-  | { kind: 'exercise'; id: Id<'exercises'>; atRecordings?: boolean }
+  | { kind: 'exercise'; id: Id<'exercises'>; at?: 'recordings' | 'comments' }
   | { kind: 'newExercise'; trainingId: Id<'trainings'> }
   | { kind: 'training'; id: Id<'trainings'> }
   | { kind: 'newTraining' }
   | { kind: 'comments'; id: Id<'trainings'> }
+
+/** What is open at first, by the address: an exercise at its recordings or comments, or the comments on a training. */
+export type First = { at: 'recordings'; exerciseId: string } | { at: 'comments'; trainingId: string; exerciseId: string | null }
+
+/** Nothing when it isn't in the step shown. */
+function openFirst({ trainings }: PlanView, first: First): Open | null {
+  const exercise = trainings.flatMap(({ exercises }) => exercises).find(({ id }) => id === first.exerciseId)
+  if (exercise) return { kind: 'exercise', id: exercise.id, at: first.at }
+  const training = first.at === 'comments' && !first.exerciseId && trainings.find(({ id }) => id === first.trainingId)
+  return training ? { kind: 'comments', id: training.id } : null
+}
 
 export type Heading = { title: string; action?: ReactNode }
 
@@ -45,8 +56,8 @@ export function TrainingList({
   heading,
   deck,
   bar,
-  recordingsOf,
-  onRecordingsClosed,
+  first,
+  onFirstClosed,
 }: {
   plan: PlanView
   /** Shows another step of the plan. */
@@ -57,15 +68,12 @@ export function TrainingList({
   deck?: { week: ReactNode; summary: Summary | null }
   /** The screen's bar of buttons, given the button that adds a training (if one can be added), to put among them. */
   bar?: (addTraining: ReactNode) => ReactNode
-  /** The exercise whose details are open at first, at its recordings. Nothing when it isn't in the step shown. */
-  recordingsOf?: string
-  onRecordingsClosed?: () => void
+  first?: First
+  onFirstClosed?: () => void
 }) {
   const { t } = useTranslation()
-  const [open, setOpen] = useState<Open | null>(() => {
-    const exercise = plan.trainings.flatMap(({ exercises }) => exercises).find(({ id }) => id === recordingsOf)
-    return exercise ? { kind: 'exercise', id: exercise.id, atRecordings: true } : null
-  })
+  const [openAtFirst] = useState(() => first && openFirst(plan, first))
+  const [open, setOpen] = useState<Open | null>(openAtFirst ?? null)
   const latest = useRef(open)
   useLayoutEffect(() => {
     latest.current = open
@@ -74,7 +82,7 @@ export function TrainingList({
   const close = useWhileHere((closed: Open) => {
     if (latest.current !== closed) return
     setOpen(null)
-    if (closed.kind === 'exercise' && closed.atRecordings) onRecordingsClosed?.()
+    if (closed === openAtFirst) onFirstClosed?.()
   })
   const { cycle, steps, trainings, viewer, current, shown } = plan
   const isPeriodized = cycle.kind === 'periodized'
@@ -129,7 +137,7 @@ export function TrainingList({
         <CopyPrevious plan={plan} />
       )}
       {deck ? (
-        <TrainingDeck plan={plan} step={step} deck={deck} card={card} first={recordingsOf} />
+        <TrainingDeck plan={plan} step={step} deck={deck} card={card} first={first?.exerciseId ?? (first?.at === 'comments' ? first.trainingId : undefined)} />
       ) : (
         <div className="grid items-start gap-4 md:grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))]">
           {trainings.map(card)}
@@ -162,7 +170,7 @@ function TrainingDeck({
   step: string | null
   deck: { week: ReactNode; summary: Summary | null }
   card: (training: Training) => ReactNode
-  /** An exercise whose training it opens on instead, and stays on when this is gone. */
+  /** A training, or an exercise in it, that it opens on instead, and stays on when this is gone. */
   first?: string
 }) {
   const { t } = useTranslation()
@@ -185,8 +193,9 @@ function TrainingDeck({
       content: week,
     },
   ]
-  const [exercise] = useState(first)
-  const wanted = exercise === undefined ? -1 : trainings.findIndex(({ exercises }) => exercises.some(({ id }) => id === exercise))
+  const [wantedId] = useState(first)
+  const wanted =
+    wantedId === undefined ? -1 : trainings.findIndex(({ id, exercises }) => id === wantedId || exercises.some((each) => each.id === wantedId))
   const start = wanted !== -1 ? wanted : summary ? trainings.length : Math.max(next, 0)
   const isClient = viewer === 'client' && !isPrepared(plan)
   const footer = (place: number) => {
@@ -262,7 +271,7 @@ export function OpenSheet({ plan, open, onClose }: { plan: PlanView; open: Open;
           // Nothing has been done of one that waits to be saved, either.
           isPrepared={isPrepared(plan) || exercise.mark === 'added'}
           isRemoved={exercise.mark === 'removed' || training.mark === 'removed'}
-          atRecordings={open.atRecordings}
+          at={open.at}
           onClose={onClose}
         />
       ) : null

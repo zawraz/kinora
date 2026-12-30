@@ -13,12 +13,12 @@ export function Plan({
   client,
   onShow,
   heading,
-  ...recordings
+  ...first
 }: {
   client: ClientPage
   onShow: (step: string) => void
   heading?: Heading
-} & Pick<ComponentProps<typeof TrainingList>, 'recordingsOf' | 'onRecordingsClosed'>) {
+} & Pick<ComponentProps<typeof TrainingList>, 'first' | 'onFirstClosed'>) {
   const isPhone = useIsPhone()
   const isCoach = client.viewer === 'coach'
   const trainings = (
@@ -27,7 +27,7 @@ export function Plan({
       plan={planOfClient(client)}
       onShow={onShow}
       heading={heading}
-      {...recordings}
+      {...first}
       // The week is the deck's last card.
       deck={isPhone ? { week: <WeekCard client={client} />, summary: client.summary } : undefined}
     />

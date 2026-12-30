@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BODY, clientPath, endurancePath, enduranceStart, MEASURE, MEASUREMENTS, measurementsShown, openedClient, openedEndurance, openedRecordings, planId, planPath, POINTS, recordingsPath, showsPoints, SIZES, TESTS, testTimerPath, timedTest, timerPath } from './path'
+import { BODY, clientPath, endurancePath, enduranceStart, isMainScreen, MEASURE, MEASUREMENTS, measurementsShown, openedClient, openedComment, openedEndurance, openedRecordings, planId, planPath, POINTS, recordingsPath, showsPoints, SIZES, TESTS, testTimerPath, timedTest, timerPath } from './path'
 
 describe('the addresses of a client', () => {
   it('open About without a page, and each page by its own', () => {
@@ -60,6 +60,12 @@ describe('the addresses of a client', () => {
     expect(openedClient('/clients/u2/toString')).toEqual({ id: 'u2', page: 'about' })
     for (const path of ['/', '/clients/', '/clients', '/plans/p1']) expect(openedClient(path)).toBeNull()
   })
+})
+
+it('knows the comment that a notification opens, on the home screen', () => {
+  expect(openedComment('/comments/c1')).toBe('c1')
+  expect(isMainScreen('/comments/c1')).toBe(true)
+  for (const path of ['/', '/comments/', '/remarks', '/clients/u2/comments']) expect(openedComment(path)).toBeNull()
 })
 
 it('knows the timer of a test, a client’s own and at the coach’s', () => {

@@ -10,7 +10,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: false,
-      includeAssets: ['icon.svg', 'icon-maskable.svg'],
+      includeAssets: ['icon.svg', 'icon-maskable.svg', 'icon-192.png', 'badge.png'],
       manifest: {
         name: 'Kinora',
         short_name: 'Kinora',
@@ -28,7 +28,9 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,woff2}'],
         // Alphabets that neither Polish nor English uses: loaded only if a name needs them.
-        globIgnores: ['**/archivo*vietnamese*'],
+        globIgnores: ['**/archivo*vietnamese*', 'push.js'],
+        // Shows notifications and opens them.
+        importScripts: ['push.js'],
       },
     }),
   ],

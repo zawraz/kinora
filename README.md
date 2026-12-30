@@ -206,6 +206,23 @@ pnpm exec convex run samples:addClient '{"coachId":"<your id in users>","today":
 pnpm exec convex run samples:removeClients '{"coachId":"<your id in users>"}'
 ```
 
+## Notifications
+
+A client can get a notification when their coach finishes a review, answers their comment, saves changes to their plan or gives them a new one that starts now. It is off until they turn it on, at `/settings` or when the app offers it, and each phone or computer is turned on by itself. Signing out turns it off there. On an iPhone it needs the app on the home screen.
+
+- `convex/model/notifications.ts` has the kinds and their texts. They can be on a locked screen, so they say no names, results or anything that was written. A new kind needs its texts there and a call of `notify` where it happens.
+- `convex/push.ts` sends them, and `public/push.js`, a part of the service worker, shows them and opens what they are about. There is no service worker in `pnpm dev`: to try them, use `pnpm build` and `pnpm preview`.
+
+### Setting them up
+
+Each Convex deployment needs a pair of keys. Without them nobody is offered notifications.
+
+1. Make a pair with `pnpm exec web-push generate-vapid-keys`. It prints both keys; keep the private one to yourself. Production must not have the pair of the development deployment.
+2. Save them as `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` in the Convex dashboard, under the deployment's environment variables, or with `pnpm exec convex env set`, with `--prod` for production.
+3. Open the app as a client, turn notifications on in the settings, and finish a review for that client as their coach.
+
+Keep the pair: with another one, everybody has to turn notifications on again.
+
 ## Billing plans
 
 What people pay for, as opposed to the training plans coaches write. Everyone is on the `free` plan. The other one, `pro`, is hidden: nothing in the app offers it, and it can't be bought yet.

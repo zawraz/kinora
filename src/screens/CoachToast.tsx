@@ -4,10 +4,12 @@ import { X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
+import { InlineOffer, NotificationOffer } from '../components/NotificationOffer'
 import { currentLanguage } from '../i18n'
 import { formatMoment } from '../lib/dates'
 import { dismissedNews, dismissNews } from '../lib/dismissedNews'
 import { authorName } from '../lib/names'
+import { useHomeOffers } from '../lib/notificationOffers'
 import { ChangeList } from './ChangeList'
 
 type MyReview = FunctionReturnType<typeof api.reviews.mine>[number]
@@ -16,12 +18,16 @@ type SavedPlan = NonNullable<FunctionReturnType<typeof api.savedPlans.newest>>
 /**
  * What the client's coach did last, a review or a changed plan, over the page under the header, until the
  * client closes it. One at a time, the newest first. Each comes back only with the coach's next one.
+ * Without any, and with a plan to be told about, it is the place where the app offers notifications.
  */
-export function CoachToast() {
+export function CoachToast({ hasPlan = false }: { hasPlan?: boolean }) {
   const { t } = useTranslation()
-  const [review] = useQuery(api.reviews.mine) ?? []
+  const reviews = useQuery(api.reviews.mine)
+  const [review] = reviews ?? []
   const plan = useQuery(api.savedPlans.newest)
   const [dismissed, setDismissed] = useState(() => ({ review: dismissedNews('review'), plan: dismissedNews('plan') }))
+
+  const offers = useHomeOffers({ hasPlan, isFirstReview: reviews?.length === 1 })
 
   const isReview = review && review.id !== dismissed.review
   const isPlan = plan && plan.id !== dismissed.plan
@@ -32,17 +38,52 @@ export function CoachToast() {
       </Toast>
     )
   }
-  if (!isReview) return null
+  if (!isReview) return <OfferToast isOpen={offers.byItself && reviews !== undefined && plan !== undefined} onAnswered={offers.onAnswered} />
   return (
-    <Toast key={review.id} title={t('review.fromCoach')} onClose={() => close('review', review.id)}>
+    <Toast key={review.id} title={t('review.fromCoach')} onClose={closeReview}>
       <ReviewText review={review} />
+      {/* The gap above it closes with it. */}
+      <div className="-mt-3 empty:hidden">
+        <InlineOffer isOpen={offers.inReview}>
+          <div className="pt-4">
+            <div className="border-t-2 border-ink pt-4">
+              <NotificationOffer onAnswered={offers.onAnsweredInReview} />
+            </div>
+          </div>
+        </InlineOffer>
+      </div>
     </Toast>
   )
+
+  function closeReview() {
+    if (offers.inReview) offers.onAnsweredInReview()
+    close('review', review!.id)
+  }
 
   function close(kind: 'review' | 'plan', id: string) {
     dismissNews(kind, id)
     setDismissed({ ...dismissed, [kind]: id })
   }
+}
+
+/** Where a toast is: over the page, under the header. */
+const TOAST =
+  'fixed inset-x-4 top-[calc(var(--spacing-header)+0.75rem)] z-40 mx-auto flex max-h-[60dvh] max-w-lg flex-col overflow-y-auto slab bg-panel p-4 motion-safe:animate-card md:right-6 md:left-auto md:mx-0 md:w-md md:p-5'
+
+/** The offer of notifications by itself. Answered, it fades. */
+function OfferToast({ isOpen, onAnswered }: { isOpen: boolean; onAnswered: () => void }) {
+  const [wasOpen, setWasOpen] = useState(isOpen)
+  if (isOpen && !wasOpen) setWasOpen(true)
+  if (!wasOpen) return null
+  return (
+    <div
+      inert={!isOpen}
+      onTransitionEnd={({ target, currentTarget }) => target === currentTarget && !isOpen && setWasOpen(false)}
+      className={`${TOAST} motion-safe:transition-opacity motion-safe:duration-(--time-fade) motion-safe:ease-fade ${isOpen ? '' : 'opacity-0'}`}
+    >
+      <NotificationOffer onAnswered={onAnswered} />
+    </div>
+  )
 }
 
 function Toast({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
@@ -51,7 +92,7 @@ function Toast({ title, onClose, children }: { title: string; onClose: () => voi
     <section
       role="status"
       aria-labelledby="coach-toast"
-      className="fixed inset-x-4 top-[calc(var(--spacing-header)+0.75rem)] z-40 mx-auto flex max-h-[60dvh] max-w-lg md:left-auto md:right-6 md:mx-0 md:w-md flex-col gap-3 overflow-y-auto slab bg-panel p-4 motion-safe:animate-card md:p-5"
+      className={`${TOAST} gap-3`}
     >
       <div className="flex items-start justify-between gap-3">
         <h2 id="coach-toast" className="pt-1 text-xl font-bold md:text-2xl">

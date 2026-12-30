@@ -2,6 +2,7 @@ import { v } from 'convex/values'
 import { mutation, query } from './_generated/server'
 import { activeCoaching } from './model/coachings'
 import { vPlanChange } from './model/planChanges'
+import { notify } from './model/notifications'
 import { activeProgram, checkNewCycle, finishStep, startNextWhenOver, trainingsIn } from './model/programs'
 import { applyUnsaved, discardUnsaved, planned, tellSaved, unsavedChanges } from './model/unsaved'
 import { requireTrainingClient } from './model/trainings'
@@ -26,6 +27,7 @@ export const save = mutation({
     const hadTrainings = (await trainingsIn(ctx, clientId, program)).length > 0
     await applyUnsaved(ctx, program)
     if (hadTrainings) await tellSaved(ctx, { clientId, coachId, changes })
+    if (changes.length > 0) await notify(ctx, clientId, 'plan', '/')
     const saved = (await ctx.db.get('programs', program._id))!
     // What was removed may have been the only training left in this step, and a shorter cycle may be over now.
     await finishStep(ctx, clientId, saved)

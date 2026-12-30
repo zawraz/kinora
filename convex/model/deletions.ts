@@ -2,6 +2,7 @@ import { components } from '../_generated/api'
 import type { Doc, Id, TableNames } from '../_generated/dataModel'
 import type { MutationCtx } from '../_generated/server'
 import { activeClients, activeCoaching } from './coachings'
+import { devicesOf } from './notifications'
 import { deleteRecording } from './recordings'
 
 /*
@@ -95,7 +96,9 @@ const from =
 async function deleteAsClient(ctx: MutationCtx, step: Step, clientId: Id<'users'>): Promise<void> {
   const { db } = ctx
   const { each } = step
-  // First, so that nobody can play one for long who still has its address.
+  // First of all, so that nothing more comes to a locked screen.
+  await each(devicesOf(ctx, clientId), from(ctx, 'pushDevices'))
+  // Then these, so that nobody can play one for long who still has its address.
   await each(db.query('recordings').withIndex('by_clientId', (q) => q.eq('clientId', clientId)), (recording) => deleteRecording(ctx, recording))
   // The general ones with their replies, and then what is about a training, with the plans.
   await each(db.query('comments').withIndex('by_clientId', (q) => q.eq('clientId', clientId)), from(ctx, 'comments'))
