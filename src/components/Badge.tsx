@@ -71,9 +71,12 @@ export function TipBadge({
   )
 }
 
-/** The badges' own line, a list of `TipBadge`s. Only they take clicks, so that the rest of it stays what is behind it. */
+/**
+ * The badges' own line, a list of `TipBadge`s. Only they take clicks, so that the rest of it stays what is behind it.
+ * Beside something else it takes all the room that is left, which the tooltips need.
+ */
 export function BadgeLine({ children }: { children: ReactNode }) {
-  return <ul className="pointer-events-none relative flex flex-wrap gap-1.5 px-1">{children}</ul>
+  return <ul className="pointer-events-none relative flex min-w-0 grow flex-wrap gap-1.5 px-1">{children}</ul>
 }
 
 const lookOf = ({ count, word, isDark }: { count?: Count; word?: string; isDark?: boolean }) =>
