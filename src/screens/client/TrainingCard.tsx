@@ -90,10 +90,11 @@ export function TrainingCard({
 
   return (
     <article className={`flex min-w-0 flex-col gap-3 slab p-4 md:p-5 ${inDeck ? 'h-full min-h-0' : ''} ${TRAINING_COLORS[color]}`}>
+      {/* The icons go below a name whose words don't fit beside them. */}
       <header className={`flex items-center justify-between gap-3 pl-2 ${canStart ? 'flex-wrap gap-y-2' : ''}`}>
-        <h3 className={`flex min-w-0 items-center gap-2.5 text-2xl font-extrabold wrap-anywhere md:text-3xl ${canStart ? 'flex-[1_1_8rem]' : ''}`}>
+        <h3 className={`flex min-w-0 items-center gap-2.5 text-2xl font-extrabold md:text-3xl ${canStart ? 'flex-[1_1_min-content] wrap-break-word' : 'wrap-anywhere'}`}>
           {isEndurance && <Runner className="size-7 flex-none md:size-8" />}
-          <span className={`min-w-0 ${isRemoved ? 'opacity-65' : ''}`}>
+          <span className={`${canStart ? 'min-w-[min(8rem,100%)]' : 'min-w-0'} ${isRemoved ? 'opacity-65' : ''}`}>
             {name}
             {mark && <Mark kind={mark} />}
           </span>
