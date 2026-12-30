@@ -29,30 +29,34 @@ async function setup() {
 }
 
 describe('a round’s summary', () => {
-  it('waits for the client after each round, with the volume against the round before', async () => {
+  it('waits for the client after each round, with the sets it had for each body part', async () => {
     const { coach, client, a, b, rdlA, plank, rdlB, page, lift, decide } = await setup()
+    const worked = async () => (await page(client.as))!.summary!.bodyParts.filter(({ sets }) => sets > 0)
 
-    // Round 1: 2 × 8 × 50 kg on A, a plank that doesn't count, B skipped.
+    // Round 1: three sets of A's RDL and a plank, B skipped after a set of it.
     await lift(rdlA, '2026-12-14', [{ amount: 8, kg: 50 }, { amount: 8, kg: 50 }, { amount: 8, kg: null }])
-    await lift(plank, '2026-12-14', [{ amount: 60, kg: 10 }])
+    await lift(plank, '2026-12-14', [{ amount: 60, kg: null }])
+    await lift(rdlB, '2026-12-15', [{ amount: 8, kg: 50 }])
     await decide(a, '1', '2026-12-14')
     expect((await page(client.as))!.summary).toBeNull()
     await decide(b, '1', '2026-12-15', true)
     const first = (await page(client.as))!.summary!
-    expect(first).toMatchObject({ kind: 'simple', number: 1, all: 3, volume: 800, previous: null })
+    expect(first).toMatchObject({ kind: 'simple', number: 1, all: 3 })
+    expect(await worked()).toEqual([{ part: 'abs', sets: 1 }, { part: 'hamstrings', sets: 3 }])
     // Only the client is told.
     expect((await page(coach.as))!.summary).toBeNull()
 
     await client.as.mutation(api.trainings.seeSummary, { id: first.id })
     expect((await page(client.as))!.summary).toBeNull()
 
-    // Round 2: 8 × 55 kg on A and 10 × 40 kg on B; a result on another day isn't the round's.
+    // Round 2, in another week: a result on another day isn't the round's.
     await lift(rdlA, '2026-12-21', [{ amount: 8, kg: 55 }])
     await lift(rdlB, '2026-12-22', [{ amount: 10, kg: 40 }])
     await lift(rdlB, '2026-12-20', [{ amount: 10, kg: 100 }])
     await decide(a, '2', '2026-12-21')
     await decide(b, '2', '2026-12-22')
-    expect((await page(client.as))!.summary).toMatchObject({ number: 2, volume: 840, previous: 800 })
+    expect((await page(client.as))!.summary).toMatchObject({ number: 2 })
+    expect(await worked()).toEqual([{ part: 'hamstrings', sets: 2 }])
   })
 
   it('is the client’s own to confirm', async () => {
@@ -61,6 +65,8 @@ describe('a round’s summary', () => {
     await decide(b, '1', '2026-12-14')
     const { id } = (await page(client.as))!.summary!
     await expect(coach.as.mutation(api.trainings.seeSummary, { id })).rejects.toThrow('NOT_FOUND')
-    expect((await page(client.as))!.summary).toMatchObject({ number: 1, volume: null })
+    const { number, bodyParts } = (await page(client.as))!.summary!
+    expect(number).toBe(1)
+    expect(bodyParts.every(({ sets }) => sets === 0)).toBe(true)
   })
 })

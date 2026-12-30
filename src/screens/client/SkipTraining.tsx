@@ -9,16 +9,20 @@ import { today } from '../../lib/dates'
 import { forgetDoneDraft } from '../../lib/useDoneDraft'
 import { useSaving } from '../../lib/useSaving'
 
-/** Leaves a training out of the current step, after a second press: the last one finishes the step. */
-export function SkipTraining({ id, step }: { id: Id<'trainings'>; step: string }) {
+/**
+ * Leaves a training out of the current step, after a second press: the last one finishes the step.
+ * With `onCancel`, the first press was elsewhere.
+ */
+export function SkipTraining({ id, step, onCancel }: { id: Id<'trainings'>; step: string; onCancel?: () => void }) {
   const { t } = useTranslation()
-  const [isAsking, setIsAsking] = useState(false)
+  const [isAsking, setIsAsking] = useState(!!onCancel)
   const skip = useMutation(api.trainings.skip)
   const { save, state } = useSaving(async () => {
     await skip({ id, step, date: today() })
     forgetDoneDraft(id, step)
-    setIsAsking(false)
+    stop()
   })
+  const stop = () => (onCancel ? onCancel() : setIsAsking(false))
 
   if (!isAsking) {
     return (
@@ -34,7 +38,7 @@ export function SkipTraining({ id, step }: { id: Id<'trainings'>; step: string }
         <Button disabled={state === 'saving'} onClick={() => void save()}>
           {t('cycle.skip')}
         </Button>
-        <Button look="quiet" onClick={() => setIsAsking(false)}>
+        <Button look="quiet" onClick={stop}>
           {t('client.cancel')}
         </Button>
       </div>

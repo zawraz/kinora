@@ -99,10 +99,6 @@ export const hasWork = ({ exercises, endurance }: Pick<Training, 'exercises' | '
 export const isStartedOn = ({ exercises, endurance }: Pick<Training, 'exercises' | 'endurance'>, day: string) =>
   exercises.some(({ done }) => done?.date === day) || endurance?.done?.date === day
 
-/** The trainings of the round the client is at that are neither completed nor skipped yet. */
-export const leftOf = ({ trainings, current, shown }: Pick<ClientPage, 'trainings' | 'current' | 'shown'>) =>
-  current !== null && current === shown ? trainings.filter(({ decision, mark }) => !decision && mark !== 'removed').map(({ name }) => name) : []
-
 /** Whether a client's card on their start screen leads to the timer of this training or its section. */
 export function opensTimer({ trainings, current, shown }: Pick<ClientPage, 'trainings' | 'current' | 'shown'>, id: string): boolean {
   const training = trainings.find((each) => each.id === id)

@@ -37,7 +37,7 @@ import {
 import { requireCoach, requireUser } from './model/users'
 import { changeTraining, touchPlanOf } from './model/planEdits'
 import { deleteAdded, moveTrainings, planned, plannedExercises, plannedTrainings, planOrder, planTraining, touch, unsavedChanges } from './model/unsaved'
-import { unseenSummary } from './model/volume'
+import { unseenSummary } from './model/summaries'
 
 /**
  * Everything on a client's page; null unless the signed-in user is that client or their coach. `weekStart` is
@@ -82,7 +82,7 @@ export const ofClient = query({
       week: v.object({ sets: v.number(), bodyParts: v.array(v.object({ part: vBodyPart, sets: v.number() })) }),
       /**
        * A step the client finished and hasn't looked back on yet: where it was in its cycle, and
-       * what they lifted in it and in the step before, kg × reps. Only the client is told.
+       * how many sets they did in it for each body part. Only the client is told.
        */
       summary: v.union(
         v.null(),
@@ -91,8 +91,7 @@ export const ofClient = query({
           kind: v.union(v.literal('simple'), v.literal('periodized')),
           number: v.number(),
           all: v.number(),
-          volume: v.union(v.number(), v.null()),
-          previous: v.union(v.number(), v.null()),
+          bodyParts: v.array(v.object({ part: vBodyPart, sets: v.number() })),
         }),
       ),
     }),

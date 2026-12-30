@@ -174,7 +174,6 @@ export const en: Messages = {
   client: {
     back: 'Back',
     notFound: 'There is no such person among your clients.',
-    week: 'Week of {{week}}',
     thisWeek: 'This week',
     setsDone: 'Sets done',
     partsWorked: 'Body parts',
@@ -398,19 +397,8 @@ export const en: Messages = {
   },
   summary: {
     title: { simple: 'Round {{number}} of {{all}} completed', periodized: 'Week {{number}} of {{all}} completed' },
-    volume: { simple: 'Volume against the round before', periodized: 'Volume against the week before' },
-    was: { simple: '{{kg}} kg, the round before {{previous}} kg', periodized: '{{kg}} kg, the week before {{previous}} kg' },
-    first: {
-      simple: '{{kg}} kg. The comparison comes after the next round.',
-      periodized: '{{kg}} kg. The comparison comes after the next week.',
-    },
-    noWeight: 'No sets with a weight, so nothing to compare.',
-    pending: { simple: 'After the last training of this round', periodized: 'After the last training of this week' },
-    left: 'Left: {{trainings}}',
     next: { simple: 'Next: round {{number}}', periodized: 'Next: week {{number}}' },
     done: 'Done',
-    up: 'Up by {{change}}',
-    down: 'Down by {{change}}',
   },
   workout: {
     start: 'Start training',

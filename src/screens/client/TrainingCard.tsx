@@ -1,7 +1,7 @@
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useMutation } from 'convex/react'
-import { Check, CircleCheck, CircleSlash, GripVertical, History, MessageCircle, Pencil, Video } from 'lucide-react'
+import { Check, CircleCheck, CircleSlash, GripVertical, History, MessageCircle, Pencil, Play, SkipForward, Video } from 'lucide-react'
 import { useEffect, useState, type ReactNode, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
@@ -63,7 +63,7 @@ export function TrainingCard({
   step: string | null
   /** Whether nobody follows the plan yet, so that there may be no results to miss. */
   isPrepared: boolean
-  /** In the deck on a phone: as tall as the deck, and the start and skip buttons are in its footer. */
+  /** In the deck on a phone: as tall as the deck, and the client starts and skips it with icons beside its name. */
   inDeck?: boolean
   onOpen: (open: Open) => void
   /** Opens the training's endurance to change it, or, with `isDone`, to see how it went. None where it is open already. */
@@ -77,18 +77,28 @@ export function TrainingCard({
   const isCoach = viewer === 'coach'
   const adding = useAdding(id)
   const isStarted = isStartedOn(training, today())
+  // In the deck these are icons beside the name, so that the exercises get all the room.
+  const canStart = inDeck && !isCoach && step !== null && hasWork(training) && (!decision || decision.isSkipped)
+  const canSkip = canStart && !decision
+  const [isSkipping, setIsSkipping] = useState(false)
+  // Asking again starts over, without what went wrong the last time.
+  const [asked, setAsked] = useState(0)
+  const askToSkip = () => {
+    if (!isSkipping) setAsked(asked + 1)
+    setIsSkipping(!isSkipping)
+  }
 
   return (
     <article className={`flex min-w-0 flex-col gap-3 slab p-4 md:p-5 ${inDeck ? 'h-full min-h-0' : ''} ${TRAINING_COLORS[color]}`}>
-      <header className="flex items-center justify-between gap-3 pl-2">
-        <h3 className="flex min-w-0 items-center gap-2.5 text-2xl font-extrabold wrap-anywhere md:text-3xl">
+      <header className={`flex items-center justify-between gap-3 pl-2 ${canStart ? 'flex-wrap gap-y-2' : ''}`}>
+        <h3 className={`flex min-w-0 items-center gap-2.5 text-2xl font-extrabold wrap-anywhere md:text-3xl ${canStart ? 'flex-[1_1_8rem]' : ''}`}>
           {isEndurance && <Runner className="size-7 flex-none md:size-8" />}
           <span className={`min-w-0 ${isRemoved ? 'opacity-65' : ''}`}>
             {name}
             {mark && <Mark kind={mark} />}
           </span>
         </h3>
-        <div className="flex flex-none gap-2">
+        <div className={`flex flex-none ${canStart ? 'gap-1.5 *:size-11' : 'gap-2'}`}>
           {/* The coach only answers comments, so there is nothing to open without any. */}
           {(!isCoach || hasComments) && (
             <button
@@ -98,6 +108,27 @@ export function TrainingCard({
               className={ICON_BUTTON}
             >
               <MessageCircle aria-hidden className={`size-5 ${hasComments ? 'fill-action text-action' : ''}`} />
+            </button>
+          )}
+          {canSkip && (
+            <button
+              type="button"
+              aria-label={t('cycle.skip')}
+              aria-expanded={isSkipping}
+              onClick={askToSkip}
+              className={ICON_BUTTON}
+            >
+              <SkipForward aria-hidden className="size-5" />
+            </button>
+          )}
+          {canStart && (
+            <button
+              type="button"
+              aria-label={t(isStarted ? 'workout.resume' : 'workout.start')}
+              onClick={() => goTo(trainingPath(id))}
+              className={`${ICON_BUTTON} bg-action! text-white`}
+            >
+              <Play aria-hidden className="size-5 fill-current" />
             </button>
           )}
           {isCoach && !isRemoved && (
@@ -112,6 +143,16 @@ export function TrainingCard({
           )}
         </div>
       </header>
+      {canSkip && (
+        // The gap above belongs to what folds.
+        <div className="-mt-3">
+          <Leaving isGone={!isSkipping}>
+            <div className="pt-3">
+              <SkipTraining key={asked} id={id} step={step} onCancel={() => setIsSkipping(false)} />
+            </div>
+          </Leaving>
+        </div>
+      )}
       {decision && (
         <p className="flex items-center gap-2 pl-2 font-semibold">
           {decision.isSkipped ? (
@@ -134,7 +175,7 @@ export function TrainingCard({
                   key={exercise.id}
                   exercise={exercise}
                   isPrepared={isPrepared}
-                  isBrief={isCoach && inDeck}
+                  isBrief={inDeck}
                   isCompleted={!!decision && !decision.isSkipped}
                   canMove={canMove && !isRemoved}
                   // Of a new or removed training it goes without saying.

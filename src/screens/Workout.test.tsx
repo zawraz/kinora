@@ -69,7 +69,6 @@ describe('a client’s start', () => {
   it('shows their trainings without a way to change them, and starts one', async () => {
     setPage([exercise('e1', 'RDL', { results: [LAST_TIME] })])
     render(<ClientHome id={ME} firstName="Marek" />)
-    expect(screen.getByText('Ola')).toBeInTheDocument()
     for (const name of [t('client.addTraining'), t('client.addExercise'), /^Zmień trening/]) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
     }
