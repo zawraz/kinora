@@ -19,6 +19,7 @@ import {
   ClipboardCheck,
   GripVertical,
   MessageCircle,
+  Pencil,
   Settings,
   Video,
   type LucideIcon,
@@ -117,7 +118,7 @@ const FOCUS = 'focus-visible:outline-3 focus-visible:outline-offset-3 focus-visi
 export type Span = 'cycle' | 'week'
 
 /** What a client's card can point out, most important first. Only the first one gets a button. */
-const KINDS = ['remark', 'plan', 'noPlan', 'week', 'review', 'recording', 'remarks'] as const
+const KINDS = ['remark', 'plan', 'noPlan', 'week', 'unsaved', 'review', 'recording', 'remarks'] as const
 type Kind = (typeof KINDS)[number]
 
 type CardBadge = { kind: Kind; icon: LucideIcon; label: string; tip: string; count?: number | string; isUrgent: boolean }
@@ -144,7 +145,7 @@ function ClientCard({
 }) {
   const { t } = useTranslation()
   const { id, step, steps, completed, completedThisWeek, skipped, all, toReview, remarks, recordings, hasPlan } = client
-  const { isStepEmpty, isPeriodized, mesocycle } = client
+  const { isStepEmpty, isUnsaved, isPeriodized, mesocycle } = client
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id })
   const name = client.name ?? t('home.noName')
   const [isSetting, setIsSetting] = useState(false)
@@ -160,6 +161,7 @@ function ClientCard({
     plan: isOver,
     noPlan: !hasPlan,
     week: isStepEmpty,
+    unsaved: isUnsaved,
     review: toReview > 0,
     recording: recordings.new > 0,
     remarks: remarks.current > 0,
@@ -174,6 +176,8 @@ function ClientCard({
         return { kind, icon: CircleAlert, label: t('home.noPlan'), tip: t('home.noPlanTip'), isUrgent: true }
       case 'week':
         return { kind, icon: CircleAlert, label: t('home.emptyWeek'), tip: t('home.emptyWeekTip'), isUrgent: true }
+      case 'unsaved':
+        return { kind, icon: Pencil, label: t('home.unsaved'), tip: t('home.unsavedTip'), isUrgent: false }
       case 'review':
         return { kind, icon: ClipboardCheck, label: t('home.toReview', { number: toReview }), tip: t('home.toReviewTip'), count: toReview, isUrgent: false }
       case 'recording':
@@ -309,6 +313,7 @@ const ACTIONS = {
   plan: { label: 'home.actions.plan', page: 'plan' },
   noPlan: { label: 'home.actions.plan', page: 'plan' },
   week: { label: 'home.actions.week', page: 'plan' },
+  unsaved: { label: 'home.actions.unsaved', page: 'plan' },
   review: { label: 'home.actions.review', page: 'review' },
   // At the exercise the newest one is of.
   recording: { label: 'home.actions.recording', page: 'plan' },

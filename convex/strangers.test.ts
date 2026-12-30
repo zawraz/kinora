@@ -4,7 +4,7 @@ import { api } from './_generated/api'
 import type { Id } from './_generated/dataModel'
 import type { Part } from './model/endurance'
 import type { ExerciseFields } from './model/trainings'
-import { setupTest, signInAs } from './test.setup'
+import { savingAtOnce, setupTest, signInAs } from './test.setup'
 
 const DAY = '2026-12-14'
 const RDL: ExerciseFields = { name: 'RDL', sets: 3, measure: 'reps', target: '6–8', note: '', bodyParts: [] }
@@ -24,10 +24,10 @@ const answerOf = async (answer: Promise<unknown>) => {
 
 it('an id of someone else’s is answered like one that is gone, whatever is tried with it', async () => {
   const t = setupTest()
-  const coach = await signInAs(t, { name: 'Ola', role: 'coach' })
+  const coach = savingAtOnce(t, await signInAs(t, { name: 'Ola', role: 'coach' }))
   const client = await signInAs(t, { name: 'Marek', role: 'client' })
   const clientId = client.userId
-  const former = await signInAs(t, { role: 'coach' })
+  const former = savingAtOnce(t, await signInAs(t, { role: 'coach' }))
   await t.run(async (ctx) => {
     await ctx.db.insert('coachings', { coachId: former.userId, clientId, endedAt: 1 })
     await ctx.db.insert('coachings', { coachId: coach.userId, clientId })
@@ -100,7 +100,7 @@ it('an id of someone else’s is answered like one that is gone, whatever is tri
     ])
   const before = await everything()
 
-  const strangers = [former.as, (await signInAs(t, { role: 'coach' })).as, (await signInAs(t, { role: 'client' })).as, t]
+  const strangers = [former.as, (savingAtOnce(t, await signInAs(t, { role: 'coach' }))).as, (await signInAs(t, { role: 'client' })).as, t]
   for (const who of strangers) {
     const none = await answersOf(withTraining(who, gone.training))
     expect(none.rename).toEqual({ code: 'TRAINING_NOT_FOUND' })

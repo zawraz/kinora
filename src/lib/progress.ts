@@ -8,6 +8,12 @@ export type Training = ClientPage['trainings'][number]
 export type Exercise = Training['exercises'][number]
 export type Result = Exercise['results'][number]
 
+/** The trainings and exercises without those that leave the plan once it is saved. */
+export const staying = ({ trainings }: Pick<ClientPage, 'trainings'>): Training[] =>
+  trainings
+    .filter(({ mark }) => mark !== 'removed')
+    .map((training) => ({ ...training, exercises: training.exercises.filter(({ mark }) => mark !== 'removed') }))
+
 /** An exercise's name, or why there is none to show. */
 export const nameOf = ({ name, missing }: Pick<Exercise, 'name' | 'missing'>, t: TFunction) =>
   missing ? t(`client.missing.${missing}`) : name
@@ -95,7 +101,7 @@ export const isStartedOn = ({ exercises, endurance }: Pick<Training, 'exercises'
 
 /** The trainings of the round the client is at that are neither completed nor skipped yet. */
 export const leftOf = ({ trainings, current, shown }: Pick<ClientPage, 'trainings' | 'current' | 'shown'>) =>
-  current !== null && current === shown ? trainings.filter(({ decision }) => !decision).map(({ name }) => name) : []
+  current !== null && current === shown ? trainings.filter(({ decision, mark }) => !decision && mark !== 'removed').map(({ name }) => name) : []
 
 /** Whether a client's card on their start screen leads to the timer of this training or its section. */
 export function opensTimer({ trainings, current, shown }: Pick<ClientPage, 'trainings' | 'current' | 'shown'>, id: string): boolean {

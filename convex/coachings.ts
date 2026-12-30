@@ -46,6 +46,8 @@ export const board = query({
       id: v.id('users'),
       name: vName,
       hasPlan: v.boolean(),
+      /** Whether the coach has changed it and not saved it. */
+      isUnsaved: v.boolean(),
       /** The step the client is at, from 1; null after the last one. */
       step: v.union(v.number(), v.null()),
       steps: v.number(),

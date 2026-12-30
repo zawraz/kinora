@@ -3,7 +3,7 @@ import { api } from './_generated/api'
 import type { Id } from './_generated/dataModel'
 import type { OwnFields } from './model/ownExercises'
 import type { ExerciseFields } from './model/trainings'
-import { setupTest, signInAs } from './test.setup'
+import { savingAtOnce, setupTest, signInAs } from './test.setup'
 
 type Time = 'week' | 'lastWeek' | 'cycle'
 
@@ -21,7 +21,7 @@ const sets = (count: number) => Array(count).fill({ amount: 8, kg: 60 })
 /** A client whose plan has two trainings: A with an RDL and dips, and B with an RDL of its own. */
 async function setup(limits: Parameters<typeof setupTest>[0] = false) {
   const t = setupTest(limits)
-  const coach = await signInAs(t, { name: 'Ola', role: 'coach' })
+  const coach = savingAtOnce(t, await signInAs(t, { name: 'Ola', role: 'coach' }))
   const client = await signInAs(t, { name: 'Marek', role: 'client' })
   const clientId = client.userId
   await t.run((ctx) => ctx.db.insert('coachings', { coachId: coach.userId, clientId }))
@@ -93,7 +93,7 @@ describe('the sets of each body part', () => {
     expect((await partOf('week', 'abs')).exercises).toEqual([{ name: 'Mostek', training: 'A', sets: 3 }])
 
     // The client is with another coach now, who doesn't learn it, and neither does the client any more.
-    const next = await signInAs(t, { role: 'coach' })
+    const next = savingAtOnce(t, await signInAs(t, { role: 'coach' }))
     await t.run(async (ctx) => {
       const coaching = await ctx.db.query('coachings').unique()
       await ctx.db.patch('coachings', coaching!._id, { coachId: next.userId })
@@ -255,7 +255,7 @@ it('is open to the client and their current coach only', async () => {
   const args = { clientId: clientId as string, weekStart: WEEK, time: 'week' as const }
   expect(await client.as.query(api.body.sets, args)).toMatchObject({ name: 'Marek' })
   expect(await coach.as.query(api.body.sets, args)).toMatchObject({ name: 'Marek' })
-  const stranger = await signInAs(t, { role: 'coach' })
+  const stranger = savingAtOnce(t, await signInAs(t, { role: 'coach' }))
   const other = await signInAs(t, { role: 'client' })
   for (const who of [stranger.as, other.as, t]) expect(await who.query(api.body.sets, args)).toBeNull()
   expect(await coach.as.query(api.body.sets, { ...args, clientId: 'nope' })).toBeNull()

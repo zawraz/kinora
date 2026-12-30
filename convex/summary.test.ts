@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { api } from './_generated/api'
 import type { ExerciseFields } from './model/trainings'
-import { setupTest, signInAs } from './test.setup'
+import { savingAtOnce, setupTest, signInAs } from './test.setup'
 
 const RDL: ExerciseFields = { name: 'RDL', sets: 3, measure: 'reps', target: '6–8', note: '', bodyParts: ['hamstrings'] }
 const PLANK: ExerciseFields = { ...RDL, name: 'Plank', measure: 'seconds', bodyParts: ['abs'] }
@@ -9,7 +9,7 @@ const PLANK: ExerciseFields = { ...RDL, name: 'Plank', measure: 'seconds', bodyP
 /** A client with a plan of three rounds of two trainings: A with RDL and a plank, and B with RDL. */
 async function setup() {
   const t = setupTest()
-  const coach = await signInAs(t, { name: 'Ola', role: 'coach' })
+  const coach = savingAtOnce(t, await signInAs(t, { name: 'Ola', role: 'coach' }))
   const client = await signInAs(t, { name: 'Marek', role: 'client' })
   const clientId = client.userId
   await t.run((ctx) => ctx.db.insert('coachings', { coachId: coach.userId, clientId }))

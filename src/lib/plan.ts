@@ -10,7 +10,7 @@ export type PreparedPlan = NonNullable<FunctionReturnType<typeof api.programs.pr
 
 /** What the plan's cards need to know, whichever plan it is. */
 export type PlanView = Pick<ClientPage, 'cycle' | 'steps' | 'current' | 'shown' | 'trainings' | 'viewer'> &
-  Partial<Pick<ClientPage, 'paces' | 'tests'>> & {
+  Partial<Pick<ClientPage, 'paces' | 'tests' | 'unsaved'>> & {
     of: PlanOf
     /** Whose it is; null for a template. */
     client: { id: string; name: string | null } | null
@@ -36,6 +36,9 @@ export const planPrepared = ({ id, client, cycle, steps, shown, trainings, tests
 })
 
 export const isPrepared = ({ of }: Pick<PlanView, 'of'>) => 'programId' in of
+
+/** Whether the coach has changed it and not given the changes to the client yet. */
+export const isUnsaved = ({ unsaved }: Pick<PlanView, 'unsaved'>) => !!unsaved
 
 /** Whether there is anything in the plan, also when the week on screen is empty. */
 export const hasTrainings = ({ steps }: Pick<PlanView, 'steps'>) => steps.some(({ trainings }) => trainings > 0)

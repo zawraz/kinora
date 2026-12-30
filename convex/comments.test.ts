@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { api } from './_generated/api'
 import type { Id } from './_generated/dataModel'
 import { MAX_COMMENTS_SHOWN, MAX_REMARKS_COUNTED } from './model/comments'
-import { setupTest, signInAs } from './test.setup'
+import { savingAtOnce, setupTest, signInAs } from './test.setup'
 
 const FIELDS = { name: 'RDL', sets: 3, measure: 'reps', target: '', note: '', bodyParts: [] } as const
 
 async function setup() {
   const t = setupTest()
-  const coach = await signInAs(t, { name: 'Ola', role: 'coach' })
+  const coach = savingAtOnce(t, await signInAs(t, { name: 'Ola', role: 'coach' }))
   const client = await signInAs(t, { name: 'Marek', role: 'client' })
   await t.run((ctx) => ctx.db.insert('coachings', { coachId: coach.userId, clientId: client.userId }))
   const trainingId = await coach.as.mutation(api.trainings.create, { plan: { clientId: client.userId }, name: 'A' })
@@ -49,7 +49,7 @@ describe('comments', () => {
     await coach.as.mutation(api.trainings.remove, { id: trainingId })
     expect(await fresh()).toMatchObject([{ id: second, canReply: false }])
 
-    const other = await signInAs(t, { role: 'coach' })
+    const other = savingAtOnce(t, await signInAs(t, { role: 'coach' }))
     await expect(client.as.mutation(api.comments.markRead, { id: second })).rejects.toThrow('NOT_ALLOWED')
     await expect(other.as.mutation(api.comments.markRead, { id: second })).rejects.toThrow('COMMENT_NOT_FOUND')
     expect(await client.as.query(api.comments.fresh, { clientId: client.userId })).toEqual([])
@@ -75,7 +75,7 @@ describe('comments', () => {
     expect(await count()).toBe(MAX_COMMENTS_SHOWN + 1)
     expect(await coach.as.query(api.comments.fresh, { clientId })).toHaveLength(MAX_COMMENTS_SHOWN)
 
-    const stranger = await signInAs(t, { role: 'coach' })
+    const stranger = savingAtOnce(t, await signInAs(t, { role: 'coach' }))
     await coach.as.mutation(api.coachings.end, { clientId })
     for (const who of [stranger.as, client.as, coach.as, t]) expect(await count(who)).toBe(0)
   })
@@ -101,7 +101,7 @@ describe('comments', () => {
     const { t, coach, client, trainingId } = await setup()
     const id = await client.as.mutation(api.comments.create, { trainingId, text: 'A' })
     const replyId = await coach.as.mutation(api.comments.reply, { to: id, text: 'B' })
-    const next = await signInAs(t, { role: 'coach' })
+    const next = savingAtOnce(t, await signInAs(t, { role: 'coach' }))
     await t.run(async (ctx) => {
       await ctx.db.patch('coachings', (await ctx.db.query('coachings').unique())!._id, { endedAt: 1 })
       await ctx.db.insert('coachings', { coachId: next.userId, clientId: client.userId })
@@ -115,7 +115,7 @@ describe('comments', () => {
   it('are closed to everyone else, and to the wrong side', async () => {
     const { t, coach, client, trainingId, exerciseId } = await setup()
     const to = await client.as.mutation(api.comments.create, { trainingId, text: 'A' })
-    for (const who of [(await signInAs(t, { role: 'coach' })).as, (await signInAs(t, { role: 'client' })).as, t]) {
+    for (const who of [(savingAtOnce(t, await signInAs(t, { role: 'coach' }))).as, (await signInAs(t, { role: 'client' })).as, t]) {
       expect(await who.query(api.comments.list, { trainingId })).toEqual([])
       await expect(who.mutation(api.comments.create, { trainingId, exerciseId, text: 'X' })).rejects.toThrow('TRAINING_NOT_FOUND')
       await expect(who.mutation(api.comments.reply, { to, text: 'X' })).rejects.toThrow('COMMENT_NOT_FOUND')
@@ -207,7 +207,7 @@ describe('a client’s earlier comments', () => {
     const clientId = client.userId
     const id = await client.as.mutation(api.comments.create, { trainingId, text: 'A' })
     await coach.as.mutation(api.comments.reply, { to: id, text: 'B' })
-    const next = await signInAs(t, { role: 'coach' })
+    const next = savingAtOnce(t, await signInAs(t, { role: 'coach' }))
     const stranger = await signInAs(t, { role: 'client' })
     const seen = async (who: Pick<typeof t, 'query'>) => [
       (await who.query(api.comments.earlier, { clientId, paginationOpts: page(5) })).page.length,

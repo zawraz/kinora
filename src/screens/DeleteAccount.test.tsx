@@ -7,7 +7,7 @@ import { setLanguage } from '../i18n'
 import { ARMED_AFTER, ARMED_TO_READ } from '../lib/armed'
 import { authorName } from '../lib/names'
 import { goTo } from '../lib/path'
-import { dismissedReview, dismissReview } from '../lib/reviewToast'
+import { dismissedNews, dismissNews } from '../lib/dismissedNews'
 import { draftsBy, hasUnsaved } from '../lib/unsaved'
 import { chooseVideo, discardUploads } from '../lib/uploads'
 import { t } from '../test/t'
@@ -141,7 +141,7 @@ it.each([false, true])('signs them out, says once that it is deleted, and forget
   show('client')
   localStorage.setItem('kinora.timer.u1.t1', 'x')
   localStorage.setItem('kinora.timer.u2.t1', 'x')
-  dismissReview('r1')
+  dismissNews('review', 'r1')
   drafts.set('x', 'Boli')
   act(() => chooseVideo({ exerciseId: 'e1' as Id<'exercises'>, clientId: 'u1' as Id<'users'>, name: 'RDL', file: fileOf(17) }))
   // The queries may tell before the mutation does.
@@ -155,7 +155,7 @@ it.each([false, true])('signs them out, says once that it is deleted, and forget
   expect(screen.getByRole('alert')).toHaveTextContent(t('account.deleted'))
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   expect(Object.keys(localStorage).filter((key) => key.startsWith('kinora.'))).toEqual(['kinora.timer.u2.t1'])
-  expect(dismissedReview()).toBeNull()
+  expect(dismissedNews('review')).toBeNull()
   expect(hasUnsaved()).toBe(false)
 
   act(() => goTo('/settings'))
@@ -219,11 +219,11 @@ it('can’t be pressed by a coach before the number of clients is there', async 
 const leaveThings = () => {
   localStorage.setItem('kinora.timer.u1.t1', 'x')
   localStorage.setItem('kinora.timer.u2.t1', 'x')
-  dismissReview('r1')
+  dismissNews('review', 'r1')
   drafts.set('x', 'Boli')
   act(() => chooseVideo({ exerciseId: 'e1' as Id<'exercises'>, clientId: 'u1' as Id<'users'>, name: 'RDL', file: fileOf(17) }))
 }
-const thingsLeft = () => [localStorage.getItem('kinora.timer.u1.t1'), dismissedReview(), drafts.get('x'), hasUnsaved()]
+const thingsLeft = () => [localStorage.getItem('kinora.timer.u1.t1'), dismissedNews('review'), drafts.get('x'), hasUnsaved()]
 
 it.each(['/', '/settings', '/join/abc123'])('is forgotten on another device too, wherever it is (%s)', (path) => {
   window.history.replaceState(null, '', path)

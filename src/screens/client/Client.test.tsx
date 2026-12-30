@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { ConvexError } from 'convex/values'
 import { getFunctionName, type FunctionReference } from 'convex/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { BODY_PARTS } from '../../../convex/model/bodyParts'
@@ -82,10 +83,35 @@ const showPage = (trainings: unknown[] = [{ id: 't1', name: 'Trening A', color: 
     current: '2',
     draft: null,
     next: null,
+    unsaved: null,
+    hasLostChanges: false,
     shown: '2',
     trainings,
     week: { sets: 2, bodyParts: BODY_PARTS.map((part) => ({ part, sets: part === 'hamstrings' ? 2 : 0 })) },
   }
+  return render(<Client id="u2" part={part} />)
+}
+
+/** The same for a coach who has changed the plan and not saved it. */
+const showUnsaved = (more: object = {}, part: 'about' | 'plan' | 'comments' = 'plan') => {
+  showPage()
+  cleanup()
+  Object.assign(backend.page as object, {
+    unsaved: {
+      at: Date.now(),
+      changes: [
+        { kind: 'changed', what: 'exercise', name: 'RDL' },
+        { kind: 'removed', what: 'exercise', name: 'Split squat' },
+        { kind: 'added', what: 'training', name: 'Nowy' },
+      ],
+    },
+    trainings: [
+      { id: 't1', name: 'Trening A', color: 'a', exercises: [{ ...RDL, mark: 'changed' }, { ...SPLIT_SQUAT, mark: 'removed' }] },
+      { id: 't2', name: 'Nowy', color: 'b', mark: 'added', exercises: [{ ...SPLIT_SQUAT, id: 'e3', name: 'Dipy', mark: 'added' }] },
+      { id: 't3', name: 'Stary', color: 'c', mark: 'removed', exercises: [{ ...SPLIT_SQUAT, id: 'e4', name: 'Plank' }] },
+    ],
+    ...more,
+  })
   return render(<Client id="u2" part={part} />)
 }
 
@@ -1213,4 +1239,83 @@ it('copies the plan for another client, as a draft', async () => {
   })
   expect(window.location.pathname).toBe('/plans/p9')
   window.history.replaceState(null, '', '/')
+})
+
+describe('changes that aren’t saved yet', () => {
+  const bar = () => within(screen.getByRole('region', { name: t('unsaved.title') }))
+
+  it('open a reminder each time the coach comes to the plan, which can save them all', async () => {
+    const { rerender } = showUnsaved()
+    expect(sheet().getByRole('heading', { name: t('unsaved.notYet') })).toBeInTheDocument()
+    expect(sheet().getByText(/Marek trenuje według starego/)).toHaveTextContent('dzisiaj o')
+    expect(sheet().getAllByRole('listitem').map(({ textContent }) => textContent)).toEqual([
+      'Zmienione ćwiczenie: RDL', 'Usunięte ćwiczenie: Split squat', 'Dodany trening: Nowy',
+    ])
+    await userEvent.click(sheet().getByRole('button', { name: t('unsaved.goOn') }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    rerender(<Client id="u2" part="about" />)
+    expect(screen.queryByRole('region', { name: t('unsaved.title') })).not.toBeInTheDocument()
+    rerender(<Client id="u2" part="plan" />)
+    await userEvent.click(sheet().getByRole('button', { name: t('unsaved.save') }))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('savedPlans:save', { clientId: 'u2' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('open no reminder when they are made here, only a bar that leads to their list', async () => {
+    const { rerender } = showPage()
+    backend.page = { ...(backend.page as object), unsaved: { at: Date.now(), changes: [{ kind: 'changed', what: 'cycle', name: '' }] } }
+    rerender(<Client id="u2" part="plan" />)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(bar().getByText('1 niezapisana zmiana')).toBeInTheDocument()
+    await userEvent.click(bar().getByRole('button', { name: t('unsaved.show') }))
+    expect(sheet().getByText(t('review.cycle'))).toBeInTheDocument()
+  })
+
+  it('are marked in the plan, where what is removed can’t be changed any more', async () => {
+    showUnsaved()
+    await userEvent.click(sheet().getByRole('button', { name: t('unsaved.goOn') }))
+    const row = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) })
+    expect(row('RDL')).toHaveTextContent(t('unsaved.marks.changed'))
+    expect(row('Split squat')).toHaveTextContent(t('unsaved.marks.removed'))
+    // The training says it for everything in it.
+    expect(row('Dipy')).not.toHaveTextContent(t('unsaved.marks.added'))
+    expect(screen.getByRole('heading', { name: new RegExp(`Nowy.*${t('unsaved.marks.added')}`) })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: t('client.addExercise') })).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: t('client.moveExercise', { name: 'Split squat' }) })).not.toBeInTheDocument()
+
+    await userEvent.click(row('Split squat'))
+    expect(sheet().queryByRole('button', { name: t('client.changeExercise') })).not.toBeInTheDocument()
+  })
+
+  it('are discarded only after a question', async () => {
+    showUnsaved()
+    await userEvent.click(sheet().getByRole('button', { name: t('unsaved.goOn') }))
+    await userEvent.click(bar().getByRole('button', { name: t('unsaved.discard') }))
+    expect(bar().getByRole('alert')).toHaveTextContent('Przepadną wszystkie zmiany (3). Marek zachowa obecny plan.')
+    await userEvent.click(bar().getByRole('button', { name: t('unsaved.keep') }))
+    expect(backend.mutate).not.toHaveBeenCalled()
+    await userEvent.click(bar().getByRole('button', { name: t('unsaved.discard') }))
+    await userEvent.click(bar().getByRole('button', { name: t('unsaved.discardAll') }))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('savedPlans:discard', { clientId: 'u2' })
+  })
+
+  it('stay when saving fails, and it says why', async () => {
+    showUnsaved()
+    backend.mutate.mockRejectedValue(new ConvexError({ code: 'STEP_BEGUN' }))
+    await userEvent.click(sheet().getByRole('button', { name: t('unsaved.save') }))
+    expect(sheet().getByRole('alert')).toHaveTextContent(t('unsaved.stepBegun'))
+    backend.mutate.mockRejectedValue(new Error('offline'))
+    await userEvent.click(sheet().getByRole('button', { name: t('unsaved.goOn') }))
+    await userEvent.click(bar().getByRole('button', { name: t('unsaved.save') }))
+    expect(bar().getByRole('alert')).toHaveTextContent(t('client.failed'))
+  })
+
+  it('are told as gone once the client has finished the plan first', async () => {
+    showUnsaved({ unsaved: null, hasLostChanges: true })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByText(t('unsaved.lost', { name: 'Marek' }))).toBeInTheDocument()
+    await userEvent.click(button(t('unsaved.lostSeen')))
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('savedPlans:seeLost', { clientId: 'u2' })
+  })
 })

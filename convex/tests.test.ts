@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { api } from './_generated/api'
 import type { Id } from './_generated/dataModel'
 import type { Numbers, TestKey } from './model/tests'
-import { setupTest, signInAs } from './test.setup'
+import { savingAtOnce, setupTest, signInAs } from './test.setup'
 
 type Caller = Awaited<ReturnType<typeof signInAs>>['as']
 const DAY = '2026-12-05'
@@ -10,7 +10,7 @@ const TALK = { pulse: 148, speed: 105 }
 
 async function setup() {
   const t = setupTest()
-  const coach = await signInAs(t, { name: 'Ola Nowak', role: 'coach' })
+  const coach = savingAtOnce(t, await signInAs(t, { name: 'Ola Nowak', role: 'coach' }))
   const client = await signInAs(t, { name: 'Marek Lis', role: 'client' })
   const clientId = client.userId
   const coachingId = await t.run((ctx) => ctx.db.insert('coachings', { coachId: coach.userId, clientId }))
@@ -95,7 +95,7 @@ describe('a client’s test results', () => {
   it('are nobody else’s: not a stranger’s, another client’s nor a former coach’s', async () => {
     const { t, coach, client, clientId, coachingId, save, list } = await setup()
     const id = await save('talk', DAY, TALK)
-    const stranger = await signInAs(t, { name: 'Jan Kos', role: 'coach' })
+    const stranger = savingAtOnce(t, await signInAs(t, { name: 'Jan Kos', role: 'coach' }))
     const other = await signInAs(t, { name: 'Ewa Lis', role: 'client' })
     await t.run((ctx) => ctx.db.patch('coachings', coachingId, { endedAt: 1 }))
     for (const { as } of [stranger, other, coach]) {

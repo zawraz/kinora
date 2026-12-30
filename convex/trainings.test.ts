@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { api } from './_generated/api'
 import type { ExerciseFields } from './model/trainings'
-import { setupTest, signInAs } from './test.setup'
+import { savingAtOnce, setupTest, signInAs } from './test.setup'
 
 type Backend = ReturnType<typeof setupTest>
 
@@ -17,7 +17,7 @@ const WEEK = '2026-12-14'
 
 /** A coach with one client, and a way to read that client's page. */
 async function setupClient(t: Backend) {
-  const coach = await signInAs(t, { name: 'Ola', role: 'coach' })
+  const coach = savingAtOnce(t, await signInAs(t, { name: 'Ola', role: 'coach' }))
   const client = await signInAs(t, { name: 'Marek', role: 'client' })
   await t.run((ctx) => ctx.db.insert('coachings', { coachId: coach.userId, clientId: client.userId }))
   const page = (weekStart = WEEK) =>
@@ -96,7 +96,7 @@ describe('a client’s page', () => {
   it('opens for the client and their current coach only', async () => {
     const t = setupTest()
     const { client, clientId, page } = await setupClient(t)
-    const other = await signInAs(t, { role: 'coach' })
+    const other = savingAtOnce(t, await signInAs(t, { role: 'coach' }))
     const args = { clientId, weekStart: WEEK }
     expect(await other.as.query(api.trainings.ofClient, args)).toBeNull()
     expect(await client.as.query(api.trainings.ofClient, args)).toMatchObject({ id: clientId, viewer: 'client' })
@@ -183,7 +183,7 @@ describe('changing the plan', () => {
     const { coach, clientId, trainingId, exerciseId, page } = await setupExercise(t)
     const resultId = await coach.as.mutation(api.results.create, { exerciseId, date: WEEK, sets: [{ amount: 8, kg: 80 }] })
     const before = await page()
-    const other = await signInAs(t, { role: 'coach' })
+    const other = savingAtOnce(t, await signInAs(t, { role: 'coach' }))
     const stranger = await signInAs(t, { role: 'client' })
     const sets = [{ amount: 1, kg: null }]
     for (const who of [other.as, stranger.as, t]) {

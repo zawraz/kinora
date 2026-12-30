@@ -20,7 +20,7 @@ import { Plan } from './client/Plan'
 import { LastVisit } from './client/Visits'
 import { TestsWayIn } from './client/TestsWayIn'
 import { WeightWayIn } from './client/WeightWayIn'
-import { ReviewToast } from './ReviewToast'
+import { CoachToast } from './CoachToast'
 import { UnfinishedTimers } from './UnfinishedTimers'
 import { WeekAndBody } from './WeekAndBody'
 
@@ -52,7 +52,7 @@ export function ClientHome({ id, firstName }: { id: Id<'users'>; firstName: stri
             </section>
           )}
           <UnfinishedTimers client={page} />
-          <ReviewToast />
+          <CoachToast />
         </div>
         {coach && <WeekAndBody clientId={id} hasCoach />}
         {/* Without a coach there is no one to tell anything, but the weight, the body map, the goals and the visits are still theirs. */}
@@ -91,7 +91,7 @@ export function ClientHome({ id, firstName }: { id: Id<'users'>; firstName: stri
           <p className="slab bg-card-b p-6 text-lg md:p-8 md:text-2xl">{t(coach ? 'home.cycleOver' : 'home.cycleOverNoCoach')}</p>
         )}
         {page && <UnfinishedTimers client={page} />}
-        <ReviewToast />
+        <CoachToast />
         {page && <Plan client={page} onShow={setStep} />}
       </div>
       {page && <WeekAndBody clientId={id} hasCoach={!!coach} />}

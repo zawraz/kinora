@@ -22,6 +22,7 @@ const client = (id: string, name: string) => ({
   step: 1,
   steps: 4,
   isStepEmpty: false,
+  isUnsaved: false,
   isPeriodized: false,
   mesocycle: null,
   completed: 0,
@@ -210,6 +211,19 @@ const showOne = (changes: Partial<Client> = {}, span: 'cycle' | 'week' = 'cycle'
 const isYellow = (text: string) => screen.getByText(text, { exact: false }).closest('.bg-signal') !== null
 
 describe('a client’s card', () => {
+  it('leads back to a plan that isn’t saved, before a review but after a new remark', () => {
+    const name = () => screen.getAllByRole('button').at(-1)!.getAttribute('aria-label')
+    const of = (action: string) => t('home.actionOf', { action, name: 'Marek' })
+    showOne({ isUnsaved: true, toReview: 1 })
+    expect(screen.getByText(t('home.unsaved'))).toBeInTheDocument()
+    expect(name()).toBe(of(t('home.actions.unsaved')))
+    fireEvent.click(screen.getByRole('button', { name: of(t('home.actions.unsaved')) }))
+    expect(window.location.pathname).toBe('/clients/u1/plan')
+    cleanup()
+    showOne({ isUnsaved: true, remarks: { new: 1, current: 0, newest: 'Boli' } as Client['remarks'] })
+    expect(name()).toBe(of(t('home.actions.remarks', { count: 1 })))
+  })
+
   it.each([
     ['the cycle is completed', { step: null }, () => t('cycle.over')],
     ['the week is empty', { isStepEmpty: true }, () => t('cycle.round', { number: 1, all: 4 })],

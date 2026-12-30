@@ -11,7 +11,6 @@ import {
   copyPreviousStep,
   countTrainings,
   decide,
-  finishStep,
   insertTraining,
   microcycleAt,
   programFor,
@@ -21,7 +20,7 @@ import {
 } from './model/programs'
 import { pacesOf } from './model/enduranceResults'
 import { vPaces } from './model/endurance'
-import { noteTraining } from './model/planChanges'
+import { vPlanChange } from './model/planChanges'
 import { levelTestsOf, pacesWith, vLevelTests } from './model/tests'
 import { newRecordings } from './model/recordings'
 import { vRole } from './model/roles'
@@ -32,8 +31,11 @@ import {
   checkName,
   clientOf,
   requireTraining,
+  UNSAVED,
 } from './model/trainings'
 import { requireCoach, requireUser } from './model/users'
+import { changeTraining, touchPlanOf } from './model/planEdits'
+import { deleteAdded, planned, plannedExercises, plannedTrainings, planOrder, planTraining, touch, unsavedChanges } from './model/unsaved'
 import { unseenSummary } from './model/volume'
 
 /**
@@ -65,6 +67,13 @@ export const ofClient = query({
       draft: v.union(v.id('programs'), v.null()),
       next: v.union(v.id('programs'), v.null()),
       trainings: v.array(vShownTraining),
+      /**
+       * What the coach has changed and not saved, and when they last did; null without any. The coach gets
+       * the plan as it will be, the client as it is. Only the coach is told.
+       */
+      unsaved: v.union(v.null(), v.object({ at: v.number(), changes: v.array(vPlanChange) })),
+      /** Whether the client finished their plan before its changes were saved, which the coach hasn't read yet. */
+      hasLostChanges: v.boolean(),
       /** The pace to go by at each level, in seconds for a kilometre; missing without any endurance to do. */
       paces: v.optional(vPaces),
       /** What the client's latest tests say about each level. */
@@ -92,17 +101,20 @@ export const ofClient = query({
     if (!access) return null
     const { client, viewer } = access
 
-    const program = await activeProgram(ctx, client._id)
+    const followed = await activeProgram(ctx, client._id)
+    const isPlanned = viewer === 'coach' && followed?.unsaved !== undefined
+    const program = isPlanned ? planned(followed) : followed
     const cycle = program?.cycle ?? DEFAULT_CYCLE
     const finished = program ? await finishedSteps(ctx, program._id) : []
     const steps = stepsOf(cycle)
     const current = currentStep(cycle, finished)
     const shown = steps.find((step) => step === args.step) ?? current ?? steps.at(-1)!
     const completions = program ? await completionsIn(ctx, program._id, shown) : []
-    const all = await trainingsIn(ctx, client._id, program)
-    const counts = countTrainings(cycle, all)
+    const all = isPlanned ? await plannedTrainings(ctx, followed._id) : await trainingsIn(ctx, client._id, program)
+    const counts = countTrainings(cycle, isPlanned ? all.filter(({ unsaved }) => !unsaved?.isRemoved) : all)
     const trainings = all.filter(({ microcycle }) => microcycle === microcycleAt(cycle, shown))
-    const coachId = (await activeCoaching(ctx, client._id))?.coachId
+    const coaching = await activeCoaching(ctx, client._id)
+    const coachId = coaching?.coachId
     const prepared = async (state: 'draft' | 'next') => {
       const plan = viewer === 'coach' ? await programFor(ctx, client._id, state) : null
       // One left by an earlier coach isn't this one's to open.
@@ -127,11 +139,17 @@ export const ofClient = query({
       tests,
       draft: await prepared('draft'),
       next: await prepared('next'),
+      unsaved:
+        isPlanned && coachId
+          ? { at: followed.unsaved!.at, changes: await unsavedChanges(ctx, followed, coachId) }
+          : null,
+      hasLostChanges: viewer === 'coach' && coaching?.lostChangesAt !== undefined,
       trainings: await showTrainings(ctx, trainings, {
         clientId: client._id,
         coachId,
         completions,
         step: shown,
+        isPlanned,
         span: await stepSpan(ctx, client._id, program, shown, current),
         newRecordings:
           viewer === 'coach' ? new Set((await newRecordings(ctx, client._id)).map(({ lineId }) => lineId)) : undefined,
@@ -191,24 +209,31 @@ export const create = mutation({
   handler: async (ctx, { plan, name, step = '' }) => {
     const program = await requirePlan(ctx, plan)
     const id = await insertTraining(ctx, program, step, { name: checkName(name) })
-    await noteTraining(ctx, id, 'added')
+    if (program.state === 'active') await touch(ctx, program._id, (await requireCoach(ctx))._id)
     return id
   },
 })
 
 /**
  * Puts a training's exercises in a new order. The client may do it too: the order is the training's,
- * so the coach sees it as well. `order` has every exercise still in the training, once.
+ * so the coach sees it as well. The coach's own order waits, as any change of theirs, and then it wins.
+ * `order` has every exercise still in the training, once, for the coach also those that wait to be removed.
  */
 export const reorder = mutation({
   args: { id: v.id('trainings'), order: v.array(v.id('exercises')) },
   returns: v.null(),
   handler: async (ctx, { id, order }) => {
-    await requireTraining(ctx, id, 'reorder')
-    const ids = new Set((await activeExercises(ctx, id)).map(({ _id }) => _id))
+    const training = await requireTraining(ctx, id, 'reorder')
+    const isWaiting = training.clientId !== undefined && (await requireUser(ctx)).role === 'coach'
+    const ids = new Set((await (isWaiting ? plannedExercises : activeExercises)(ctx, id)).map(({ _id }) => _id))
     const isEveryOnce = order.length === ids.size && order.every((each) => ids.has(each)) && new Set(order).size === ids.size
     if (!isEveryOnce) throw new ConvexError({ code: 'OTHER_EXERCISES' })
-    await ctx.db.patch('trainings', id, { exerciseOrder: order })
+    if (!isWaiting || training.endedAt === UNSAVED) {
+      await ctx.db.patch('trainings', id, { exerciseOrder: order })
+      return null
+    }
+    await planOrder(ctx, training, order)
+    await touchPlanOf(ctx, training)
     return null
   },
 })
@@ -219,7 +244,9 @@ export const copyPrevious = mutation({
   returns: v.null(),
   handler: async (ctx, { plan, step }) => {
     const program = await requirePlan(ctx, plan)
-    await copyPreviousStep(ctx, program, step, (await requireCoach(ctx))._id)
+    const { _id: coachId } = await requireCoach(ctx)
+    await copyPreviousStep(ctx, program, step, coachId)
+    if (program.state === 'active') await touch(ctx, program._id, coachId)
     return null
   },
 })
@@ -228,24 +255,24 @@ export const rename = mutation({
   args: { id: v.id('trainings'), name: v.string() },
   returns: v.null(),
   handler: async (ctx, { id, name }) => {
-    await requireTraining(ctx, id, 'changePlan')
-    await ctx.db.patch('trainings', id, { name: checkName(name) })
-    await noteTraining(ctx, id, 'changed')
+    const training = await requireTraining(ctx, id, 'changePlan')
+    await changeTraining(ctx, training, { name: checkName(name) })
     return null
   },
 })
 
-/** Takes a training out of the client's plan. Its exercises and results stay in the database. */
+/** Takes a training out of a plan. From one that a client follows it goes once that is saved, and its exercises and results stay in the database. */
 export const remove = mutation({
   args: { id: v.id('trainings') },
   returns: v.null(),
   handler: async (ctx, { id }) => {
-    const { clientId } = await requireTraining(ctx, id, 'changePlan')
-    await ctx.db.patch('trainings', id, { endedAt: Date.now() })
-    await noteTraining(ctx, id, 'removed')
-    // It may have been the only one left in this step.
-    const program = clientId && (await activeProgram(ctx, clientId))
-    if (program) await finishStep(ctx, clientId, program)
+    const training = await requireTraining(ctx, id, 'changePlan')
+    if (training.clientId === undefined) await ctx.db.patch('trainings', id, { endedAt: Date.now() })
+    else {
+      if (training.endedAt === UNSAVED) await deleteAdded(ctx, id)
+      else await planTraining(ctx, id, { isRemoved: true })
+      await touchPlanOf(ctx, training)
+    }
     return null
   },
 })
