@@ -172,7 +172,6 @@ export const pl = {
   client: {
     back: 'Wróć',
     notFound: 'Nie ma takiej osoby wśród Twoich podopiecznych.',
-    week: 'Tydzień {{week}}',
     thisWeek: 'Ten tydzień',
     setsDone: 'Zrobione serie',
     partsWorked: 'Partie ciała',
@@ -396,19 +395,8 @@ export const pl = {
   },
   summary: {
     title: { simple: 'Runda {{number}} z {{all}} ukończona', periodized: 'Tydzień {{number}} z {{all}} ukończony' },
-    volume: { simple: 'Objętość wobec poprzedniej rundy', periodized: 'Objętość wobec poprzedniego tygodnia' },
-    was: { simple: '{{kg}} kg, runda wcześniej {{previous}} kg', periodized: '{{kg}} kg, tydzień wcześniej {{previous}} kg' },
-    first: {
-      simple: '{{kg}} kg. Porównanie po następnej rundzie.',
-      periodized: '{{kg}} kg. Porównanie po następnym tygodniu.',
-    },
-    noWeight: 'Bez serii z ciężarem, więc bez porównania.',
-    pending: { simple: 'Po ostatnim treningu tej rundy', periodized: 'Po ostatnim treningu tego tygodnia' },
-    left: 'Zostały: {{trainings}}',
     next: { simple: 'Dalej: runda {{number}}', periodized: 'Dalej: tydzień {{number}}' },
     done: 'Gotowe',
-    up: 'Więcej o {{change}}',
-    down: 'Mniej o {{change}}',
   },
   workout: {
     start: 'Zacznij trening',

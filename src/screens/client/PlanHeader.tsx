@@ -79,7 +79,7 @@ function Action({
 }
 
 /** How far the client is. The weeks of a periodized plan differ, so there it also goes from one to another. */
-function Step({ plan, onShow }: { plan: PlanView; onShow: (step: string) => void }) {
+export function Step({ plan, onShow }: { plan: PlanView; onShow: (step: string) => void }) {
   const { t } = useTranslation()
   const { cycle, steps, current, shown } = plan
   const all = steps.length

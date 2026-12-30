@@ -24,10 +24,10 @@ export function Plan({
       key="trainings"
       plan={planOfClient(client)}
       onShow={onShow}
-      isTabbed={isCoach}
+      isTabbed
       {...first}
       // The week is the deck's last card.
-      deck={isPhone ? { week: <WeekCard client={client} />, summary: client.summary } : undefined}
+      deck={isPhone ? { week: (action) => <WeekCard client={client} action={action} />, summary: client.summary } : undefined}
     />
   )
   const map = !isPhone && <WeekMap key="map" client={client} />

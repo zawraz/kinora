@@ -7,14 +7,14 @@ import { api } from '../../convex/_generated/api'
 import { Connecting } from '../components/Connecting'
 import { Page } from '../components/Page'
 import { Title } from '../components/Title'
-import { currentLanguage } from '../i18n'
-import { formatWeek, weekStart } from '../lib/dates'
+import { weekStart } from '../lib/dates'
 import { goTo, HOME, REMARKS } from '../lib/path'
-import { hasTrainings } from '../lib/plan'
+import { hasTrainings, planOfClient } from '../lib/plan'
 import { useDoneDraftsEnd } from '../lib/useDoneDraft'
 import { useKept } from '../lib/useKept'
 import { useToday } from '../lib/useToday'
 import { Plan } from './client/Plan'
+import { Step } from './client/PlanHeader'
 import { CoachToast } from './CoachToast'
 import { UnfinishedTimers } from './UnfinishedTimers'
 
@@ -72,15 +72,12 @@ function Trainings({ id, firstName, place }: { id: Id<'users'>; firstName: strin
     // deck of trainings reaches the navigation.
     <Page className="max-lg:h-[calc(100dvh-var(--spacing-header)-var(--footer))] max-lg:flex-none max-lg:overflow-y-auto max-lg:pb-0">
       <div className="flex flex-col gap-6 max-lg:min-h-full max-lg:flex-none md:gap-8">
-        <div>
+        <div className="max-lg:-mb-3">
           {/* A phone has no room for the greeting; screen readers still get the page's heading. */}
-          <div className="max-lg:sr-only">{greeting}</div>
-          {page && (
-            <div className="flex flex-wrap gap-x-6 pt-1 text-lg md:text-2xl">
-              <p>{t('client.week', { week: formatWeek(week, currentLanguage()) })}</p>
-              {yourCoach}
-            </div>
-          )}
+          <h1 className="text-4xl leading-tight font-extrabold tracking-tight wrap-anywhere max-lg:sr-only">
+            {firstName ? t('home.greeting', { name: firstName }) : t('home.greetingNoName')}
+          </h1>
+          {page && <Step plan={planOfClient(page)} onShow={setStep} />}
         </div>
         {page && page.current === null && (
           <p className="slab bg-card-b p-6 text-lg md:p-8 md:text-2xl">{t(coach ? 'home.cycleOver' : 'home.cycleOverNoCoach')}</p>
