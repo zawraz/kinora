@@ -215,9 +215,10 @@ pnpm exec convex run samples:removeClients '{"coachId":"<your id in users>"}'
 
 ## Notifications
 
-A client can get a notification when their coach finishes a review, answers their comment, saves changes to their plan or gives them a new one that starts now. It is off until they turn it on, at `/settings` or when the app offers it, and each phone or computer is turned on by itself. Signing out turns it off there. On an iPhone it needs the app on the home screen.
+A client can get a notification when their coach finishes a review, answers their comment, saves changes to their plan or gives them a new one that starts now, and on Sunday at 18:00 when they haven't sent their weekly report. It is off until they turn it on, at `/settings` or when the app offers it, and each phone or computer is turned on by itself. Signing out turns it off there. On an iPhone it needs the app on the home screen.
 
 - `convex/model/notifications.ts` has the kinds and their texts. They can be on a locked screen, so they say no names, results or anything that was written. A new kind needs its texts there and a call of `notify` where it happens.
+- `reports.tellDue` tells about the report. It runs at every full hour and finds the devices whose own clock is then between 18:00 and 19:00 on a Sunday, by the `utcOffset` in `pushDevices`, which the app keeps right whenever it is open.
 - `convex/push.ts` sends them, and `public/push.js`, a part of the service worker, shows them and opens what they are about. There is no service worker in `pnpm dev`: to try them, use `pnpm build` and `pnpm preview`.
 
 ### Setting them up

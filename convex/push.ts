@@ -13,14 +13,14 @@ const KEPT_FOR = 3 * 24 * 60 * 60
 /** The answers that mean that this device takes no more of them. */
 const GONE = [404, 410]
 
-/** Sends a notification to each device where someone turned them on, in the language of the app there. */
+/** Sends a notification to each device where someone turned them on, or to the one given, in the language of the app there. */
 export const send = internalAction({
-  args: { userId: v.id('users'), kind: vNotification, path: v.string() },
+  args: { userId: v.id('users'), kind: vNotification, path: v.string(), deviceId: v.optional(v.id('pushDevices')) },
   returns: v.null(),
-  handler: async (ctx, { userId, kind, path }) => {
+  handler: async (ctx, { userId, kind, path, deviceId }) => {
     const { VAPID_PUBLIC_KEY: publicKey, VAPID_PRIVATE_KEY: privateKey } = env
     if (!publicKey || !privateKey) return null
-    const devices = await ctx.runQuery(internal.notifications.devices, { userId })
+    const devices = await ctx.runQuery(internal.notifications.devices, { userId, deviceId })
     const answers = await Promise.all(
       devices.map(async ({ id, endpoint, p256dh, auth, language }) => {
         try {

@@ -9,7 +9,7 @@ import { Connecting } from './components/Connecting'
 import { Message } from './components/Message'
 import { RoleSwitch } from './components/RoleSwitch'
 import { useDeletedElsewhere } from './lib/accountDeleted'
-import { useNotificationLanguage } from './lib/notifications'
+import { useNotificationsInStep } from './lib/notifications'
 import { useDraftsEnd } from './lib/useDraftsEnd'
 import {
   BODY,
@@ -134,7 +134,7 @@ function DeletedElsewhere() {
 
 /** On every screen, also the settings, where the language is chosen. */
 function NotificationLanguage() {
-  useNotificationLanguage()
+  useNotificationsInStep()
   return null
 }
 

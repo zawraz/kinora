@@ -8,7 +8,7 @@ export const vLanguage = v.union(v.literal('pl'), v.literal('en'))
 export type Language = Infer<typeof vLanguage>
 
 /** What a notification can be about. Another kind needs its texts below and a call of `notify`. */
-export const vNotification = v.union(v.literal('review'), v.literal('reply'), v.literal('plan'))
+export const vNotification = v.union(v.literal('review'), v.literal('reply'), v.literal('plan'), v.literal('report'))
 export type NotificationKind = Infer<typeof vNotification>
 
 /**
@@ -27,6 +27,10 @@ export const NOTIFICATIONS: Record<NotificationKind, Record<Language, { title: s
   plan: {
     pl: { title: 'Plan zmieniony przez trenera', body: 'Otwórz i zobacz, co nowego.' },
     en: { title: 'Your coach changed your plan', body: 'Open it to see what’s new.' },
+  },
+  report: {
+    pl: { title: 'Raport tygodniowy czeka', body: 'Możesz go wysłać do środy.' },
+    en: { title: 'Your weekly report is waiting', body: 'You can send it until Wednesday.' },
   },
 }
 
@@ -48,9 +52,18 @@ export function isPushAddress(endpoint: string): boolean {
 export const devicesOf = (ctx: QueryCtx, userId: Id<'users'>) =>
   ctx.db.query('pushDevices').withIndex('by_userId', (q) => q.eq('userId', userId))
 
-/** Tells someone, on each device where they turned that on. `path` is the screen that a tap opens. */
-export async function notify(ctx: MutationCtx, userId: Id<'users'>, kind: NotificationKind, path: string): Promise<void> {
+/**
+ * Tells someone, on each device where they turned that on, or only on `deviceId`. `path` is the screen
+ * that a tap opens.
+ */
+export async function notify(
+  ctx: MutationCtx,
+  userId: Id<'users'>,
+  kind: NotificationKind,
+  path: string,
+  deviceId?: Id<'pushDevices'>,
+): Promise<void> {
   if ((await devicesOf(ctx, userId).first()) === null) return
   // Only once everything this change did is saved, and not at all if it fails.
-  await ctx.scheduler.runAfter(0, internal.push.send, { userId, kind, path })
+  await ctx.scheduler.runAfter(0, internal.push.send, { userId, kind, path, deviceId })
 }
