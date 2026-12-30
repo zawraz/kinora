@@ -450,6 +450,8 @@ export default defineSchema({
     /** The first exercise of the line that one is in, itself when there is no other: all of them show it. */
     lineId: v.id('exercises'),
     storageId: v.id('_storage'),
+    /** The file's size in bytes; missing on those from before it was saved here. */
+    size: v.optional(v.number()),
     /** How long it is, as the client's browser says; missing when it couldn't tell. */
     seconds: v.optional(v.number()),
     /** What the client asks their coach; missing when they ask nothing. */
@@ -462,6 +464,10 @@ export default defineSchema({
     .index('by_clientId_and_lineId', ['clientId', 'lineId'])
     .index('by_clientId_and_watchedAt', ['clientId', 'watchedAt'])
     .index('by_storageId', ['storageId']),
+
+  // How many bytes all recordings take together: one row, or none before the first change. It changes only
+  // together with the recordings, by `countRecording` in convex/model/recordings.ts.
+  recordingsSize: defineTable({ bytes: v.number() }),
 
   // A coach's notebook: things to do, about nobody in particular. Only the coach who wrote them ever
   // gets them. `tickedAt` is when it was ticked off, which sorts those; missing on open ones.

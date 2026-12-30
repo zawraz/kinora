@@ -31,7 +31,7 @@ const recording = (id: string, daysAgo: number, fields: object = {}) => ({
 })
 const setRecordings = (recordings: object[], places: object = {}) => {
   backend.queries['recordings:ofExercise'] = {
-    clientName: 'Marek', recordings, elsewhere: [], places: { used: 1, limit: 5, isFull: false, canUpgrade: true, ...places },
+    clientName: 'Marek', recordings, elsewhere: [], places: { used: 1, limit: 5, isFull: false, canUpgrade: true, isStorageFull: false, ...places },
   }
 }
 const training = (id: string, name: string, exercises: object[]) =>

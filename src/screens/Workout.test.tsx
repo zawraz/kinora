@@ -120,7 +120,7 @@ describe('a training, card by card', () => {
   it('opens the recordings of an exercise from its card, and from its details over what is being written', async () => {
     backend.queries['users:me'] = { id: ME, role: 'client' }
     backend.queries['recordings:ofExercise'] = {
-      clientName: 'Marek', recordings: [], elsewhere: [], places: { used: 0, limit: 5, isFull: false, canUpgrade: false },
+      clientName: 'Marek', recordings: [], elsewhere: [], places: { used: 0, limit: 5, isFull: false, canUpgrade: false, isStorageFull: false },
     }
     start([exercise('e1', 'RDL'), exercise('e2', '', { missing: 'deleted' })])
     await userEvent.click(button(t('recordings.title')))

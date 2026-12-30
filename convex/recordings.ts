@@ -7,9 +7,11 @@ import { checkComment, MAX_COMMENT } from './model/comments'
 import { whatIs } from './model/ownExercises'
 import { followedPlan } from './model/programs'
 import {
+  addRecording,
   deleteRecording,
   deleteUnusedFile,
   exerciseToFilm,
+  hasRoomForAll,
   isExpired,
   isFileUsed,
   lineOf,
@@ -74,6 +76,8 @@ export const ofExercise = query({
           isFull: v.boolean(),
           /** Whether another billing plan has more. Only the coach is told. */
           canUpgrade: v.boolean(),
+          /** Whether the recordings of all clients together leave no room for another. Only the client is told. */
+          isStorageFull: v.boolean(),
         }),
       ),
       /** Whether the exercise left the plan so long ago that nothing can be sent. Only the client is told. */
@@ -111,7 +115,11 @@ export const ofExercise = query({
       recordings: await Promise.all(
         (await recordingsOf(ctx, client._id, lineId)).map((recording) => show(ctx, access, userId, recording)),
       ),
-      places: places && { ...places, canUpgrade: viewer === 'coach' && places.canUpgrade },
+      places: places && {
+        ...places,
+        canUpgrade: viewer === 'coach' && places.canUpgrade,
+        isStorageFull: viewer === 'client' && !(await hasRoomForAll(ctx)),
+      },
       isGone: filmed?.exercise === null,
       isInPlan: filmed?.isInPlan ?? true,
       elsewhere: await Promise.all(
@@ -173,6 +181,7 @@ export const start = mutation({
     const places = await recordingPlaces(ctx, clientId)
     if (!places) throw new ConvexError({ code: 'NO_COACH' })
     if (places.isFull) throw new ConvexError({ code: 'PLACES_USED' })
+    if (!(await hasRoomForAll(ctx))) throw new ConvexError({ code: 'STORAGE_FULL' })
     return await ctx.storage.generateUploadUrl()
   },
 })
@@ -184,6 +193,8 @@ const vProblem = v.union(
   v.literal('PLACES_USED'),
   v.literal('TOO_LARGE'),
   v.literal('NOT_A_VIDEO'),
+  /** All clients' recordings together leave no room for it. */
+  v.literal('STORAGE_FULL'),
   /** There is no such file, or not any more: it has to be sent again. */
   v.literal('FILE_GONE'),
 )
@@ -229,16 +240,19 @@ export const attach = mutation({
             ? ('TOO_LARGE' as const)
             : !file.contentType?.toLowerCase().startsWith('video/')
               ? ('NOT_A_VIDEO' as const)
-              : null
+              : !(await hasRoomForAll(ctx, file.size))
+                ? ('STORAGE_FULL' as const)
+                : null
     if (!exercise || problem) {
       await deleteUnusedFile(ctx, storageId)
       return { problem: problem ?? ('EXERCISE_GONE' as const) }
     }
-    const id = await ctx.db.insert('recordings', {
+    const id = await addRecording(ctx, {
       clientId,
       exerciseId: exercise._id,
       lineId: lineOf(exercise),
       storageId,
+      size: file.size,
       // Only for showing, so one that makes no sense is left out.
       ...(seconds !== undefined && Number.isFinite(seconds) && seconds > 0 && { seconds }),
       ...(text && { question: text }),
