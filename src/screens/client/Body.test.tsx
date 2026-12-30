@@ -179,6 +179,25 @@ describe('the body page', () => {
     expect(button('Whole cycle')).toBeInTheDocument()
   })
 
+  it('switches to the layers and the planes, which wait for nothing but whose page it is', async () => {
+    backend.answers.week = undefined
+    history.replaceState(null, '', '/clients/u2/body/points')
+    const { rerender } = render(<Body clientId={id} />)
+    expect(screen.queryByRole('group', { name: t('muscles.layer') })).not.toBeInTheDocument()
+    backend.answers.week = answer('week', {})
+    history.replaceState(null, '', '/body')
+    act(() => void window.dispatchEvent(new PopStateEvent('popstate')))
+    rerender(<Body clientId={id} />)
+    await userEvent.click(button('Warstwy'))
+    expect(location.pathname).toBe('/body/layers')
+    expect(screen.getByRole('group', { name: t('muscles.layer') })).toBeInTheDocument()
+    await userEvent.click(button('Taśmy'))
+    expect(location.pathname).toBe('/body/planes')
+    expect(screen.getByRole('combobox', { name: t('chains.chain') })).toBeInTheDocument()
+    await userEvent.click(button('Serie'))
+    expect(location.pathname).toBe('/body')
+  })
+
   it('is not there for someone who isn’t the coach’s client', () => {
     backend.answers.week = null
     render(<ClientBody clientId="nope" />)

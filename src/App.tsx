@@ -12,7 +12,6 @@ import { useDeletedElsewhere } from './lib/accountDeleted'
 import { useNotificationsInStep } from './lib/notifications'
 import { useDraftsEnd } from './lib/useDraftsEnd'
 import {
-  BODY,
   EARLIER_REPORTS,
   GOALS,
   goTo,
@@ -25,7 +24,6 @@ import {
   openedComment,
   planId,
   PLANS,
-  POINTS,
   REMARKS,
   REPORT,
   REVIEWS,
@@ -35,6 +33,7 @@ import {
   trainingId,
   usePath,
   VISITS,
+  isOwnBody,
 } from './lib/path'
 import { Body, ClientBody } from './screens/client/Body'
 import { Client } from './screens/client/Client'
@@ -97,7 +96,7 @@ function SignedIn() {
   if (path === REMARKS) return <Remarks clientId={me.id} />
   if (path === GOALS) return <Goals clientId={me.id} />
   if (path === VISITS) return <Visits />
-  if (path === BODY || path === BODY + POINTS) return <Body clientId={me.id} />
+  if (isOwnBody(path)) return <Body clientId={me.id} />
   if (path === MEASUREMENTS || path === MEASUREMENTS + SIZES || path === MEASUREMENTS + MEASURE) return <Measurements clientId={me.id} />
   if (path === TESTS || path.startsWith(`${TESTS}/`)) return <Tests clientId={me.id} />
   return <ClientHome id={me.id} firstName={me.firstName} comment={openedComment(path)} />

@@ -87,7 +87,10 @@ export const openedOwnTest = (path: string): string | null => /\/tests\/own\/([^
 /** The test whose timer an address below someone's tests opens; null on any other screen. */
 export const timedTest = (path: string): string | null => /\/tests\/([^/]+)\/timer$/.exec(path)?.[1] ?? null
 /** After the address of a body map, the client's own or for their coach: its points instead of the sets. */
-export const POINTS = '/points'
+/** What the body map can show, by the end of its address; the sets have none. */
+export const BODY_VIEWS = ['sets', 'points', 'layers', 'planes'] as const
+export type BodyView = (typeof BODY_VIEWS)[number]
+export const bodyPath = (address: string, view: BodyView) => (view === 'sets' ? address : `${address}/${view}`)
 /** After the address of the weight, the client's own or for their coach: the other measurements instead. */
 export const SIZES = '/sizes'
 /** After the same address: the cards for entering those. */
@@ -149,8 +152,10 @@ export function openedRecordings(path: string): { exerciseId: string; step?: str
 const COMMENTS = '/comments/'
 export const openedComment = (path: string) => (path.startsWith(COMMENTS) && path.slice(COMMENTS.length)) || null
 
-/** Whether the body map at this address shows its points. */
-export const showsPoints = (path: string) => path.endsWith(`${BODY}${POINTS}`)
+/** What the body map at this address shows. */
+export const bodyShown = (path: string): BodyView => BODY_VIEWS.find((view) => path.endsWith(bodyPath(BODY, view))) ?? 'sets'
+/** Whether it is the client's own body map, whatever it shows. */
+export const isOwnBody = (path: string) => BODY_VIEWS.some((view) => path === bodyPath(BODY, view))
 
 /** What the address of someone's measurements shows. */
 export const measurementsShown = (path: string): 'weight' | 'sizes' | 'measure' =>
@@ -239,6 +244,7 @@ export const needsAllRoom = (path: string) =>
 
 /** The screens the app is entered by, and those one tap from them. They have the logo in the header; any other one has "Back" there on a phone. */
 export const isMainScreen = (path: string) =>
-  [HOME, PLANS, ...PROGRESS_PAGES, BODY + POINTS, MEASUREMENTS + SIZES, REMARKS, EARLIER_REPORTS, VISITS].includes(path) ||
+  [HOME, PLANS, ...PROGRESS_PAGES, MEASUREMENTS + SIZES, REMARKS, EARLIER_REPORTS, VISITS].includes(path) ||
+  isOwnBody(path) ||
   openedComment(path) !== null ||
   invitationCode(path) !== null
