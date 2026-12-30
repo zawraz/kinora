@@ -11,7 +11,6 @@ export const en: Messages = {
     language: 'Language',
     effort: 'Effort scale',
     effortHint: 'For the target you set in each exercise. RIR counts the reps left in reserve, RPE rates the effort up to 10.',
-    back: 'Back',
   },
   effort: {
     names: { rir: 'Reps left (RIR)', rpe: 'Effort (RPE)' },
@@ -57,6 +56,7 @@ export const en: Messages = {
   roleSwitch: { label: 'Admin view', coach: 'Coach', client: 'Client' },
   nav: {
     title: 'Navigation',
+    home: 'Home',
     open: 'Expand the pane',
     close: 'Collapse the pane',
     clientList: 'Client list',

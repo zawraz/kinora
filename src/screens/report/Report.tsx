@@ -23,7 +23,7 @@ import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
 import { INPUT } from '../../components/classes'
 import { Field } from '../../components/Field'
-import { Message } from '../../components/Message'
+import { Connecting } from '../../components/Connecting'
 import { Page, PageHeader } from '../../components/Page'
 import { ProgressBar } from '../../components/ProgressBar'
 import { ChoiceQuestion, RulerQuestion } from '../../components/Question'
@@ -53,7 +53,7 @@ export function Report({ clientId }: { clientId: Id<'users'> }) {
       </ReportPage>
     )
   }
-  if (!mine) return <Message>{t('backend.connecting')}</Message>
+  if (!mine) return <Connecting />
   return <Filling key={week} id={reportKey(clientId, week)} week={week} mine={mine} />
 }
 
@@ -68,7 +68,7 @@ function ReportPage({ week, progress, children }: { week?: string; progress?: Re
         <button
           type="button"
           onClick={() => goTo(EARLIER_REPORTS)}
-          className={`min-h-11 cursor-pointer font-semibold underline underline-offset-4 ${FOCUS}`}
+          className={`min-h-11 flex-none cursor-pointer font-semibold whitespace-nowrap underline underline-offset-4 ${FOCUS}`}
         >
           {t('report.earlier')}
         </button>

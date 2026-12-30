@@ -55,6 +55,10 @@ const signedInAs = (role: 'coach' | 'client' | null, isAdmin = false) => {
   }
 }
 
+/** The page without the header, which has the same "Back" for phones: styles, which these tests don't have, hide one of them. */
+const inPage = () => within(screen.getByRole('main'))
+const header = () => within(screen.getAllByRole('banner')[0])
+
 /** A client on the coach's home screen. */
 const card = (id: string, name: string | null, fields: object = {}) => ({
   id,
@@ -597,7 +601,7 @@ describe('settings', () => {
     backend.queries['invitations:open'] = { coachName: 'Jan Nowak', status: 'open' }
     render(<App online />)
     await open()
-    await userEvent.click(screen.getByRole('button', { name: t('settings.back') }))
+    await userEvent.click(inPage().getByRole('button', { name: t('client.back') }))
     expect(await screen.findByRole('heading', { name: /Jan Nowak/ })).toBeInTheDocument()
   })
 
@@ -605,7 +609,7 @@ describe('settings', () => {
     signedInAs('client')
     window.history.replaceState(null, '', '/settings')
     render(<App online />)
-    await userEvent.click(screen.getByRole('button', { name: t('settings.back') }))
+    await userEvent.click(inPage().getByRole('button', { name: t('client.back') }))
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Cześć, Ola!')
   })
 
@@ -647,7 +651,7 @@ describe('a coach’s clients', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Marek' }))
     expect(window.location.pathname).toBe('/clients/u2')
     expect(screen.getByText(t('client.notFound'))).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: t('client.back') }))
+    await userEvent.click(inPage().getByRole('button', { name: t('client.back') }))
     expect(await screen.findByRole('button', { name: 'Marek' })).toBeInTheDocument()
   })
 
@@ -713,7 +717,7 @@ describe('a coach’s clients', () => {
       try {
         render(<App online />)
         expect(scroll).toHaveBeenCalled()
-        await userEvent.click(screen.getByRole('button', { name: t('client.back') }))
+        await userEvent.click(inPage().getByRole('button', { name: t('client.back') }))
         expect(window.location.pathname).toBe('/')
         expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(t('home.clients'))
       } finally {
@@ -738,7 +742,7 @@ describe('a coach’s clients', () => {
       await userEvent.click(footer().getByRole('button', { name: t('nav.plan') }))
       expect(window.location.pathname).toBe('/clients/u2/plan')
       // Not to About, where the browser's own button leads.
-      await userEvent.click(screen.getByRole('button', { name: t('client.back') }))
+      await userEvent.click(inPage().getByRole('button', { name: t('client.back') }))
       expect(window.location.pathname).toBe('/')
       expect(names()).toContain(t('nav.clients'))
     })
@@ -1100,5 +1104,81 @@ describe('a kept draft that nobody can get back to is forgotten', () => {
     expect(hasUnsaved()).toBe(true)
     act(() => void vi.advanceTimersByTime(2 * 60_000))
     expect(hasUnsaved()).toBe(false)
+  })
+})
+
+describe('the way back in the header of a phone', () => {
+  const back = () => header().queryByRole('button', { name: t('client.back') })
+  const home = () => header().queryByRole('button', { name: t('nav.home') })
+  const logo = () => header().getByRole('button', { name: t('appTitle') })
+  const open = (role: 'coach' | 'client', path: string) => {
+    signedInAs(role)
+    window.history.replaceState(null, '', path)
+    return render(<App online />)
+  }
+
+  it.each(['/', '/plans', '/reviews', '/invite'])('is not there on the main screen %s, which has the logo', (path) => {
+    signedInAs('coach')
+    backend.queries['plans:mine'] = []
+    backend.queries['reviews:queue'] = []
+    window.history.replaceState(null, '', path)
+    render(<App online />)
+    expect(back()).not.toBeInTheDocument()
+    expect(home()).not.toBeInTheDocument()
+    expect(logo()).not.toHaveClass('max-md:hidden')
+  })
+
+  it('takes the place of the logo deeper in the app, and does what the page’s own does', async () => {
+    open('client', '/')
+    await userEvent.click(header().getByRole('button', { name: new RegExp(t('userMenu.label')) }))
+    await userEvent.click(screen.getByRole('menuitem', { name: t('settings.title') }))
+    expect(logo()).toHaveClass('max-md:hidden')
+    expect(inPage().getByRole('button', { name: t('client.back') })).toHaveClass('max-md:hidden')
+    await userEvent.click(back()!)
+    await waitFor(() => expect(window.location.pathname).toBe('/'))
+    expect(back()).not.toBeInTheDocument()
+    expect(logo()).not.toHaveClass('max-md:hidden')
+  })
+
+  it('has the way home beside it', async () => {
+    open('client', '/settings')
+    await userEvent.click(home()!)
+    expect(window.location.pathname).toBe('/')
+    expect(home()).not.toBeInTheDocument()
+  })
+
+  it('is there while the screen still waits for the server, and works', async () => {
+    signedInAs('client')
+    backend.queries['trainings:ofClient'] = undefined
+    window.history.replaceState(null, '', '/trainings/a')
+    render(<App online />)
+    expect(inPage().getByRole('status')).toHaveTextContent(t('backend.connecting'))
+    await userEvent.click(back()!)
+    expect(window.location.pathname).toBe('/')
+  })
+
+  it('is not there while a main screen or an invitation waits', () => {
+    backend.auth = { isLoading: true, isAuthenticated: false }
+    for (const path of ['/', '/join/abc123']) {
+      window.history.replaceState(null, '', path)
+      render(<App online />)
+      expect(back()).not.toBeInTheDocument()
+      cleanup()
+    }
+  })
+})
+
+describe('Home in the coach’s pane', () => {
+  it('is the first item, and leaves the mark to the clients on the main screen', async () => {
+    signedInAs('coach')
+    window.history.replaceState(null, '', '/settings')
+    render(<App online />)
+    const pane = within(screen.getAllByRole('navigation', { name: t('nav.title') })[0])
+    const [, first] = pane.getAllByRole('button')
+    expect(first).toHaveAccessibleName(t('nav.home'))
+    await userEvent.click(first)
+    expect(window.location.pathname).toBe('/')
+    expect(first).not.toHaveAttribute('aria-current')
+    expect(pane.getByRole('button', { name: t('home.clients') })).toHaveAttribute('aria-current', 'page')
   })
 })

@@ -6,7 +6,7 @@ import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
 import { CardFan } from '../components/CardFan'
 import { GoogleButton } from '../components/GoogleButton'
-import { Message } from '../components/Message'
+import { Connecting } from '../components/Connecting'
 import { SplitScreen } from '../components/SplitScreen'
 import { Title } from '../components/Title'
 import { goTo, HOME } from '../lib/path'
@@ -27,7 +27,7 @@ export function Join({ code }: { code: string }) {
     if (joined) goTo(HOME, { replace: true })
   }, [joined])
 
-  if (status === undefined || status === 'joined') return <Message>{t('backend.connecting')}</Message>
+  if (status === undefined || status === 'joined') return <Connecting />
 
   const isOpen = status === 'open'
   return (

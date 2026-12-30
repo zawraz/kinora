@@ -7,7 +7,7 @@ import { addDays } from '../../../convex/model/dates'
 import { changesOf, worseOf, type AnswerName } from '../../../convex/model/reports'
 import { ChangeBadge } from '../../components/ChangeBadge'
 import { FoldingBlock } from '../../components/FoldingBlock'
-import { Message } from '../../components/Message'
+import { Connecting } from '../../components/Connecting'
 import { Page } from '../../components/Page'
 import { currentLanguage } from '../../i18n'
 import { formatMoment, formatWeek } from '../../lib/dates'
@@ -31,7 +31,7 @@ export function ClientReport({ clientId }: { clientId: string }) {
   // Kept from week to week, to follow one answer.
   const [open, setOpen] = useState<AnswerName | null>(null)
 
-  if (page === undefined) return <Message>{t('backend.connecting')}</Message>
+  if (page === undefined) return <Connecting />
   if (page === null) return <ClientNotFound onBack={goBack} />
   const { reports } = page
   const name = page.name ?? t('home.noName')

@@ -9,7 +9,7 @@ import { Alert } from '../../components/Alert'
 import { Block, Blocks } from '../../components/Block'
 import { Button } from '../../components/Button'
 import { ICON_BUTTON } from '../../components/classes'
-import { Message } from '../../components/Message'
+import { Connecting } from '../../components/Connecting'
 import { Page, PageHeader } from '../../components/Page'
 import { Said } from '../../components/Said'
 import { ShowMore } from '../../components/ShowMore'
@@ -40,7 +40,7 @@ export function ClientGoals({ clientId }: { clientId: string }) {
   const [isAdding, setIsAdding] = useState(false)
   const [said, setSaid] = useState('')
   const failures = useFailure(goalProblem)
-  if (goals === undefined) return <Message>{t('backend.connecting')}</Message>
+  if (goals === undefined) return <Connecting />
   if (goals === null) return <ClientNotFound onBack={goBack} />
   const { id, name, current } = goals
   return (
@@ -70,7 +70,7 @@ export function ClientGoals({ clientId }: { clientId: string }) {
 export function Goals({ clientId }: { clientId: Id<'users'> }) {
   const { t } = useTranslation()
   const goals = useQuery(api.goals.ofClient, { clientId })
-  if (!goals) return <Message>{t('backend.connecting')}</Message>
+  if (!goals) return <Connecting />
   const { current } = goals
   return (
     <Page>

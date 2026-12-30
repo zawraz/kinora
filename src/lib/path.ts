@@ -211,3 +211,7 @@ export const invitationLink = (code: string) => `${window.location.origin}${JOIN
 
 /** The code in the address of an invitation; null on any other screen. */
 export const invitationCode = (path: string) => (path.startsWith(JOIN) && path.slice(JOIN.length)) || null
+
+/** The screens the app is entered by. They have the logo in the header; any other one has "Back" there on a phone. */
+export const isMainScreen = (path: string) =>
+  [HOME, INVITE, PLANS, REVIEWS].includes(path) || invitationCode(path) !== null

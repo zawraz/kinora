@@ -9,7 +9,7 @@ import { Alert } from '../components/Alert'
 import { BodyMap } from '../components/BodyMap'
 import { Button } from '../components/Button'
 import { Choice } from '../components/Choice'
-import { Message } from '../components/Message'
+import { Connecting } from '../components/Connecting'
 import { Page, PageHeader } from '../components/Page'
 import { ProgressChart } from '../components/ProgressChart'
 import { QuantityName } from '../components/Quantity'
@@ -55,7 +55,7 @@ export function Review({ clientId, onDone }: { clientId: string; onDone?: () => 
     if (isLast) (onDone ?? leave)()
   }
 
-  if (pending === undefined || client === undefined) return <Message>{t('backend.connecting')}</Message>
+  if (pending === undefined || client === undefined) return <Connecting />
   if (pending === null || client === null) return <ClientNotFound onBack={goBack} />
   const [step] = pending.steps
   const name = pending.name ?? t('home.noName')

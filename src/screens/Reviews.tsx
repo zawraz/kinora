@@ -1,7 +1,7 @@
 import { useQuery } from 'convex/react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
-import { Message } from '../components/Message'
+import { Connecting } from '../components/Connecting'
 import { Page } from '../components/Page'
 import { Title } from '../components/Title'
 import { useWhileHere } from '../lib/useWhileHere'
@@ -13,7 +13,7 @@ export function Reviews() {
   const queue = useQuery(api.reviews.queue)
   // Here, as a finished review leaves the queue, which may bring the next one before the answer comes.
   const showTop = useWhileHere(() => window.scrollTo(0, 0))
-  if (queue === undefined) return <Message>{t('backend.connecting')}</Message>
+  if (queue === undefined) return <Connecting />
   const [first] = queue
   if (first) return <Review key={first.clientId} clientId={first.clientId} onDone={showTop} />
   return (

@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
 import type { EffortScale } from '../../convex/model/effort'
+import { Back } from '../components/Back'
 import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
 import { Title } from '../components/Title'
@@ -42,9 +43,7 @@ export function Settings({ online }: { online: boolean }) {
         {online && <EffortSetting />}
         {online && <AccountSetting />}
       </div>
-      <Button look="quiet" className="self-start" onClick={goBack}>
-        {t('settings.back')}
-      </Button>
+      <Back className="self-start" onBack={goBack} />
     </main>
   )
 }

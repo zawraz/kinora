@@ -9,7 +9,6 @@ export const pl = {
     language: 'Język',
     effort: 'Skala wysiłku',
     effortHint: 'Dla celu, który ustawiasz w każdym ćwiczeniu. RIR to liczba powtórzeń w zapasie, RPE to ocena wysiłku do 10.',
-    back: 'Wróć',
   },
   effort: {
     names: { rir: 'Zapas powtórzeń (RIR)', rpe: 'Wysiłek (RPE)' },
@@ -55,6 +54,7 @@ export const pl = {
   roleSwitch: { label: 'Widok administratora', coach: 'Trener', client: 'Podopieczny' },
   nav: {
     title: 'Nawigacja',
+    home: 'Start',
     open: 'Rozwiń panel',
     close: 'Zwiń panel',
     clientList: 'Lista podopiecznych',

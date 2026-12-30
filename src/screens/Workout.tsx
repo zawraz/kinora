@@ -4,6 +4,7 @@ import { useCallback, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Id } from '../../convex/_generated/dataModel'
 import { api } from '../../convex/_generated/api'
+import { Back } from '../components/Back'
 import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
 import { EffortRating } from '../components/EffortRating'
@@ -13,7 +14,7 @@ import { Ruler } from '../components/Ruler'
 import { QuestionMark } from '../components/QuestionMark'
 import { Sheet } from '../components/Sheet'
 import { Warning } from '../components/Warning'
-import { Message } from '../components/Message'
+import { Connecting } from '../components/Connecting'
 import { Title } from '../components/Title'
 import { currentLanguage } from '../i18n'
 import { today, weekStart } from '../lib/dates'
@@ -109,13 +110,11 @@ export function Workout({ id, clientId }: { id: string; clientId: Id<'users'> })
       />
     )
   }
-  if (page === undefined) return <Message>{t('backend.connecting')}</Message>
+  if (page === undefined) return <Connecting />
   if (!page || !training || !isThere) {
     return (
       <Said text={t('workout.notFound')}>
-        <Button look="quiet" onClick={goBack}>
-          {t('client.back')}
-        </Button>
+        <Back onBack={goBack} />
       </Said>
     )
   }
@@ -252,7 +251,7 @@ function Deck({ page, training, day, timer }: { page: ClientPage; training: Trai
   return (
     // On an exercise the page is as tall as the window and never scrolls; the end can be longer.
     <main
-      className={`mx-auto flex w-full max-w-[100rem] flex-col gap-3 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:gap-8 md:px-12 md:py-6 ${isOnCard ? 'tiny:gap-2 tiny:pt-2 tiny:pb-[max(0.75rem,env(safe-area-inset-bottom))] short:md:gap-4 short:md:py-4 h-[calc(100dvh-theme(--spacing-header)-var(--footer,0px))] flex-none overflow-hidden' : 'flex-1'}`}
+      className={`mx-auto flex w-full max-w-[100rem] flex-col gap-2.5 px-6 pt-6 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:gap-8 md:px-12 md:py-6 ${isOnCard ? 'tiny:gap-2 tiny:pt-2 tiny:pb-[max(0.75rem,env(safe-area-inset-bottom))] short:md:gap-4 short:md:py-4 h-[calc(100dvh-theme(--spacing-header)-var(--footer,0px))] flex-none overflow-hidden' : 'flex-1'}`}
     >
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 tiny:max-md:[&_h1]:text-2xl short:md:[&_h1]:text-5xl">
@@ -261,12 +260,10 @@ function Deck({ page, training, day, timer }: { page: ClientPage; training: Trai
             {isOnCard ? t('workout.exercise', { number: index + 1, all }) : t('workout.end')}
           </p>
           {isOnCard && (
-            <ProgressBar label={t('workout.progress')} done={doneCards(training, day)} all={all} className="mt-2 md:mt-3 tiny:mt-1.5" />
+            <ProgressBar label={t('workout.progress')} done={doneCards(training, day)} all={all} className="mt-1.5 md:mt-3 tiny:mt-1.5" />
           )}
         </div>
-        <Button look="quiet" className="flex-none tiny:max-md:min-h-11" onClick={goBack}>
-          {t('client.back')}
-        </Button>
+        <Back className="flex-none" onBack={goBack} />
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-8 lg:flex-row lg:gap-10">
         <nav aria-label={t('workout.exercises')} className={`hidden w-64 flex-none flex-col gap-2 overflow-y-auto ${isOnSection ? '' : 'lg:flex'}`}>

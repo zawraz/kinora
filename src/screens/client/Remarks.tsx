@@ -12,7 +12,7 @@ import { Alert } from '../../components/Alert'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
 import { Choice } from '../../components/Choice'
-import { Message } from '../../components/Message'
+import { Connecting } from '../../components/Connecting'
 import { Page, PageHeader } from '../../components/Page'
 import { goBack } from '../../lib/path'
 import { remarkCount } from '../../lib/remarks'
@@ -36,7 +36,7 @@ export function ClientRemarks({ clientId }: { clientId: string }) {
   const { t } = useTranslation()
   const [shown, setShown] = useState<Shown>('current')
   const about = useQuery(api.comments.remarksOf, { clientId })
-  if (about === undefined) return <Message>{t('backend.connecting')}</Message>
+  if (about === undefined) return <Connecting />
   if (about === null) return <ClientNotFound onBack={goBack} />
   return (
     <Page>
@@ -56,7 +56,7 @@ export function Remarks({ clientId }: { clientId: Id<'users'> }) {
   const { t } = useTranslation()
   const [shown, setShown] = useState<Shown>('current')
   const about = useQuery(api.comments.remarksOf, { clientId })
-  if (!about) return <Message>{t('backend.connecting')}</Message>
+  if (!about) return <Connecting />
   return (
     <Page>
       <PageHeader title={t('remarks.title')} text={t('remarks.text')} />

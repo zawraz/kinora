@@ -2,6 +2,7 @@ import { useQuery } from 'convex/react'
 import {
   ChevronDown,
   ClipboardCheck,
+  House,
   Layers,
   MessageCircle,
   PanelLeftClose,
@@ -130,6 +131,8 @@ function Pane() {
           <Toggle aria-hidden className="size-6" />
         </button>
       </div>
+      <PaneItem path={HOME} label={t('nav.home')} icon={House} isClosed={isClosed} isMarked={false} />
+      <div role="separator" className="mx-3.5 my-2 flex-none border-t-2 border-white/40" />
       <MyClients isClosed={isClosed} />
       <PaneItem path={PLANS} label={t('plans.title')} icon={Layers} isClosed={isClosed} />
       <PaneItem path={REVIEWS} label={t('review.title')} icon={ClipboardCheck} isClosed={isClosed} count={usePending()} />
@@ -147,6 +150,7 @@ function PaneItem({
   icon: Icon,
   isClosed,
   count = 0,
+  isMarked = true,
 }: {
   path: string
   label: string
@@ -154,6 +158,8 @@ function PaneItem({
   isClosed: boolean
   /** How many things wait there; nothing is shown for none. */
   count?: number
+  /** Whether it is marked while its screen is open; not when another item for the same screen is. */
+  isMarked?: boolean
 }) {
   const { t } = useTranslation()
   const here = usePath()
@@ -163,7 +169,7 @@ function PaneItem({
       type="button"
       aria-label={fullLabel}
       title={isClosed ? fullLabel : undefined}
-      aria-current={here === path ? 'page' : undefined}
+      aria-current={isMarked && here === path ? 'page' : undefined}
       onClick={() => goTo(path)}
       className={`relative ${ITEM}`}
     >
