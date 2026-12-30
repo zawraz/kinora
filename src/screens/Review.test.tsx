@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { today, weekStart } from '../lib/dates'
 import { t } from '../test/t'
 import { Review } from './Review'
-import { ReviewToast } from './ReviewToast'
+import { CoachToast } from './CoachToast'
 
 const backend = vi.hoisted(() => ({ queries: {} as Record<string, unknown>, asked: {} as Record<string, unknown>, mutate: vi.fn() }))
 vi.mock('convex/react', () => ({
@@ -254,7 +254,7 @@ it('tells the client the newest remarks and what was changed, until they close i
     { ...REVIEW, text: 'Świetnie', changes: [{ kind: 'removed', what: 'exercise', name: 'Dipy' }, { kind: 'added', what: 'plan', name: '' }] },
     { ...REVIEW, id: 'v0', text: 'Starsze' },
   ]
-  const { unmount } = render(<ReviewToast />)
+  const { unmount } = render(<CoachToast />)
   expect(screen.getByRole('status')).toHaveTextContent(t('review.fromCoach'))
   expect(screen.getByText('Świetnie')).toBeInTheDocument()
   expect(screen.getByText('Usunięte ćwiczenie: Dipy')).toBeInTheDocument()
@@ -265,16 +265,32 @@ it('tells the client the newest remarks and what was changed, until they close i
   expect(screen.queryByRole('status')).not.toBeInTheDocument()
   unmount()
   // Closed stays closed, until the coach writes again.
-  render(<ReviewToast />)
+  render(<CoachToast />)
   expect(screen.queryByRole('status')).not.toBeInTheDocument()
   backend.queries['reviews:mine'] = [{ ...REVIEW, id: 'v2' }]
-  render(<ReviewToast />)
+  render(<CoachToast />)
   expect(screen.getByText(t('review.allWell'))).toBeInTheDocument()
 })
 
 it('says that a review is by a former coach once they have deleted their account', () => {
   localStorage.clear()
   backend.queries['reviews:mine'] = [{ id: 'v3', coachName: null, isAuthorGone: true, at: 0, text: 'Świetnie', place: null, changes: [] }]
-  render(<ReviewToast />)
+  render(<CoachToast />)
   expect(screen.getByText('Były trener')).toBeInTheDocument()
+})
+
+it('tells the client what was changed once the plan is saved, one notice at a time with the newest first', async () => {
+  localStorage.clear()
+  backend.queries['reviews:mine'] = [{ id: 'v4', coachName: 'Ola', isAuthorGone: false, at: 1, text: 'Świetnie', place: null, changes: [] }]
+  backend.queries['savedPlans:newest'] = { id: 's1', coachName: 'Ola', isAuthorGone: false, at: 2, changes: [{ kind: 'changed', what: 'exercise', name: 'Dipy' }] }
+  const { unmount } = render(<CoachToast />)
+  expect(screen.getByRole('status')).toHaveTextContent(t('unsaved.changed'))
+  expect(screen.getByText('Zmienione ćwiczenie: Dipy')).toBeInTheDocument()
+  await userEvent.click(button(t('sheet.close')))
+  expect(screen.getByRole('status')).toHaveTextContent('Świetnie')
+  await userEvent.click(button(t('sheet.close')))
+  unmount()
+  render(<CoachToast />)
+  expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  delete backend.queries['savedPlans:newest']
 })

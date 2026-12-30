@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { BODY_PARTS, type BodyPart } from '../../../convex/model/bodyParts'
 import { BodyMap, BodyMapLegend } from '../../components/BodyMap'
 import { levelOf, setsInWords } from '../../lib/bodyMap'
-import { leftOf, type ClientPage } from '../../lib/progress'
+import { leftOf, staying, type ClientPage } from '../../lib/progress'
 import { TRAINING_COLORS } from '../../lib/trainingColors'
 import { RoundVolume, SeeSummary } from './RoundVolume'
 
@@ -23,7 +23,8 @@ function useWeek({ week }: Pick<ClientPage, 'week'>) {
  */
 export function WeekMap({ client, isBrief = false }: { client: ClientPage; isBrief?: boolean }) {
   const { t } = useTranslation()
-  const { trainings, week, summary } = client
+  const { week, summary } = client
+  const trainings = staying(client)
   const { setsOf, worked, mapLabel } = useWeek(client)
 
   // Each part still to do is listed once, under the first training that works it.

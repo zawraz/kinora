@@ -3,7 +3,7 @@ import { api } from './_generated/api'
 import type { Id } from './_generated/dataModel'
 import type { Part } from './model/endurance'
 import type { ExerciseFields } from './model/trainings'
-import { setupTest, signInAs } from './test.setup'
+import { savingAtOnce, setupTest, signInAs } from './test.setup'
 
 const DAY = '2026-12-14'
 const RDL: ExerciseFields = { name: 'RDL', sets: 3, measure: 'reps', target: '6–8', note: '', bodyParts: [] }
@@ -16,7 +16,7 @@ const INTERVALS: Part[] = [
 /** A coach and a client with one endurance training, repeated twice. */
 async function setup() {
   const t = setupTest()
-  const coach = await signInAs(t, { name: 'Ola', role: 'coach' })
+  const coach = savingAtOnce(t, await signInAs(t, { name: 'Ola', role: 'coach' }))
   const client = await signInAs(t, { name: 'Marek', role: 'client' })
   const clientId = client.userId
   const plan = { clientId }
@@ -63,7 +63,7 @@ describe('planning endurance', () => {
 
   it('is for the coach only, and the results for the two of them', async () => {
     const { t, coach, client, plan, run, save, rows } = await setup()
-    const other = await signInAs(t, { role: 'coach' })
+    const other = savingAtOnce(t, await signInAs(t, { role: 'coach' }))
     const done = { planned: INTERVALS }
     for (const who of [other.as, t]) {
       await expect(who.mutation(api.endurance.create, { plan, name: 'X', parts: STEADY })).rejects.toThrow('NOT_YOUR_CLIENT')

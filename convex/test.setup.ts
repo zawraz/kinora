@@ -2,8 +2,8 @@
 import { registerCore, sessionIdentity } from '@convex-dev/auth/test'
 import { registerGoogleOauth } from '@convex-dev/auth/components/google/test'
 import { convexTest } from 'convex-test'
-import type { TransactionLimits } from 'convex/server'
-import { components } from './_generated/api'
+import { getFunctionName, type FunctionArgs, type FunctionReference, type TransactionLimits } from 'convex/server'
+import { api, components } from './_generated/api'
 import type { Role } from './model/roles'
 import schema from './schema'
 
@@ -32,4 +32,24 @@ export async function signInAs(t: ReturnType<typeof setupTest>, fields: { name?:
     })
   })
   return { userId, as: t.withIdentity(sessionIdentity(tokens)) }
+}
+
+/** The functions that change a plan. */
+const CHANGES_PLAN = /^(exercises|trainings|endurance|programs):(create|update|remove|rename|reorder|copyPrevious|setCycle)$/
+
+/**
+ * A coach who saves the plan after each change to it, for tests about what the client then has. What waits
+ * before that is in `convex/savedPlans.test.ts`.
+ */
+export function savingAtOnce<Coach extends Awaited<ReturnType<typeof signInAs>>>(t: ReturnType<typeof setupTest>, coach: Coach): Coach {
+  const mutation = async (change: FunctionReference<'mutation'>, args: FunctionArgs<typeof change>) => {
+    const answer = await coach.as.mutation(change, args)
+    if (!CHANGES_PLAN.test(getFunctionName(change))) return answer
+    const programs = await t.run((ctx) => ctx.db.query('programs').take(100))
+    for (const { clientId, unsaved } of programs) {
+      if (clientId && unsaved) await coach.as.mutation(api.savedPlans.save, { clientId })
+    }
+    return answer
+  }
+  return { ...coach, as: { ...coach.as, mutation } as Coach['as'] }
 }

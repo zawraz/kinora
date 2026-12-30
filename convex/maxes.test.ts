@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { api } from './_generated/api'
 import type { Id } from './_generated/dataModel'
 import { MAX_LIFTS, type LiftId, type Max } from './model/maxes'
-import { setupTest, signInAs } from './test.setup'
+import { savingAtOnce, setupTest, signInAs } from './test.setup'
 
 type Caller = Awaited<ReturnType<typeof signInAs>>['as']
 const DAY = '2026-12-05'
@@ -20,7 +20,7 @@ const TRAITS = {
 
 async function setup() {
   const t = setupTest()
-  const coach = await signInAs(t, { name: 'Ola Nowak', role: 'coach' })
+  const coach = savingAtOnce(t, await signInAs(t, { name: 'Ola Nowak', role: 'coach' }))
   const client = await signInAs(t, { name: 'Marek Lis', role: 'client' })
   const clientId = client.userId
   const coachingId = await t.run((ctx) => ctx.db.insert('coachings', { coachId: coach.userId, clientId }))
@@ -84,7 +84,7 @@ describe('the exercises of the max lifts', () => {
 
   it('are real ones the coach can use, each once, and not too many', async () => {
     const { t, coach, client, clientId, squat, own, addToLibrary, choose } = await setup()
-    const stranger = await signInAs(t, { role: 'coach' })
+    const stranger = savingAtOnce(t, await signInAs(t, { role: 'coach' }))
     const theirs = await stranger.as.mutation(api.ownExercises.create, { fields: { ...TRAITS, name: 'Secret', videos: [] } })
     await expect(choose([theirs])).rejects.toThrow('EXERCISE_NOT_FOUND')
     await expect(choose([squat, squat])).rejects.toThrow('EXERCISE_TWICE')
@@ -128,7 +128,7 @@ describe('the exercises of the max lifts', () => {
       { id: bench, name: 'Bench press' },
     ])
     expect(await suggested(client.as)).toEqual([])
-    expect(await suggested((await signInAs(t, { role: 'coach' })).as)).toEqual([])
+    expect(await suggested((savingAtOnce(t, await signInAs(t, { role: 'coach' }))).as)).toEqual([])
     await coach.as.mutation(api.ownExercises.remove, { id: own })
     expect((await suggested(coach.as)).map(({ name }) => name)).toEqual(['Squat', 'Bench press'])
   })
@@ -222,7 +222,7 @@ describe('max lifts', () => {
     await choose([squat], [squat, bench, own])
     // The one tested last comes first.
     expect(await about()).toMatchObject({ exercises: [{ id: squat }], others: [{ id: bench, name: 'Bench press' }, { id: own, name: 'T-bar press' }] })
-    const next = await signInAs(t, { role: 'coach' })
+    const next = savingAtOnce(t, await signInAs(t, { role: 'coach' }))
     await t.run(async (ctx) => {
       await ctx.db.patch('coachings', coachingId, { endedAt: 1 })
       await ctx.db.insert('coachings', { coachId: next.userId, clientId })
@@ -238,7 +238,7 @@ describe('max lifts', () => {
     await choose([squat])
     const maxes = [{ exercise: squat, kg: 100 }]
     const id = await save(DAY, maxes)
-    const stranger = await signInAs(t, { role: 'coach' })
+    const stranger = savingAtOnce(t, await signInAs(t, { role: 'coach' }))
     const other = await signInAs(t, { role: 'client' })
     await t.run((ctx) => ctx.db.patch('coachings', coachingId, { endedAt: 1 }))
     for (const { as } of [stranger, other, coach]) {

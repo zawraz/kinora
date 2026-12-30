@@ -27,6 +27,7 @@ export function Deck({
   cards,
   start,
   isLow = false,
+  isWhole = false,
   footer,
 }: {
   label: string
@@ -35,6 +36,8 @@ export function Deck({
   start: number
   /** For a screen with more around the deck: the cards can get lower before the page scrolls. */
   isLow?: boolean
+  /** Every card shows all it has, on a page that is as tall as that takes. */
+  isWhole?: boolean
   footer?: (place: number) => ReactNode
 }) {
   const scroller = useRef<HTMLDivElement>(null)
@@ -128,7 +131,7 @@ export function Deck({
         ref={scroller}
         onScroll={onScroll}
         // Its own height counts for nothing, so a long training scrolls instead of making the page taller.
-        className={`-mx-(--edge) flex flex-[1_1_0px] snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${isLow ? 'min-h-[17rem]' : 'min-h-[24rem]'}`}
+        className={`-mx-(--edge) flex ${isWhole ? 'flex-auto' : 'flex-[1_1_0px]'} snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${isLow ? 'min-h-[17rem]' : 'min-h-[24rem]'}`}
       >
         <div aria-hidden className="w-[calc(var(--edge)-0.75rem)] flex-none" />
         {cards.map(({ key, name, content }, index) => (

@@ -117,6 +117,7 @@ export function ExerciseSheet({
   exercise,
   viewer,
   isPrepared = false,
+  isRemoved = false,
   atRecordings = false,
   onClose,
 }: {
@@ -125,6 +126,8 @@ export function ExerciseSheet({
   viewer: Role
   /** In a plan nobody follows yet there is only the exercise itself to change. */
   isPrepared?: boolean
+  /** It leaves the plan once that is saved: there is nothing to change any more. */
+  isRemoved?: boolean
   /** For the coach: opens at the recordings, further down. */
   atRecordings?: boolean
   onClose: () => void
@@ -174,6 +177,7 @@ export function ExerciseSheet({
             <Progress
               exercise={exercise}
               viewer={viewer}
+              canChange={viewer === 'coach' && !isRemoved}
               onChange={change}
               onRecordings={() => setIsFilming(true)}
             />
@@ -181,7 +185,7 @@ export function ExerciseSheet({
               <CoachRecordings exerciseId={exercise.id} isFirst={atRecordings} onWriting={setIsAnswering} />
             )}
             <Comments trainingId={trainingId} exerciseId={exercise.id} viewer={viewer} onWriting={setIsWriting} />
-            {exercise.missing && viewer === 'coach' && removal}
+            {exercise.missing && viewer === 'coach' && !isRemoved && removal}
           </>
         )}
         {mode.kind === 'result' && <ResultForm exercise={exercise} result={mode.result} onDone={showProgress} />}
@@ -269,11 +273,14 @@ function Ratings({ sets, exercise, viewer }: { sets: Result['sets']; exercise: E
 function Progress({
   exercise,
   viewer,
+  canChange,
   onChange,
   onRecordings,
 }: {
   exercise: Exercise
   viewer: Role
+  /** Whether the exercise itself can be changed here. */
+  canChange: boolean
   onChange: (mode: Mode) => void
   /** Opens the client's own recordings. */
   onRecordings: () => void
@@ -310,7 +317,7 @@ function Progress({
             <Button look="action" className="flex-auto md:flex-none" onClick={() => onChange({ kind: 'result' })}>
               {t('client.addResult')}
             </Button>
-            {viewer === 'coach' && (
+            {canChange && (
               <Button look="quiet" className="flex-auto md:flex-none" onClick={() => onChange({ kind: 'exercise' })}>
                 {t('client.changeExercise')}
               </Button>

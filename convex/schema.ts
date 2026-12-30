@@ -15,12 +15,15 @@ import { vPlanChange } from './model/planChanges'
 import { vSizes } from './model/sizes'
 import { vTestFields } from './model/ownTests'
 import { vNumbers, vTestId } from './model/tests'
-import { vExerciseFields, vOwnInPlan, vSet, vTrainingColor } from './model/trainings'
+import { vUnsavedExercise, vUnsavedProgram, vUnsavedTraining } from './model/unsaved'
+import { vEndedAt, vExerciseFields, vOwnInPlan, vSet, vTrainingColor } from './model/trainings'
 import { vVisitKind } from './model/visits'
 
 const inTraining = {
   trainingId: v.id('trainings'),
-  endedAt: v.optional(v.number()),
+  /** `UNSAVED` on one that waits for the coach to save the plan; see convex/model/unsaved.ts. */
+  endedAt: v.optional(vEndedAt),
+  unsaved: v.optional(vUnsavedExercise),
   /** The exercise this one goes on from, in an earlier plan of the same client: they share their results. */
   lineId: v.optional(v.id('exercises')),
 }
@@ -71,6 +74,8 @@ export default defineSchema({
     position: v.optional(v.number()),
     /** The coach's own name for the client, which only the coach sees; missing until they give one. */
     name: v.optional(v.string()),
+    /** When the client finished a plan with unsaved changes, in milliseconds, until the coach has read that. */
+    lostChangesAt: v.optional(v.number()),
   })
     .index('by_coachId_and_endedAt', ['coachId', 'endedAt'])
     .index('by_clientId_and_endedAt', ['clientId', 'endedAt']),
@@ -103,6 +108,8 @@ export default defineSchema({
     continues: v.optional(v.id('programs')),
     /** The day the first of these cycles became active. */
     seriesStartedOn: v.optional(v.string()),
+    /** On an active one, as long as the coach has changes to save; see convex/model/unsaved.ts. */
+    unsaved: v.optional(vUnsavedProgram),
   })
     .index('by_clientId_and_state', ['clientId', 'state'])
     .index('by_coachId_and_state', ['coachId', 'state']),
@@ -143,6 +150,13 @@ export default defineSchema({
     reviewId: v.optional(v.id('reviews')),
   }).index('by_clientId_and_reviewId', ['clientId', 'reviewId']),
 
+  // What a coach changed in the plan a client follows, one for each time they saved it.
+  savedPlans: defineTable({
+    clientId: v.id('users'),
+    coachId: v.id('users'),
+    changes: v.array(vPlanChange),
+  }).index('by_clientId', ['clientId']),
+
   // The trainings of a plan (A, B, C…), each with its exercises. Ended ones are no longer in the
   // plan; they stay, because results point at them. Without `programId` they are from before there
   // were programs; see convex/model/programs.ts.
@@ -154,7 +168,9 @@ export default defineSchema({
     color: vTrainingColor,
     /** The step of a periodized plan it is for. In a simple cycle every step has all the trainings. */
     microcycle: v.optional(v.string()),
-    endedAt: v.optional(v.number()),
+    /** `UNSAVED` on one that waits for the coach to save the plan; see convex/model/unsaved.ts. */
+    endedAt: v.optional(vEndedAt),
+    unsaved: v.optional(vUnsavedTraining),
     /**
      * The order of its exercises, when someone moved them; missing ones (added later) follow by when
      * they were added. The client may change it too.

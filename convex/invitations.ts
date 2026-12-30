@@ -7,6 +7,8 @@ import {
   newInvitationCode,
   vInvitationStatus,
 } from './model/invitations'
+import { activeProgram } from './model/programs'
+import { discardUnsaved } from './model/unsaved'
 import { currentUser, requireCoach, requireUser } from './model/users'
 
 /** The signed-in coach's invitation code; null before the first one is made. */
@@ -74,6 +76,9 @@ export const accept = mutation({
     // New users skip the choice of role: the invitation answers it.
     if (user.role !== 'client') await ctx.db.patch('users', user._id, { role: 'client' })
     await ctx.db.insert('coachings', { coachId: invitation.coachId, clientId: user._id })
+    // What the coach before this one never saved is nobody's any more.
+    const program = await activeProgram(ctx, user._id)
+    if (program?.unsaved) await discardUnsaved(ctx, program._id)
     return null
   },
 })

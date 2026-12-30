@@ -195,7 +195,7 @@ export async function exerciseToFilm(ctx: QueryCtx, clientId: Id<'users'>, id: I
   if (place) return { exercise: await ctx.db.get('exercises', place.exerciseId), isInPlan: false }
   const program = training.programId && (await ctx.db.get('programs', training.programId))
   // When it first left: the exercise, its training or the whole plan.
-  const leftAt = Math.min(...[exercise, training, program].map((each) => (each && each.endedAt) ?? Infinity))
+  const leftAt = Math.min(...[exercise, training, program].map((each) => (typeof each?.endedAt === 'number' ? each.endedAt : Infinity)))
   const canSend = leftAt !== Infinity && leftAt > Date.now() - SENT_AFTER_MS
   return { exercise: canSend ? exercise : null, isInPlan: false }
 }

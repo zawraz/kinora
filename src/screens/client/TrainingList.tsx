@@ -9,7 +9,7 @@ import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
 import { Runner } from '../../components/Runner'
 import { Sheet } from '../../components/Sheet'
-import { hasTrainings, isPrepared, type PlanView } from '../../lib/plan'
+import { hasTrainings, isPrepared, isUnsaved, type PlanView } from '../../lib/plan'
 import { hasWork, isStartedOn, type Training } from '../../lib/progress'
 import { useSaving } from '../../lib/useSaving'
 import { useWhileHere } from '../../lib/useWhileHere'
@@ -98,9 +98,9 @@ export function TrainingList({
     />
   )
 
-  const addTraining = viewer === 'coach' && !isPast && trainings.length < MAX_TRAININGS && (
+  const addTraining = viewer === 'coach' && !isPast && trainings.filter(({ mark }) => mark !== 'removed').length < MAX_TRAININGS && (
     <Button
-      look={isPrepared(plan) || (isPeriodized && trainings.length === 0) ? 'quiet' : 'action'}
+      look={isPrepared(plan) || isUnsaved(plan) || (isPeriodized && trainings.length === 0) ? 'quiet' : 'action'}
       className={bar ? `flex-1 md:flex-none ${BAR_BUTTON}` : 'md:self-start'}
       onClick={() => setOpen({ kind: 'newTraining' })}
     >
@@ -167,7 +167,7 @@ function TrainingDeck({
 }) {
   const { t } = useTranslation()
   const { trainings, viewer } = plan
-  const next = step === null ? -1 : trainings.findIndex(({ decision }) => !decision)
+  const next = step === null ? -1 : trainings.findIndex(({ decision, mark }) => !decision && mark !== 'removed')
   const cards: DeckCard[] = [
     ...trainings.map((training, index) => ({
       key: training.id,
@@ -196,7 +196,7 @@ function TrainingDeck({
     const coming = trainings[next]
     return coming && hasActions(coming, step) && <TrainingActions training={coming} step={step} isNamed />
   }
-  return <Deck label={t('client.trainings')} cards={cards} start={start} isLow={!isClient} footer={isClient ? footer : undefined} />
+  return <Deck label={t('client.trainings')} cards={cards} start={start} isLow={!isClient} isWhole={isUnsaved(plan)} footer={isClient ? footer : undefined} />
 }
 
 /** Whether the footer has anything to say about a training. */
@@ -259,7 +259,9 @@ export function OpenSheet({ plan, open, onClose }: { plan: PlanView; open: Open;
           trainingId={training.id}
           exercise={exercise}
           viewer={viewer}
-          isPrepared={isPrepared(plan)}
+          // Nothing has been done of one that waits to be saved, either.
+          isPrepared={isPrepared(plan) || exercise.mark === 'added'}
+          isRemoved={exercise.mark === 'removed' || training.mark === 'removed'}
           atRecordings={open.atRecordings}
           onClose={onClose}
         />

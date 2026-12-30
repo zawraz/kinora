@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { api } from './_generated/api'
 import type { Doc, Id } from './_generated/dataModel'
 import { MAX_CARD_REMARKS, MAX_CARD_TEXT, MAX_COMMENTS_SHOWN, MAX_REMARKS_COUNTED } from './model/comments'
-import { setupTest, signInAs } from './test.setup'
+import { savingAtOnce, setupTest, signInAs } from './test.setup'
 
 const page = (numItems: number, cursor: string | null = null) => ({ numItems, cursor })
 
 async function setup() {
   const t = setupTest()
-  const coach = await signInAs(t, { name: 'Ola', role: 'coach' })
+  const coach = savingAtOnce(t, await signInAs(t, { name: 'Ola', role: 'coach' }))
   const client = await signInAs(t, { name: 'Marek Lis', role: 'client' })
   const clientId = client.userId
   await t.run((ctx) => ctx.db.insert('coachings', { coachId: coach.userId, clientId }))
@@ -163,7 +163,7 @@ describe('a client’s remarks', () => {
     await coach.as.mutation(api.comments.settle, { id: third })
     expect(await card()).toEqual({ new: 0, current: 1, newest: null })
 
-    const stranger = await signInAs(t, { role: 'coach' })
+    const stranger = savingAtOnce(t, await signInAs(t, { role: 'coach' }))
     expect(await card(stranger)).toBeUndefined()
     await coach.as.mutation(api.coachings.end, { clientId })
     expect(await card()).toBeUndefined()
@@ -216,12 +216,12 @@ describe('a client’s remarks', () => {
     const replyId = await coach.as.mutation(api.comments.reply, { to: id, text: 'B' })
     const fresh = await write('C')
     await client.as.mutation(api.comments.settle, { id: await write('D') })
-    const next = await signInAs(t, { role: 'coach' })
+    const next = savingAtOnce(t, await signInAs(t, { role: 'coach' }))
     await t.run(async (ctx) => {
       await ctx.db.patch('coachings', (await ctx.db.query('coachings').unique())!._id, { endedAt: 1 })
       await ctx.db.insert('coachings', { coachId: next.userId, clientId })
     })
-    const stranger = await signInAs(t, { role: 'coach' })
+    const stranger = savingAtOnce(t, await signInAs(t, { role: 'coach' }))
     const other = await signInAs(t, { role: 'client' })
     for (const who of [coach.as, stranger.as, other.as, t]) {
       expect(await who.query(api.comments.remarksOf, { clientId })).toBeNull()

@@ -13,6 +13,7 @@ import { currentLanguage } from '../../i18n'
 import { formatWeek, weekStart } from '../../lib/dates'
 import { clientPath, enduranceStart, goTo, HOME, openedEndurance, openedRecordings, usePath, type ClientPart } from '../../lib/path'
 import { hasTrainings, planOfClient } from '../../lib/plan'
+import { usePlanReminder } from '../../lib/planReminder'
 import type { ClientPage } from '../../lib/progress'
 import { remarkCount } from '../../lib/remarks'
 import { useKept } from '../../lib/useKept'
@@ -21,6 +22,7 @@ import { EnduranceScreen } from '../endurance/EnduranceScreen'
 import { NewPlan } from '../NewPlan'
 import { ClientPicker } from '../PreparedPlan'
 import { BodyWayIn } from './BodyWayIn'
+import { LostChanges, UnsavedBar, UnsavedSheet } from './UnsavedPlan'
 import { ClientHeader } from './ClientHeader'
 import { ClientNotFound } from './ClientNotFound'
 import { ClientComments } from './Comments'
@@ -42,6 +44,8 @@ export function Client({ id, part }: { id: string; part: ClientPart | 'endurance
   const [step, setStep] = useState(() => (endurance ? enduranceStart().step : opened?.step))
   const client = useKept(useQuery(api.trainings.ofClient, { clientId: id, weekStart: week, step }))
 
+  const reminder = usePlanReminder(endurance ? 'endurance' : part, client ? client.unsaved !== null : undefined)
+
   if (client === undefined) return <Connecting />
   if (client === null) return <ClientNotFound onBack={() => goTo(HOME)} />
 
@@ -54,7 +58,7 @@ export function Client({ id, part }: { id: string; part: ClientPart | 'endurance
       // On a phone the plan is as tall as the room for it, so that only the training scrolls.
       className={
         part === 'plan'
-          ? 'max-lg:h-[calc(100dvh-var(--spacing-header)-var(--footer))] max-lg:flex-none max-lg:gap-3 max-lg:overflow-y-auto max-lg:py-3 max-md:pt-6'
+          ? `${client.unsaved ? 'max-lg:h-auto max-lg:min-h-210' : 'max-lg:h-[calc(100dvh-var(--spacing-header)-var(--footer))]'} max-lg:[interpolate-size:allow-keywords] motion-safe:max-lg:transition-[height] motion-safe:max-lg:duration-(--time-close) motion-safe:max-lg:ease-glide max-lg:flex-none max-lg:gap-3 max-lg:overflow-y-auto max-lg:py-3 max-md:pt-6`
           : ''
       }
     >
@@ -72,7 +76,16 @@ export function Client({ id, part }: { id: string; part: ClientPart | 'endurance
           </Blocks>
         </>
       )}
-      {part === 'plan' && <CurrentPlan client={client} onShow={setStep} recordingsOf={opened?.exerciseId} />}
+      {part === 'plan' && (
+        <>
+          <CurrentPlan client={client} onShow={setStep} recordingsOf={opened?.exerciseId} />
+          <UnsavedBar client={client} onShow={reminder.open} />
+          {/* One sheet at a time: a client's recordings, opened from elsewhere, come first. */}
+          {reminder.isOpen && !opened && client.unsaved && (
+            <UnsavedSheet client={client} unsaved={client.unsaved} onClose={reminder.close} />
+          )}
+        </>
+      )}
       {part === 'comments' && <ClientComments clientId={client.id} />}
     </Page>
   )
@@ -145,6 +158,7 @@ function CurrentPlan({
 
   return (
     <>
+      <LostChanges client={client} />
       <PreparedNotice client={client} />
       {needsPlan && client.draft === null && client.next === null && (
         <NewPlan clientId={client.id} hasPlan={hasTrainings(client)} />

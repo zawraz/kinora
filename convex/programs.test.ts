@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { api } from './_generated/api'
 import type { Id } from './_generated/dataModel'
 import type { ExerciseFields } from './model/trainings'
-import { setupTest, signInAs } from './test.setup'
+import { savingAtOnce, setupTest, signInAs } from './test.setup'
 
 const DAY = '2026-12-14'
 const RDL: ExerciseFields = { name: 'RDL', sets: 3, measure: 'reps', target: '6â€“8', note: '', bodyParts: [] }
@@ -10,7 +10,7 @@ const RDL: ExerciseFields = { name: 'RDL', sets: 3, measure: 'reps', target: '6â
 /** A coach and a client with two trainings, A and B. */
 async function setupPlan(repeats = 1) {
   const t = setupTest()
-  const coach = await signInAs(t, { name: 'Ola', role: 'coach' })
+  const coach = savingAtOnce(t, await signInAs(t, { name: 'Ola', role: 'coach' }))
   const client = await signInAs(t, { name: 'Marek', role: 'client' })
   const clientId = client.userId
   await t.run((ctx) => ctx.db.insert('coachings', { coachId: coach.userId, clientId }))
@@ -173,7 +173,7 @@ describe('a template', () => {
 
   it('is closed to everyone but its coach', async () => {
     const { t, coach, client, clientId, template, trainingId, exerciseId } = await setupTemplate()
-    const other = await signInAs(t, { role: 'coach' })
+    const other = savingAtOnce(t, await signInAs(t, { role: 'coach' }))
     const draft = await coach.as.mutation(api.programs.prepare, { clientId, from: { kind: 'plan', id: template } })
     for (const who of [other.as, client.as, t]) {
       for (const id of [template, draft]) {
@@ -238,7 +238,7 @@ describe('a plan for a client', () => {
   it('left as a draft by an earlier coach is hidden, and gives way to a new one', async () => {
     const { t, coach, clientId, template, page, prepared } = await setupTemplate(1)
     const old = await coach.as.mutation(api.programs.prepare, { clientId, from: { kind: 'plan', id: template } })
-    const other = await signInAs(t, { name: 'Ewa', role: 'coach' })
+    const other = savingAtOnce(t, await signInAs(t, { name: 'Ewa', role: 'coach' }))
     await t.run(async (ctx) => {
       const coaching = await ctx.db.query('coachings').unique()
       await ctx.db.patch('coachings', coaching!._id, { endedAt: 1 })

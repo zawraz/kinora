@@ -10,6 +10,8 @@ import { MAX_EXERCISES } from '../../../convex/model/trainings'
 import { Alert } from '../../components/Alert'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
+import { Leaving } from '../../components/Leaving'
+import { Mark } from '../../components/Mark'
 import { MovableList } from '../../components/MovableList'
 import { ProgressChart } from '../../components/ProgressChart'
 import { Fact, QuantityName, SetsDone } from '../../components/Quantity'
@@ -68,7 +70,9 @@ export function TrainingCard({
   onEndurance?: (isDone: boolean) => void
 }) {
   const { t } = useTranslation()
-  const { id, name, color, exercises, hasComments, decision, endurance } = training
+  const { id, name, color, exercises, hasComments, decision, endurance, mark } = training
+  // It leaves the plan once that is saved: until then it only shows.
+  const isRemoved = mark === 'removed'
   const isEndurance = training.kind === 'endurance'
   const isCoach = viewer === 'coach'
   const adding = useAdding(id)
@@ -79,7 +83,10 @@ export function TrainingCard({
       <header className="flex items-center justify-between gap-3 pl-2">
         <h3 className="flex min-w-0 items-center gap-2.5 text-2xl font-extrabold wrap-anywhere md:text-3xl">
           {isEndurance && <Runner className="size-7 flex-none md:size-8" />}
-          <span className="min-w-0">{name}</span>
+          <span className={`min-w-0 ${isRemoved ? 'opacity-65' : ''}`}>
+            {name}
+            {mark && <Mark kind={mark} />}
+          </span>
         </h3>
         <div className="flex flex-none gap-2">
           {/* The coach only answers comments, so there is nothing to open without any. */}
@@ -93,7 +100,7 @@ export function TrainingCard({
               <MessageCircle aria-hidden className={`size-5 ${hasComments ? 'fill-action text-action' : ''}`} />
             </button>
           )}
-          {isCoach && (
+          {isCoach && !isRemoved && (
             <button
               type="button"
               aria-label={t('client.changeTraining', { name })}
@@ -118,7 +125,7 @@ export function TrainingCard({
         </p>
       )}
       {hasWork(training) && (
-        <div className={`flex flex-col gap-3 ${inDeck ? 'min-h-0 flex-1 overflow-y-auto' : ''}`}>
+        <div className={`flex flex-col gap-3 ${inDeck ? 'min-h-0 flex-1 overflow-y-auto' : ''} ${isRemoved ? 'opacity-65' : ''}`}>
           {exercises.length > 0 && (
             <Exercises
               training={training}
@@ -128,7 +135,9 @@ export function TrainingCard({
                   exercise={exercise}
                   isPrepared={isPrepared}
                   isCompleted={!!decision && !decision.isSkipped}
-                  canMove={canMove}
+                  canMove={canMove && !isRemoved}
+                  // Of a new or removed training it goes without saying.
+                  mark={mark === 'added' || isRemoved ? undefined : exercise.mark}
                   onOpen={() => onOpen({ kind: 'exercise', id: exercise.id })}
                 />
               )}
@@ -138,7 +147,7 @@ export function TrainingCard({
             <EnduranceBox
               endurance={endurance}
               isSection={!isEndurance}
-              onChange={onEndurance && isCoach && !isEndurance ? () => onEndurance(false) : undefined}
+              onChange={onEndurance && isCoach && !isEndurance && !isRemoved ? () => onEndurance(false) : undefined}
               onDone={onEndurance && (() => onEndurance(true))}
             />
           )}
@@ -155,9 +164,9 @@ export function TrainingCard({
         </div>
       )}
       {isCoach && adding?.state === 'failed' && <Alert>{t('client.notAdded', { name: adding.name })}</Alert>}
-      {isCoach && !isEndurance && (
+      {isCoach && !isEndurance && !isRemoved && (
         <div className="flex gap-2 empty:hidden max-md:*:px-1 max-md:*:text-base max-[24rem]:*:text-sm">
-          {exercises.length < MAX_EXERCISES && (
+          {exercises.filter(({ mark }) => mark !== 'removed').length < MAX_EXERCISES && (
             <button
               type="button"
               // One at a time, so that the same one isn't added again while it is on its way. Not
@@ -215,6 +224,8 @@ function Exercises({
   const ids = moved ?? exercises.map((exercise) => exercise.id)
   const shown = ids.flatMap((each) => exercises.find((exercise) => exercise.id === each) ?? [])
 
+  const left = useLeft(exercises)
+
   const nameOfId = (each: ExerciseId) => {
     const exercise = exercises.find((one) => one.id === each)
     return exercise ? nameOf(exercise, t) : ''
@@ -231,14 +242,61 @@ function Exercises({
           void save(next)
         }}
       >
-        <ul className="flex flex-col gap-2">{shown.map((exercise) => row(exercise, shown.length > 1))}</ul>
+        <ul className="flex flex-col gap-2">
+          {shown.flatMap((exercise, index) => [
+            ...left.filter(({ place }) => place === index).map(({ exercise }) => <LeavingRow key={`left-${exercise.id}`}>{row(exercise, false)}</LeavingRow>),
+            row(exercise, shown.length > 1 && exercise.mark !== 'removed'),
+          ])}
+          {left.filter(({ place }) => place >= shown.length).map(({ exercise }) => <LeavingRow key={`left-${exercise.id}`}>{row(exercise, false)}</LeavingRow>)}
+        </ul>
       </MovableList>
     </>
   )
 }
 
+/** Exercises that have just left the list with the plan saved or its changes discarded, and their places in it. */
+function useLeft(exercises: Exercise[]) {
+  const [before, setBefore] = useState(exercises)
+  const [left, setLeft] = useState<{ exercise: Exercise; place: number }[]>([])
+  if (exercises !== before) {
+    setBefore(exercises)
+    const gone = before.filter(({ id, mark }) => mark && !exercises.some((each) => each.id === id))
+    if (gone.length > 0) {
+      const stays = before.filter((each) => !gone.includes(each))
+      setLeft(gone.map((exercise) => ({ exercise, place: stays.filter((each) => before.indexOf(each) < before.indexOf(exercise)).length })))
+    }
+  }
+  useEffect(() => {
+    if (left.length === 0) return
+    const timer = setTimeout(() => setLeft([]), LEAVING_MS)
+    return () => clearTimeout(timer)
+  }, [left])
+  return left
+}
+
+/** Until a `Leaving` has closed: `--time-fade-ahead` and `--time-close` in index.css. */
+const LEAVING_MS = 400
+
+/** Fades out a row that is gone, and closes its place with the gap above it. */
+function LeavingRow({ children }: { children: ReactNode }) {
+  const [isGone, setIsGone] = useState(false)
+  useEffect(() => {
+    // Shown as it was first, so that there is something to fade.
+    const frame = requestAnimationFrame(() => setIsGone(true))
+    return () => cancelAnimationFrame(frame)
+  }, [])
+  return (
+    <li className="-mt-2">
+      <Leaving isGone={isGone}>
+        <ul className="pt-2">{children}</ul>
+      </Leaving>
+    </li>
+  )
+}
+
 function ExerciseRow({
   exercise,
+  mark,
   isPrepared,
   isCompleted,
   canMove,
@@ -249,6 +307,7 @@ function ExerciseRow({
   /** The training is completed: nothing in it is still to do. */
   isCompleted: boolean
   canMove: boolean
+  mark: Exercise['mark']
   onOpen: () => void
 }) {
   const { t } = useTranslation()
@@ -291,11 +350,12 @@ function ExerciseRow({
           setPreview(null)
           onOpen()
         }}
-        className={`flex min-w-0 flex-1 cursor-pointer flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-2xl px-4 py-3 text-left ${FOCUS}`}
+        className={`flex min-w-0 flex-1 cursor-pointer flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-2xl px-4 py-3 text-left ${mark === 'removed' ? 'opacity-65' : ''} ${FOCUS}`}
       >
         <span className="min-w-0 flex-[1_1_12rem]">
           <span className="block text-lg leading-snug font-bold wrap-anywhere md:text-xl">
             {nameOf(exercise, t)}
+            {mark && <Mark kind={mark} />}
             {done && (
               <Check
                 role="img"
@@ -358,6 +418,8 @@ function ExerciseRow({
           <GripVertical aria-hidden className="size-6" />
         </button>
       )}
+      {/* It stays in line with the rows that have a grip. */}
+      {mark === 'removed' && <span aria-hidden className="-ml-2 w-11 flex-none" />}
       {preview && progress && (
         <div
           aria-hidden

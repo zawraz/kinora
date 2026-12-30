@@ -6,6 +6,7 @@ import { showEndurance, vShownEndurance } from './enduranceResults'
 import { whatIs } from './ownExercises'
 import { lineOf } from './recordings'
 import { isInSpan, type StepSpan } from './steps'
+import { markOfExercise, markOfTraining, plannedExercises, vMark } from './unsaved'
 import { activeExercises, vExerciseFields, vSet, vTrainingColor } from './trainings'
 
 /** A step of a cycle, the day the client finished it, and how many trainings it has. */
@@ -35,6 +36,8 @@ const vExercise = vExerciseFields.extend({
   hasComments: v.boolean(),
   /** Whether the client sent a recording that no coach has played yet. Only the coach is told. */
   hasNewRecording: v.boolean(),
+  /** What will happen to it once the plan is saved. Only the coach is told. */
+  mark: v.optional(vMark),
 })
 /** A training with everything a screen shows of it. */
 export const vShownTraining = v.object({
@@ -50,6 +53,8 @@ export const vShownTraining = v.object({
   kind: v.optional(v.literal('endurance')),
   /** Missing without any; in a strength training it comes after the exercises. */
   endurance: v.optional(vShownEndurance),
+  /** The same as on an exercise. Those of a new training are all new too. */
+  mark: v.optional(vMark),
 })
 
 /**
@@ -69,9 +74,12 @@ export async function showTrainings(
     span?: StepSpan | null
     /** The lines of exercises with new recordings, for the coach. */
     newRecordings?: Set<Id<'exercises'>>
+    /** Whether to show them as they will be once the plan is saved, for the coach; `trainings` are that already. */
+    isPlanned?: boolean
   },
 ) {
-  const { clientId, coachId, completions = [], step, span = null, newRecordings } = about
+  const { clientId, coachId, completions = [], step, span = null, newRecordings, isPlanned = false } = about
+  const exercisesOf = isPlanned ? plannedExercises : activeExercises
   return await Promise.all(
     trainings.map(async (training) => {
       const { _id, name, color, kind } = training
@@ -83,9 +91,10 @@ export async function showTrainings(
         decision: decided ? { isSkipped: decided.isSkipped ?? false, date: decided.date } : null,
         hasComments: await hasComments(ctx, _id),
         kind,
+        mark: isPlanned ? markOfTraining(training) : undefined,
         endurance: await showEndurance(ctx, training, { clientId, step }),
         exercises: await Promise.all(
-          (await activeExercises(ctx, _id)).map(async (exercise) => {
+          (await exercisesOf(ctx, _id)).map(async (exercise) => {
             const { sets, measure, target, weight, rir, note } = exercise
             const results = clientId ? await resultsOf(ctx, exercise, clientId) : []
             const done = span ? results.findLast((result) => isInSpan(result, span)) : undefined
@@ -102,6 +111,7 @@ export async function showTrainings(
               done: done ? shown(done) : null,
               hasComments: await hasComments(ctx, _id, exercise._id),
               hasNewRecording: newRecordings?.has(lineOf(exercise)) ?? false,
+              mark: isPlanned ? markOfExercise(exercise) : undefined,
             }
           }),
         ),

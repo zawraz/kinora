@@ -1,11 +1,11 @@
 import { expect, it } from 'vitest'
 import { api } from './_generated/api'
-import { setupTest, signInAs } from './test.setup'
+import { savingAtOnce, setupTest, signInAs } from './test.setup'
 
 it('keeps the clients in the coach’s order, with new ones last', async () => {
   const t = setupTest()
-  const coach = await signInAs(t, { role: 'coach' })
-  const other = await signInAs(t, { role: 'coach' })
+  const coach = savingAtOnce(t, await signInAs(t, { role: 'coach' }))
+  const other = savingAtOnce(t, await signInAs(t, { role: 'coach' }))
   const join = async (name: string, coachId = coach.userId) => {
     const client = await signInAs(t, { name, role: 'client' })
     await t.run((ctx) => ctx.db.insert('coachings', { coachId, clientId: client.userId }))
@@ -27,7 +27,7 @@ it('keeps the clients in the coach’s order, with new ones last', async () => {
 
 it('tells the coach how each client is doing', async () => {
   const t = setupTest()
-  const coach = await signInAs(t, { role: 'coach' })
+  const coach = savingAtOnce(t, await signInAs(t, { role: 'coach' }))
   const client = await signInAs(t, { name: 'Marek', role: 'client' })
   const clientId = client.userId
   await t.run((ctx) => ctx.db.insert('coachings', { coachId: coach.userId, clientId }))
@@ -50,8 +50,8 @@ it('tells the coach how each client is doing', async () => {
 
 it('lets the coach give a client a name that only the coach sees', async () => {
   const t = setupTest()
-  const coach = await signInAs(t, { role: 'coach' })
-  const other = await signInAs(t, { role: 'coach' })
+  const coach = savingAtOnce(t, await signInAs(t, { role: 'coach' }))
+  const other = savingAtOnce(t, await signInAs(t, { role: 'coach' }))
   const client = await signInAs(t, { name: 'Marek', role: 'client' })
   const clientId = client.userId
   await t.run((ctx) => ctx.db.insert('coachings', { coachId: coach.userId, clientId }))
@@ -68,8 +68,8 @@ it('lets the coach give a client a name that only the coach sees', async () => {
 
 it('ends a coaching, keeping the client’s plan', async () => {
   const t = setupTest()
-  const coach = await signInAs(t, { role: 'coach' })
-  const other = await signInAs(t, { role: 'coach' })
+  const coach = savingAtOnce(t, await signInAs(t, { role: 'coach' }))
+  const other = savingAtOnce(t, await signInAs(t, { role: 'coach' }))
   const client = await signInAs(t, { name: 'Marek', role: 'client' })
   const clientId = client.userId
   await t.run((ctx) => ctx.db.insert('coachings', { coachId: coach.userId, clientId }))

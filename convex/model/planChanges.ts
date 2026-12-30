@@ -1,7 +1,6 @@
 import { v, type Infer } from 'convex/values'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
-import { currentStep, finishedSteps } from './steps'
 
 /** One thing a coach did to a client's plan. `name` is what it was called then; a cycle has none. */
 export const vPlanChange = v.object({
@@ -13,6 +12,8 @@ export type PlanChange = Infer<typeof vPlanChange>
 
 /** More than one review needs to tell. */
 const MAX_CHANGES = 50
+/** More than anyone reads of one saved plan. */
+export const MAX_SAVED_CHANGES = 50
 
 /** What was changed since the last review, oldest first. */
 export async function untoldChanges(ctx: QueryCtx, clientId: Id<'users'>): Promise<Doc<'planChanges'>[]> {
@@ -24,34 +25,7 @@ export async function untoldChanges(ctx: QueryCtx, clientId: Id<'users'>): Promi
 
 export const showChange = ({ kind, what, name }: Doc<'planChanges'>): PlanChange => ({ kind, what, name })
 
-/**
- * Remembers a change to the plan a client follows, for the next review. Not before they have begun
- * it: until then the coach is still writing it. The same goes for the later weeks of a periodized plan.
- */
-export async function noteChange(
-  ctx: MutationCtx,
-  { programId, clientId, microcycle }: Pick<Doc<'trainings'>, 'programId' | 'clientId' | 'microcycle'>,
-  change: PlanChange & { subject: string },
-): Promise<void> {
-  if (!clientId || !programId) return
-  const begun = await ctx.db
-    .query('completions')
-    .withIndex('by_programId_and_step', (q) => q.eq('programId', programId))
-    .first()
-  if (!begun) return
-  if (microcycle !== undefined) {
-    const program = await ctx.db.get('programs', programId)
-    if (program && currentStep(program.cycle, await finishedSteps(ctx, programId)) !== microcycle) return
-  }
-  await addChange(ctx, clientId, change)
-}
-
-/** The same for a training. */
-export async function noteTraining(ctx: MutationCtx, id: Id<'trainings'>, kind: PlanChange['kind']): Promise<void> {
-  const training = await ctx.db.get('trainings', id)
-  if (training) await noteChange(ctx, training, { kind, what: 'training', name: training.name, subject: id })
-}
-
+/** Remembers a new plan, for the next review. What changes in the one they follow is told when it is saved. */
 export async function addChange(
   ctx: MutationCtx,
   clientId: Id<'users'>,

@@ -5,7 +5,7 @@ import { BILLING_PLANS } from './model/billingPlans'
 import { MAX_CLIENTS_SHOWN } from './model/coachings'
 import { MAX_CARD_RECORDINGS, MAX_RECORDING_SIZE } from './model/recordings'
 import schema from './schema'
-import { setupTest, signInAs } from './test.setup'
+import { savingAtOnce, setupTest, signInAs } from './test.setup'
 
 const DAY = 24 * 60 * 60 * 1000
 const START = Date.parse('2026-12-01T10:00:00Z')
@@ -21,10 +21,10 @@ afterEach(() => vi.useRealTimers())
 
 async function setup() {
   const t = setupTest()
-  const coach = await signInAs(t, { name: 'Ola', role: 'coach' })
+  const coach = savingAtOnce(t, await signInAs(t, { name: 'Ola', role: 'coach' }))
   const client = await signInAs(t, { name: 'Marek Lis', role: 'client' })
   const stranger = await signInAs(t, { name: 'Ida', role: 'client' })
-  const otherCoach = await signInAs(t, { name: 'Jan', role: 'coach' })
+  const otherCoach = savingAtOnce(t, await signInAs(t, { name: 'Jan', role: 'coach' }))
   const clientId = client.userId
   await t.run((ctx) => ctx.db.insert('coachings', { coachId: coach.userId, clientId }))
   const trainingId = await coach.as.mutation(api.trainings.create, { plan: { clientId }, name: 'A' })
@@ -478,7 +478,7 @@ describe('an exercise in a later plan', () => {
 
   it('is found on the coach’s home for many clients at once', async () => {
     const t = setupTest(true)
-    const coach = await signInAs(t, { name: 'Ola', role: 'coach' })
+    const coach = savingAtOnce(t, await signInAs(t, { name: 'Ola', role: 'coach' }))
     const storageId = await t.run((ctx) => ctx.storage.store(video()))
     for (let place = 0; place < 15; place++) {
       await t.run(async (ctx) => {
@@ -507,7 +507,7 @@ describe('an exercise in a later plan', () => {
     const clients = 10
     const part = (limit: number) => Math.floor((limit * clients) / MAX_CLIENTS_SHOWN)
     const t = setupTest({ databaseQueries: part(4096), documentsRead: part(32_000) })
-    const coach = await signInAs(t, { name: 'Ola', role: 'coach' })
+    const coach = savingAtOnce(t, await signInAs(t, { name: 'Ola', role: 'coach' }))
     const storageId = await t.run((ctx) => ctx.storage.store(video()))
     const cycle = { kind: 'simple' as const, repeats: 8 }
     for (let place = 0; place < clients; place++) {
