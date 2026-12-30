@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
 import { currentLanguage } from '../i18n'
 import { convex } from './convex'
+import { utcOffset } from './dates'
 import { goTo } from './path'
 import { hasUnsaved } from './unsaved'
 import { useKept } from './useKept'
@@ -103,7 +104,7 @@ export function useNotifications() {
       // One from before may be for other keys, or known as gone.
       await (await pushManager.getSubscription())?.unsubscribe()
       const added = await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytesOf(here.publicKey) })
-      await add({ ...addressOf(added), language: currentLanguage() })
+      await add({ ...addressOf(added), language: currentLanguage(), utcOffset: utcOffset() })
       await refresh()
       return true
     },
@@ -116,19 +117,22 @@ export function useNotifications() {
   }
 }
 
-/** For the whole app: the notifications here come in the language the app has here. */
-export function useNotificationLanguage() {
+/** For the whole app: the notifications here come in the language the app has here, and by the clock here. */
+export function useNotificationsInStep() {
   const { i18n } = useTranslation()
   const now = useSyncExternalStore(subscribe, () => browser)
   const subscription = now?.subscription
-  const known = useQuery(api.notifications.here, subscription ? { endpoint: subscription.endpoint } : 'skip')?.language
+  const known = useQuery(api.notifications.here, subscription ? { endpoint: subscription.endpoint } : 'skip')
+  const knownLanguage = known?.language
+  const knownOffset = known?.utcOffset
   const change = useMutation(api.notifications.turnOn)
   const { language } = i18n
+  const offset = utcOffset()
   useEffect(() => {
-    if (!subscription || !known || known === currentLanguage()) return
+    if (!subscription || !knownLanguage || (knownLanguage === currentLanguage() && knownOffset === offset)) return
     // Without a connection it is changed the next time the app is opened.
-    change({ ...addressOf(subscription), language: currentLanguage() }).catch(() => {})
-  }, [subscription, known, language, change])
+    change({ ...addressOf(subscription), language: currentLanguage(), utcOffset: offset }).catch(() => {})
+  }, [subscription, knownLanguage, knownOffset, language, offset, change])
 }
 
 /** Ends them on this device, whose next user may be someone else: with the account, or for whoever signs out. */

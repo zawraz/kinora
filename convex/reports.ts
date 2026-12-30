@@ -1,6 +1,9 @@
 import { ConvexError, v } from 'convex/values'
-import { mutation, query } from './_generated/server'
+import { internal } from './_generated/api'
+import { internalMutation, mutation, query } from './_generated/server'
+import { activeCoaching } from './model/coachings'
 import { checkDate } from './model/dates'
+import { notify } from './model/notifications'
 import {
   checkAnswers,
   checkDetails,
@@ -10,6 +13,7 @@ import {
   newestReport,
   openWeek,
   reportOf,
+  toldAt,
   vAnswerName,
   vReportAnswers,
   worseOf,
@@ -138,6 +142,35 @@ export const save = mutation({
     const sent = await reportOf(ctx, clientId, weekStart)
     if (sent) await ctx.db.patch('reports', sent._id, fields)
     else await ctx.db.insert('reports', { clientId, weekStart, sentOn: today, sentAt: now, ...fields })
+    return null
+  },
+})
+
+const HOUR_MS = 60 * 60 * 1000
+/** How many devices one transaction goes through. */
+const DEVICES_AT_ONCE = 100
+
+/**
+ * Tells the clients for whom it is now Sunday, 18 o'clock, that their report is due, unless they have
+ * sent it or have no coach to read it. Runs at every full hour, and each device is told by its own
+ * clock. `hour` is that hour, in milliseconds, for the batches after the first.
+ */
+export const tellDue = internalMutation({
+  args: { hour: v.optional(v.number()), cursor: v.union(v.string(), v.null()) },
+  returns: v.null(),
+  handler: async (ctx, { hour = Math.round(Date.now() / HOUR_MS) * HOUR_MS, cursor }) => {
+    const told = toldAt(hour)
+    if (!told) return null
+    const { page, isDone, continueCursor } = await ctx.db
+      .query('pushDevices')
+      .withIndex('by_utcOffset', (q) => q.gte('utcOffset', told.from).lt('utcOffset', told.to))
+      .paginate({ cursor, numItems: DEVICES_AT_ONCE })
+    for (const { _id: deviceId, userId } of page) {
+      const user = await ctx.db.get('users', userId)
+      if (user?.role !== 'client' || !(await activeCoaching(ctx, userId))) continue
+      if (!(await reportOf(ctx, userId, told.weekStart))) await notify(ctx, userId, 'report', '/report', deviceId)
+    }
+    if (!isDone) await ctx.scheduler.runAfter(0, internal.reports.tellDue, { hour, cursor: continueCursor })
     return null
   },
 })

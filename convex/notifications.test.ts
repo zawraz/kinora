@@ -10,8 +10,8 @@ vi.mock('web-push', () => ({ default: { sendNotification: service.send } }))
 
 const RDL: ExerciseFields = { name: 'RDL', sets: 3, measure: 'reps', target: '6–8', note: '', bodyParts: [] }
 const DAY = '2026-12-14'
-const PHONE = { endpoint: 'https://web.push.apple.com/phone', p256dh: 'p', auth: 'a', language: 'pl' as const }
-const COMPUTER = { endpoint: 'https://fcm.googleapis.com/fcm/send/computer', p256dh: 'p2', auth: 'a2', language: 'en' as const }
+const PHONE = { endpoint: 'https://web.push.apple.com/phone', p256dh: 'p', auth: 'a', language: 'pl' as const, utcOffset: 60 }
+const COMPUTER = { endpoint: 'https://fcm.googleapis.com/fcm/send/computer', p256dh: 'p2', auth: 'a2', language: 'en' as const, utcOffset: 60 }
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -113,6 +113,92 @@ describe('a client is told, on each device where they turned it on,', () => {
   })
 })
 
+describe('a report that is due', () => {
+  const ANSWERS = { wellbeing: 'good', recovery: 'mostly', sleepDuration: 7, sleepQuality: 'deep', diet: 'fullDiet', water: 2, digestion: 'fine' } as const
+  const SUNDAY = '2026-12-20'
+  type Setup = Awaited<ReturnType<typeof setup>>
+  // The clock of a database only goes forward, so everything begins before that Sunday.
+  beforeEach(() => void vi.setSystemTime(Date.parse('2026-12-15T09:00:00Z')))
+  /** The job as it runs at a time in UTC, and whom it told. */
+  const run = async ({ t, sent }: Setup, time: string) => {
+    vi.setSystemTime(Date.parse(time))
+    await t.mutation(internal.reports.tellDue, { cursor: null })
+    return await sent()
+  }
+  const told = [[PHONE.endpoint, { ...NOTIFICATIONS.report.pl, language: 'pl', path: '/report' }]]
+
+  it('is told of once, on Sunday at 18:00 by the client’s own clock', async () => {
+    const all = await setup()
+    // Every hour of ten days, a little late as a job can be.
+    const times: string[] = []
+    for (let hour = 0; hour < 240; hour++) {
+      const time = new Date(Date.parse('2026-12-16T00:00:07Z') + hour * 60 * 60 * 1000).toISOString()
+      const calls = await run(all, time)
+      if (calls.length > 0) times.push(time.slice(0, 13))
+      if (calls.length > 0) expect(calls).toEqual(told)
+    }
+    expect(times).toEqual([`${SUNDAY}T17`])
+  })
+
+  it.each([
+    ['in Honolulu', -600, '2026-12-21T04:00:00Z'],
+    ['in Auckland', 780, '2026-12-20T05:00:00Z'],
+    ['on the first islands', 840, '2026-12-20T04:00:00Z'],
+    ['furthest behind', -720, '2026-12-21T06:00:00Z'],
+    ['in India, at the next full hour', 330, '2026-12-20T13:00:00Z'],
+  ])('comes at that time %s too', async (_, utcOffset, time) => {
+    const all = await setup()
+    await all.client.as.mutation(api.notifications.turnOn, { ...PHONE, utcOffset })
+    const at = (hours: number) => new Date(Date.parse(time) + hours * 60 * 60 * 1000).toISOString()
+    expect(await run(all, at(-1))).toEqual([])
+    expect(await run(all, time)).toEqual(told)
+    expect(await run(all, at(1))).toEqual([])
+  })
+
+  it('is told of on each device by its own clock', async () => {
+    const all = await setup()
+    await all.client.as.mutation(api.notifications.turnOn, { ...COMPUTER, utcOffset: 0 })
+    expect((await run(all, `${SUNDAY}T17:00:00Z`)).map(([to]) => to)).toEqual([PHONE.endpoint])
+    expect((await run(all, `${SUNDAY}T18:00:00Z`)).map(([to]) => to)).toEqual([COMPUTER.endpoint])
+  })
+
+  it('isn’t once it is sent, though last week’s doesn’t count', async () => {
+    const all = await setup()
+    const send = (weekStart: string) =>
+      all.t.run((ctx) => ctx.db.insert('reports', { clientId: all.clientId, weekStart, sentOn: SUNDAY, sentAt: 1, answers: ANSWERS }))
+    await send('2026-12-07')
+    expect(await run(all, `${SUNDAY}T17:00:00Z`)).toEqual(told)
+    await send('2026-12-14')
+    expect(await run(all, `${SUNDAY}T17:00:00Z`)).toEqual([])
+  })
+
+  it('isn’t without a coach, nor for someone who is a coach now', async () => {
+    const all = await setup()
+    const { t, clientId } = all
+    await t.run((ctx) => ctx.db.patch('users', clientId, { role: 'coach' }))
+    expect(await run(all, `${SUNDAY}T17:00:00Z`)).toEqual([])
+    await t.run(async (ctx) => {
+      await ctx.db.patch('users', clientId, { role: 'client' })
+      for (const { _id } of await ctx.db.query('coachings').take(5)) await ctx.db.patch('coachings', _id, { endedAt: 1 })
+    })
+    expect(await run(all, `${SUNDAY}T17:00:00Z`)).toEqual([])
+  })
+
+  it('is told to everyone, however many there are', async () => {
+    const all = await setup({ isOn: false })
+    await all.t.run(async (ctx) => {
+      for (let i = 0; i < 230; i++) {
+        const userId = await ctx.db.insert('users', { role: 'client' })
+        await ctx.db.insert('coachings', { coachId: all.coach.userId, clientId: userId })
+        await ctx.db.insert('pushDevices', { ...PHONE, userId, endpoint: `${PHONE.endpoint}${i}` })
+      }
+    })
+    const calls = await run(all, `${SUNDAY}T17:00:00Z`)
+    expect(new Set(calls.map(([to]) => to)).size).toBe(230)
+    expect(calls).toHaveLength(230)
+  })
+})
+
 describe('sending', () => {
   it('forgets a device that takes no more, and keeps one that failed for now', async () => {
     const { t, client, coach, clientId, sent } = await setup()
@@ -140,11 +226,15 @@ describe('sending', () => {
 describe('a device', () => {
   it('knows whether they are on there, in which language, and for whom', async () => {
     const { t, client, here } = await setup()
-    expect(await here(PHONE.endpoint)).toEqual({ publicKey: 'public', language: 'pl', hasWritten: false })
+    expect(await here(PHONE.endpoint)).toEqual({ publicKey: 'public', language: 'pl', utcOffset: 60, hasWritten: false })
     expect(await here(COMPUTER.endpoint)).toMatchObject({ language: null })
     expect(await here()).toMatchObject({ language: null })
     await client.as.mutation(api.notifications.turnOn, { ...PHONE, language: 'en' })
     expect(await here(PHONE.endpoint)).toMatchObject({ language: 'en' })
+
+    await client.as.mutation(api.notifications.turnOn, { ...PHONE, language: 'en', utcOffset: 120 })
+    expect(await here(PHONE.endpoint)).toMatchObject({ utcOffset: 120 })
+    await expect(client.as.mutation(api.notifications.turnOn, { ...PHONE, utcOffset: 9999 })).rejects.toThrow('INVALID_UTC_OFFSET')
 
     // The next one to sign in there takes it over.
     const next = await signInAs(t, { role: 'client' })

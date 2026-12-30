@@ -2,6 +2,7 @@ import { ConvexError, v } from 'convex/values'
 import { env, internalMutation, internalQuery, mutation, query } from './_generated/server'
 import { currentRemarks, settledRemarks } from './model/comments'
 import { devicesOf, isPushAddress, MAX_DEVICES, vLanguage } from './model/notifications'
+import { checkUtcOffset } from './model/reports'
 import { currentUser, requireUser } from './model/users'
 
 /**
@@ -17,6 +18,8 @@ export const here = query({
       publicKey: v.string(),
       /** The language they come in; null while they are off here. */
       language: v.union(vLanguage, v.null()),
+      /** How far ahead of UTC the clock was here when it was last told; null while they are off here. */
+      utcOffset: v.union(v.number(), v.null()),
       /** Whether the client has ever written to their coach: after the first time the app offers notifications. */
       hasWritten: v.boolean(),
     }),
@@ -33,30 +36,32 @@ export const here = query({
             .withIndex('by_endpoint', (q) => q.eq('endpoint', endpoint))
             .unique()
     const written = (await currentRemarks(ctx, user._id).first()) ?? (await settledRemarks(ctx, user._id).first())
-    return { publicKey, language: device?.userId === user._id ? device.language : null, hasWritten: written !== null }
+    const mine = device?.userId === user._id ? device : null
+    return { publicKey, language: mine?.language ?? null, utcOffset: mine?.utcOffset ?? null, hasWritten: written !== null }
   },
 })
 
-/** Turns them on for the signed-in client at this device, or changes their language there. */
+/** Turns them on for the signed-in client at this device, or changes their language or clock there. */
 export const turnOn = mutation({
-  args: { endpoint: v.string(), p256dh: v.string(), auth: v.string(), language: vLanguage },
+  args: { endpoint: v.string(), p256dh: v.string(), auth: v.string(), language: vLanguage, utcOffset: v.number() },
   returns: v.null(),
-  handler: async (ctx, { endpoint, p256dh, auth, language }) => {
+  handler: async (ctx, { endpoint, p256dh, auth, language, utcOffset }) => {
     const { _id: userId, role } = await requireUser(ctx)
     if (role !== 'client') throw new ConvexError({ code: 'NOT_A_CLIENT' })
     if (!isPushAddress(endpoint) || p256dh.length > 200 || auth.length > 100) throw new ConvexError({ code: 'NOT_A_DEVICE' })
+    checkUtcOffset(utcOffset)
     // Someone else may have been signed in here before; the device is now this person's.
     const known = await ctx.db
       .query('pushDevices')
       .withIndex('by_endpoint', (q) => q.eq('endpoint', endpoint))
       .unique()
     if (known) {
-      await ctx.db.patch('pushDevices', known._id, { userId, p256dh, auth, language })
+      await ctx.db.patch('pushDevices', known._id, { userId, p256dh, auth, language, utcOffset })
       return null
     }
     const devices = await devicesOf(ctx, userId).take(MAX_DEVICES)
     if (devices.length === MAX_DEVICES) await ctx.db.delete('pushDevices', devices[0]!._id)
-    await ctx.db.insert('pushDevices', { userId, endpoint, p256dh, auth, language })
+    await ctx.db.insert('pushDevices', { userId, endpoint, p256dh, auth, language, utcOffset })
     return null
   },
 })
@@ -84,12 +89,13 @@ const vDevice = v.object({
   language: vLanguage,
 })
 
-/** Where to send someone's notifications, for `push.send`. */
+/** Where to send someone's notifications, for `push.send`: all their devices, or only `deviceId`. */
 export const devices = internalQuery({
-  args: { userId: v.id('users') },
+  args: { userId: v.id('users'), deviceId: v.optional(v.id('pushDevices')) },
   returns: v.array(vDevice),
-  handler: async (ctx, { userId }) => {
-    const rows = await devicesOf(ctx, userId).take(MAX_DEVICES)
+  handler: async (ctx, { userId, deviceId }) => {
+    const all = await devicesOf(ctx, userId).take(MAX_DEVICES)
+    const rows = deviceId ? all.filter(({ _id }) => _id === deviceId) : all
     return rows.map(({ _id: id, endpoint, p256dh, auth, language }) => ({ id, endpoint, p256dh, auth, language }))
   },
 })

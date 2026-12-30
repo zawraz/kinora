@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Id } from '../../convex/_generated/dataModel'
 import App from '../App'
 import { setLanguage } from '../i18n'
+import { utcOffset } from '../lib/dates'
 import { endNotifications, openFromNotifications } from '../lib/notifications'
 import { t } from '../test/t'
 import { Comments } from './client/Comments'
@@ -30,8 +31,8 @@ const browser = { permission: 'default', answer: 'granted', subscription: null a
 const subscribe = vi.fn()
 const worker = new EventTarget()
 
-const knows = (language: string | null, hasWritten = false) => {
-  backend.queries['notifications:here'] = { publicKey: 'AQAB', language, hasWritten }
+const knows = (language: string | null, hasWritten = false, offset = utcOffset()) => {
+  backend.queries['notifications:here'] = { publicKey: 'AQAB', language, utcOffset: language && offset, hasWritten }
 }
 const newSubscription = () => ({
   endpoint: ENDPOINT,
@@ -99,7 +100,7 @@ describe('in the settings a client', () => {
     await waitFor(async () => expect(await isOn()).toBe(true))
     expect(Notification.requestPermission).toHaveBeenCalledOnce()
     expect(subscribe).toHaveBeenCalledWith({ userVisibleOnly: true, applicationServerKey: new Uint8Array([1, 0, 1]) })
-    expect(backend.mutate).toHaveBeenLastCalledWith('notifications:turnOn', { endpoint: ENDPOINT, p256dh: 'p', auth: 'a', language: 'pl' })
+    expect(backend.mutate).toHaveBeenLastCalledWith('notifications:turnOn', { endpoint: ENDPOINT, p256dh: 'p', auth: 'a', language: 'pl', utcOffset: utcOffset() })
     expect(screen.getByText(t('notifications.onlyHere'), { exact: false })).toBeVisible()
 
     await userEvent.click(button(t('notifications.off')))
@@ -132,6 +133,15 @@ describe('in the settings a client', () => {
     await userEvent.click(button(t('notifications.on')))
     expect(await screen.findByRole('alert')).toHaveTextContent(t('client.failed'))
     expect(await isOn()).toBe(false)
+  })
+
+  it('gets them by the clock there, also after it was moved', async () => {
+    browser.permission = 'granted'
+    browser.subscription = newSubscription()
+    knows('pl', false, utcOffset() - 60)
+    render(<App online />)
+    await waitFor(() => expect(backend.mutate).toHaveBeenLastCalledWith('notifications:turnOn', { endpoint: ENDPOINT, p256dh: 'p', auth: 'a', language: 'pl', utcOffset: utcOffset() }))
+    expect(backend.mutate).toHaveBeenCalledOnce()
   })
 
   it('gets them in the language the app has there', async () => {

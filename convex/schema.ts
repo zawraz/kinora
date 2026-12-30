@@ -305,9 +305,12 @@ export default defineSchema({
     auth: v.string(),
     /** The language of the app there. */
     language: vLanguage,
+    /** How many minutes the clock there is ahead of UTC, as of the last time the app was open. */
+    utcOffset: v.number(),
   })
     .index('by_userId', ['userId'])
-    .index('by_endpoint', ['endpoint']),
+    .index('by_endpoint', ['endpoint'])
+    .index('by_utcOffset', ['utcOffset']),
 
   // What a client said about their week, one for each. `weekStart` is its Monday, `YYYY-MM-DD`.
   reports: defineTable({

@@ -124,7 +124,7 @@ async function world() {
   }
   for (const { userId } of [marek, ewa]) {
     await t.run((ctx) =>
-      add(ctx, { client: userId }, 'pushDevices', { userId, endpoint: `https://fcm.googleapis.com/fcm/send/${userId}`, p256dh: 'k', auth: 'a', language: 'pl' }),
+      add(ctx, { client: userId }, 'pushDevices', { userId, endpoint: `https://fcm.googleapis.com/fcm/send/${userId}`, p256dh: 'k', auth: 'a', language: 'pl', utcOffset: 60 }),
     )
   }
   const libraryId = await t.run((ctx) =>
