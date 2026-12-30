@@ -75,6 +75,9 @@ export function RecordingsSheet({
 
   const title = t(upload ? 'recordings.yours' : 'recordings.title')
   const places = page?.places ?? null
+  // Their own places come first: those they can free themselves.
+  const isStorageFull = !!places && !places.isFull && places.isStorageFull
+  const hasNoRoom = !!places?.isFull || isStorageFull
   const choose = (file: File) => me && chooseVideo({ exerciseId, clientId: me.id, name, file })
 
   return (
@@ -86,15 +89,16 @@ export function RecordingsSheet({
         ) : (
           <>
             {page && places?.isFull && <Full places={places} all={[...page.recordings, ...page.elsewhere]} />}
+            {isStorageFull && <Notice title={t('recordings.storageFull')} text={t('recordings.storageFullText')} />}
             {page && !places && (
               <Notice title={t('recordings.noCoach')} />
             )}
             {upload ? (
-              <Draft upload={upload} isGone={!!page?.isGone} isFull={!!places?.isFull} onChoose={choose} onSave={send} />
+              <Draft upload={upload} isGone={!!page?.isGone} hasNoRoom={hasNoRoom} onChoose={choose} onSave={send} />
             ) : (
-              canSend && places && !places.isFull && !page?.isGone && <NewRecording onChoose={choose} />
+              canSend && places && !hasNoRoom && !page?.isGone && <NewRecording onChoose={choose} />
             )}
-            {page && (!upload || places?.isFull) && (
+            {page && (!upload || hasNoRoom) && (
               <>
                 {page.recordings.length > 0 ? (
                   <section className="flex flex-col gap-4">
@@ -245,14 +249,15 @@ function useAddress(file: File) {
 function Draft({
   upload,
   isGone,
-  isFull,
+  hasNoRoom,
   onChoose,
   onSave,
 }: {
   upload: Upload
   /** The exercise has left the plan: the video can only be given up. */
   isGone: boolean
-  isFull: boolean
+  /** The client's own places are used, or the room for everyone. */
+  hasNoRoom: boolean
   onChoose: (file: File) => void
   onSave: () => void
 }) {
@@ -261,9 +266,10 @@ function Draft({
   const hintId = useId()
   const address = useAddress(file)
   const { problem, take } = useChoosing(onChoose)
-  const canSave = !isGone && !isFull
-  // When all places are used, that is said above, for as long as it is so.
-  const refused = isGone ? 'EXERCISE_GONE' : upload.problem === 'PLACES_USED' ? null : upload.problem
+  const canSave = !isGone && !hasNoRoom
+  // When there is no room, that is said above, for as long as it is so.
+  const refused =
+    isGone ? 'EXERCISE_GONE' : upload.problem === 'PLACES_USED' || upload.problem === 'STORAGE_FULL' ? null : upload.problem
   return (
     <form
       className="grid gap-6 md:grid-cols-2 md:gap-10"

@@ -10,6 +10,12 @@ import { currentStep } from './steps'
 /** The largest file, in bytes, on every billing plan. How long the video is doesn't matter. */
 export const MAX_RECORDING_SIZE = 50 * 1024 * 1024
 
+/**
+ * How much all recordings may take together, in bytes, whoever sent them. The free Convex plan stores 1 GB;
+ * the rest of it is for files that are still being sent or never became a recording.
+ */
+export const MAX_ALL_RECORDINGS_SIZE = 800 * 1024 * 1024
+
 /** How long a recording is kept. */
 export const RECORDING_KEPT_MS = 30 * 24 * 60 * 60 * 1000
 
@@ -98,6 +104,41 @@ export async function recordingPlaces(ctx: QueryCtx, clientId: Id<'users'>) {
   }
 }
 
+/** How many bytes a recording takes. */
+const sizeOf = async (ctx: QueryCtx, { size, storageId }: Doc<'recordings'>) =>
+  size ?? (await ctx.db.system.get('_storage', storageId))?.size ?? 0
+
+/** How many bytes all recordings take, those included that are 30 days old and not deleted yet. */
+async function allRecordingsSize(ctx: QueryCtx): Promise<number> {
+  const counted = await ctx.db.query('recordingsSize').unique()
+  if (counted) return counted.bytes
+  // Only until the first one is added or deleted: from then on there is a row.
+  let bytes = 0
+  for await (const recording of ctx.db.query('recordings')) bytes += await sizeOf(ctx, recording)
+  return bytes
+}
+
+/** Whether a file of `size` bytes fits in what is left for everyone; the largest one unless it is known. */
+export async function hasRoomForAll(ctx: QueryCtx, size = MAX_RECORDING_SIZE): Promise<boolean> {
+  return (await allRecordingsSize(ctx)) + size <= MAX_ALL_RECORDINGS_SIZE
+}
+
+/** Keeps the size of all recordings right. Called before a recording is added (its size) or deleted (minus that). */
+async function countRecording(ctx: MutationCtx, change: number): Promise<void> {
+  const counted = await ctx.db.query('recordingsSize').unique()
+  if (counted) await ctx.db.patch('recordingsSize', counted._id, { bytes: counted.bytes + change })
+  else await ctx.db.insert('recordingsSize', { bytes: (await allRecordingsSize(ctx)) + change })
+}
+
+/** Adds a recording. Its file has been checked. */
+export async function addRecording(
+  ctx: MutationCtx,
+  recording: Omit<Doc<'recordings'>, '_id' | '_creationTime' | 'size'> & { size: number },
+): Promise<Id<'recordings'>> {
+  await countRecording(ctx, recording.size)
+  return await ctx.db.insert('recordings', recording)
+}
+
 /** Whether anything points at the file. Every table with files has to be asked here. */
 export async function isFileUsed(ctx: QueryCtx, storageId: Id<'_storage'>): Promise<boolean> {
   return (await recordingWith(ctx, storageId)) !== null
@@ -118,9 +159,10 @@ export async function deleteUnusedFile(ctx: MutationCtx, storageId: Id<'_storage
 }
 
 /** Deletes a recording for good, with its question and answer, and its file. */
-export async function deleteRecording(ctx: MutationCtx, { _id, storageId }: Doc<'recordings'>): Promise<void> {
-  await ctx.db.delete('recordings', _id)
-  await deleteUnusedFile(ctx, storageId)
+export async function deleteRecording(ctx: MutationCtx, recording: Doc<'recordings'>): Promise<void> {
+  await countRecording(ctx, -(await sizeOf(ctx, recording)))
+  await ctx.db.delete('recordings', recording._id)
+  await deleteUnusedFile(ctx, recording.storageId)
 }
 
 /** Copies of an exercise to look through for one in the plan: more than a year of weeks has. */

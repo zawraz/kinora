@@ -90,6 +90,7 @@ const DECISIONS: Record<TableNames, { client: Fate; coach: Fate; why?: string }>
   maxTests: { client: 'deleted', coach: 'kept' },
   maxResults: { client: 'deleted', coach: 'kept' },
   recordings: { client: 'deleted', coach: 'kept' },
+  recordingsSize: { client: 'nobody’s', coach: 'nobody’s', why: 'one number for all recordings' },
   notebookItems: { client: 'nobody’s', coach: 'deleted' },
   endedSessions: { client: 'nobody’s', coach: 'nobody’s', why: 'of a deleted account, for its other devices to know; deleted by the hourly job' },
   deletions: { client: 'nobody’s', coach: 'nobody’s', why: 'whose data is still being deleted; gone with the last of it' },
@@ -239,7 +240,7 @@ describe('in a database with something in every table', () => {
   it('all of a client’s rows go, whoever wrote them, and nobody else’s', async () => {
     const { t, marek, owners, files } = await world()
     const before = await rowsOf(t)
-    expect(tables.filter((table) => !Object.values(before).some((each) => each.table === table))).toEqual(['deletions', 'endedSessions'])
+    expect(tables.filter((table) => !Object.values(before).some((each) => each.table === table))).toEqual(['recordingsSize', 'deletions', 'endedSessions'])
     const allFiles = await filesOf(t)
 
     await marek.as.mutation(api.accounts.remove, {})
@@ -252,6 +253,10 @@ describe('in a database with something in every table', () => {
       expect([table, hasTheirs]).toEqual([table, DECISIONS[table].client === 'deleted'])
     }
     const after = await rowsOf(t)
+    const [id, counted] = Object.entries(after).find(([, { table }]) => table === 'recordingsSize')!
+    // One byte each.
+    expect(counted.row).toMatchObject({ bytes: Object.values(after).filter(({ table }) => table === 'recordings').length })
+    delete after[id]
     expect(after).toEqual(Object.fromEntries(Object.entries(before).filter(([id]) => !isTheirs(id))))
     // Nothing that is left mentions them in any way.
     expect(JSON.stringify(after)).not.toContain(marek.userId)
@@ -307,7 +312,8 @@ describe('in a database with something in every table', () => {
       await finish(t)
     }
     const left = Object.values(await rowsOf(t))
-    expect(left.map(({ table }) => table)).toEqual(['library'])
+    expect(left.map(({ table }) => table)).toEqual(['library', 'recordingsSize'])
+    expect(left[1]!.row).toMatchObject({ bytes: 0 })
     expect(await filesOf(t)).toEqual([])
   })
 })

@@ -709,6 +709,8 @@ export const en: Messages = {
     fullUntil: 'Delete a recording or wait until {{day}}.',
     overUntil: 'Delete some recordings or wait until {{day}}.',
     makeRoom: 'Delete a recording.',
+    storageFull: 'No room for new recordings right now.',
+    storageFullText: 'Try again later.',
     noCoach: 'You need a coach to send recordings.',
     notFound: 'No such exercise.',
     problems: {

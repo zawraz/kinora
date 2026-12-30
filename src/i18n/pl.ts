@@ -702,6 +702,8 @@ export const pl = {
     fullUntil: 'Usuń któreś nagranie albo poczekaj do {{day}}.',
     overUntil: 'Usuń kilka nagrań albo poczekaj do {{day}}.',
     makeRoom: 'Usuń któreś nagranie.',
+    storageFull: 'Nie ma teraz miejsca na nowe nagrania.',
+    storageFullText: 'Spróbuj później.',
     noCoach: 'Nie masz trenera, więc nie wyślesz nagrania.',
     notFound: 'Nie ma takiego ćwiczenia.',
     problems: {
