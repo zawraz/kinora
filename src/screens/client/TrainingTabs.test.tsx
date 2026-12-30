@@ -31,7 +31,7 @@ const page = (trainings: object[] = [A, B, C], more: object = {}) =>
     steps: [{ key: '1', finishedOn: null, trainings: trainings.length }], current: '1', shown: '1',
     draft: null, next: null, unsaved: null, summary: null, trainings, week: { sets: 0, bodyParts: [] }, ...more,
   }) as unknown as ClientPage
-const plan = (client = page()) => <Plan client={client} onShow={() => {}} />
+const plan = (client = page()) => <Plan client={client} />
 const tabs = () => within(screen.getByRole('group', { name: t('client.trainings') }))
 const tab = (name: string) => tabs().getByRole('button', { name })
 const order = () => tabs().getAllByRole('button', { name: /^Trening/ }).map((each) => each.getAttribute('aria-label')!.at(-1)).join('')

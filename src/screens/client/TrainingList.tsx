@@ -9,7 +9,7 @@ import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
 import { Runner } from '../../components/Runner'
 import { Sheet } from '../../components/Sheet'
-import { hasTrainings, isPrepared, isUnsaved, type PlanView } from '../../lib/plan'
+import { isPrepared, isUnsaved, type PlanView } from '../../lib/plan'
 import { hasWork, type Training } from '../../lib/progress'
 import { shortNames } from '../../lib/shortNames'
 import { useSaving } from '../../lib/useSaving'
@@ -17,15 +17,15 @@ import { useWhileHere } from '../../lib/useWhileHere'
 import { CalendarDays } from 'lucide-react'
 import { endurancePath, goTo, trainingDonePath, trainingPath } from '../../lib/path'
 import { Comments } from './Comments'
-import { CycleBar } from './CycleBar'
 import { Deck, type DeckCard } from './Deck'
 import { SeeSummary, type Summary } from './SeeSummary'
 import { ExerciseSheet, NewExerciseSheet } from './ExerciseSheet'
-import { StepPicker } from './StepPicker'
 import { TrainingCard } from './TrainingCard'
 import { TrainingTabs, type Tab } from './TrainingTabs'
 import { NewTrainingSheet, TrainingSheet } from './TrainingSheet'
-import { BAR_BUTTON } from '../../components/classes'
+
+/** The deck's last card: the client's week, or a round they have just finished. A plan nobody follows yet has none. */
+type DeckEnd = { week?: (action: ReactNode) => ReactNode; summary: Summary | null }
 
 /** What is open over the page. Ids only: what they name comes from the page's live data. */
 export type Open =
@@ -78,25 +78,16 @@ function useOrder({ of, shown, trainings }: PlanView) {
   }
 }
 
-/** A plan's cycle and trainings. The coach changes them here, the client starts one. */
+/** A plan's trainings, one at a time below small tabs. The coach changes them here, the client starts one. */
 export function TrainingList({
   plan,
-  onShow,
-  isTabbed = false,
   deck,
-  bar,
   first,
   onFirstClosed,
 }: {
   plan: PlanView
-  /** Shows another step of the plan. */
-  onShow: (step: string) => void
-  /** For the coach of a client: one training at a time below small tabs, under a header that says how far the client is. */
-  isTabbed?: boolean
-  /** On a phone: the trainings as a deck to swipe through, ending with the week's card. */
-  deck?: { week: (action: ReactNode) => ReactNode; summary: Summary | null }
-  /** The screen's bar of buttons, given the button that adds a training (if one can be added), to put among them. */
-  bar?: (addTraining: ReactNode) => ReactNode
+  /** On a phone: the trainings as a deck to swipe through. */
+  deck?: DeckEnd
   first?: First
   onFirstClosed?: () => void
 }) {
@@ -138,8 +129,8 @@ export function TrainingList({
 
   const addTraining = viewer === 'coach' && !isPast && trainings.filter(({ mark }) => mark !== 'removed').length < MAX_TRAININGS && (
     <Button
-      look={isPrepared(plan) || isUnsaved(plan) || (isPeriodized && trainings.length === 0) ? 'quiet' : 'action'}
-      className={bar ? `flex-1 md:flex-none ${BAR_BUTTON}` : 'md:self-start'}
+      look={isUnsaved(plan) || isPeriodized ? 'quiet' : 'action'}
+      className="md:self-start"
       onClick={() => setOpen({ kind: 'newTraining' })}
     >
       {t('client.addTraining')}
@@ -170,10 +161,8 @@ export function TrainingList({
   )
 
   return (
-    <section className={`flex min-w-0 flex-1 flex-col ${isTabbed && deck ? 'gap-3' : 'gap-4'}`}>
-      <h2 className={deck || isTabbed ? 'sr-only' : 'text-2xl font-bold md:text-3xl'}>{t('client.trainings')}</h2>
-      {!isTabbed && (hasTrainings(plan) || isPrepared(plan)) && <CycleBar plan={plan} />}
-      {!isTabbed && <StepPicker plan={plan} onShow={onShow} />}
+    <section className={`flex min-w-0 flex-1 flex-col ${deck ? 'gap-3' : 'gap-4'}`}>
+      <h2 className="sr-only">{t('client.trainings')}</h2>
       {trainings.length === 0 && (
         <p className="slab bg-card-a p-6 text-lg md:p-10 md:text-2xl">
           {t(!isPeriodized ? 'client.noTrainings' : viewer === 'coach' ? 'cycle.emptyWeek' : 'cycle.emptyWeekForClient')}
@@ -183,7 +172,7 @@ export function TrainingList({
         <CopyPrevious plan={plan} />
       )}
       {hasFailed && <Alert>{t('client.failed')}</Alert>}
-      {deck ? (
+      {deck && (trainings.length > 0 || deck.week) ? (
         <TrainingDeck
           plan={{ ...plan, trainings }}
           tabsOf={tabsOf}
@@ -193,19 +182,15 @@ export function TrainingList({
           first={first && wantedBy(first)}
           added={added}
         />
-      ) : isTabbed ? (
+      ) : (
         tabShown !== undefined && (
           <div className="flex flex-col gap-4">
             {tabsOf(tabShown, setOpenTab)}
             {trainings.filter(({ id }) => id === tabShown).map(card)}
           </div>
         )
-      ) : (
-        <div className="grid items-start gap-4 md:grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))]">
-          {trainings.map(card)}
-        </div>
       )}
-      {bar ? bar(addTraining) : (!isTabbed || trainings.length === 0) && addTraining}
+      {trainings.length === 0 && addTraining}
       {open && (
         <OpenSheet
           plan={plan}
@@ -237,7 +222,7 @@ function TrainingDeck({
   plan: PlanView
   step: string | null
   tabsOf: (at: string, onOpenTab: (key: string) => void, last?: Tab) => ReactNode
-  deck: { week: (action: ReactNode) => ReactNode; summary: Summary | null }
+  deck: DeckEnd
   card: (training: Training) => ReactNode
   /** A training, or an exercise in it, that it opens on instead, and stays on when this is gone. */
   first?: string
@@ -260,7 +245,7 @@ function TrainingDeck({
       </Button>
     )
   )
-  const last: Tab = {
+  const last: Tab | undefined = week && {
     key: summary ? `summary-${summary.id}` : 'week',
     short: <CalendarDays aria-hidden className="size-5 flex-none" />,
     name: summary ? t(`summary.title.${summary.kind}`, { number: summary.number, all: summary.all }) : t('client.thisWeek'),
@@ -268,7 +253,7 @@ function TrainingDeck({
   }
   const cards: DeckCard[] = [
     ...trainings.map((training) => ({ key: training.id, name: training.name, content: card(training) })),
-    { key: last.key, name: last.name, content: week(goOn) },
+    ...(week && last ? [{ key: last.key, name: last.name, content: week(goOn) }] : []),
   ]
   const [wantedId] = useState(first)
   const wantedAt = (id: string | undefined) => (id === undefined ? -1 : trainings.findIndex((training) => isAbout(training, id)))

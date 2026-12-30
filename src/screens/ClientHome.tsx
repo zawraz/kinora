@@ -87,7 +87,6 @@ function Trainings({ id, firstName, place }: { id: Id<'users'>; firstName: strin
         {page && (
           <Plan
             client={page}
-            onShow={setStep}
             first={place && { at: 'comments', ...place }}
             onFirstClosed={() => goTo(HOME, { replace: true })}
           />
