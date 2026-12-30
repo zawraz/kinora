@@ -77,7 +77,7 @@ Merge in order, with merge commits. These groups can each be tried and merged as
 
 At the end of each group, have the whole group's diff reviewed once more, then report to the user.
 
-**After a merge:** set the ticket to "Done", capture the finished screens onto the canvas's `App` pages, delete the feature's page and point the ticket's links to the `App` screens (step 5 in `CLAUDE.md`). A page shared by several tickets stays until all of them are merged.
+**After a merge:** set the ticket to "Done", capture the finished screens onto the canvas's `App` pages, delete the feature's page and point the ticket's links to the `App` screens (step 6 in `CLAUDE.md`). A page shared by several tickets stays until all of them are merged.
 
 ### Stop and ask the user
 
