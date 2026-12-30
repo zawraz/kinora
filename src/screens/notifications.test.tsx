@@ -267,6 +267,18 @@ describe('the app offers them', () => {
     }
   })
 
+  it('in one place at a time: the one after a comment takes the place of the one on the home screen', async () => {
+    backend.queries['comments:list'] = []
+    const { container } = render(<><CoachToast hasPlan /><div data-testid="sheet"><Comments trainingId={'t1' as Id<'trainings'>} viewer="client" /></div></>)
+    await waitFor(() => expect(isOffered()).toBe(true))
+    await userEvent.click(button(t('comments.add')))
+    fireEvent.change(screen.getByLabelText(t('comments.yours')), { target: { value: 'Boli' } })
+    await userEvent.click(button(t('client.save')))
+    await waitFor(() => expect(within(screen.getByTestId('sheet')).getByRole('region', { name: t('notifications.offer') })).toBeVisible())
+    const open = [...container.querySelectorAll('section h2')].filter((heading) => heading.textContent === t('notifications.offer') && !heading.closest('[inert]'))
+    expect(open).toHaveLength(1)
+  })
+
   it('nowhere while they are on or blocked', async () => {
     browser.permission = 'denied'
     const { unmount } = render(<CoachToast hasPlan />)

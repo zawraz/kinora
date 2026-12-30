@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { useNotifications } from './notifications'
 
 const KEY = 'kinora.notificationOffers'
@@ -7,31 +7,47 @@ const AGAIN_AFTER = 30 * 24 * 60 * 60 * 1000
 /** When the app last offered notifications on this device, in milliseconds, and whether it did with a review. */
 type Offers = { at?: number; withReview?: boolean }
 
-function offersMade(): Offers {
+const listeners = new Set<() => void>()
+/** For a browser without storage: until the app is closed. */
+let unstored: string | null = null
+
+function stored(): string | null {
   try {
-    return (JSON.parse(localStorage.getItem(KEY) ?? 'null') as Offers | null) ?? {}
+    return localStorage.getItem(KEY) ?? unstored
+  } catch {
+    return unstored
+  }
+}
+
+function store(offers: string | null): void {
+  unstored = null
+  try {
+    if (offers === null) localStorage.removeItem(KEY)
+    else localStorage.setItem(KEY, offers)
+  } catch {
+    unstored = offers
+  }
+  for (const listener of listeners) listener()
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener)
+  return () => void listeners.delete(listener)
+}
+
+function read(offers: string | null): Offers {
+  try {
+    return (JSON.parse(offers ?? 'null') as Offers | null) ?? {}
   } catch {
     return {}
   }
 }
 
-/** Remembers that the client had an offer, whatever they answered. */
-function keepOffer(offers: Offers): void {
-  try {
-    localStorage.setItem(KEY, JSON.stringify({ ...offersMade(), ...offers }))
-  } catch {
-    // Without storage it is offered again next time.
-  }
-}
+/** Remembers that the client had an offer, whatever they answered. Any other one that is open goes. */
+const keepOffer = (offers: Offers) => store(JSON.stringify({ ...read(stored()), ...offers }))
 
 /** Forgets them, once the client's account is deleted. */
-export function forgetOffers(): void {
-  try {
-    localStorage.removeItem(KEY)
-  } catch {
-    // Without storage there is nothing to forget.
-  }
-}
+export const forgetOffers = () => store(null)
 
 /** Whether there is anything to offer on this device: they are off, and not blocked. */
 function useCanOffer(): boolean {
@@ -42,17 +58,13 @@ function useCanOffer(): boolean {
 /** The offers on the client's home screen: by itself with their first plan and every 30 days, and in their first review. */
 export function useHomeOffers({ hasPlan, isFirstReview }: { hasPlan: boolean; isFirstReview: boolean }) {
   const canOffer = useCanOffer()
-  const [offers, setOffers] = useState(offersMade)
+  const offers = read(useSyncExternalStore(subscribe, stored))
   const [openedAt] = useState(Date.now)
-  const answered = (more: Offers = {}) => {
-    keepOffer({ at: Date.now(), ...more })
-    setOffers(offersMade())
-  }
   return {
     byItself: canOffer && hasPlan && (offers.at === undefined || openedAt - offers.at >= AGAIN_AFTER),
     inReview: canOffer && isFirstReview && !offers.withReview,
-    onAnswered: () => answered(),
-    onAnsweredInReview: () => answered({ withReview: true }),
+    onAnswered: () => keepOffer({ at: Date.now() }),
+    onAnsweredInReview: () => keepOffer({ at: Date.now(), withReview: true }),
   }
 }
 
