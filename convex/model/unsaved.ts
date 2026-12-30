@@ -42,6 +42,7 @@ export const vUnsavedProgram = v.object({
   /** When the coach last changed anything, in milliseconds. */
   at: v.number(),
   cycle: v.optional(vCycle),
+  trainingOrder: v.optional(v.array(v.id('trainings'))),
 })
 
 /** What will happen to a training or an exercise once the plan is saved. */
@@ -50,10 +51,11 @@ export type Mark = Infer<typeof vMark>
 
 export const isSame = (a: unknown, b: unknown) => compareValues(a as Value | undefined, b as Value | undefined) === 0
 
-/** The plan with the cycle it will have. */
+/** The plan with the cycle and the order of trainings it will have. */
 export const planned = (program: Doc<'programs'>): Doc<'programs'> => ({
   ...program,
   cycle: program.unsaved?.cycle ?? program.cycle,
+  trainingOrder: program.unsaved?.trainingOrder ?? program.trainingOrder,
 })
 
 export function markOfTraining({ endedAt, unsaved }: Doc<'trainings'>): Mark | undefined {
@@ -93,9 +95,11 @@ async function rowsOf(ctx: QueryCtx, programId: Id<'programs'>): Promise<Doc<'tr
   return rows.flat()
 }
 
-/** Every training of a plan as it will be. One that will be removed is still among them, and marked. */
+/** Every training of a plan as it will be, in its order. One that will be removed is still among them, and marked. */
 export async function plannedTrainings(ctx: QueryCtx, programId: Id<'programs'>): Promise<Doc<'trainings'>[]> {
-  return (await rowsOf(ctx, programId)).filter(({ unsaved }) => !unsaved?.isOutOfCycle).map(plannedTraining)
+  const program = await ctx.db.get('programs', programId)
+  const rows = (await rowsOf(ctx, programId)).filter(({ unsaved }) => !unsaved?.isOutOfCycle).map(plannedTraining)
+  return inOrder(rows, program ? planned(program).trainingOrder : undefined)
 }
 
 /** The same without those that will be removed. */
@@ -132,7 +136,7 @@ async function exerciseRows(ctx: QueryCtx, trainingId: Id<'trainings'>): Promise
   return rows.flat()
 }
 
-/** What waits to be saved, in the plan's order and the cycle last. What a new or removed training has isn't told apart. */
+/** What waits to be saved, in the plan's order, then that order and the cycle. What a new or removed training has isn't told apart. */
 export async function unsavedChanges(ctx: QueryCtx, program: Doc<'programs'>, coachId: Id<'users'>): Promise<PlanChange[]> {
   if (!program.unsaved) return []
   const changes = await Promise.all(
@@ -150,7 +154,29 @@ export async function unsavedChanges(ctx: QueryCtx, program: Doc<'programs'>, co
     }),
   )
   const { cycle } = program.unsaved
-  return [...changes.flat(), ...(cycle ? [{ kind: 'changed' as const, what: 'cycle' as const, name: '' }] : [])]
+  const isMoved = await hasMoved(ctx, program)
+  return [...changes.flat(), ...(isMoved ? [{ kind: 'changed' as const, what: 'order' as const, name: '' }] : []), ...(cycle ? [{ kind: 'changed' as const, what: 'cycle' as const, name: '' }] : [])]
+}
+
+/** Whether trainings the client has will change places. Where a new one comes is told with it. */
+async function hasMoved(ctx: QueryCtx, program: Doc<'programs'>): Promise<boolean> {
+  if (!program.unsaved?.trainingOrder) return false
+  const kept = (await keptTrainings(ctx, program._id)).filter(({ endedAt }) => endedAt !== UNSAVED)
+  // As the client has them; `kept` is in the new order, which would decide between those without a place.
+  const before = inOrder(kept.toSorted((a, b) => a._creationTime - b._creationTime), program.trainingOrder)
+  const places = (rows: Doc<'trainings'>[], step: string | undefined) => rows.filter(({ microcycle }) => microcycle === step).map(({ _id }) => _id)
+  return [...new Set(kept.map(({ microcycle }) => microcycle))].some((step) => !isSame(places(kept, step), places(before, step)))
+}
+
+/**
+ * Puts the trainings of one step in a new order, still unsaved on a plan that a client follows. The
+ * others stay where they are.
+ */
+export async function moveTrainings(ctx: MutationCtx, program: Doc<'programs'>, order: Id<'trainings'>[]): Promise<void> {
+  const next = [...order]
+  const trainingOrder = (await plannedTrainings(ctx, program._id)).map(({ _id }) => (order.includes(_id) ? next.shift()! : _id))
+  if (program.state !== 'active') await ctx.db.patch('programs', program._id, { trainingOrder })
+  else await ctx.db.patch('programs', program._id, { unsaved: { ...program.unsaved, at: Date.now(), trainingOrder } })
 }
 
 /** Notes that something was changed now. Once nothing differs any more, nothing waits. */
@@ -225,7 +251,10 @@ export async function planCycle(ctx: MutationCtx, program: Doc<'programs'>, cycl
     })
   }
   const isBack = isSame(cycle, program.cycle)
-  await ctx.db.patch('programs', program._id, { unsaved: { at: Date.now(), ...(!isBack && { cycle }) } })
+  const trainingOrder = program.unsaved?.trainingOrder
+  await ctx.db.patch('programs', program._id, {
+    unsaved: { at: Date.now(), ...(trainingOrder && { trainingOrder }), ...(!isBack && { cycle }) },
+  })
 }
 
 /** Makes the plan what it was planned to be, all at once. */
@@ -250,7 +279,8 @@ export async function applyUnsaved(ctx: MutationCtx, program: Doc<'programs'>): 
       isGone ? { endedAt, unsaved: undefined } : { name, parts, microcycle, exerciseOrder, endedAt: undefined, unsaved: undefined },
     )
   }
-  await ctx.db.patch('programs', program._id, { cycle: planned(program).cycle, unsaved: undefined })
+  const { cycle, trainingOrder } = planned(program)
+  await ctx.db.patch('programs', program._id, { cycle, trainingOrder, unsaved: undefined })
 }
 
 /** Forgets everything that waits: the plan stays as the client has it. */

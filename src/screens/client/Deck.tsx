@@ -17,9 +17,11 @@ const FOCUS = 'focus-visible:outline-3 focus-visible:outline-offset-2 focus-visi
 const behavior = (): ScrollBehavior =>
   window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
 
+const isSameSet = (a: string, b: string) => a.split(',').sort().join() === b.split(',').sort().join()
+
 /**
  * Cards to swipe through one at a time, the one in view centred with a sliver of its neighbours on
- * both sides. A row of plates above says where you are and takes you to any card. The footer, if
+ * both sides. A row of plates above, or `tabs` instead, says where you are and takes you to any card. The footer, if
  * any, is for the card in view and stays at the bottom of the screen.
  */
 export function Deck({
@@ -29,6 +31,7 @@ export function Deck({
   isLow = false,
   isWhole = false,
   footer,
+  tabs,
 }: {
   label: string
   cards: DeckCard[]
@@ -39,6 +42,8 @@ export function Deck({
   /** Every card shows all it has, on a page that is as tall as that takes. */
   isWhole?: boolean
   footer?: (place: number) => ReactNode
+  /** Instead of the plates, given the card in view and what takes the deck to another. */
+  tabs?: (key: string, go: (key: string) => void) => ReactNode
 }) {
   const scroller = useRef<HTMLDivElement>(null)
   const [place, setPlace] = useState(start)
@@ -47,6 +52,12 @@ export function Deck({
   // not "here", or the plates would flicker through them.
   const target = useRef<number | null>(null)
   const settle = useRef<ReturnType<typeof setTimeout>>(undefined)
+  // The deck stays on its card when that one changes places.
+  const keyHere = useRef(startKey)
+  const show = (index: number) => {
+    keyHere.current = cards[index]?.key
+    setPlace(index)
+  }
 
   const slides = () => Array.from(scroller.current?.querySelectorAll<HTMLElement>(':scope > [data-card]') ?? [])
   const go = (index: number, how: ScrollBehavior = behavior()) => {
@@ -61,18 +72,26 @@ export function Deck({
       settle.current = setTimeout(() => (target.current = null), 1000)
     }
     box.scrollTo?.({ left, behavior: how })
-    setPlace(index)
+    show(index)
   }
 
   // Opens on the card to start with, without a slide to it.
   useLayoutEffect(() => go(start, 'auto'), [])
   useEffect(() => () => clearTimeout(settle.current), [])
-  const opened = useRef(startKey)
+  const order = cards.map(({ key }) => key).join()
+  useLayoutEffect(() => {
+    const index = cards.findIndex(({ key }) => key === keyHere.current)
+    if (index === -1) keyHere.current = cards[Math.min(place, cards.length - 1)]?.key
+    else if (index !== place) go(index, 'auto')
+  }, [order])
+  const opened = useRef({ startKey, order })
   useEffect(() => {
-    if (startKey === opened.current) return
-    opened.current = startKey
-    go(start)
-  }, [startKey])
+    const before = opened.current
+    opened.current = { startKey, order }
+    // The same cards in another order: one was moved, and the deck stays on its own.
+    const isMoved = order !== before.order && isSameSet(order, before.order)
+    if (startKey !== before.startKey && !isMoved) go(start)
+  }, [startKey, order])
 
   const onScroll = () => {
     const box = scroller.current
@@ -87,46 +106,50 @@ export function Deck({
       if (nearest === target.current) target.current = null
       return
     }
-    if (nearest !== place) setPlace(nearest)
+    if (nearest !== place) show(nearest)
   }
   const shown = Math.min(place, cards.length - 1)
 
   return (
     // The deck reaches the window's edges: `--edge` is the page's own padding, which it undoes.
-    <div className="flex flex-1 flex-col gap-4 [--edge:1.5rem] md:[--edge:3rem]">
-      <div role="group" aria-label={label} className="flex gap-1.5">
-        {cards.map(({ key, short, name, isShortOnly, isDone }, index) => {
-          const isHere = index === shown
-          return (
-            <button
-              key={key}
-              type="button"
-              aria-label={name}
-              aria-current={isHere ? 'true' : undefined}
-              onClick={() => go(index)}
-              className={`grid h-9 min-w-0 cursor-pointer grid-cols-[minmax(0,1fr)] place-items-center overflow-hidden border-3 border-ink px-1.5 font-extrabold whitespace-nowrap transition-[flex-grow,background-color,color] duration-200 ease-out motion-reduce:transition-none ${
-                isHere ? 'flex-[3_1_0] bg-signal' : isDone ? 'flex-[1_1_0] bg-ink text-white' : 'flex-[1_1_0] bg-quiet'
-              } ${FOCUS}`}
-            >
-              {/* Both labels stay in place, one over the other, and fade into each other while the
-                  plate grows or shrinks, so its width never jumps. */}
-              <span
-                aria-hidden
-                className={`max-w-full truncate transition-opacity duration-200 [grid-area:1/1] motion-reduce:transition-none ${isHere ? 'opacity-100' : 'opacity-0'}`}
+    <div className={`flex flex-1 flex-col ${tabs ? 'gap-3' : 'gap-4'} [--edge:1.5rem] md:[--edge:3rem]`}>
+      {tabs ? (
+        tabs(cards[shown]!.key, (key) => go(cards.findIndex((each) => each.key === key)))
+      ) : (
+        <div role="group" aria-label={label} className="flex gap-1.5">
+          {cards.map(({ key, short, name, isShortOnly, isDone }, index) => {
+            const isHere = index === shown
+            return (
+              <button
+                key={key}
+                type="button"
+                aria-label={name}
+                aria-current={isHere ? 'true' : undefined}
+                onClick={() => go(index)}
+                className={`grid h-9 min-w-0 cursor-pointer grid-cols-[minmax(0,1fr)] place-items-center overflow-hidden border-3 border-ink px-1.5 font-extrabold whitespace-nowrap transition-[flex-grow,background-color,color] duration-200 ease-out motion-reduce:transition-none ${
+                  isHere ? 'flex-[3_1_0] bg-signal' : isDone ? 'flex-[1_1_0] bg-ink text-white' : 'flex-[1_1_0] bg-quiet'
+                } ${FOCUS}`}
               >
-                {isShortOnly ? short : name}
-              </span>
-              <span
-                aria-hidden
-                className={`flex items-center gap-1 transition-opacity duration-200 [grid-area:1/1] motion-reduce:transition-none ${isHere ? 'opacity-0' : 'opacity-100'}`}
-              >
-                {short}
-                {isDone && <Check strokeWidth={4} className="size-3.5 flex-none" />}
-              </span>
-            </button>
-          )
-        })}
-      </div>
+                {/* Both labels stay in place, one over the other, and fade into each other while the
+                    plate grows or shrinks, so its width never jumps. */}
+                <span
+                  aria-hidden
+                  className={`max-w-full truncate transition-opacity duration-200 [grid-area:1/1] motion-reduce:transition-none ${isHere ? 'opacity-100' : 'opacity-0'}`}
+                >
+                  {isShortOnly ? short : name}
+                </span>
+                <span
+                  aria-hidden
+                  className={`flex items-center gap-1 transition-opacity duration-200 [grid-area:1/1] motion-reduce:transition-none ${isHere ? 'opacity-0' : 'opacity-100'}`}
+                >
+                  {short}
+                  {isDone && <Check strokeWidth={4} className="size-3.5 flex-none" />}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      )}
       <div
         ref={scroller}
         onScroll={onScroll}

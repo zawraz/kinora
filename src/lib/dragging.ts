@@ -8,3 +8,6 @@ export const upAndDownInOneColumn: Modifier = ({ transform, draggingNodeRect, co
   const isGrid = !!draggingNodeRect && !!containerNodeRect && containerNodeRect.width >= 2 * draggingNodeRect.width
   return isGrid ? transform : { ...transform, x: 0 }
 }
+
+/** Keeps a held item in its row. */
+export const sidewaysOnly: Modifier = ({ transform }) => ({ ...transform, y: 0 })

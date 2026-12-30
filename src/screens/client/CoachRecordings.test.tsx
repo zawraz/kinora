@@ -42,7 +42,8 @@ const show = (path = '/clients/u2/plan') => {
 }
 const open = async () => {
   show()
-  await userEvent.click(screen.getByRole('button', { name: /^RDL/ }))
+  await userEvent.click(button('Trening B'))
+  await userEvent.click(button(/^RDL/))
 }
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
 const day = (daysAgo: number) => formatDayOf(Date.now() - daysAgo * DAY, 'pl')
@@ -73,10 +74,11 @@ afterEach(() => {
 })
 
 describe('a client’s recordings, for their coach', () => {
-  it('are marked by the exercise in the plan', () => {
+  it('are marked by the exercise in the plan', async () => {
     show()
-    expect(within(button(/^RDL/)).getByText(t('recordings.new'))).toBeInTheDocument()
     expect(within(button(/^Dipy/)).queryByText(t('recordings.new'))).not.toBeInTheDocument()
+    await userEvent.click(button('Trening B'))
+    expect(within(button(/^RDL/)).getByText(t('recordings.new'))).toBeInTheDocument()
   })
 
   it('take no room without any', async () => {
@@ -186,6 +188,6 @@ describe('the address from a client’s card', () => {
   it('shows only the plan when the exercise has left it', () => {
     show(recordingsPath('u2', 'gone', null))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(button(/^RDL/)).toBeInTheDocument()
+    expect(button(/^Dipy/)).toBeInTheDocument()
   })
 })

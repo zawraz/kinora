@@ -7,6 +7,7 @@ import { activeCoaching } from './model/coachings'
 import { DEFAULT_CYCLE, stepsOf, vCycle } from './model/cycles'
 import {
   activeProgram,
+  checkOpenStep,
   completionsIn,
   copyPreviousStep,
   countTrainings,
@@ -35,7 +36,7 @@ import {
 } from './model/trainings'
 import { requireCoach, requireUser } from './model/users'
 import { changeTraining, touchPlanOf } from './model/planEdits'
-import { deleteAdded, planned, plannedExercises, plannedTrainings, planOrder, planTraining, touch, unsavedChanges } from './model/unsaved'
+import { deleteAdded, moveTrainings, planned, plannedExercises, plannedTrainings, planOrder, planTraining, touch, unsavedChanges } from './model/unsaved'
 import { unseenSummary } from './model/volume'
 
 /**
@@ -234,6 +235,28 @@ export const reorder = mutation({
     }
     await planOrder(ctx, training, order)
     await touchPlanOf(ctx, training)
+    return null
+  },
+})
+
+/**
+ * Puts the trainings of a plan in a new order; in a periodized one, those of the step. On a plan a client
+ * follows it waits until that is saved. `order` has every training of the step once, also those that wait to be removed.
+ */
+export const move = mutation({
+  args: { plan: vPlanOf, step: v.string(), order: v.array(v.id('trainings')) },
+  returns: v.null(),
+  handler: async (ctx, { plan, step, order }) => {
+    const { _id, cycle, state } = await requirePlan(ctx, plan)
+    // As it is stored, without what waits put in its place.
+    const program = (await ctx.db.get('programs', _id))!
+    if (cycle.kind === 'periodized') await checkOpenStep(ctx, { ...program, cycle }, step)
+    const inStep = (await plannedTrainings(ctx, _id)).filter(({ microcycle }) => microcycle === microcycleAt(cycle, step))
+    const ids = new Set(inStep.map((training) => training._id))
+    const isEveryOnce = order.length === ids.size && order.every((each) => ids.has(each)) && new Set(order).size === ids.size
+    if (!isEveryOnce) throw new ConvexError({ code: 'OTHER_TRAININGS' })
+    await moveTrainings(ctx, program, order)
+    if (state === 'active') await touch(ctx, _id, (await requireCoach(ctx))._id)
     return null
   },
 })

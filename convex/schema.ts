@@ -109,6 +109,11 @@ export default defineSchema({
     continues: v.optional(v.id('programs')),
     /** The day the first of these cycles became active. */
     seriesStartedOn: v.optional(v.string()),
+    /**
+     * The order of its trainings, when the coach moved them; missing ones (added later) follow by when
+     * they were added. Each step of a periodized plan has its own trainings, all of them in one list.
+     */
+    trainingOrder: v.optional(v.array(v.id('trainings'))),
     /** On an active one, as long as the coach has changes to save; see convex/model/unsaved.ts. */
     unsaved: v.optional(vUnsavedProgram),
   })
