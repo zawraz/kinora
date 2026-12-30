@@ -10,7 +10,7 @@ import { Block } from '../../components/Block'
 import { BodyMap, BodyMapLegend } from '../../components/BodyMap'
 import { Choice } from '../../components/Choice'
 import { MapLayout } from '../../components/MapLayout'
-import { Message } from '../../components/Message'
+import { Connecting } from '../../components/Connecting'
 import { Page, PageHeader } from '../../components/Page'
 import { Said } from '../../components/Said'
 import { levelOf, setsInWords } from '../../lib/bodyMap'
@@ -30,7 +30,7 @@ type PartSets = NonNullable<Sets['bodyParts']>[number]
 export function ClientBody({ clientId }: { clientId: string }) {
   const { t } = useTranslation()
   const { about, content } = useBody(clientId, 'coach', clientPath(clientId, 'body'))
-  if (about === undefined) return <Message>{t('backend.connecting')}</Message>
+  if (about === undefined) return <Connecting />
   if (about === null) return <ClientNotFound onBack={goBack} />
   return (
     <Page>
@@ -44,7 +44,7 @@ export function ClientBody({ clientId }: { clientId: string }) {
 export function Body({ clientId }: { clientId: Id<'users'> }) {
   const { t } = useTranslation()
   const { about, content } = useBody(clientId, 'client', BODY)
-  if (!about) return <Message>{t('backend.connecting')}</Message>
+  if (!about) return <Connecting />
   return (
     <Page>
       <PageHeader title={t('body.title')} />

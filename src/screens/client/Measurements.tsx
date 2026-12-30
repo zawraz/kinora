@@ -6,7 +6,7 @@ import type { Id } from '../../../convex/_generated/dataModel'
 import type { Role } from '../../../convex/model/roles'
 import type { Measure as MeasureName } from '../../../convex/model/sizes'
 import { Choice } from '../../components/Choice'
-import { Message } from '../../components/Message'
+import { Connecting } from '../../components/Connecting'
 import { Page, PageHeader } from '../../components/Page'
 import { Said } from '../../components/Said'
 import { clientPath, goBack, goTo, MEASURE, MEASUREMENTS, measurementsShown, SIZES, usePath } from '../../lib/path'
@@ -44,7 +44,7 @@ export function ClientMeasurements({ clientId }: { clientId: string }) {
   const shown = measurementsShown(usePath())
   const kept = useKeptOnPage()
   const about = useQuery(api.weights.about, { clientId })
-  if (about === undefined) return <Message>{t('backend.connecting')}</Message>
+  if (about === undefined) return <Connecting />
   if (about === null) return <ClientNotFound onBack={goBack} />
   const name = about.name ?? t('home.noName')
   const address = clientPath(clientId, 'measurements')

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../convex/_generated/api'
 import { CoachNav } from './components/CoachNav'
 import { Header } from './components/Header'
+import { Connecting } from './components/Connecting'
 import { Message } from './components/Message'
 import { RoleSwitch } from './components/RoleSwitch'
 import { useDeletedElsewhere } from './lib/accountDeleted'
@@ -53,11 +54,10 @@ import { ClientTests, Tests } from './screens/tests/Tests'
 import { Workout } from './screens/Workout'
 
 function SignedIn() {
-  const { t } = useTranslation()
   const path = usePath()
   const me = useQuery(api.users.me)
   useDraftsEnd(me)
-  if (me === undefined) return <Message>{t('backend.connecting')}</Message>
+  if (me === undefined) return <Connecting />
   if (me === null) return <SignIn />
   if (me.role === null) return <ChooseRole isAdmin={me.isAdmin} />
   if (path === INVITE && me.role === 'coach') return <Invite />
@@ -93,10 +93,9 @@ function SignedIn() {
 }
 
 function Online() {
-  const { t } = useTranslation()
   const { isLoading, isAuthenticated } = useConvexAuth()
   const code = invitationCode(usePath())
-  if (isLoading) return <Message>{t('backend.connecting')}</Message>
+  if (isLoading) return <Connecting />
   if (code) return <Join code={code} />
   return isAuthenticated ? <SignedIn /> : <SignIn />
 }

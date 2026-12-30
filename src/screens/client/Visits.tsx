@@ -11,7 +11,7 @@ import { Badge } from '../../components/Badge'
 import { Block } from '../../components/Block'
 import { Button } from '../../components/Button'
 import { ICON_BUTTON } from '../../components/classes'
-import { Message } from '../../components/Message'
+import { Connecting } from '../../components/Connecting'
 import { Page, PageHeader } from '../../components/Page'
 import { Said } from '../../components/Said'
 import { ShowMore } from '../../components/ShowMore'
@@ -45,7 +45,7 @@ export function ClientVisits({ clientId }: { clientId: string }) {
   const [isAdding, setIsAdding] = useState(false)
   const [saved, setSaved] = useState<Saved | null>(null)
   const failures = useFailure(visitProblem)
-  if (about === undefined) return <Message>{t('backend.connecting')}</Message>
+  if (about === undefined) return <Connecting />
   if (about === null) return <ClientNotFound onBack={goBack} />
   const { id, name, firstName } = about
   const openNew = () => {

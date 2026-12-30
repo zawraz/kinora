@@ -6,7 +6,7 @@ import { api } from '../../../convex/_generated/api'
 import { Badge } from '../../components/Badge'
 import { Blocks } from '../../components/Block'
 import { Button } from '../../components/Button'
-import { Message } from '../../components/Message'
+import { Connecting } from '../../components/Connecting'
 import { Page } from '../../components/Page'
 import { WayIn, WaysIn } from '../../components/WayIn'
 import { currentLanguage } from '../../i18n'
@@ -42,7 +42,7 @@ export function Client({ id, part }: { id: string; part: ClientPart | 'endurance
   const [step, setStep] = useState(() => (endurance ? enduranceStart().step : opened?.step))
   const client = useKept(useQuery(api.trainings.ofClient, { clientId: id, weekStart: week, step }))
 
-  if (client === undefined) return <Message>{t('backend.connecting')}</Message>
+  if (client === undefined) return <Connecting />
   if (client === null) return <ClientNotFound onBack={() => goTo(HOME)} />
 
   if (endurance) {
@@ -54,7 +54,7 @@ export function Client({ id, part }: { id: string; part: ClientPart | 'endurance
       // On a phone the plan is as tall as the room for it, so that only the training scrolls.
       className={
         part === 'plan'
-          ? 'max-lg:h-[calc(100dvh-var(--spacing-header)-var(--footer))] max-lg:flex-none max-lg:gap-3 max-lg:overflow-y-auto max-lg:py-3'
+          ? 'max-lg:h-[calc(100dvh-var(--spacing-header)-var(--footer))] max-lg:flex-none max-lg:gap-3 max-lg:overflow-y-auto max-lg:py-3 max-md:pt-6'
           : ''
       }
     >

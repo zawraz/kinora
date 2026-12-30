@@ -6,7 +6,7 @@ import type { Id } from '../../../convex/_generated/dataModel'
 import type { AnswerName } from '../../../convex/model/reports'
 import { Button } from '../../components/Button'
 import { FoldingBlock } from '../../components/FoldingBlock'
-import { Message } from '../../components/Message'
+import { Connecting } from '../../components/Connecting'
 import { Page, PageHeader } from '../../components/Page'
 import { currentLanguage } from '../../i18n'
 import { formatWeek } from '../../lib/dates'
@@ -20,7 +20,7 @@ export function EarlierReports({ clientId }: { clientId: Id<'users'> }) {
   const { t } = useTranslation()
   const page = useQuery(api.reports.ofClient, { clientId })
   const [open, setOpen] = useState<AnswerName | null>(null)
-  if (!page) return <Message>{t('backend.connecting')}</Message>
+  if (!page) return <Connecting />
   const { reports } = page
   const last = reports.at(-1)
 

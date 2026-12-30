@@ -4,10 +4,11 @@ import { Pencil } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
+import { Back } from '../components/Back'
 import { ActionBar } from '../components/ActionBar'
 import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
-import { Message } from '../components/Message'
+import { Connecting } from '../components/Connecting'
 import { Remove } from '../components/Remove'
 import { Sheet } from '../components/Sheet'
 import { Page } from '../components/Page'
@@ -39,14 +40,12 @@ export function PreparedPlan({ id }: { id: string }) {
   const leaveTo = useWhileHere((path: string) => goTo(path, { replace: true }))
 
   // Once it is confirmed or deleted there is no such plan any more, a moment before this screen goes.
-  if (plan === undefined || (plan === null && isLeaving)) return <Message>{t('backend.connecting')}</Message>
+  if (plan === undefined || (plan === null && isLeaving)) return <Connecting />
   if (plan === null) {
     return (
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-4 p-6 text-lg md:max-w-xl md:text-2xl">
         <p>{t('plans.notFound')}</p>
-        <Button look="quiet" onClick={goBack}>
-          {t('client.back')}
-        </Button>
+        <Back onBack={goBack} />
       </main>
     )
   }
@@ -96,9 +95,7 @@ function Preparing({
           </div>
           <p className="max-w-3xl pt-1 text-lg md:text-xl">{t(`plans.about.${state}`)}</p>
         </div>
-        <Button look="quiet" onClick={goBack}>
-          {t('client.back')}
-        </Button>
+        <Back onBack={goBack} />
       </div>
       <TrainingList
         plan={planPrepared(plan)}

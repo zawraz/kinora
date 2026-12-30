@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button } from '../../components/Button'
+import { Back } from '../../components/Back'
 import { Title } from '../../components/Title'
 
 /**
- * The top of a client's page, for their coach: the name, a line under it and "Back". On a phone the
- * button is smaller and beside that line; with an `action`, a `Button` of the page, both are below it.
+ * The top of a client's page, for their coach: the name, a line under it and "Back", which is
+ * in the header on a phone. An `action`, a `Button` of the page, stands beside "Back", or below the line on a phone.
  */
 export function ClientHeader({
   name,
@@ -19,11 +19,7 @@ export function ClientHeader({
   onBack: () => void
 }) {
   const { t } = useTranslation()
-  const back = (
-    <Button look="quiet" className={`flex-none ${action ? '' : 'max-md:min-h-11 max-md:px-4 max-md:text-base'}`} onClick={onBack}>
-      {t('client.back')}
-    </Button>
-  )
+  const back = <Back className="flex-none" onBack={onBack} />
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 md:flex-nowrap md:items-end">
       <div className="min-w-0 max-md:contents max-md:*:first:w-full">

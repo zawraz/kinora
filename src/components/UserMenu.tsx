@@ -70,7 +70,7 @@ export function UserMenu({ firstName, picture }: { firstName: string | null; pic
         className="flex h-11 max-w-full cursor-pointer items-center gap-2 rounded-2xl bg-quiet px-1 text-lg font-semibold focus-visible:outline-3 focus-visible:outline-offset-1 focus-visible:outline-action"
       >
         <Avatar name={firstName} picture={picture} />
-        {firstName && <span className="max-w-64 truncate">{firstName}</span>}
+        {firstName && <span className="max-w-64 truncate max-[23rem]:hidden">{firstName}</span>}
         <ChevronDown aria-hidden className="mr-1 size-5 flex-none" />
       </button>
       {open && (

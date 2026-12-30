@@ -14,7 +14,7 @@ import { ADD_BUTTON, BAR_BUTTON } from '../../components/classes'
 import { EffortBlocks, EffortLegend } from '../../components/EffortBlocks'
 import { EnduranceFact, LevelName } from '../../components/EnduranceFacts'
 import { Field } from '../../components/Field'
-import { Message } from '../../components/Message'
+import { Connecting } from '../../components/Connecting'
 import { Page, PageHeader } from '../../components/Page'
 import { Remove } from '../../components/Remove'
 import { amountOf, formatPulse, formatTime, headlineOf, mainLevel, partName, secondsAt } from '../../lib/endurance'
@@ -42,13 +42,12 @@ type Props = {
 
 /** The coach's form for an endurance training, new or from the plan. */
 export function EnduranceForm(props: Props) {
-  const { t } = useTranslation()
   const { plan, training, start } = props
   // Read once: what is filled in stays, whatever the client does meanwhile.
   const asked = useQuery(api.endurance.last, training ? 'skip' : { plan: plan.of })
   const [last, setLast] = useState(asked)
   if (last === undefined && asked !== undefined) setLast(asked)
-  if (!training && last === undefined) return <Message>{t('backend.connecting')}</Message>
+  if (!training && last === undefined) return <Connecting />
 
   const copied = start.isCopy ? last : null
   return (

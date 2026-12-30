@@ -1,21 +1,18 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button } from '../../components/Button'
+import { Back } from '../../components/Back'
 import { Title } from '../../components/Title'
 import { formatClock } from '../../lib/endurance'
 
 /** The page of a live timer, as tall as the window. */
 export function TimerPage({ title, onBack, children }: { title: string; onBack: () => void; children: ReactNode }) {
-  const { t } = useTranslation()
   return (
-    <main className="mx-auto flex h-[calc(100dvh-theme(--spacing-header)-var(--footer,0px))] w-full max-w-[100rem] flex-none flex-col gap-4 overflow-hidden p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:gap-6 md:px-12 md:py-6 short:gap-3 tiny:gap-2 tiny:pt-2 tiny:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+    <main className="mx-auto flex h-[calc(100dvh-theme(--spacing-header)-var(--footer,0px))] w-full max-w-[100rem] flex-none flex-col gap-4 overflow-hidden px-6 pt-6 pb-[max(1rem,env(safe-area-inset-bottom))] md:gap-6 md:px-12 md:py-6 short:gap-3 tiny:gap-2 tiny:pt-2 tiny:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
       <div className="flex flex-none items-start justify-between gap-4">
         <div className="min-w-0 tiny:max-md:[&_h1]:text-2xl short:md:[&_h1]:text-5xl">
           <Title>{title}</Title>
         </div>
-        <Button look="quiet" className="flex-none tiny:max-md:min-h-11" onClick={onBack}>
-          {t('client.back')}
-        </Button>
+        <Back className="flex-none" onBack={onBack} />
       </div>
       {children}
     </main>
