@@ -1,6 +1,6 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ComponentProps } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Id } from '../../convex/_generated/dataModel'
 import { MAX_CARD_REMARKS } from '../../convex/model/comments'
 import { MAX_CARD_RECORDINGS } from '../../convex/model/recordings'
@@ -9,6 +9,7 @@ import { formatWeek } from '../lib/dates'
 import { formatNumber } from '../lib/progress'
 import { t } from '../test/t'
 import { drag, layOut } from '../test/drag'
+import { setPhone } from '../test/phone'
 import { ClientCards } from './ClientCards'
 import { ARMED_AFTER, ARMED_FOR, ARMED_TO_READ } from '../lib/armed'
 
@@ -28,7 +29,6 @@ const client = (id: string, name: string) => ({
   completed: 0,
   skipped: 0,
   all: 8,
-  completedThisWeek: 0,
   toReview: 0,
   remarks: { new: 0, current: 0, newest: null },
   recordings: { new: 0, newest: null },
@@ -37,7 +37,7 @@ const client = (id: string, name: string) => ({
 
 const show = (columns: number) => {
   const clients = [client('u1', 'Marek'), client('u2', 'Ola')] as unknown as ComponentProps<typeof ClientCards>['clients']
-  render(<ClientCards clients={clients} span="week" last={null} />)
+  render(<ClientCards clients={clients} last={null} />)
   const cards = screen.getAllByRole('listitem')
   layOut(cards, columns)
   return { card: cards[0]!, grip: screen.getByRole('button', { name: t('home.move', { name: 'Marek' }) }) }
@@ -201,9 +201,9 @@ describe('a client’s settings', () => {
 type Client = ComponentProps<typeof ClientCards>['clients'][number]
 
 /** One card, of a client with what `changes` says. */
-const showOne = (changes: Partial<Client> = {}, span: 'cycle' | 'week' = 'cycle') => {
+const showOne = (changes: Partial<Client> = {}) => {
   const clients = [{ ...client('u1', 'Marek'), ...changes }] as unknown as Client[]
-  render(<ClientCards clients={clients} span={span} last={null} />)
+  render(<ClientCards clients={clients} last={null} />)
   return screen.getAllByRole('listitem')[0]!
 }
 
@@ -211,14 +211,17 @@ const showOne = (changes: Partial<Client> = {}, span: 'cycle' | 'week' = 'cycle'
 const isYellow = (text: string) => screen.getByText(text, { exact: false }).closest('.bg-signal') !== null
 
 describe('a client’s card', () => {
-  it('leads back to a plan that isn’t saved, before a review but after a new remark', () => {
+  it('leads back to a plan that isn’t saved, but only when nothing brings it to the top', () => {
     const name = () => screen.getAllByRole('button').at(-1)!.getAttribute('aria-label')
     const of = (action: string) => t('home.actionOf', { action, name: 'Marek' })
-    showOne({ isUnsaved: true, toReview: 1 })
+    showOne({ isUnsaved: true })
     expect(screen.getByText(t('home.unsaved'))).toBeInTheDocument()
     expect(name()).toBe(of(t('home.actions.unsaved')))
     fireEvent.click(screen.getByRole('button', { name: of(t('home.actions.unsaved')) }))
     expect(window.location.pathname).toBe('/clients/u1/plan')
+    cleanup()
+    showOne({ isUnsaved: true, toReview: 1 })
+    expect(name()).toBe(of(t('home.actions.review')))
     cleanup()
     showOne({ isUnsaved: true, remarks: { new: 1, current: 0, newest: 'Boli' } as Client['remarks'] })
     expect(name()).toBe(of(t('home.actions.remarks', { count: 1 })))
@@ -226,7 +229,7 @@ describe('a client’s card', () => {
 
   it.each([
     ['the cycle is completed', { step: null }, () => t('cycle.over')],
-    ['the week is empty', { isStepEmpty: true }, () => t('cycle.round', { number: 1, all: 4 })],
+    ['the week is empty', { isStepEmpty: true }, () => t('home.emptyWeek')],
     ['there is no plan', { hasPlan: false }, () => t('home.noPlan')],
   ])('stays white with only the part that needs attention yellow when %s', (_, changes, says) => {
     const card = showOne(changes)
@@ -234,11 +237,11 @@ describe('a client’s card', () => {
     expect(screen.getByText(says(), { selector: 'p, p span' }).closest('.bg-signal')).not.toBeNull()
   })
 
-  it('has nothing yellow but the button for a review', () => {
+  it('has nothing yellow for a review, whose button is dark like any other', () => {
     const card = showOne({ toReview: 1 })
     expect(card).toHaveClass('bg-card-a')
-    expect(isYellow(t('cycle.round', { number: 1, all: 4 }))).toBe(false)
-    expect(screen.getByRole('button', { name: t('home.actionOf', { action: t('home.actions.review'), name: 'Marek' }) })).toHaveClass('bg-signal!')
+    expect(card.querySelector('.bg-signal')).toBeNull()
+    expect(screen.getByRole('button', { name: t('home.actionOf', { action: t('home.actions.review'), name: 'Marek' }) })).toHaveClass('bg-ink')
   })
 
   it('has its badges on a line of their own under the name, and no empty line without them', () => {
@@ -247,7 +250,7 @@ describe('a client’s card', () => {
     const line = badge.closest('ul')!
     expect(within(line).queryByRole('button', { name: t('home.move', { name: 'Marek' }) })).toBeNull()
     expect(within(line).queryByText('Marek')).toBeNull()
-    expect(line.previousElementSibling).toContainElement(screen.getByRole('button', { name: 'Marek' }))
+    expect(line.parentElement!.previousElementSibling).toContainElement(screen.getByRole('button', { name: 'Marek' }))
   })
 
   it('has no line for badges when there are none', () => {
@@ -255,15 +258,14 @@ describe('a client’s card', () => {
     expect(card.querySelector('ul')).toBeNull()
   })
 
-  it('shows completed and skipped trainings as icons with numbers, and says the words', () => {
-    showOne({ completed: 5, skipped: 1 })
-    const done = screen.getByText(t('home.doneInCycle', { done: 5, all: 8 }))
-    expect(done).toHaveClass('sr-only')
-    expect(screen.getByText(t('home.doneOfAll', { done: 5, all: 8 }))).toHaveAttribute('aria-hidden')
-    const skipped = screen.getByText(t('home.skipped', { number: 1 }))
-    expect(skipped).toHaveClass('sr-only')
-    expect(skipped.closest('p')).toBe(done.closest('p'))
-    expect(done.closest('p')!.querySelectorAll('svg[aria-hidden]')).toHaveLength(2)
+  it('says how far the cycle is only to a screen reader, as the bar shows it', () => {
+    const card = showOne({ completed: 5, skipped: 1 })
+    const said = screen.getByText(new RegExp(t('home.doneInCycle', { done: 5, all: 8 })))
+    expect(said).toHaveClass('sr-only')
+    expect(said).toHaveTextContent(t('cycle.round', { number: 1, all: 4 }))
+    expect(said).toHaveTextContent(t('home.skipped', { number: 1 }))
+    expect(card.querySelector<HTMLElement>('.bg-action')!.style.width).toBe('62.5%')
+    expect(card.querySelector<HTMLElement>('.bg-grid')!.style.width).toBe('12.5%')
   })
 
   it('shows no skipped trainings when there are none, and greys their part of the bar', () => {
@@ -271,14 +273,6 @@ describe('a client’s card', () => {
     expect(screen.queryByText(t('home.skipped', { number: 0 }))).toBeNull()
     expect(card.querySelector('.bg-grid')).not.toBeNull()
     expect(card.querySelector('.bg-map-1')).toBeNull()
-  })
-
-  it('counts only the completed trainings of the week, without the bar and the skipped', () => {
-    const card = showOne({ completedThisWeek: 3, skipped: 1 }, 'week')
-    expect(screen.getByText(t('home.doneThisWeek', { number: 3 }))).toHaveClass('sr-only')
-    expect(screen.getByText('3')).toHaveAttribute('aria-hidden')
-    expect(screen.queryByText(t('home.skipped', { number: 1 }))).toBeNull()
-    expect(card.querySelector('.bg-action')).toBeNull()
   })
 })
 
@@ -312,13 +306,13 @@ describe('remarks on a client’s card', () => {
     expect(screen.getByText(t('home.noReport')).compareDocumentPosition(words) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  it('puts the new ones before every other badge and the current ones after them, and takes the button', () => {
+  it('puts the new ones before every other badge and the current ones after them, while having nothing to train takes the button', () => {
     showOne({ ...remarks(2, 5), hasPlan: false, toReview: 1 })
     expect(badges()).toEqual([newBadge(2), t('home.noPlan'), t('home.toReview', { number: 1 }), currentBadge(5)])
     // What else needs attention stays yellow.
     expect(screen.getByText(t('home.noPlan'), { selector: 'p' })).toHaveClass('bg-signal')
-    expect(action(t('home.actions.remarks', { count: 2 }))).not.toBeNull()
-    expect(action(t('home.actions.plan'))).toBeNull()
+    expect(action(t('home.actions.plan'))).not.toBeNull()
+    expect(action(t('home.actions.remarks', { count: 2 }))).toBeNull()
   })
 
   it('has new recordings after a review and before the current remarks, with a button that opens the newest', () => {
@@ -332,7 +326,7 @@ describe('remarks on a client’s card', () => {
     showOne({ ...remarks(0, 1), recordings })
     expect(badges()).toEqual([badge, currentBadge(1)])
     const button = action(t('home.actions.recording'))!
-    expect(button).toHaveClass('bg-signal!')
+    expect(button).toHaveClass('bg-ink')
     fireEvent.click(button)
     expect(window.location.pathname).toBe('/clients/u1/plan/e1/3')
     cleanup()
@@ -384,8 +378,8 @@ describe('remarks on a client’s card', () => {
 
   it('has the words of its button in every form of both languages', async () => {
     const forms = (lng: 'pl' | 'en') => [1, 2, 5, 22].map((count) => i18n.t('home.actions.remarks', { count, lng }))
-    expect(forms('en')).toEqual(['See the remark', 'See the remarks', 'See the remarks', 'See the remarks'])
-    expect(forms('pl')).toEqual(['Zobacz uwagę', 'Zobacz uwagi', 'Zobacz uwagi', 'Zobacz uwagi'])
+    expect(forms('en')).toEqual(['See the message', 'See the messages', 'See the messages', 'See the messages'])
+    expect(forms('pl')).toEqual(['Zobacz wiadomość', 'Zobacz wiadomości', 'Zobacz wiadomości', 'Zobacz wiadomości'])
   })
 })
 
@@ -399,8 +393,8 @@ describe('the weekly report on a client’s card', () => {
     water: 2,
     digestion: 'fine',
   }
-  const report = (...shown: [string, 'worse' | 'better' | null][]) =>
-    ({ weekStart: '2027-01-04', answers, shown: shown.map(([name, change]) => ({ name, change })) }) as Client['report']
+  const report = (...shown: [string, 'worse' | 'better' | null, isProblem?: boolean][]) =>
+    ({ weekStart: '2027-01-04', answers, shown: shown.map(([name, change, isProblem = change === 'worse']) => ({ name, change, isProblem })) }) as Client['report']
   const place = (name: 'wellbeing' | 'sleepDuration' | 'diet') =>
     screen.getByText(t(`report.shortNames.${name}`)).closest('dl > div') as HTMLElement
 
@@ -429,6 +423,13 @@ describe('the weekly report on a client’s card', () => {
     expect(place('diet').querySelector('.lucide-arrow-up')).not.toBeNull()
   })
 
+  it('marks an answer that stays the worst there is, without an arrow', () => {
+    showOne({ report: report(['diet', null, true], ['wellbeing', null]) })
+    expect(place('diet')).toHaveClass('bg-signal')
+    expect(place('diet').querySelector('.lucide-arrow-up, .lucide-arrow-down')).toBeNull()
+    expect(place('wellbeing')).not.toHaveClass('bg-signal')
+  })
+
   it('has no arrow and no color without a change, and changes neither the badges nor the button', () => {
     showOne({ report: report(['wellbeing', 'worse'], ['diet', null]) })
     expect(place('diet').querySelector('.lucide-arrow-up, .lucide-arrow-down')).toBeNull()
@@ -441,5 +442,109 @@ describe('the weekly report on a client’s card', () => {
     showOne()
     expect(screen.getByText(t('home.noReport'))).toBeInTheDocument()
     expect(screen.queryByRole('term')).toBeNull()
+  })
+})
+
+describe('the order of the cards', () => {
+  const NEW: Client['remarks'] = { new: 1, current: 1, newest: 'Boli' }
+  const showAll = (...each: [string, Partial<Client>?][]) => {
+    const clients = each.map(([name, changes], index) => ({ ...client(`u${index + 1}`, name), ...changes })) as unknown as Client[]
+    return render(<ClientCards clients={clients} last={null} />)
+  }
+  const cards = () => screen.getAllByRole('listitem').filter((item) => item.dataset.id)
+  const names = () => cards().map((card) => within(card).getAllByRole('button')[0]!.textContent)
+  const ids = () => cards().map((card) => card.dataset.id)
+  const grip = (name: string) => screen.getByRole('button', { name: t('home.move', { name }) })
+  const line = () => document.querySelector('ul > li[aria-hidden]')
+
+  it('has those with nothing to train first, then those to review, then those who wrote, above a line', () => {
+    showAll(['Rest 1'], ['Wrote', { remarks: NEW }], ['Review', { toReview: 1 }], ['No plan', { hasPlan: false }], ['Rest 2'], ['Over', { step: null, toReview: 2, remarks: NEW }], ['Empty week', { isStepEmpty: true }])
+    expect(names()).toEqual(['No plan', 'Over', 'Empty week', 'Review', 'Wrote', 'Rest 1', 'Rest 2'])
+    expect(line()!.previousElementSibling).toHaveTextContent('Wrote')
+  })
+
+  it('has no line when everyone is on the same side of it', () => {
+    showAll(['A'], ['B'])
+    expect(line()).toBeNull()
+    cleanup()
+    showAll(['A', { toReview: 1 }], ['B', { hasPlan: false }])
+    expect(line()).toBeNull()
+  })
+
+  it('slides a card to its new place when what it waits for changes, but not after a drag', () => {
+    const animate = vi.fn()
+    Object.assign(HTMLElement.prototype, { animate })
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('no-preference'), addEventListener: () => {}, removeEventListener: () => {} }))
+    const top = vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
+      return [...(this.parentElement?.children ?? [])].indexOf(this) * 100
+    })
+    try {
+      const page = (toReview: number) => (
+        <ClientCards clients={[client('u1', 'A'), { ...client('u2', 'B'), toReview }] as unknown as Client[]} last={null} />
+      )
+      const { rerender } = render(page(0))
+      expect(animate).not.toHaveBeenCalled()
+      rerender(page(1))
+      expect(names()).toEqual(['B', 'A'])
+      const from = animate.mock.calls.map(([frames]) => (frames as { transform: string }[])[0]!.transform)
+      // The line is between them now.
+      expect(from).toEqual(['translate(0px, 100px)', 'translate(0px, -200px)'])
+    } finally {
+      top.mockRestore()
+      vi.unstubAllGlobals()
+      delete (HTMLElement.prototype as { animate?: unknown }).animate
+    }
+  })
+
+  it('takes a card only within its group, and leaves the places of the others', async () => {
+    mutate.mockClear()
+    showAll(['Rest 1'], ['Review', { toReview: 1 }], ['Rest 2'], ['Rest 3'])
+    expect(names()).toEqual(['Review', 'Rest 1', 'Rest 2', 'Rest 3'])
+    layOut(cards())
+    // Over the card above the line, which doesn't take it.
+    await (await drag(grip('Rest 1'), 0, -80))()
+    expect(mutate).not.toHaveBeenCalled()
+
+    layOut(cards())
+    await (await drag(grip('Rest 1'), 0, 160))()
+    expect(ids()).toEqual(['u2', 'u3', 'u4', 'u1'])
+    // The one above the line stays second in the coach's own order.
+    expect(mutate).toHaveBeenCalledExactlyOnceWith({ clientIds: ['u3', 'u2', 'u4', 'u1'] })
+  })
+})
+
+describe('a client’s card on a phone', () => {
+  afterEach(() => void vi.unstubAllGlobals())
+  const problems = { weekStart: '2027-01-04', answers: { wellbeing: 'bad', recovery: 'mostly', diet: 'largeDeviations' }, shown: [{ name: 'wellbeing', change: 'worse', isProblem: true }, { name: 'recovery', change: null, isProblem: false }] } as unknown as Client['report']
+  const toggle = () => screen.getByRole('button', { name: t('home.details', { name: 'Marek' }) })
+  const action = () => screen.queryByRole('button', { name: t('home.actionOf', { action: t('home.actions.review'), name: 'Marek' }) })
+
+  it('is folded to the name, the badges, the bar and the problems as icons, until it is opened', async () => {
+    setPhone()
+    showOne({ toReview: 1, completed: 5, report: problems })
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('button', { name: t('home.toReview', { number: 1 }) })).toBeInTheDocument()
+    const icons = within(screen.getByRole('list', { name: t('home.problems') })).getAllByRole('listitem')
+    expect(icons.map(({ textContent }) => textContent)).toEqual([`${t('report.names.wellbeing')}: ${t('report.choices.bad')}`])
+    expect(action()).toBeNull()
+
+    fireEvent.click(toggle())
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true')
+    expect(action()).toHaveClass('bg-ink')
+    fireEvent.click(toggle())
+    await waitFor(() => expect(action()).toBeNull())
+  })
+
+  it('has the grip also while it is folded', () => {
+    setPhone()
+    const { grip } = show(1)
+    expect(grip).toBeInTheDocument()
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('is whole and can’t be folded on a wider screen', () => {
+    showOne({ toReview: 1 })
+    expect(screen.queryByRole('button', { name: t('home.details', { name: 'Marek' }) })).toBeNull()
+    expect(action()).toBeInTheDocument()
   })
 })

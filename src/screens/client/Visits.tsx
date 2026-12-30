@@ -7,23 +7,22 @@ import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { VISIT_KINDS, type VisitFields } from '../../../convex/model/visits'
 import { Alert } from '../../components/Alert'
+import { AreaHeader } from '../../components/Area'
 import { Badge } from '../../components/Badge'
-import { Block } from '../../components/Block'
 import { Button } from '../../components/Button'
 import { ICON_BUTTON } from '../../components/classes'
-import { Connecting } from '../../components/Connecting'
-import { Page, PageHeader } from '../../components/Page'
+import { Page } from '../../components/Page'
 import { Said } from '../../components/Said'
 import { ShowMore } from '../../components/ShowMore'
 import { currentLanguage } from '../../i18n'
 import { formatPastDay, today } from '../../lib/dates'
-import { clientPath, goBack, goTo, VISITS } from '../../lib/path'
+import { goBack } from '../../lib/path'
 import { useFailure, type Failures } from '../../lib/useFailure'
 import { useFocusAfterLeaving } from '../../lib/useFocusAfterLeaving'
 import { useOpenItem, withOpen } from '../../lib/useOpenItem'
 import { useToday } from '../../lib/useToday'
 import { visitProblem } from '../../lib/visits'
-import { ClientHeader } from './ClientHeader'
+import { ClientConnecting, ClientHeader } from './ClientHeader'
 import { ClientNotFound } from './ClientNotFound'
 import { DoneHeadline, VisitSheet } from './VisitSheet'
 
@@ -45,7 +44,7 @@ export function ClientVisits({ clientId }: { clientId: string }) {
   const [isAdding, setIsAdding] = useState(false)
   const [saved, setSaved] = useState<Saved | null>(null)
   const failures = useFailure(visitProblem)
-  if (about === undefined) return <Connecting />
+  if (about === undefined) return <ClientConnecting clientId={clientId} page="visits" />
   if (about === null) return <ClientNotFound onBack={goBack} />
   const { id, name, firstName } = about
   const openNew = () => {
@@ -54,12 +53,7 @@ export function ClientVisits({ clientId }: { clientId: string }) {
   }
   return (
     <Page>
-      <ClientHeader
-        name={t('visits.title')}
-        text={name ?? t('home.noName')}
-        action={<Button onClick={openNew}>{t('visits.add')}</Button>}
-        onBack={goBack}
-      />
+      <ClientHeader clientId={id} page="visits" name={name} action={<Button onClick={openNew}>{t('visits.add')}</Button>} />
       <VisitsToChange clientId={id} firstName={firstName} saved={saved} onSaved={setSaved} {...failures} />
       {isAdding && (
         <NewVisit
@@ -81,7 +75,7 @@ export function Visits() {
   const { results, status, loadMore } = usePaginatedQuery(api.visits.mine, {}, { initialNumItems: AT_ONCE })
   return (
     <Page>
-      <PageHeader title={t('visits.yours')} />
+      <AreaHeader page="visits" />
       {results.length === 0 && status === 'Exhausted' && <p className="text-lg">{t('visits.none')}</p>}
       {results.length > 0 && (
         <ul ref={list} className={LIST}>
@@ -96,37 +90,6 @@ export function Visits() {
       )}
       <ShowMore list={list} status={status} onMore={() => loadMore(AT_ONCE)} />
     </Page>
-  )
-}
-
-/** The last visit in About, private or public. It stays without any, as the way to write the first one. */
-export function ClientLastVisit({ clientId }: { clientId: Id<'users'> }) {
-  const visit = useQuery(api.visits.last, { clientId })
-  return visit === undefined ? null : <LastVisitBlock visit={visit} path={clientPath(clientId, 'visits')} />
-}
-
-/** The last public visit on the client's main screen, if there is one. */
-export function LastVisit() {
-  const visit = useQuery(api.visits.myLast, {})
-  return visit ? <LastVisitBlock visit={visit} path={VISITS} /> : null
-}
-
-function LastVisitBlock({ visit, path }: { visit: Omit<PublicVisit, 'id'> | null; path: string }) {
-  const { t } = useTranslation()
-  const now = useToday()
-  return (
-    <Block title={t('visits.last')} aside={visit && <Badge word={t(`visits.kinds.${visit.kind}`)} />} look="bg-card-b">
-      {visit ? (
-        <p className="line-clamp-5 text-lg whitespace-pre-wrap wrap-anywhere">
-          <strong>{formatPastDay(visit.date, now, currentLanguage())}.</strong> {visit.done}
-        </p>
-      ) : (
-        <p className="text-lg">{t('visits.none')}</p>
-      )}
-      <Button look="quiet" className="min-h-12! self-start py-2" onClick={() => goTo(path)}>
-        {t('visits.all')}
-      </Button>
-    </Block>
   )
 }
 

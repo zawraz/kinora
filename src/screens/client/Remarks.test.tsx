@@ -7,6 +7,7 @@ import { setLanguage } from '../../i18n'
 import { setPhone } from '../../test/phone'
 import { t } from '../../test/t'
 import { ClientRemarks, Remarks } from './Remarks'
+import { HEADER } from '../../test/header'
 
 const backend = vi.hoisted(() => ({
   about: undefined as unknown,
@@ -20,7 +21,9 @@ const backend = vi.hoisted(() => ({
 vi.mock('convex/react', () => ({
   useQuery: (query: FunctionReference<'query'>, args: unknown) => {
     if (args === 'skip') return undefined
-    return getFunctionName(query) === 'comments:remarksOf' ? backend.about : backend.plan
+    const name = getFunctionName(query)
+    if (name in HEADER) return HEADER[name]
+    return name === 'comments:remarksOf' ? backend.about : backend.plan
   },
   usePaginatedQuery: (query: FunctionReference<'query'>, args: unknown) =>
     args === 'skip'
@@ -71,7 +74,7 @@ describe('for the coach', () => {
       remark('3'),
     ]
     asCoach()
-    expect(screen.getByText('Marek Lis', { selector: 'p' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Marek Lis' })).toBeInTheDocument()
     expect(item('Uwaga 1').getByText('Trening B, Wyciskanie')).toBeInTheDocument()
     expect(item('Uwaga 1').getByText(t('remarks.new'))).toBeInTheDocument()
     expect(screen.getByText('Uwaga 1').parentElement).toHaveClass('bg-signal')
@@ -232,9 +235,9 @@ it('says when there are none, in English too', async () => {
   backend.about = { name: 'Marek', firstName: 'Marek', current: 0, settled: 0 }
   await setLanguage('en')
   asClient()
-  expect(screen.getByText('There are no current remarks.')).toBeInTheDocument()
+  expect(screen.getByText('There are no current messages.')).toBeInTheDocument()
   await userEvent.click(button('Settled: 0'))
-  expect(screen.getByText('No remark has been settled yet.')).toBeInTheDocument()
+  expect(screen.getByText('No message has been settled yet.')).toBeInTheDocument()
 })
 
 it('makes a settled one current again, for the coach and the client', async () => {

@@ -10,6 +10,7 @@ import { formatPastDay, today } from '../../lib/dates'
 import { setPhone } from '../../test/phone'
 import { t } from '../../test/t'
 import { ClientTests, Tests } from './Tests'
+import { HEADER } from '../../test/header'
 
 type Result = { id: string; test: string; date: string; numbers: Numbers; at: number }
 const backend = vi.hoisted(() => ({ about: undefined as unknown, results: [] as Result[], mutate: vi.fn() }))
@@ -26,6 +27,7 @@ vi.mock('convex/react', async (original) => ({
   useQuery: (query: FunctionReference<'query'>, args: { id: string; test: string; date: string } | 'skip') => {
     if (args === 'skip') return undefined
     const name = getFunctionName(query)
+    if (name in HEADER) return HEADER[name]
     if (name === 'weights:about') return backend.about
     if (name === 'maxes:about') return null
     if (name === 'tests:latest')
@@ -74,7 +76,7 @@ afterEach(() => {
 describe('the tests', () => {
   it('have their instructions, the latest result and how it changed', () => {
     render(<Tests clientId={id} />)
-    expect(screen.getByRole('heading', { level: 1, name: 'Testy' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: t('area.progress') })).toBeInTheDocument()
     expect(card('mas').getByText(t('tests.builtIn.mas.how'))).toBeInTheDocument()
     expect(card('mas').getByText('1420 m')).toBeInTheDocument()
     expect(card('mas').getByText('17,0 km/h')).toBeInTheDocument()

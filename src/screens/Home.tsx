@@ -8,15 +8,14 @@ import { weekStart } from '../lib/dates'
 import { goTo, planPath } from '../lib/path'
 import { useKept } from '../lib/useKept'
 import { useToday } from '../lib/useToday'
-import { ClientCards, SpanSwitch, type Span } from './ClientCards'
+import { ClientCards } from './ClientCards'
 import { NameSheet } from './NameSheet'
 import { Notebook } from './Notebook'
 
-/** Where a coach lands: their clients, and below them their notebook. What to do next is in the navigation beside it. */
+/** Where a coach lands: their clients, and below them their notebook. Those who wait for the coach are at the top. */
 export function Home() {
   const { t } = useTranslation()
   const clients = useKept(useQuery(api.coachings.board, { weekStart: weekStart(useToday()) }))
-  const [span, setSpan] = useState<Span>('cycle')
 
   return (
     <Page>
@@ -25,8 +24,7 @@ export function Home() {
       {clients?.length === 0 && (
         <p className="slab bg-card-a p-6 text-lg md:p-10 md:text-2xl">{t('home.noClients')}</p>
       )}
-      {clients && clients.length > 0 && <SpanSwitch span={span} onChange={setSpan} />}
-      {clients && <ClientCards clients={clients} span={span} last={<AddClient />} />}
+      {clients && <ClientCards clients={clients} last={<AddClient />} />}
       {clients && <Notebook />}
     </Page>
   )

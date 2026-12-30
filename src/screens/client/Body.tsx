@@ -6,12 +6,12 @@ import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
 import type { BodyPart } from '../../../convex/model/bodyParts'
 import type { Role } from '../../../convex/model/roles'
+import { AreaConnecting, AreaHeader } from '../../components/Area'
 import { Block } from '../../components/Block'
 import { BodyMap, BodyMapLegend } from '../../components/BodyMap'
 import { Choice } from '../../components/Choice'
 import { MapLayout } from '../../components/MapLayout'
-import { Connecting } from '../../components/Connecting'
-import { Page, PageHeader } from '../../components/Page'
+import { Page } from '../../components/Page'
 import { Said } from '../../components/Said'
 import { levelOf, setsInWords } from '../../lib/bodyMap'
 import { weekStart } from '../../lib/dates'
@@ -19,7 +19,7 @@ import { BODY, clientPath, goBack, goTo, POINTS, showsPoints, usePath } from '..
 import { useKept } from '../../lib/useKept'
 import { useToday } from '../../lib/useToday'
 import { BodyPoints } from './BodyPoints'
-import { ClientHeader } from './ClientHeader'
+import { ClientConnecting, ClientHeader } from './ClientHeader'
 import { ClientNotFound } from './ClientNotFound'
 
 type Sets = NonNullable<FunctionReturnType<typeof api.body.sets>>
@@ -28,13 +28,12 @@ type PartSets = NonNullable<Sets['bodyParts']>[number]
 
 /** A client's body map for their coach, with what is behind its colours, and the points marked on it. */
 export function ClientBody({ clientId }: { clientId: string }) {
-  const { t } = useTranslation()
   const { about, content } = useBody(clientId, 'coach', clientPath(clientId, 'body'))
-  if (about === undefined) return <Connecting />
+  if (about === undefined) return <ClientConnecting clientId={clientId} page="body" />
   if (about === null) return <ClientNotFound onBack={goBack} />
   return (
     <Page>
-      <ClientHeader name={t('body.title')} text={about.name ?? t('home.noName')} onBack={goBack} />
+      <ClientHeader clientId={clientId} page="body" name={about.name} />
       {content}
     </Page>
   )
@@ -42,12 +41,11 @@ export function ClientBody({ clientId }: { clientId: string }) {
 
 /** The client's own. */
 export function Body({ clientId }: { clientId: Id<'users'> }) {
-  const { t } = useTranslation()
   const { about, content } = useBody(clientId, 'client', BODY)
-  if (!about) return <Connecting />
+  if (!about) return <AreaConnecting page="body" />
   return (
     <Page>
-      <PageHeader title={t('body.title')} />
+      <AreaHeader page="body" />
       {content}
     </Page>
   )

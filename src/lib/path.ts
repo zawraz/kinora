@@ -57,11 +57,12 @@ export const HOME = '/'
 export const INVITE = '/invite'
 export const SETTINGS = '/settings'
 export const PLANS = '/plans'
+/** Where the reviews were, one after another. Each now opens from its client, so this leads to the clients. */
 export const REVIEWS = '/reviews'
 /** The client's own weekly report, and all they have sent. */
 export const REPORT = '/report'
 export const EARLIER_REPORTS = '/report/earlier'
-/** All the client's own remarks, current and settled. */
+/** All the client's own messages, current and settled. */
 export const REMARKS = '/remarks'
 /** The client's own goals, current and reached. */
 export const GOALS = '/goals'
@@ -96,37 +97,38 @@ const JOIN = '/join/'
 const TRAINING = '/trainings/'
 
 /**
- * A client's pages, for their coach, by the last part of the address (none for `about`), each with
- * the part of the navigation it belongs to. A page opened from About is added here with `about`, and
- * in `App`; the address and the navigation then work by themselves.
+ * A client's pages, for their coach, by the last part of the address, each with the part of the
+ * navigation it belongs to. Another one of Progress or Contact is added here, in `lib/area.ts` and in `App`.
  */
 const CLIENT_PAGES = {
-  about: 'about',
   plan: 'plan',
-  comments: 'comments',
   // About the rounds of the plan, and what comes after them.
   review: 'plan',
-  report: 'about',
-  remarks: 'about',
-  goals: 'about',
-  visits: 'about',
-  body: 'about',
-  measurements: 'about',
-  tests: 'about',
+  report: 'contact',
+  remarks: 'contact',
+  goals: 'progress',
+  visits: 'contact',
+  body: 'progress',
+  measurements: 'progress',
+  tests: 'progress',
   endurance: 'plan',
-} as const satisfies Record<string, 'about' | 'plan' | 'comments'>
+} as const satisfies Record<string, 'plan' | 'progress' | 'contact'>
 export type ClientPageName = keyof typeof CLIENT_PAGES
 export type ClientPart = (typeof CLIENT_PAGES)[ClientPageName]
 
 /** One of a client's pages, for their coach. */
-export const clientPath = (id: string, page: ClientPageName = 'about') =>
-  page === 'about' ? `${CLIENT}${id}` : `${CLIENT}${id}/${page}`
+export const clientPath = (id: string, page: ClientPageName = 'plan') => `${CLIENT}${id}/${page}`
 
-/** The client and the page an address is of; null on any other screen. An unknown page is About. */
+/** The old address of a client's comments, which are now among their messages. */
+const OLD_COMMENTS = 'comments'
+
+/** The client and the page an address is of; null on any other screen. No page, or an unknown one, is the plan. */
 export function openedClient(path: string): { id: string; page: ClientPageName } | null {
   if (!path.startsWith(CLIENT)) return null
   const [id, page = ''] = path.slice(CLIENT.length).split('/')
-  return id ? { id, page: Object.hasOwn(CLIENT_PAGES, page) ? (page as ClientPageName) : 'about' } : null
+  if (!id) return null
+  if (page === OLD_COMMENTS) return { id, page: 'remarks' }
+  return { id, page: Object.hasOwn(CLIENT_PAGES, page) ? (page as ClientPageName) : 'plan' }
 }
 
 /**
@@ -138,9 +140,9 @@ export const recordingsPath = (id: string, exerciseId: string, step: string | nu
 
 /** The exercise whose recordings an address opens, and its week if it says one; null on any other screen. */
 export function openedRecordings(path: string): { exerciseId: string; step?: string } | null {
-  if (openedClient(path)?.page !== 'plan') return null
-  const [, , exerciseId, step] = path.slice(CLIENT.length).split('/')
-  return exerciseId ? { exerciseId, ...(step && { step }) } : null
+  if (!path.startsWith(CLIENT)) return null
+  const [, page, exerciseId, step] = path.slice(CLIENT.length).split('/')
+  return page === 'plan' && exerciseId ? { exerciseId, ...(step && { step }) } : null
 }
 
 /** The client's home screen with a comment of theirs open, for a notification about an answer (`convex/comments.ts` writes it). */
@@ -216,6 +218,27 @@ export const invitationLink = (code: string) => `${window.location.origin}${JOIN
 /** The code in the address of an invitation; null on any other screen. */
 export const invitationCode = (path: string) => (path.startsWith(JOIN) && path.slice(JOIN.length)) || null
 
-/** The screens the app is entered by. They have the logo in the header; any other one has "Back" there on a phone. */
+const PROGRESS_PAGES = [MEASUREMENTS, BODY, TESTS, GOALS]
+const CONTACT_PAGES = [REMARKS, REPORT, VISITS]
+
+/** Which of the client's own three places an address is in; null on a screen in none, such as the settings. */
+export function ownPlaceOf(path: string): 'training' | 'progress' | 'contact' | null {
+  const isIn = (pages: string[]) => pages.some((page) => path === page || path.startsWith(`${page}/`))
+  if (isIn(PROGRESS_PAGES)) return 'progress'
+  if (isIn(CONTACT_PAGES)) return 'contact'
+  return path === HOME || path.startsWith(TRAINING) || path.startsWith(COMMENTS) ? 'training' : null
+}
+
+/** Whether a client is filling something in there, or a timer runs, and needs all the room a phone has. */
+export const needsAllRoom = (path: string) =>
+  path === REPORT ||
+  path.startsWith(TRAINING) ||
+  path === MEASUREMENTS + MEASURE ||
+  path === newMaxesPath(TESTS) ||
+  timedTest(path) !== null
+
+/** The screens the app is entered by, and those one tap from them. They have the logo in the header; any other one has "Back" there on a phone. */
 export const isMainScreen = (path: string) =>
-  [HOME, INVITE, PLANS, REVIEWS].includes(path) || openedComment(path) !== null || invitationCode(path) !== null
+  [HOME, PLANS, ...PROGRESS_PAGES, BODY + POINTS, MEASUREMENTS + SIZES, REMARKS, EARLIER_REPORTS, VISITS].includes(path) ||
+  openedComment(path) !== null ||
+  invitationCode(path) !== null

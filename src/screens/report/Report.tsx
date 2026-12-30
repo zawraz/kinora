@@ -31,7 +31,7 @@ import { QuestionCard } from '../../components/QuestionCard'
 import type { Scale } from '../../components/Ruler'
 import { currentLanguage } from '../../i18n'
 import { formatWeek, utcOffset } from '../../lib/dates'
-import { EARLIER_REPORTS, goTo, HOME } from '../../lib/path'
+import { EARLIER_REPORTS, goBackOr, goTo } from '../../lib/path'
 import { REPORT_ICONS } from '../../lib/reportIcons'
 import { reportDrafts as drafts, reportKey, type Entered, type ReportDraft as Draft } from '../../lib/reportDrafts'
 import { useSaving } from '../../lib/useSaving'
@@ -62,7 +62,7 @@ function ReportPage({ week, progress, children }: { week?: string; progress?: Re
   const { t } = useTranslation()
   return (
     <Page isCompact>
-      <PageHeader isCompact title={t('report.title')} text={week && formatWeek(week, currentLanguage())} />
+      <PageHeader isCompact title={t('report.title')} text={week && formatWeek(week, currentLanguage())} backTo={EARLIER_REPORTS} />
       <div className="flex items-center justify-between gap-4 md:-mt-6">
         {progress}
         <button
@@ -158,7 +158,7 @@ function Filling({ id, week, mine }: { id: string; week: string; mine: Mine }) {
     }
     if (drafts.get(id) === draft) drafts.delete(id)
     // Whoever left while it was being sent stays where they went.
-    if (isHere.current) goTo(HOME)
+    if (isHere.current) goBackOr(EARLIER_REPORTS)
   })
   const isSending = state === 'saving'
   // A newer version came from another device. One's own comes too, just before the page closes.

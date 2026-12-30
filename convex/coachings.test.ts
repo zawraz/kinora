@@ -41,7 +41,7 @@ it('tells the coach how each client is doing', async () => {
   await client.as.mutation(api.trainings.skip, { id: b, step: '1', date: '2026-12-14' })
   await client.as.mutation(api.trainings.complete, { id: b, step: '2', date: '2026-12-15' })
   expect(await card()).toMatchObject({
-    hasPlan: true, step: 2, steps: 2, completed: 2, skipped: 1, all: 4, completedThisWeek: 1, toReview: 1,
+    hasPlan: true, step: 2, steps: 2, completed: 2, skipped: 1, all: 4, toReview: 1,
   })
   await client.as.mutation(api.trainings.complete, { id: a, step: '2', date: '2026-12-15' })
   expect(await card()).toMatchObject({ step: null, completed: 3, all: 4, toReview: 2 })

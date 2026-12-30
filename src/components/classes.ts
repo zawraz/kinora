@@ -14,3 +14,7 @@ export const ADD_BUTTON =
 /** A small button with only an icon, on a card. */
 export const ICON_BUTTON =
   'flex w-12 flex-none cursor-pointer items-center justify-center border-2 border-ink bg-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action'
+
+/** How many things wait somewhere, beside its name or on its icon. */
+export const COUNT =
+  'flex h-6 min-w-6 flex-none items-center justify-center rounded-full bg-signal px-1.5 text-sm font-bold text-ink ring-2 ring-ink'

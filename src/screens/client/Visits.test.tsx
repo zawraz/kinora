@@ -6,14 +6,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { setLanguage } from '../../i18n'
 import { today } from '../../lib/dates'
+import { HEADER } from '../../test/header'
 import { t } from '../../test/t'
-import { ClientLastVisit, ClientVisits, LastVisit, Visits } from './Visits'
+import { ClientVisits, Visits } from './Visits'
 
 type Visit = { id: string; at: number; date: string; kind: string; done: string; next: string; isPublic: boolean }
 type Update = (store: unknown, args: unknown) => void
 const backend = vi.hoisted(() => ({
   about: undefined as unknown,
-  last: undefined as unknown,
   visits: [] as unknown[],
   /** The optimistic changes that wait for their answer. */
   waiting: [] as ((visits: unknown[]) => unknown[])[],
@@ -45,7 +45,7 @@ vi.mock('convex/react', async (original) => {
     useQuery: (query: FunctionReference<'query'>, args: unknown) => {
       const name = getFunctionName(query)
       backend.asked.push([name, args])
-      return name === 'visits:about' ? backend.about : backend.last
+      return name in HEADER ? HEADER[name] : backend.about
     },
     usePaginatedQuery: (query: FunctionReference<'query'>, args: unknown) => {
       backend.asked.push([getFunctionName(query), args])
@@ -80,7 +80,6 @@ const answerLater = () => {
 
 beforeEach(() => {
   backend.about = { id, name: 'Marek Lis', firstName: 'Marek' }
-  backend.last = undefined
   backend.visits = [
     visit('3', '2020-03-03', { kind: 'massage', isPublic: true, next: 'Sprawdź bark' }),
     visit('1', '2020-02-02'),
@@ -98,7 +97,7 @@ afterEach(async () => await setLanguage('pl'))
 describe('the coach’s list', () => {
   it('has the day, the kind, who sees it, what was done and the next time only when there is one', async () => {
     const { rerender } = render(show())
-    expect(screen.getByRole('heading', { level: 1, name: 'Wizyty' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Marek Lis' })).toBeInTheDocument()
     expect(screen.getByText('Marek Lis')).toBeInTheDocument()
     expect(screen.getAllByRole('heading', { level: 2 }).map(({ textContent }) => textContent)).toEqual([
       '3 marca 2020', '2 lutego 2020', '1 stycznia 2020',
@@ -460,44 +459,17 @@ describe('the focus after the form of a visit closes', () => {
   })
 })
 
-describe('the last visit', () => {
-  const LAST = { date: '2020-03-03', kind: 'massage', done: 'Rozluźnione plecy' }
-
-  it('leads the coach to all of them, also without any', async () => {
-    backend.last = LAST
-    const { rerender } = render(<ClientLastVisit clientId={id} />)
-    expect(screen.getByText(/Rozluźnione plecy/)).toHaveTextContent('3 marca 2020. Rozluźnione plecy')
-    expect(screen.getByText('Masaż')).toBeInTheDocument()
-    backend.last = null
-    rerender(<ClientLastVisit clientId={id} />)
-    expect(screen.getByText(t('visits.none'))).toBeInTheDocument()
-    await userEvent.click(button(t('visits.all')))
-    expect(window.location.pathname).toBe('/clients/u2/visits')
-  })
-
-  it('leads the client to theirs, and isn’t there without a public one', async () => {
-    backend.last = LAST
-    const { rerender, container } = render(<LastVisit />)
-    await userEvent.click(button(t('visits.all')))
-    expect(window.location.pathname).toBe('/visits')
-    backend.last = null
-    rerender(<LastVisit />)
-    expect(container).toBeEmptyDOMElement()
-    expect(backend.asked.every(([name]) => name === 'visits:myLast')).toBe(true)
-  })
-})
-
 it('the client only reads, and asks only for what is theirs', () => {
   const only = ({ id, date, kind, done }: Visit) => ({ id, date, kind, done })
   backend.visits = [only(visit('3', '2020-03-03', { kind: 'massage' })), only(visit('1', '2020-02-02'))]
   const { rerender } = render(<Visits />)
-  expect(screen.getByRole('heading', { level: 1, name: 'Twoje wizyty' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 1, name: t('area.contact') })).toBeInTheDocument()
   expect(screen.getAllByRole('listitem').map(({ textContent }) => textContent)).toEqual([
     '3 marca 2020MasażNajnowszaOpis 3', '2 lutego 2020KonsultacjaOpis 1',
   ])
-  expect(screen.getAllByRole('button').map(({ textContent }) => textContent)).toEqual([t('client.back')])
+  expect(screen.getAllByRole('button').map(({ textContent }) => textContent)).toEqual(['Wiadomości', 'Raport', 'Wizyty'])
   backend.visits = []
   rerender(<Visits />)
   expect(screen.getByText(t('visits.none'))).toBeInTheDocument()
-  expect(new Set(backend.asked.map(([name]) => name))).toEqual(new Set(['visits:mine']))
+  expect(new Set(backend.asked.map(([name]) => name).filter((name) => !(name in HEADER)))).toEqual(new Set(['visits:mine']))
 })

@@ -3,7 +3,8 @@ import { ChevronLeft, House, Settings as SettingsIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
 import { useHeaderBack } from '../lib/headerBack'
-import { goTo, HOME, SETTINGS, usePath } from '../lib/path'
+import { goTo, HOME, invitationCode, SETTINGS, usePath } from '../lib/path'
+import { ClientHeaderNav } from './ClientNav'
 import { UploadStatus } from './UploadStatus'
 import { UserMenu } from './UserMenu'
 import { Wordmark } from './Wordmark'
@@ -42,9 +43,16 @@ export function Header({ online }: { online: boolean }) {
         <Wordmark />
         <span className="sr-only">{t('appTitle')}</span>
       </button>
+      {online && <OwnPlaces />}
       {online ? <Account /> : <SettingsButton />}
     </header>
   )
+}
+
+/** A client's places, which a coach has in the pane. Not beside an invitation, which they may still accept or not. */
+function OwnPlaces() {
+  const isJoining = invitationCode(usePath()) !== null
+  return useQuery(api.users.me)?.role === 'client' && !isJoining ? <ClientHeaderNav /> : null
 }
 
 /** The user's menu; the settings alone when nobody is signed in or the server hasn't answered. */
@@ -53,7 +61,7 @@ function Account() {
   return me ? (
     <div className="flex min-w-0 items-center gap-3">
       {me.role === 'client' && <UploadStatus />}
-      <UserMenu firstName={me.firstName} picture={me.picture} />
+      <UserMenu firstName={me.firstName} picture={me.picture} isCoach={me.role === 'coach'} />
     </div>
   ) : (
     <SettingsButton />

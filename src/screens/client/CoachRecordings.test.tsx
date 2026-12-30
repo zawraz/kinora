@@ -38,7 +38,7 @@ const training = (id: string, name: string, exercises: object[]) =>
   ({ id, name, color: 'a', hasComments: false, decision: null, exercises })
 const show = (path = '/clients/u2/plan') => {
   window.history.replaceState(null, '', path)
-  return render(<Client id="u2" part="plan" />)
+  return render(<Client id="u2" />)
 }
 const open = async () => {
   show()
@@ -114,7 +114,7 @@ describe('a client’s recordings, for their coach', () => {
     await play(2)
     const video = document.querySelector('video')
     setRecordings([recording('r4', 0, { isNew: true }), recording('r2', 2, { url: 'https://files.test/other' })])
-    rerender(<Client id="u2" part="plan" />)
+    rerender(<Client id="u2" />)
     expect(document.querySelector('video')).toBe(video)
     expect(video).toHaveAttribute('src', 'https://files.test/r2')
   })
@@ -127,7 +127,7 @@ describe('a client’s recordings, for their coach', () => {
     await userEvent.click(button(t('client.save')))
     expect(backend.mutate).toHaveBeenLastCalledWith('recordings:answer', { id: 'r1', text: 'Tak' })
     setRecordings([recording('r1', 1, { question: 'Prosto?', answer: { text: 'Tak', authorName: 'Ola', isMine: true, at: Date.now() } })])
-    rerender(<Client id="u2" part="plan" />)
+    rerender(<Client id="u2" />)
     expect(screen.queryByRole('button', { name: t('comments.reply') })).not.toBeInTheDocument()
     await userEvent.click(button(t('comments.change')))
     expect(screen.getByLabelText(t('comments.yourReply'))).toHaveValue('Tak')

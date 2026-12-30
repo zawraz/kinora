@@ -11,6 +11,7 @@ import { positionOf } from '../../lib/points'
 import { setPhone } from '../../test/phone'
 import { t } from '../../test/t'
 import { Body, ClientBody } from './Body'
+import { HEADER } from '../../test/header'
 
 type Point = { id: string; place: BodyPlace; note: string; at: number; isMine: boolean; author: string | null; isAuthorGone?: boolean }
 const backend = vi.hoisted(() => ({
@@ -26,6 +27,8 @@ const backend = vi.hoisted(() => ({
 }))
 vi.mock('convex/react', () => ({
   useQuery: (query: FunctionReference<'query'>, args: unknown) => {
+    const name = getFunctionName(query)
+    if (name in HEADER) return HEADER[name]
     backend.asked.push([getFunctionName(query), args])
     if (args === 'skip') return undefined
     if (getFunctionName(query) === 'bodyPoints:byId') {
@@ -130,7 +133,7 @@ describe('the switch between sets and points', () => {
     backend.points = undefined
     const { rerender } = render(page())
     await userEvent.click(button('Punkty'))
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Ciało')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Marek Lis')
     expect(screen.getByRole('status')).toHaveTextContent(t('backend.connecting'))
     backend.points = null
     rerender(page())

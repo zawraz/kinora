@@ -153,14 +153,14 @@ export const fresh = query({
   },
 })
 
-/** How many of those there are, for the navigation: up to one past the `MAX_COMMENTS_SHOWN` that `fresh` gives. */
+/** How many of a client's messages are new to their coach, the general ones too, for the navigation: up to one past `MAX_COMMENTS_SHOWN`. */
 export const freshCount = query({
   args: { clientId: v.string() },
   returns: v.number(),
   handler: async (ctx, { clientId }) => {
     const access = await clientOfCoach(ctx, clientId)
     if (!access) return 0
-    return await countRemarks(newComments(ctx, access.client._id), MAX_COMMENTS_SHOWN)
+    return await countRemarks(newRemarks(ctx, access.client._id), MAX_COMMENTS_SHOWN)
   },
 })
 

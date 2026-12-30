@@ -1,8 +1,9 @@
-import { ChevronLeft, ChevronRight, Copy, Pencil, type LucideIcon } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ClipboardCheck, Copy, Pencil, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { mesocycleOf } from '../../../convex/model/cycles'
 import { Back } from '../../components/Back'
+import { clientPath, goTo } from '../../lib/path'
 import { hasTrainings, planOfClient, type PlanView } from '../../lib/plan'
 import type { ClientPage } from '../../lib/progress'
 import { CycleSheet } from './CycleSheet'
@@ -10,7 +11,20 @@ import { CycleSheet } from './CycleSheet'
 const FOCUS = 'focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action'
 
 /** The top of a client's plan: whose it is, how far they are, and what can be done with all of it. */
-export function PlanHeader({ client, onShow, onCopy, onBack }: { client: ClientPage; onShow: (step: string) => void; onCopy: () => void; onBack: () => void }) {
+export function PlanHeader({
+  client,
+  hasReview,
+  onShow,
+  onCopy,
+  onBack,
+}: {
+  client: ClientPage
+  /** Whether a round waits for a review. */
+  hasReview: boolean
+  onShow: (step: string) => void
+  onCopy: () => void
+  onBack: () => void
+}) {
   const { t } = useTranslation()
   const [isChanging, setIsChanging] = useState(false)
   const plan = planOfClient(client)
@@ -21,10 +35,15 @@ export function PlanHeader({ client, onShow, onCopy, onBack }: { client: ClientP
           <h1 className="text-2xl leading-tight font-extrabold tracking-tight wrap-anywhere md:text-4xl">{client.name ?? t('home.noName')}</h1>
           {hasTrainings(client) && <Step plan={plan} onShow={onShow} />}
         </div>
-        {hasTrainings(client) && (
+        {(hasReview || hasTrainings(client)) && (
           <div className="flex flex-none gap-2">
-            <Action icon={Pencil} label={t('client.editPlan')} onClick={() => setIsChanging(true)} />
-            <Action icon={Copy} label={t('plans.copy')} onClick={onCopy} />
+            {hasReview && <Action icon={ClipboardCheck} label={t('home.actions.review')} isUrgent onClick={() => goTo(clientPath(client.id, 'review'))} />}
+            {hasTrainings(client) && (
+              <>
+                <Action icon={Pencil} label={t('client.editPlan')} onClick={() => setIsChanging(true)} />
+                <Action icon={Copy} label={t('plans.copy')} onClick={onCopy} />
+              </>
+            )}
           </div>
         )}
       </div>
@@ -35,12 +54,23 @@ export function PlanHeader({ client, onShow, onCopy, onBack }: { client: ClientP
 }
 
 /** Only an icon on a phone, with its name beside it from a tablet up. */
-function Action({ icon: Icon, label, onClick }: { icon: LucideIcon; label: string; onClick: () => void }) {
+function Action({
+  icon: Icon,
+  label,
+  isUrgent = false,
+  onClick,
+}: {
+  icon: LucideIcon
+  label: string
+  /** Yellow, for what waits for the coach. */
+  isUrgent?: boolean
+  onClick: () => void
+}) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`flex h-11 min-w-11 cursor-pointer items-center justify-center gap-2 border-2 border-ink bg-white font-bold md:px-4 ${FOCUS}`}
+      className={`flex h-11 min-w-11 cursor-pointer items-center justify-center gap-2 border-2 border-ink font-bold md:px-4 ${isUrgent ? 'bg-signal' : 'bg-white'} ${FOCUS}`}
     >
       <Icon aria-hidden className="size-5" />
       <span className="max-md:sr-only">{label}</span>

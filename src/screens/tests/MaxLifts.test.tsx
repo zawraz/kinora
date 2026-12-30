@@ -12,6 +12,7 @@ import { drag, layOut } from '../../test/drag'
 import { setPhone } from '../../test/phone'
 import { t } from '../../test/t'
 import { ClientTests, Tests } from './Tests'
+import { HEADER } from '../../test/header'
 
 type Entry = { id: string; date: string; maxes: Max[]; at: number }
 const backend = vi.hoisted(() => ({
@@ -31,6 +32,7 @@ vi.mock('convex/react', async (original) => ({
   useQuery: (query: FunctionReference<'query'>, args: { id: string; date: string } | 'skip') => {
     if (args === 'skip') return undefined
     const name = getFunctionName(query)
+    if (name in HEADER) return HEADER[name]
     if (name === 'weights:about') return backend.about
     if (name === 'tests:latest') return NONE
     if (name === 'maxes:about') return backend.maxes

@@ -218,11 +218,11 @@ describe('something entered and not saved is said to be', () => {
       'trainings:ofClient': { id: 'u2', steps: [], trainings: [], current: null, draft: null, next: null },
       'comments:fresh': [],
     }
-    const leave = show(<Review clientId="u2" onDone={() => {}} />)
+    const leave = show(<Review clientId="u2" />)
     type(t('review.remarks'), 'X')
     leave()
     expect(hasUnsaved()).toBe(true)
-    render(<Review clientId="u2" onDone={() => {}} />)
+    render(<Review clientId="u2" />)
     await press(t('review.finish'))
     expect(hasUnsaved()).toBe(false)
   })

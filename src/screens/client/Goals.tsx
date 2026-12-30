@@ -1,28 +1,28 @@
 import { useMutation, usePaginatedQuery, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
-import { CircleCheck, Flag, Pencil, Plus } from 'lucide-react'
+import { CircleCheck, Flag, Pencil } from 'lucide-react'
 import { useRef, useState, type ComponentType, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { Alert } from '../../components/Alert'
+import { AreaConnecting, AreaHeader } from '../../components/Area'
 import { Block, Blocks } from '../../components/Block'
 import { Button } from '../../components/Button'
 import { ICON_BUTTON } from '../../components/classes'
-import { Connecting } from '../../components/Connecting'
-import { Page, PageHeader } from '../../components/Page'
+import { Page } from '../../components/Page'
 import { Said } from '../../components/Said'
 import { ShowMore } from '../../components/ShowMore'
 import { TickRow } from '../../components/TickRow'
 import { currentLanguage } from '../../i18n'
 import { formatPastDay, today } from '../../lib/dates'
 import { goalProblem } from '../../lib/goals'
-import { clientPath, goBack, GOALS, goTo } from '../../lib/path'
+import { goBack } from '../../lib/path'
 import { useFailure, type Failures } from '../../lib/useFailure'
 import { useFocusAfterLeaving } from '../../lib/useFocusAfterLeaving'
 import { useOpenItem, withOpen } from '../../lib/useOpenItem'
 import { useToday } from '../../lib/useToday'
-import { ClientHeader } from './ClientHeader'
+import { ClientConnecting, ClientHeader } from './ClientHeader'
 import { ClientNotFound } from './ClientNotFound'
 import { GoalSheet } from './GoalSheet'
 
@@ -40,16 +40,16 @@ export function ClientGoals({ clientId }: { clientId: string }) {
   const [isAdding, setIsAdding] = useState(false)
   const [said, setSaid] = useState('')
   const failures = useFailure(goalProblem)
-  if (goals === undefined) return <Connecting />
+  if (goals === undefined) return <ClientConnecting clientId={clientId} page="goals" />
   if (goals === null) return <ClientNotFound onBack={goBack} />
   const { id, name, current } = goals
   return (
     <Page>
       <ClientHeader
-        name={t('goals.title')}
-        text={name ?? t('home.noName')}
+        clientId={clientId}
+        page="goals"
+        name={name}
         action={<Button onClick={() => setIsAdding(true)}>{t('goals.add')}</Button>}
-        onBack={goBack}
       />
       <Said text={said} />
       <Blocks>
@@ -70,11 +70,11 @@ export function ClientGoals({ clientId }: { clientId: string }) {
 export function Goals({ clientId }: { clientId: Id<'users'> }) {
   const { t } = useTranslation()
   const goals = useQuery(api.goals.ofClient, { clientId })
-  if (!goals) return <Connecting />
+  if (!goals) return <AreaConnecting page="goals" />
   const { current } = goals
   return (
     <Page>
-      <PageHeader title={t('goals.yours')} />
+      <AreaHeader page="goals" />
       <Blocks>
         <Block title={t('goals.current')} aside={<Count number={current.length} />}>
           {current.length > 0 ? <GoalsToRead goals={current} /> : <p className="text-lg">{t('goals.none')}</p>}
@@ -84,57 +84,6 @@ export function Goals({ clientId }: { clientId: Id<'users'> }) {
         </Block>
       </Blocks>
     </Page>
-  )
-}
-
-/** The current goals in About, where the coach can tick them off and add one. */
-export function ClientGoalsNow({ clientId }: { clientId: Id<'users'> }) {
-  const { t } = useTranslation()
-  const goals = useQuery(api.goals.ofClient, { clientId })
-  const [isAdding, setIsAdding] = useState(false)
-  const [said, setSaid] = useState('')
-  const failures = useFailure(goalProblem)
-  if (!goals) return null
-  return (
-    <Block
-      title={t('goals.now')}
-      aside={
-        <button type="button" aria-label={t('goals.add')} className={`h-12 ${ICON_BUTTON}`} onClick={() => setIsAdding(true)}>
-          <Plus aria-hidden className="size-5" />
-        </button>
-      }
-    >
-      <Said text={said} />
-      <GoalsToTick goals={goals.current} {...failures} onSay={setSaid} />
-      <AllGoals path={clientPath(clientId, 'goals')} />
-      {isAdding && <NewGoal clientId={clientId} {...failures} onSay={setSaid} onClose={() => setIsAdding(false)} />}
-    </Block>
-  )
-}
-
-/** The current goals on the client's main screen. Nothing until they have had a goal. */
-export function GoalsNow({ clientId }: { clientId: Id<'users'> }) {
-  const { t } = useTranslation()
-  const goals = useQuery(api.goals.ofClient, { clientId })
-  if (!goals || (goals.current.length === 0 && !goals.hasReached)) return null
-  return (
-    <Block title={t('goals.now')}>
-      {goals.current.length > 0 ? (
-        <GoalsToRead goals={goals.current} isSmall />
-      ) : (
-        <p className="text-lg">{t('goals.none')}</p>
-      )}
-      <AllGoals path={GOALS} />
-    </Block>
-  )
-}
-
-function AllGoals({ path }: { path: string }) {
-  const { t } = useTranslation()
-  return (
-    <Button look="quiet" className="min-h-12! self-start py-2" onClick={() => goTo(path)}>
-      {t('goals.all')}
-    </Button>
   )
 }
 

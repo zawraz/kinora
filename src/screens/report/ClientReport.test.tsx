@@ -6,9 +6,16 @@ import { setPhone } from '../../test/phone'
 import { t } from '../../test/t'
 import { ClientReport } from './ClientReport'
 import { EarlierReports } from './EarlierReports'
+import { getFunctionName, type FunctionReference } from 'convex/server'
+import { HEADER } from '../../test/header'
 
 const backend = vi.hoisted(() => ({ page: undefined as unknown }))
-vi.mock('convex/react', () => ({ useQuery: () => backend.page }))
+vi.mock('convex/react', () => ({ 
+  useQuery: (query: FunctionReference<'query'>) => {
+    const name = getFunctionName(query)
+    return name in HEADER ? HEADER[name] : backend.page
+  },
+}))
 
 const ANSWERS = {
   wellbeing: 'good', recovery: 'mostly', sleepDuration: 7, sleepQuality: 'deep', diet: 'smallDeviations', water: 2, digestion: 'fine',

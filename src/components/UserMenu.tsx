@@ -1,8 +1,8 @@
 import { useAuthActions } from '@convex-dev/auth/react'
-import { ChevronDown, LogOut, Settings, UserRound } from 'lucide-react'
+import { ChevronDown, LogOut, Settings, UserPlus, UserRound } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { goTo, HOME, SETTINGS, usePath } from '../lib/path'
+import { goTo, HOME, INVITE, SETTINGS, usePath } from '../lib/path'
 import { endNotifications } from '../lib/notifications'
 import { forgetDrafts } from '../lib/unsaved'
 import { discardUploads, useUploads } from '../lib/uploads'
@@ -14,8 +14,8 @@ const ITEM =
   'flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-xl px-4 text-left text-lg font-semibold hover:bg-quiet focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-action md:min-h-14 md:text-xl'
 const ICON = 'size-5 flex-none md:size-6'
 
-/** The signed-in user in the header, by their first name. It opens a menu with their billing plan, the settings and signing out. */
-export function UserMenu({ firstName, picture }: { firstName: string | null; picture: string | null }) {
+/** The signed-in user in the header, by their first name. It opens a menu with their billing plan, a coach's invitation, the settings and signing out. */
+export function UserMenu({ firstName, picture, isCoach }: { firstName: string | null; picture: string | null; isCoach: boolean }) {
   const { t } = useTranslation()
   const { signOut } = useAuthActions()
   const path = usePath()
@@ -39,6 +39,11 @@ export function UserMenu({ firstName, picture }: { firstName: string | null; pic
   const close = () => {
     button.current?.focus()
     setOpen(false)
+  }
+
+  const choose = (path: string) => {
+    close()
+    goTo(path)
   }
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -85,15 +90,25 @@ export function UserMenu({ firstName, picture }: { firstName: string | null; pic
           className="absolute top-full right-0 z-40 mt-2 w-max max-w-[calc(100vw-3rem)] min-w-full slab rounded-2xl bg-white p-2"
         >
           <YourPlan id={planId} />
+          {isCoach && (
+            <button
+              type="button"
+              role="menuitem"
+              tabIndex={-1}
+              aria-current={path === INVITE ? 'page' : undefined}
+              onClick={() => choose(INVITE)}
+              className={ITEM}
+            >
+              <UserPlus aria-hidden className={ICON} />
+              {t('home.invite')}
+            </button>
+          )}
           <button
             type="button"
             role="menuitem"
             tabIndex={-1}
             aria-current={path === SETTINGS ? 'page' : undefined}
-            onClick={() => {
-              close()
-              goTo(SETTINGS)
-            }}
+            onClick={() => choose(SETTINGS)}
             className={ITEM}
           >
             <Settings aria-hidden className={ICON} />

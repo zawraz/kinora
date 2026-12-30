@@ -9,6 +9,7 @@ import type { Numbers } from '../../../convex/model/tests'
 import { setPhone } from '../../test/phone'
 import { t } from '../../test/t'
 import { ClientTests, Tests } from './Tests'
+import { HEADER } from '../../test/header'
 
 type Result = { id: string; date: string; numbers: Numbers; at: number }
 const backend = vi.hoisted(() => ({
@@ -25,6 +26,7 @@ vi.mock('convex/react', async (original) => ({
   useQuery: (query: FunctionReference<'query'>, args: { id: string; date: string } | 'skip') => {
     if (args === 'skip') return undefined
     const name = getFunctionName(query)
+    if (name in HEADER) return HEADER[name]
     if (name === 'weights:about') return backend.about
     if (name === 'maxes:about') return null
     if (name === 'ownTests:list') return backend.own

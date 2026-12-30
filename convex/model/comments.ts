@@ -3,7 +3,7 @@ import type { Doc, Id } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
 import { checkText } from './trainings'
 
-/** The newest comments on one exercise or training that a screen shows, and the oldest new ones of a client. */
+/** The newest comments on one exercise or training that a screen shows, the oldest new ones of a client, and how far the navigation counts those. */
 export const MAX_COMMENTS_SHOWN = 50
 /**
  * How far a client's current remarks, new remarks, settled remarks and earlier comments are counted,
