@@ -3,6 +3,7 @@ import { ChevronDown, LogOut, Settings, UserRound } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { goTo, HOME, SETTINGS, usePath } from '../lib/path'
+import { endNotifications } from '../lib/notifications'
 import { forgetDrafts } from '../lib/unsaved'
 import { discardUploads, useUploads } from '../lib/uploads'
 import { ARMED_TO_READ, useArmed } from '../lib/armed'
@@ -103,6 +104,8 @@ export function UserMenu({ firstName, picture }: { firstName: string | null; pic
             onSignOut={() => {
               close()
               discardUploads()
+              // While the server still knows who this is.
+              endNotifications({ isSigningOut: true })
               // Only then are the screens gone that they are for.
               void Promise.resolve(signOut()).then(forgetDrafts)
               // The settings are open to everyone; without this, nothing there would seem to change.

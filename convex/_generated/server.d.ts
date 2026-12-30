@@ -35,6 +35,8 @@ type Env = {
   readonly AUTH_GOOGLE_CLIENT_SECRET: string;
   readonly PREVIEW_SITE: string | undefined;
   readonly SITE_URL: string | undefined;
+  readonly VAPID_PRIVATE_KEY: string | undefined;
+  readonly VAPID_PUBLIC_KEY: string | undefined;
 };
 
 /**

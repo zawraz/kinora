@@ -1,6 +1,6 @@
 import { useMutation, usePaginatedQuery, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
-import { useLayoutEffect, useState, type ComponentType, type MouseEventHandler, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ComponentType, type MouseEventHandler, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { api } from '../../../convex/_generated/api'
@@ -8,11 +8,13 @@ import { MAX_COMMENT, MAX_REMARKS_COUNTED, MAX_REPLIES } from '../../../convex/m
 import type { Role } from '../../../convex/model/roles'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
+import { InlineOffer, NotificationOffer } from '../../components/NotificationOffer'
 import { Remove } from '../../components/Remove'
 import { SaveButtons } from '../../components/SaveButtons'
 import { currentLanguage } from '../../i18n'
 import { formatMoment } from '../../lib/dates'
 import { authorName } from '../../lib/names'
+import { useCommentOffer } from '../../lib/notificationOffers'
 import { remarkCount } from '../../lib/remarks'
 import { useFocusAfterLeaving } from '../../lib/useFocusAfterLeaving'
 import { useOpenItem, withOpen } from '../../lib/useOpenItem'
@@ -36,11 +38,14 @@ export function Comments({
   trainingId,
   exerciseId,
   viewer,
+  isFirst = false,
   onWriting,
 }: {
   trainingId: Id<'trainings'>
   exerciseId?: Id<'exercises'>
   viewer: Role
+  /** Further down a sheet, which opens at them. */
+  isFirst?: boolean
   onWriting?: (isWriting: boolean) => void
 }) {
   const { t } = useTranslation()
@@ -50,6 +55,7 @@ export function Comments({
   const reply = useMutation(api.comments.reply)
   const markRead = useMutation(api.comments.markRead)
   const { save: read, state: reading } = useSaving((id: Id<'comments'>) => markRead({ id }))
+  const offer = useCommentOffer()
   const isWriting = writing !== null
   useLayoutEffect(() => onWriting?.(isWriting), [onWriting, isWriting])
   const close = () => setWriting(null)
@@ -57,7 +63,15 @@ export function Comments({
   const closeChange = (id: Id<'comments'>) => setWriting((now) => (now?.kind === 'change' && now.id === id ? null : now))
   const isOpen = (kind: 'reply' | 'change', id: Id<'comments'>) => writing?.kind === kind && writing.id === id
 
-  if (!threads || (viewer === 'coach' && threads.length === 0)) return null
+  const isShown = !!threads && (viewer === 'client' || threads.length > 0)
+  const heading = useRef<HTMLHeadingElement>(null)
+  useLayoutEffect(() => {
+    if (!isFirst || !isShown) return
+    heading.current!.focus({ preventScroll: true })
+    heading.current!.scrollIntoView?.({ block: 'start' })
+  }, [isFirst, isShown])
+
+  if (!isShown) return null
 
   const show = (message: Message, label: string, warning: string, answer?: ReactNode) =>
     isOpen('change', message.id) ? (
@@ -70,7 +84,9 @@ export function Comments({
 
   return (
     <section className="flex max-w-3xl flex-col gap-4">
-      <h3 className="text-xl font-bold md:text-2xl">{t('comments.title')}</h3>
+      <h3 ref={heading} tabIndex={-1} className="text-xl font-bold outline-none md:text-2xl">
+        {t('comments.title')}
+      </h3>
       {reading === 'failed' && <Alert>{t('client.failed')}</Alert>}
       {threads.length > 0 && (
         <ul className="flex flex-col gap-4">
@@ -111,11 +127,24 @@ export function Comments({
           ))}
         </ul>
       )}
+      {/* The gap below it closes with it. */}
+      <div className="-mb-4 empty:hidden">
+        <InlineOffer isOpen={offer.isOpen}>
+          <div className="pb-4">
+            <div className="border-3 border-ink bg-panel p-4 md:max-w-md">
+              <NotificationOffer onAnswered={offer.onAnswered} />
+            </div>
+          </div>
+        </InlineOffer>
+      </div>
       {viewer === 'client' &&
         (writing?.kind === 'new' ? (
           <CommentForm
             label={t('comments.yours')}
-            onSave={(text) => create({ trainingId, exerciseId, text })}
+            onSave={async (text) => {
+              await create({ trainingId, exerciseId, text })
+              offer.onWritten()
+            }}
             onDone={close}
           />
         ) : (

@@ -8,9 +8,11 @@ import { Back } from '../components/Back'
 import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
 import { Title } from '../components/Title'
+import { Warning } from '../components/Warning'
 import { currentLanguage, LANGUAGES, setLanguage, type Language } from '../i18n'
 import { leaveDeleted } from '../lib/accountDeleted'
 import { SCALE_NAMES, useEffortScale } from '../lib/effort'
+import { useNotifications } from '../lib/notifications'
 import { goBack, goTo, HOME } from '../lib/path'
 import { forgetDrafts } from '../lib/unsaved'
 import { useSaving } from '../lib/useSaving'
@@ -40,11 +42,52 @@ export function Settings({ online }: { online: boolean }) {
             </Choice>
           ))}
         </Setting>
+        {online && <NotificationSetting />}
         {online && <EffortSetting />}
         {online && <AccountSetting />}
       </div>
       <Back className="self-start" onBack={goBack} />
     </main>
+  )
+}
+
+/** Notifications on this device, for clients only. */
+function NotificationSetting() {
+  const { t } = useTranslation()
+  const notifications = useNotifications()
+  const isOn = notifications?.state === 'on'
+  const { save, state } = useSaving(async () => await (isOn ? notifications.turnOff() : notifications?.turnOn()))
+  if (!notifications) return null
+  const isOff = notifications.state === 'off'
+  const isPossible = isOn || isOff
+  return (
+    <Setting
+      name={t('notifications.title')}
+      hint={
+        <>
+          {t('notifications.when')}
+          {isOn && ` ${t('notifications.onlyHere')}`}
+          {!isPossible && (
+            <span className="mt-2 flex items-start gap-2 font-semibold">
+              <Warning className="mt-0.5 size-5" />
+              <span>{t(`notifications.${notifications.state as 'blocked' | 'onHomeScreen'}`)}</span>
+            </span>
+          )}
+        </>
+      }
+      hasFailed={state === 'failed'}
+    >
+      {([false, true] as const).map((each) => (
+        <Choice
+          key={String(each)}
+          isChosen={isOn === each}
+          isDisabled={!isPossible}
+          onChoose={() => each !== isOn && state !== 'saving' && void save()}
+        >
+          {t(each ? 'notifications.on' : 'notifications.off')}
+        </Choice>
+      ))}
+    </Setting>
   )
 }
 
@@ -127,7 +170,7 @@ function AccountSetting() {
 }
 
 /** A row of the panel: the setting's name, and its choices beside it. */
-function Setting({ name, hint, hasFailed, children }: { name: string; hint?: string; hasFailed?: boolean; children: ReactNode }) {
+function Setting({ name, hint, hasFailed, children }: { name: string; hint?: ReactNode; hasFailed?: boolean; children: ReactNode }) {
   const { t } = useTranslation()
   const id = useId()
   return (
@@ -144,7 +187,7 @@ function Setting({ name, hint, hasFailed, children }: { name: string; hint?: str
         <div
           role="group"
           aria-labelledby={id}
-          aria-describedby={hint && `${id}-hint`}
+          aria-describedby={hint ? `${id}-hint` : undefined}
           className={`flex w-46 min-[22rem]:col-start-2 min-[22rem]:row-start-1 gap-1 bg-quiet p-1 md:w-60 ${hint ? 'md:row-span-2' : ''}`}
         >
           {children}
@@ -158,11 +201,13 @@ function Setting({ name, hint, hasFailed, children }: { name: string; hint?: str
 function Choice({
   lang,
   isChosen,
+  isDisabled = false,
   onChoose,
   children,
 }: {
   lang?: string
   isChosen: boolean
+  isDisabled?: boolean
   onChoose: () => void
   children: string
 }) {
@@ -171,8 +216,9 @@ function Choice({
       type="button"
       lang={lang}
       aria-pressed={isChosen}
+      disabled={isDisabled}
       onClick={onChoose}
-      className="min-h-11 min-w-0 flex-1 cursor-pointer px-2 font-semibold focus-visible:outline-3 focus-visible:outline-action aria-pressed:bg-ink aria-pressed:text-white md:text-lg"
+      className="min-h-11 min-w-0 flex-1 cursor-pointer px-2 font-semibold focus-visible:outline-3 focus-visible:outline-action aria-pressed:bg-ink aria-pressed:text-white disabled:cursor-default disabled:opacity-50 md:text-lg"
     >
       {children}
     </button>

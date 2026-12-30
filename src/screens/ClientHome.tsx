@@ -1,15 +1,17 @@
 import { useQuery } from 'convex/react'
-import { useState } from 'react'
+import type { FunctionReturnType } from 'convex/server'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Id } from '../../convex/_generated/dataModel'
 import { api } from '../../convex/_generated/api'
 import { Blocks } from '../components/Block'
+import { Connecting } from '../components/Connecting'
 import { Page } from '../components/Page'
 import { Title } from '../components/Title'
 import { WaysIn } from '../components/WayIn'
 import { currentLanguage } from '../i18n'
 import { formatWeek, weekStart } from '../lib/dates'
-import { BODY, MEASUREMENTS, TESTS } from '../lib/path'
+import { BODY, goTo, HOME, MEASUREMENTS, REMARKS, TESTS } from '../lib/path'
 import { hasTrainings } from '../lib/plan'
 import { useDoneDraftsEnd } from '../lib/useDoneDraft'
 import { useKept } from '../lib/useKept'
@@ -24,11 +26,30 @@ import { CoachToast } from './CoachToast'
 import { UnfinishedTimers } from './UnfinishedTimers'
 import { WeekAndBody } from './WeekAndBody'
 
-/** Where a client lands: their trainings, or how to get them. */
-export function ClientHome({ id, firstName }: { id: Id<'users'>; firstName: string | null }) {
+type Place = NonNullable<FunctionReturnType<typeof api.comments.placeOf>>
+
+/**
+ * Where a client lands: their trainings, or how to get them. A notification about an answer opens the
+ * `comment` it is to. One without a place there is among all of their remarks.
+ */
+export function ClientHome({ comment = null, ...client }: { id: Id<'users'>; firstName: string | null; comment?: string | null }) {
+  const place = useQuery(api.comments.placeOf, comment ? { id: comment } : 'skip')
+  useEffect(() => {
+    if (comment && place === null) goTo(REMARKS, { replace: true })
+  }, [comment, place])
+  // What is on the screen stays until the place is known, and also once the comment is closed.
+  const [shown, setShown] = useState<{ comment: string | null; place?: Place; times: number }>({ comment: null, times: 0 })
+  if (comment !== shown.comment && (comment === null || place)) {
+    setShown({ comment, place: place ?? undefined, times: shown.times + (comment === null ? 0 : 1) })
+  }
+  if (comment && shown.times === 0) return <Connecting />
+  return <Trainings key={shown.times} {...client} place={shown.place} />
+}
+
+function Trainings({ id, firstName, place }: { id: Id<'users'>; firstName: string | null; place?: Place }) {
   const { t } = useTranslation()
   const week = weekStart(useToday())
-  const [step, setStep] = useState<string>()
+  const [step, setStep] = useState(place?.step ?? undefined)
   const page = useKept(useQuery(api.trainings.ofClient, { clientId: id, weekStart: week, step }))
   useDoneDraftsEnd(page)
   const coach = useQuery(api.coachings.coach)
@@ -91,8 +112,15 @@ export function ClientHome({ id, firstName }: { id: Id<'users'>; firstName: stri
           <p className="slab bg-card-b p-6 text-lg md:p-8 md:text-2xl">{t(coach ? 'home.cycleOver' : 'home.cycleOverNoCoach')}</p>
         )}
         {page && <UnfinishedTimers client={page} />}
-        <CoachToast />
-        {page && <Plan client={page} onShow={setStep} />}
+        <CoachToast hasPlan />
+        {page && (
+          <Plan
+            client={page}
+            onShow={setStep}
+            first={place && { at: 'comments', ...place }}
+            onFirstClosed={() => goTo(HOME, { replace: true })}
+          />
+        )}
       </div>
       {page && <WeekAndBody clientId={id} hasCoach={!!coach} />}
     </Page>

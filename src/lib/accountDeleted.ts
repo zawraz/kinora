@@ -3,6 +3,8 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { api } from '../../convex/_generated/api'
 import { goTo, HOME, onScreenChange } from './path'
 import { forgetDismissedNews } from './dismissedNews'
+import { forgetOffers } from './notificationOffers'
+import { endNotifications } from './notifications'
 import { forgetDrafts } from './unsaved'
 import { discardUploads } from './uploads'
 import { forgetRuns } from './useRun'
@@ -21,6 +23,8 @@ function forgetPerson(userId: string) {
   discardUploads()
   forgetRuns(userId)
   forgetDismissedNews()
+  forgetOffers()
+  endNotifications()
 }
 
 /**

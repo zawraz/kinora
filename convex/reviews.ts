@@ -8,6 +8,7 @@ import { MAX_COMMENTS_SHOWN, newComments } from './model/comments'
 import { mesocycleOf, stepsOf } from './model/cycles'
 import { addDays, checkDate } from './model/dates'
 import { doneInStep, showDone, vShownDone } from './model/enduranceResults'
+import { notify } from './model/notifications'
 import { bodyPartsOf, ownFinder, whatIs } from './model/ownExercises'
 import { showChange, untoldChanges, vPlanChange } from './model/planChanges'
 import { activeProgram, unreviewedSteps } from './model/programs'
@@ -266,6 +267,7 @@ export const finish = mutation({
     if (step) await ctx.db.patch('finishedSteps', step._id, { reviewId })
     for (const { _id } of await untoldChanges(ctx, clientId)) await ctx.db.patch('planChanges', _id, { reviewId })
     for (const { _id } of await newComments(ctx, clientId).take(MAX_COMMENTS_SHOWN)) await ctx.db.patch('comments', _id, { newFrom: undefined })
+    await notify(ctx, clientId, 'review', '/')
     return null
   },
 })

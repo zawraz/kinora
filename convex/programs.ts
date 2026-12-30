@@ -21,6 +21,7 @@ import {
   trainingsOf,
   vPlanOf,
 } from './model/programs'
+import { notify } from './model/notifications'
 import { addChange, forgetChange } from './model/planChanges'
 import { showTrainings, vShownTraining, vStep } from './model/shownTrainings'
 import { currentStep, finishedSteps } from './model/steps'
@@ -270,6 +271,8 @@ export const confirm = mutation({
     const isOver = !old || currentStep(old.cycle, await finishedSteps(ctx, old._id)) === null
     if (start === 'now' || isOver) {
       await activate(ctx, clientId, program, checkDate(today))
+      // One for `after` is no news yet: the client doesn't see it before it starts.
+      await notify(ctx, clientId, 'plan', '/')
       return null
     }
     const waiting = await programFor(ctx, clientId, 'next')

@@ -143,7 +143,7 @@ It is the orchestrator's tool. Stop its server when done.
 | Ticket | Why |
 | --- | --- |
 | #103 Muscle layers, #104 Muscle chains | Designs not approved. The review stopped at #103, with four fixes proposed and unanswered |
-| #120 Save plan, #31 Push notifications | Designs not approved. #31 needs #120 first |
+| #120 Save plan, #31 Push notifications | Designs not approved then. Both approved and built on 30 December 2026 |
 | #125 Timer sounds | Four open questions. Needs task 16 |
 | #121 Google Calendar, #122 Client's hours | Open questions. #121 needs task 20 |
 

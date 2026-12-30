@@ -118,7 +118,7 @@ export function ExerciseSheet({
   viewer,
   isPrepared = false,
   isRemoved = false,
-  atRecordings = false,
+  at,
   onClose,
 }: {
   trainingId: Id<'trainings'>
@@ -128,8 +128,8 @@ export function ExerciseSheet({
   isPrepared?: boolean
   /** It leaves the plan once that is saved: there is nothing to change any more. */
   isRemoved?: boolean
-  /** For the coach: opens at the recordings, further down. */
-  atRecordings?: boolean
+  /** What it opens at, further down; the recordings are for the coach. */
+  at?: 'recordings' | 'comments'
   onClose: () => void
 }) {
   const { t } = useTranslation()
@@ -182,9 +182,9 @@ export function ExerciseSheet({
               onRecordings={() => setIsFilming(true)}
             />
             {viewer === 'coach' && !isPrepared && (
-              <CoachRecordings exerciseId={exercise.id} isFirst={atRecordings} onWriting={setIsAnswering} />
+              <CoachRecordings exerciseId={exercise.id} isFirst={at === 'recordings'} onWriting={setIsAnswering} />
             )}
-            <Comments trainingId={trainingId} exerciseId={exercise.id} viewer={viewer} onWriting={setIsWriting} />
+            <Comments trainingId={trainingId} exerciseId={exercise.id} viewer={viewer} isFirst={at === 'comments'} onWriting={setIsWriting} />
             {exercise.missing && viewer === 'coach' && !isRemoved && removal}
           </>
         )}

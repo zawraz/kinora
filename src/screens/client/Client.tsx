@@ -166,8 +166,8 @@ function CurrentPlan({
       <Plan
         client={client}
         onShow={onShow}
-        recordingsOf={recordingsOf}
-        onRecordingsClosed={() => goTo(clientPath(client.id, 'plan'), { replace: true })}
+        first={recordingsOf === undefined ? undefined : { at: 'recordings', exerciseId: recordingsOf }}
+        onFirstClosed={() => goTo(clientPath(client.id, 'plan'), { replace: true })}
         heading={{
           title: t('client.parts.plan'),
           action: hasTrainings(client) && (

@@ -8,6 +8,7 @@ import { vEffortScale } from './model/effort'
 import { vDone, vPart } from './model/endurance'
 import { vLibraryFields } from './model/library'
 import { vLift, vMax } from './model/maxes'
+import { vLanguage } from './model/notifications'
 import { vOwnFields } from './model/ownExercises'
 import { vReportAnswers } from './model/reports'
 import { vRole } from './model/roles'
@@ -287,6 +288,19 @@ export default defineSchema({
     .index('by_newFrom_and_clientId', ['newFrom', 'clientId'])
     .index('by_authorId_and_replyTo_and_newFrom_and_clientId', ['authorId', 'replyTo', 'newFrom', 'clientId'])
     .index('by_authorId_and_replyTo_and_settledAt', ['authorId', 'replyTo', 'settledAt']),
+
+  // The phones and computers where someone turned notifications on. The browser there gave the address
+  // to send them to and the keys to encrypt them with.
+  pushDevices: defineTable({
+    userId: v.id('users'),
+    endpoint: v.string(),
+    p256dh: v.string(),
+    auth: v.string(),
+    /** The language of the app there. */
+    language: vLanguage,
+  })
+    .index('by_userId', ['userId'])
+    .index('by_endpoint', ['endpoint']),
 
   // What a client said about their week, one for each. `weekStart` is its Monday, `YYYY-MM-DD`.
   reports: defineTable({

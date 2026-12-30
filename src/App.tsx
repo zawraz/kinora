@@ -7,6 +7,7 @@ import { Connecting } from './components/Connecting'
 import { Message } from './components/Message'
 import { RoleSwitch } from './components/RoleSwitch'
 import { useDeletedElsewhere } from './lib/accountDeleted'
+import { useNotificationLanguage } from './lib/notifications'
 import { useDraftsEnd } from './lib/useDraftsEnd'
 import {
   BODY,
@@ -17,6 +18,7 @@ import {
   MEASUREMENTS,
   invitationCode,
   openedClient,
+  openedComment,
   planId,
   PLANS,
   POINTS,
@@ -89,7 +91,7 @@ function SignedIn() {
   if (path === BODY || path === BODY + POINTS) return <Body clientId={me.id} />
   if (path === MEASUREMENTS || path === MEASUREMENTS + SIZES || path === MEASUREMENTS + MEASURE) return <Measurements clientId={me.id} />
   if (path === TESTS || path.startsWith(`${TESTS}/`)) return <Tests clientId={me.id} />
-  return <ClientHome id={me.id} firstName={me.firstName} />
+  return <ClientHome id={me.id} firstName={me.firstName} comment={openedComment(path)} />
 }
 
 function Online() {
@@ -120,6 +122,12 @@ function DeletedElsewhere() {
   return null
 }
 
+/** On every screen, also the settings, where the language is chosen. */
+function NotificationLanguage() {
+  useNotificationLanguage()
+  return null
+}
+
 export default function App({ online }: { online: boolean }) {
   const { t } = useTranslation()
   const path = usePath()
@@ -131,6 +139,7 @@ export default function App({ online }: { online: boolean }) {
       {online && <Navigation />}
       {online && <AdminTools />}
       {online && <DeletedElsewhere />}
+      {online && <NotificationLanguage />}
     </div>
   )
 }

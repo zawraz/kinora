@@ -8,8 +8,10 @@ import { MAX_COMMENT } from '../../../convex/model/comments'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
 import { INPUT } from '../../components/classes'
+import { InlineOffer, NotificationOffer } from '../../components/NotificationOffer'
 import { ChoiceQuestion } from '../../components/Question'
 import { today, weekStart } from '../../lib/dates'
+import { useCommentOffer } from '../../lib/notificationOffers'
 import { nameOf } from '../../lib/progress'
 import { useUnsaved } from '../../lib/unsaved'
 import { useIsPhone } from '../../lib/useIsPhone'
@@ -40,6 +42,7 @@ export function WriteRemark({ clientId, onSent }: { clientId: Id<'users'>; onSen
   const exercise = training?.exercises.find(({ id }) => id === draft.exerciseId)
   const isReady = text.trim() !== '' && (kind === 'general' || (kind === 'training' ? training : exercise) !== undefined)
 
+  const offer = useCommentOffer()
   const create = useMutation(api.comments.create)
   const fold = () => {
     setDraft(EMPTY)
@@ -55,6 +58,7 @@ export function WriteRemark({ clientId, onSent }: { clientId: Id<'users'>; onSen
     })
     fold()
     setIsSent(true)
+    offer.onWritten()
     onSent()
   })
   const isSending = state === 'saving'
@@ -130,6 +134,13 @@ export function WriteRemark({ clientId, onSent }: { clientId: Id<'users'>; onSen
           )}
         </form>
       )}
+      <InlineOffer isOpen={offer.isOpen}>
+        <div className="pt-4">
+          <div className="border-3 border-ink bg-panel p-4">
+            <NotificationOffer onAnswered={offer.onAnswered} />
+          </div>
+        </div>
+      </InlineOffer>
     </div>
   )
 }

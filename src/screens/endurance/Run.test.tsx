@@ -9,10 +9,10 @@ import { today } from '../../lib/dates'
 import { t } from '../../test/t'
 import { Workout } from '../Workout'
 
-const backend = vi.hoisted(() => ({ page: undefined as unknown, asked: [] as unknown[], mutate: vi.fn() }))
+const backend = vi.hoisted(() => ({ page: undefined as unknown, asked: [] as unknown[], mutate: vi.fn(), none: [] }))
 vi.mock('convex/react', () => ({
   useQuery: (query: FunctionReference<'query'>, args: unknown) => {
-    if (getFunctionName(query) !== 'trainings:ofClient') return []
+    if (getFunctionName(query) !== 'trainings:ofClient') return backend.none
     backend.asked.push(args)
     return backend.page
   },
