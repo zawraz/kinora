@@ -176,9 +176,9 @@ function RemarkList({
         <p className="text-lg">{t(isCurrent ? 'remarks.noCurrent' : 'remarks.noSettled')}</p>
       )}
       {remarks.length > 0 && (
-        <ul ref={items} className="flex max-w-3xl flex-col gap-5">
+        <Moving as="ul" ref={items} className="flex max-w-3xl flex-col gap-5">
           {remarks.map((remark) => (
-            <li key={remark.id} data-id={remark.id} tabIndex={-1} className="flex flex-col gap-2 outline-none">
+            <Moving as="li" key={remark.id} data-id={remark.id} tabIndex={-1} className="flex flex-col gap-2 outline-none">
               <RemarkThread
                 remark={remark}
                 viewer={viewer}
@@ -189,9 +189,9 @@ function RemarkList({
                 isCurrent={isCurrent}
                 onMove={writing?.remark !== remark.id ? () => void moveOne(remark.id) : undefined}
               />
-            </li>
+            </Moving>
           ))}
-        </ul>
+        </Moving>
       )}
       {(hidden.length > 0 || status !== 'Exhausted') && (
         <Button look="quiet" className="md:self-start" disabled={status === 'LoadingMore' && hidden.length === 0} onClick={(event) => showMore(event.currentTarget)}>
@@ -272,9 +272,9 @@ function RemarkThread({
         </MessageText>
       )}
       {replies.length > 0 && (
-        <ul aria-label={t('comments.replies')} className="flex flex-col gap-2 pl-6 md:pl-10">
+        <Moving as="ul" aria-label={t('comments.replies')} className="flex flex-col gap-2 pl-6 md:pl-10">
           {replies.map((each) => (
-            <li key={each.id}>
+            <Moving as="li" key={each.id}>
               {isOpen('change', each.id) ? (
                 <ChangeForm
                   message={each}
@@ -285,9 +285,9 @@ function RemarkThread({
               ) : (
                 <MessageText message={each} onChange={canWrite ? () => onWrite({ kind: 'change', id: each.id, remark: id }) : undefined} />
               )}
-            </li>
+            </Moving>
           ))}
-        </ul>
+        </Moving>
       )}
       {isOpen('reply', id) && (
         <div className="pl-6 md:pl-10">

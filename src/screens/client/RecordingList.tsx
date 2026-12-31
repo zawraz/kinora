@@ -58,7 +58,7 @@ export function RecordingList<Each extends Recording>({
   }
 
   return (
-    <ul className="flex flex-col gap-2">
+    <Moving as="ul" className="flex flex-col gap-2">
       {recordings.map((recording) =>
         recording === open ? (
           <Moving
@@ -105,7 +105,7 @@ export function RecordingList<Each extends Recording>({
           </Moving>
         ),
       )}
-    </ul>
+    </Moving>
   )
 }
 

@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { getFunctionName, type FunctionReference } from 'convex/server'
 import { beforeEach, expect, it, vi } from 'vitest'
@@ -90,11 +90,29 @@ it('opens its sheet for the coach, by its card or to add it, and nothing for the
 })
 
 it('lets an exercise that has gone leave from its own place, before endurance at the end', async () => {
-  const gone = { ...exercise('e2', 'Dipy'), mark: 'removed' }
-  const { rerender } = render(card({ exercises: [exercise('e1', 'RDL'), gone] }))
-  rerender(card({ exercises: [exercise('e1', 'RDL')] }))
-  const text = screen.getAllByRole('list')[0]!.textContent!
-  expect(text.indexOf('Dipy')).toBeGreaterThan(text.indexOf('RDL'))
-  expect(text.indexOf('Dipy')).toBeLessThan(text.indexOf(BIEG()))
-  await waitFor(() => expect(screen.getAllByRole('list')[0]).not.toHaveTextContent('Dipy'))
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }))
+  const faded: Animation[] = []
+  Element.prototype.animate = (frames) => {
+    const animation = { cancel: () => {}, onfinish: null, oncancel: null } as unknown as Animation
+    if ((frames as Keyframe[])[1]?.opacity === 0) faded.push(animation)
+    return animation
+  }
+  try {
+    const gone = { ...exercise('e2', 'Dipy'), mark: 'removed' }
+    const { rerender } = render(card({ exercises: [exercise('e1', 'RDL'), gone] }))
+    layOut(rows())
+    const dipy = rows()[1]!
+    rerender(card({ exercises: [exercise('e1', 'RDL')] }))
+    await act(async () => {})
+    // Out of the list for everyone, but still seen where it was: second of three.
+    expect(order()).toEqual(['RDL', BIEG()])
+    expect(dipy).toBeInTheDocument()
+    expect(dipy).toHaveStyle({ position: 'absolute', top: '80px' })
+    expect(faded).toHaveLength(1)
+    act(() => faded[0]!.onfinish!({} as AnimationPlaybackEvent))
+    expect(dipy).not.toBeInTheDocument()
+  } finally {
+    vi.unstubAllGlobals()
+    Reflect.deleteProperty(Element.prototype, 'animate')
+  }
 })

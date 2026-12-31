@@ -78,7 +78,7 @@ export function Goals({ clientId }: { clientId: Id<'users'> }) {
       <AreaHeader page="goals" />
       <Blocks>
         <Block title={t('goals.current')} aside={<Count number={current.length} />}>
-          {current.length > 0 ? <GoalsToRead goals={current} /> : <p className="text-lg">{t('goals.none')}</p>}
+          <Moving>{current.length > 0 ? <GoalsToRead goals={current} /> : <p className="text-lg">{t('goals.none')}</p>}</Moving>
         </Block>
         <Block title={t('goals.reached')} look={REACHED_LOOK}>
           <ReachedToRead clientId={clientId} />
@@ -154,7 +154,7 @@ function GoalsToTick({
       {failure && <Alert>{failure}</Alert>}
       {shown.length === 0 && <p className="text-lg">{t('goals.none')}</p>}
       {shown.length > 0 && (
-        <ul ref={list} className="flex flex-col gap-2">
+        <Moving as="ul" ref={list} className="flex flex-col gap-2">
           {shown.map((goal) => (
             <li key={goal.id} data-id={goal.id} tabIndex={-1} className="flex gap-2 outline-none">
               <TickRow
@@ -176,7 +176,7 @@ function GoalsToTick({
               )}
             </li>
           ))}
-        </ul>
+        </Moving>
       )}
       {open && (
         <GoalSheet
@@ -212,7 +212,7 @@ function useReached(clientId: Id<'users'>, list: RefObject<HTMLUListElement | nu
       <ShowMore list={list} status={status} onMore={() => loadMore(REACHED_AT_ONCE)} />
     </>
   )
-  return { reached: results, after }
+  return { reached: results, after, isLoading: status === 'LoadingFirstPage' }
 }
 
 /** The reached goals for the coach: unticking one makes it current again. */
@@ -228,7 +228,7 @@ function ReachedToUntick({
   const { t } = useTranslation()
   const now = useToday()
   const { list, rest, leave } = useFocusAfterLeaving<HTMLDivElement>()
-  const { reached, after } = useReached(clientId, list)
+  const { reached, after, isLoading } = useReached(clientId, list)
   const unreach = useMutation(api.goals.unreach)
   const untick = ({ id, text }: (typeof reached)[number]) =>
     void attempt({ about: id, at: 'reached' }, async () => {
@@ -239,10 +239,10 @@ function ReachedToUntick({
   const failure = failureAt('reached')
 
   return (
-    <Moving ref={rest} tabIndex={-1} className="flex flex-col gap-4 outline-none">
+    <Moving ref={rest} isStill={isLoading} tabIndex={-1} className="flex flex-col gap-4 outline-none">
       {failure && <Alert>{failure}</Alert>}
       {reached.length > 0 && (
-        <ul ref={list} className="flex flex-col gap-2">
+        <Moving as="ul" ref={list} className="flex flex-col gap-2">
           {reached.map((goal) => (
             <li key={goal.id} data-id={goal.id} tabIndex={-1} className="flex outline-none">
               <TickRow
@@ -253,7 +253,7 @@ function ReachedToUntick({
               />
             </li>
           ))}
-        </ul>
+        </Moving>
       )}
       {after}
     </Moving>
@@ -263,20 +263,20 @@ function ReachedToUntick({
 function ReachedToRead({ clientId }: { clientId: Id<'users'> }) {
   const now = useToday()
   const list = useRef<HTMLUListElement>(null)
-  const { reached, after } = useReached(clientId, list)
+  const { reached, after, isLoading } = useReached(clientId, list)
   return (
-    <>
+    <Moving isStill={isLoading} className="flex flex-col gap-4">
       {reached.length > 0 && (
-        <ul ref={list} className="flex flex-col gap-2">
+        <Moving as="ul" ref={list} className="flex flex-col gap-2">
           {reached.map(({ id, text, reachedOn }) => (
             <GoalRow key={id} id={id} icon={CircleCheck} text={text} look="bg-white/60">
               {formatPastDay(reachedOn, now, currentLanguage())}
             </GoalRow>
           ))}
-        </ul>
+        </Moving>
       )}
       {after}
-    </>
+    </Moving>
   )
 }
 
@@ -284,13 +284,13 @@ function GoalsToRead({ goals, isSmall }: { goals: Goal[]; isSmall?: boolean }) {
   const { t } = useTranslation()
   const now = useToday()
   return (
-    <ul className="flex flex-col gap-2">
+    <Moving as="ul" className="flex flex-col gap-2">
       {goals.map(({ id, text, addedOn }) => (
         <GoalRow key={id} id={id} icon={Flag} text={text} look="bg-quiet" isSmall={isSmall}>
           {t('goals.since', { date: formatPastDay(addedOn, now, currentLanguage()) })}
         </GoalRow>
       ))}
-    </ul>
+    </Moving>
   )
 }
 

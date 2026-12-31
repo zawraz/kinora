@@ -84,7 +84,7 @@ export function RecordingsSheet({
   return (
     <Sheet title={title} keepOpen={!!upload} onClose={onClose}>
       <Said text={isSent ? t('recordings.isSent') : ''} />
-      <div ref={content} role="group" tabIndex={-1} aria-label={title} className="flex flex-col gap-6 outline-none md:gap-8">
+      <Moving isStill={page === undefined} ref={content} role="group" tabIndex={-1} aria-label={title} className="flex flex-col gap-6 outline-none md:gap-8">
         {upload && upload.state !== 'draft' ? (
           <Sending upload={upload} onRetry={send} />
         ) : (
@@ -129,7 +129,7 @@ export function RecordingsSheet({
             {page === null && <Alert>{t('recordings.notFound')}</Alert>}
           </>
         )}
-      </div>
+      </Moving>
     </Sheet>
   )
 }
@@ -279,7 +279,7 @@ function Draft({
         if (canSave) onSave()
       }}
     >
-      <div className="flex min-w-0 flex-col items-start gap-4">
+      <Moving className="flex min-w-0 flex-col items-start gap-4">
         {address && (
           <Player
             key={address}
@@ -292,8 +292,8 @@ function Draft({
         {problem}
         <p className="text-lg">{t('recordings.size', { max: MAX_MB, size: megabytes(file.size) })}</p>
         {!isGone && <VideoInput onFile={take}>{t('recordings.chooseAnother')}</VideoInput>}
-      </div>
-      <div className="flex min-w-0 flex-col gap-6">
+      </Moving>
+      <Moving className="flex min-w-0 flex-col gap-6">
         <label className="flex flex-col gap-2 font-semibold md:text-xl">
           {t('recordings.question')}
           <textarea
@@ -325,7 +325,7 @@ function Draft({
             {t('client.cancel')}
           </Button>
         </div>
-      </div>
+      </Moving>
     </form>
   )
 }

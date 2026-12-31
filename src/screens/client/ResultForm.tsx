@@ -79,7 +79,7 @@ export function ResultForm({ exercise, result, onDone }: { exercise: Exercise; r
       >
         <h3 className="text-xl font-bold md:text-2xl">{t(result ? 'client.changeResult' : 'client.newResult')}</h3>
         {/* What would be changed while it is being saved would be lost once it is. */}
-        <div inert={state === 'saving'} className="flex min-w-0 flex-col gap-6">
+        <Moving inert={state === 'saving'} className="flex min-w-0 flex-col gap-6">
           <Field
             label={t('client.date')}
             type="date"
@@ -90,7 +90,7 @@ export function ResultForm({ exercise, result, onDone }: { exercise: Exercise; r
             required
             className="md:max-w-xs"
           />
-          <div className={`grid max-w-xl gap-x-2 gap-y-2 max-[22rem]:gap-x-1.5 sm:gap-x-3 ${isRated ? 'grid-cols-[auto_minmax(0,1fr)_minmax(0,2fr)_3.75rem_auto] max-[21rem]:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.4fr)_3.75rem_auto] sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.4fr)_5.5rem_auto]' : 'grid-cols-[auto_minmax(0,1fr)_minmax(0,1.5fr)_auto]'}`}>
+          <Moving className={`grid max-w-xl gap-x-2 gap-y-2 max-[22rem]:gap-x-1.5 sm:gap-x-3 ${isRated ? 'grid-cols-[auto_minmax(0,1fr)_minmax(0,2fr)_3.75rem_auto] max-[21rem]:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.4fr)_3.75rem_auto] sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.4fr)_5.5rem_auto]' : 'grid-cols-[auto_minmax(0,1fr)_minmax(0,1.5fr)_auto]'}`}>
             <div aria-hidden className="col-span-full grid grid-cols-subgrid items-end">
               <Amount className="col-start-2 size-5 md:size-6" />
               <span className="flex items-center gap-1">
@@ -165,14 +165,14 @@ export function ResultForm({ exercise, result, onDone }: { exercise: Exercise; r
                 </button>
               </div>
             ))}
-          </div>
+          </Moving>
           <p>{t('client.weightHint')}</p>
           {rows.length < MAX_SETS && (
             <Button look="quiet" className="self-start" onClick={addRow}>
               {t('client.addSet')}
             </Button>
           )}
-        </div>
+        </Moving>
         <SaveButtons state={state} onBack={onDone} />
       </Moving>
       {result && (

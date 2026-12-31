@@ -19,6 +19,8 @@ import { Moving } from '../../components/Moving'
 import { Page, PageHeader } from '../../components/Page'
 import { Remove } from '../../components/Remove'
 import { amountOf, formatPulse, formatTime, headlineOf, mainLevel, partName, secondsAt } from '../../lib/endurance'
+import { keepInSight } from '../../lib/keepInSight'
+import { useMoves } from '../../lib/moves'
 import { sameLastTime, type PartDraft } from '../../lib/partDrafts'
 import { goBackOr, keepDraft, type EnduranceStart } from '../../lib/path'
 import { isPrepared, type PlanView } from '../../lib/plan'
@@ -113,8 +115,8 @@ function Form({
         }}
       >
         {/* What would be changed while it is being saved would be lost once it is. */}
-        <div inert={state === 'saving'} className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-10">
-          <div className="flex min-w-0 flex-1 flex-col gap-6">
+        <Moving inert={state === 'saving'} className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-10">
+          <Moving className="flex min-w-0 flex-1 flex-col gap-6">
             <Field
               label={t('client.trainingName')}
               value={name}
@@ -127,7 +129,7 @@ function Form({
               maxLength={MAX_NAME}
             />
             <ShapeChoice isIntervals={main.isIntervals} onChange={parts.setShape} />
-            <ol className="flex flex-col gap-4">
+            <Moving as="ol" className="flex flex-col gap-4">
               {drafts.map((draft) => (
                 <PartCard
                   key={draft.key}
@@ -147,11 +149,11 @@ function Form({
                   }
                 />
               ))}
-            </ol>
+            </Moving>
             {drafts.length < MAX_PARTS && <AddPart drafts={drafts} onAdd={parts.add} />}
-          </div>
+          </Moving>
           {filled.length > 0 ? <Overview parts={filled}>{test}</Overview> : <div className="slab bg-white p-4 empty:hidden md:p-5 lg:w-88 lg:flex-none">{test}</div>}
-        </div>
+        </Moving>
         <ActionBar label={t('endurance.actions')}>
           {(problem || state === 'failed') && (
             <div className="basis-full">
@@ -224,7 +226,9 @@ function PartCard({
   const shape = { count: count ?? 0, restSeconds: 0, rest: 'walk' as const }
   const name = partName({ role, intervals: isIntervals ? shape : undefined }, t)
   useEffect(() => {
-    if (isOpen && takesFocus) heading.current?.focus()
+    if (!isOpen || !takesFocus) return
+    heading.current!.focus({ preventScroll: true })
+    keepInSight(heading.current!, { bringBack: true })
   }, [isOpen, takesFocus])
 
   if (!isOpen) {
@@ -255,7 +259,7 @@ function PartCard({
   return (
     <Moving as="li" aria-labelledby={id} className="flex flex-col gap-4 slab bg-panel p-4 md:p-5">
       <div className="flex min-h-12 items-center justify-between gap-3">
-        <h2 ref={heading} id={id} tabIndex={-1} className="min-w-0 text-xl font-extrabold outline-none md:text-2xl">
+        <h2 ref={heading} id={id} tabIndex={-1} className="min-w-0 scroll-mt-[calc(var(--spacing-header)+1.5rem)] text-xl font-extrabold outline-none md:text-2xl">
           {name}
         </h2>
         {onRemove && (
@@ -278,13 +282,18 @@ function PartCard({
 function AddPart({ drafts, onAdd }: { drafts: PartDraft[]; onAdd: (role: Part['role'], isIntervals?: boolean) => void }) {
   const { t } = useTranslation()
   const [isAsking, setIsAsking] = useState(false)
+  const move = useMoves()
+  const ask = (isAsking: boolean) => {
+    move()
+    setIsAsking(isAsking)
+  }
   const first = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (isAsking) first.current?.focus()
   }, [isAsking])
   if (!isAsking) {
     return (
-      <button type="button" onClick={() => setIsAsking(true)} className={ADD_BUTTON}>
+      <button type="button" onClick={() => ask(true)} className={ADD_BUTTON}>
         {t('endurance.addPart')}
       </button>
     )
@@ -300,7 +309,7 @@ function AddPart({ drafts, onAdd }: { drafts: PartDraft[]; onAdd: (role: Part['r
     <div
       role="group"
       aria-label={t('endurance.addPart')}
-      onKeyDown={(event) => event.key === 'Escape' && setIsAsking(false)}
+      onKeyDown={(event) => event.key === 'Escape' && ask(false)}
       className="grid grid-cols-2 gap-2"
     >
       {kinds.map(({ role, isIntervals }, index) => (
@@ -309,7 +318,7 @@ function AddPart({ drafts, onAdd }: { drafts: PartDraft[]; onAdd: (role: Part['r
           ref={index === 0 ? first : undefined}
           type="button"
           onClick={() => {
-            setIsAsking(false)
+            ask(false)
             onAdd(role, isIntervals)
           }}
           className={ADD_BUTTON}

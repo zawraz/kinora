@@ -54,7 +54,7 @@ export function EnduranceSheet({
         }}
       >
         {/* What would be changed while it is being saved would be lost once it is. */}
-        <div inert={state === 'saving'} className="flex min-w-0 flex-col gap-5">
+        <Moving inert={state === 'saving'} className="flex min-w-0 flex-col gap-5">
           <ShapeChoice isIntervals={main.isIntervals} onChange={parts.setShape} />
           <PartFields
             draft={main}
@@ -68,7 +68,7 @@ export function EnduranceSheet({
             level={main.level}
             onLeave={() => keepDraft({ trainingId: id, step: plan.shown, drafts } satisfies KeptEndurance)}
           />
-        </div>
+        </Moving>
         <SaveButtons state={state} />
       </Moving>
       {endurance && (

@@ -89,9 +89,9 @@ export function Comments({
       </h3>
       {reading === 'failed' && <Alert>{t('client.failed')}</Alert>}
       {threads.length > 0 && (
-        <ul className="flex flex-col gap-4">
+        <Moving as="ul" className="flex flex-col gap-4">
           {threads.map((thread) => (
-            <li key={thread.id} className="flex flex-col gap-2">
+            <Moving as="li" key={thread.id} className="flex flex-col gap-2">
               {show(
                 thread,
                 t('comments.yours'),
@@ -108,11 +108,13 @@ export function Comments({
                 ),
               )}
               {thread.replies.length > 0 && (
-                <ul aria-label={t('comments.replies')} className="flex flex-col gap-2 pl-6 md:pl-10">
+                <Moving as="ul" aria-label={t('comments.replies')} className="flex flex-col gap-2 pl-6 md:pl-10">
                   {thread.replies.map((message) => (
-                    <li key={message.id}>{show(message, t('comments.yourReply'), t('comments.removeWarning'))}</li>
+                    <Moving as="li" key={message.id}>
+                      {show(message, t('comments.yourReply'), t('comments.removeWarning'))}
+                    </Moving>
                   ))}
-                </ul>
+                </Moving>
               )}
               {isOpen('reply', thread.id) && (
                 <div className="pl-6 md:pl-10">
@@ -123,9 +125,9 @@ export function Comments({
                   />
                 </div>
               )}
-            </li>
+            </Moving>
           ))}
-        </ul>
+        </Moving>
       )}
       {/* The gap below it closes with it. */}
       <div className="-mb-4 empty:hidden">
@@ -181,37 +183,40 @@ export function NewComments({ clientId }: { clientId: string }) {
   if (!fresh) return null
   const comments = withOpen(fresh, open, 'oldest')
   if (comments.length > 0 && !hadSome) setHadSome(true)
-  if (comments.length === 0) {
-    // For the focus of the last one's button, and a screen reader.
-    return hadSome && (
-      <p ref={rest} tabIndex={-1} className="sr-only">
-        {t('comments.noneNew')}
-      </p>
-    )
-  }
-
   return (
-    <Moving as="section" className="flex flex-col gap-4">
-      <h2 className="text-2xl font-bold md:text-3xl">{t('comments.new')}</h2>
-      {state === 'failed' && <Alert>{t('client.failed')}</Alert>}
-      <ul ref={list} className="flex max-w-3xl flex-col gap-3">
-        {comments.map(({ id, training, exercise, canReply, ...comment }) => (
-          <li key={id} data-id={id} tabIndex={-1} className="flex flex-col gap-3 outline-none">
-            <Subject training={training} exercise={exercise} />
-            <MessageText message={{ ...comment, isMine: false }}>
-              {canReply && <TextButton onClick={() => setReplyTo(id)}>{t('comments.reply')}</TextButton>}
-              {replyTo !== id && <TextButton onClick={() => void read(id)}>{t('comments.markRead')}</TextButton>}
-            </MessageText>
-            {replyTo === id && (
-              <CommentForm
-                label={t('comments.yourReply')}
-                onSave={(text) => leave(id, () => reply({ to: id, text }))}
-                onDone={() => setReplyTo(null)}
-              />
-            )}
-          </li>
-        ))}
-      </ul>
+    // The gap below comes and goes with them.
+    <Moving className="-mb-8 md:-mb-10">
+      {comments.length === 0 ? (
+        // For the focus of the last one's button, and a screen reader.
+        hadSome && (
+          <p key="none" ref={rest} tabIndex={-1} className="sr-only">
+            {t('comments.noneNew')}
+          </p>
+        )
+      ) : (
+        <Moving as="section" className="flex flex-col gap-4 pb-8 md:pb-10">
+          <h2 className="text-2xl font-bold md:text-3xl">{t('comments.new')}</h2>
+          {state === 'failed' && <Alert>{t('client.failed')}</Alert>}
+          <Moving as="ul" ref={list} className="flex max-w-3xl flex-col gap-3">
+            {comments.map(({ id, training, exercise, canReply, ...comment }) => (
+              <Moving as="li" key={id} data-id={id} tabIndex={-1} className="flex flex-col gap-3 outline-none">
+                <Subject training={training} exercise={exercise} />
+                <MessageText message={{ ...comment, isMine: false }}>
+                  {canReply && <TextButton onClick={() => setReplyTo(id)}>{t('comments.reply')}</TextButton>}
+                  {replyTo !== id && <TextButton onClick={() => void read(id)}>{t('comments.markRead')}</TextButton>}
+                </MessageText>
+                {replyTo === id && (
+                  <CommentForm
+                    label={t('comments.yourReply')}
+                    onSave={(text) => leave(id, () => reply({ to: id, text }))}
+                    onDone={() => setReplyTo(null)}
+                  />
+                )}
+              </Moving>
+            ))}
+          </Moving>
+        </Moving>
+      )}
     </Moving>
   )
 }
@@ -241,10 +246,10 @@ export function MessageText({
       </p>
       <p className="text-lg whitespace-pre-wrap wrap-anywhere">{text}</p>
       {((isMine && onChange) || children) && (
-        <div className="flex flex-wrap gap-x-4">
+        <Moving className="flex flex-wrap gap-x-4">
           {children}
           {isMine && onChange && <TextButton onClick={onChange}>{t('comments.change')}</TextButton>}
-        </div>
+        </Moving>
       )}
     </div>
   )

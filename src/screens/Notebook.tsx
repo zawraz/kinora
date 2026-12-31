@@ -116,7 +116,7 @@ function Items({
     <Moving ref={rest} tabIndex={-1} className="flex flex-col gap-4 outline-none empty:-mb-4">
       {failure && <Alert>{failure}</Alert>}
       {items.length > 0 && (
-        <ul ref={list} className="grid gap-2">
+        <Moving as="ul" ref={list} className="grid gap-2">
           {items.map((item) => (
             <li key={item.id} data-id={item.id} tabIndex={-1} className="flex min-w-0 outline-none">
               <TickRow
@@ -128,7 +128,7 @@ function Items({
               />
             </li>
           ))}
-        </ul>
+        </Moving>
       )}
       {ticked.length > 0 && (
         <ClearTicked

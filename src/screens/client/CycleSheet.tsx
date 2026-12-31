@@ -85,7 +85,7 @@ export function CycleSheet({
           ) : (
             <p className="max-w-3xl rounded-2xl bg-quiet p-4 text-lg">{t('cycle.kindIsSet')}</p>
           )}
-          <p className="max-w-3xl text-lg md:text-xl">
+          <p key={kind} className="max-w-3xl text-lg md:text-xl">
             {t(kind === 'simple' ? 'cycle.simpleText' : 'cycle.periodizedText')}
           </p>
           {kind === 'simple' ? (
@@ -186,8 +186,8 @@ function Mesocycles({
     onChange(blocks.map((block) => (block.id === id ? { ...block, ...fields } : block)))
 
   return (
-    <div className="flex flex-col gap-4">
-      <ol className="grid gap-4 lg:grid-cols-2">
+    <Moving className="flex flex-col gap-4">
+      <Moving as="ol" className="grid gap-4 lg:grid-cols-2">
         {blocks.map((block, index) => {
           const weeks = weeksIn(block)
           // Nothing new can come before what the client has already begun.
@@ -195,7 +195,7 @@ function Mesocycles({
           const least = isPast ? block.keys.length : Math.max(1, begunIn(block))
           return (
             <li key={block.id}>
-              <fieldset className="flex h-full min-w-0 flex-col gap-4 slab bg-panel p-4 md:p-5">
+              <Moving as="fieldset" className="flex h-full min-w-0 flex-col gap-4 slab bg-panel p-4 md:p-5">
                 <legend className="float-left text-xl font-bold md:text-2xl">
                   {t('cycle.mesocycle', { number: index + 1 })}
                 </legend>
@@ -239,12 +239,12 @@ function Mesocycles({
                     {t('cycle.removeMesocycle', { number: index + 1 })}
                   </button>
                 )}
-              </fieldset>
+              </Moving>
             </li>
           )
         })}
-      </ol>
-      <div className="flex flex-wrap items-center gap-4">
+      </Moving>
+      <Moving className="flex flex-wrap items-center gap-4">
         {all < MAX_STEPS && (
           <Button
             look="quiet"
@@ -256,8 +256,8 @@ function Mesocycles({
         <p aria-live="polite" className="text-lg font-semibold">
           {t('cycle.weeks', { number: all })}
         </p>
-      </div>
-    </div>
+      </Moving>
+    </Moving>
   )
 }
 
@@ -281,7 +281,7 @@ function LighterWeeks({
       <span aria-hidden className="text-lg font-semibold">
         {t('cycle.lighterWeeks')}
       </span>
-      <div className="flex flex-wrap gap-2">
+      <Moving className="flex flex-wrap gap-2">
         {Array.from({ length: weeks }, (_, week) => (
           <button
             key={week}
@@ -294,7 +294,7 @@ function LighterWeeks({
             {week + 1}
           </button>
         ))}
-      </div>
+      </Moving>
     </div>
   )
 }
