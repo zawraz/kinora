@@ -21,3 +21,7 @@ export const COUNT =
 
 /** The top of a plan; on a phone a line separates it from the tabs of the trainings. */
 export const PLAN_HEADER = 'flex items-center justify-between gap-4 max-md:border-b-2 max-md:border-ink max-md:pb-3 md:items-start'
+
+/** What comes and goes by its classes alone, `hidden opacity-0`, fades both ways. */
+export const FADE =
+  'motion-safe:transition-[opacity,display] motion-safe:transition-discrete motion-safe:duration-(--time-fade) motion-safe:ease-fade motion-safe:starting:opacity-0'

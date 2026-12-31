@@ -5,6 +5,7 @@ import { Button } from './Button'
 import { Moving } from './Moving'
 import { QuestionMark } from './QuestionMark'
 import { SheetActions } from './sheetActions'
+import { fadeSheet } from '../lib/fadeSheet'
 import { MOVES } from '../lib/moves'
 
 /**
@@ -48,7 +49,10 @@ export function Sheet({
     const element = dialog.current!
     element.showModal()
     element.querySelector<HTMLElement>('[data-autofocus]')?.focus()
-    return () => element.close()
+    return () => {
+      fadeSheet(element)
+      element.close()
+    }
   }, [])
 
   useLayoutEffect(() => {
@@ -91,7 +95,7 @@ export function Sheet({
             {text && <p className="mt-1 text-lg wrap-anywhere md:text-xl">{text}</p>}
           </div>
           <div className="flex flex-none gap-2 md:gap-3">
-            <div ref={setActions} className="contents" />
+            <div ref={setActions} data-slot className="contents" />
             <button
               type="button"
               aria-label={t('sheet.close')}

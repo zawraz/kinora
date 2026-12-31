@@ -65,7 +65,7 @@ export function UserMenu({ firstName, picture, isCoach }: { firstName: string | 
   }
 
   return (
-    <div ref={root} className="relative min-w-0">
+    <Moving ref={root} className="relative min-w-0">
       <button
         ref={button}
         type="button"
@@ -130,7 +130,7 @@ export function UserMenu({ firstName, picture, isCoach }: { firstName: string | 
           />
         </div>
       )}
-    </div>
+    </Moving>
   )
 }
 

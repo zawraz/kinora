@@ -32,6 +32,7 @@ import { Alert } from '../components/Alert'
 import { BadgeLine, TipBadge } from '../components/Badge'
 import { Button } from '../components/Button'
 import { ChangeBadge } from '../components/ChangeBadge'
+import { FADE } from '../components/classes'
 import { Leaving } from '../components/Leaving'
 import { Moving } from '../components/Moving'
 import { currentLanguage } from '../i18n'
@@ -171,9 +172,6 @@ type CardBadge = { kind: Kind; icon: LucideIcon; label: string; tip: string; cou
 /** A part of a card that needs the coach's attention: the card itself stays white. */
 const ATTENTION = 'border-2 border-ink bg-signal px-3 py-2.5'
 
-/** What folds away on a phone fades there, and so does what comes in its place. */
-const FADE =
-  'motion-safe:transition-[opacity,display] motion-safe:transition-discrete motion-safe:duration-(--time-fade) motion-safe:ease-fade motion-safe:starting:opacity-0'
 const FOLDED = 'max-md:hidden max-md:opacity-0'
 
 /**

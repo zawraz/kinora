@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { FADE } from './classes'
 
 /**
  * The three kinds of badges: only an icon, an icon with a count, and a word with or without an icon.
@@ -40,7 +41,7 @@ export function TipBadge({
   ...look
 }: Look & { id: string; label: string; tip: string; isOpen: boolean; onToggle: () => void }) {
   const tipId = `tip-${id}`
-  const shown = `group-hover/badge:block group-has-[:focus-visible]/badge:block ${isOpen ? 'block' : 'hidden'}`
+  const shown = `${FADE} group-hover/badge:block group-hover/badge:opacity-100 group-has-[:focus-visible]/badge:block group-has-[:focus-visible]/badge:opacity-100 ${isOpen ? 'block' : 'hidden opacity-0'}`
   return (
     <li className="group/badge pointer-events-auto flex">
       <span className="relative flex">
