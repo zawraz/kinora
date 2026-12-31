@@ -1,11 +1,12 @@
 import { useMutation, useQuery } from 'convex/react'
-import { ChevronLeft, Pencil } from 'lucide-react'
+import { ArrowDown, ArrowRight, ArrowUp, ChevronLeft, Pencil } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { countSizes, isSize, MAX_SIZE, MEASURES, MIN_SIZE, type Measure as MeasureName, type Sizes } from '../../../convex/model/sizes'
 import { Alert } from '../../components/Alert'
+import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
 import { MeasureFigure } from '../../components/MeasureFigure'
 import { Page, PageHeader } from '../../components/Page'
@@ -199,15 +200,14 @@ export function Measure({
                       onClick={() => go(index)}
                       className="flex min-h-14 w-full cursor-pointer items-center justify-between gap-3 bg-white px-4 py-2 text-left focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action"
                     >
-                      <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3">
-                        <span className="min-w-0">
-                          <strong className="block text-lg leading-snug">
+                      <span className="min-w-0">
+                        <span className="flex h-6 items-center gap-2">
+                          <strong className="text-lg leading-snug">
                             {measured[each] === undefined ? t('sizes.skipped') : sizeText(measured[each], language)}
                           </strong>{' '}
-                          {t(`sizes.names.${each}`)}
+                          <SizeTrend cm={measured[each]} before={history?.[each]?.last.cm} />
                         </span>{' '}
-                        {/* Going on without touching the ruler takes the last value, which may not have been measured now. */}
-                        {measured[each] !== undefined && measured[each] === history?.[each]?.last.cm && <span>{t('sizes.sameAsLast')}</span>}
+                        {t(`sizes.names.${each}`)}
                       </span>{' '}
                       <Pencil role="img" aria-hidden={false} aria-label={t('measurements.changeEntry')} className="size-5 flex-none" />
                     </button>
@@ -224,6 +224,19 @@ export function Measure({
       )}
     </Page>
   )
+}
+
+const TRENDS = { up: ArrowUp, down: ArrowDown, same: ArrowRight }
+
+/**
+ * Whether a size is more, less or the same as the last one: going on without touching the ruler takes
+ * the last value, which may not have been measured now. Always white, as neither way is better or worse.
+ */
+function SizeTrend({ cm, before }: { cm: number | undefined; before: number | undefined }) {
+  const { t } = useTranslation()
+  if (cm === undefined || before === undefined) return null
+  const trend = cm > before ? 'up' : cm < before ? 'down' : 'same'
+  return <Badge icon={TRENDS[trend]} label={t(`sizes.trend.${trend}`)} />
 }
 
 /** One measurement: where to take it, and the ruler, which starts at the last one. */
