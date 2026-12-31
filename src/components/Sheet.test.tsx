@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { t } from '../test/t'
 import { Sheet } from './Sheet'
 
 afterEach(() => {
@@ -83,4 +84,18 @@ it('is gone at once for someone who wants no motion', async () => {
   rerender(<></>)
   await act(async () => {})
   expect(leaving()).toHaveLength(0)
+})
+
+it('keeps its header above what scrolls, with a line under it only then', () => {
+  render(sheet('Przysiad'))
+  const dialog = screen.getByRole('dialog')
+  const header = screen.getByRole('heading', { name: 'Przysiad' }).closest('header')!
+  expect(header).toHaveClass('sticky', 'top-0', 'border-transparent')
+  expect(header).toContainElement(screen.getByRole('button', { name: t('sheet.close') }))
+  dialog.scrollTop = 40
+  fireEvent.scroll(dialog)
+  expect(header).toHaveClass('border-ink')
+  dialog.scrollTop = 0
+  fireEvent.scroll(dialog)
+  expect(header).not.toHaveClass('border-ink')
 })
