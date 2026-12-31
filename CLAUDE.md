@@ -20,6 +20,20 @@ People's data is already in production, so a change to `convex/schema.ts`, or to
 2. **Say what happens to existing rows** in the pull request, and add a test with a row in the old shape. Convex refuses a schema that rows don't fit, but it doesn't notice a field that now means something else.
 3. **Before `dev` goes to `main`**, compare the two schemas, including the validators in `convex/model/`. List every migration, when it has to run, and whether the previous version could still be deployed once new data is saved.
 
+## Versions
+
+The app shows its version at the bottom of Settings. Versions are `0.MINOR.PATCH` and count releases to production (`dev` into `main`), not merges into `dev`.
+
+- **Minor** goes up, and patch back to 0, when a release has anything new or changed that people can see.
+- **Patch** goes up when it has only fixes, or nothing visible.
+- `0` stays while the app is an MVP. Only the user decides when it becomes `1.0.0`.
+
+The number is only in `package.json`, and changes only when the user asks for a release:
+
+1. Look at what is in `dev` and not in `main`, choose the next number, and tell the user which one and why.
+2. Change it in `package.json` with a pull request into `dev`, then merge `dev` into `main`.
+3. Tag the merge commit on `main`, such as `v0.3.0`, and make a GitHub release from the tag that lists what changed for people, in plain words.
+
 ## From ticket to app
 
 Every change people can see goes ticket → design → approval → app. The [design canvas](https://claude.ai/artifact/FVkzdDKX3tBuZQfSPkFmGW) is the source of truth for how it looks and works. Tickets and their status on the board follow the `github-issue` skill.
