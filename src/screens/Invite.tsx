@@ -6,6 +6,7 @@ import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
 import { Connecting } from '../components/Connecting'
 import { Back } from '../components/Back'
+import { Moving } from '../components/Moving'
 import { QrCode } from '../components/QrCode'
 import { SplitScreen } from '../components/SplitScreen'
 import { Title } from '../components/Title'
@@ -67,25 +68,27 @@ function Invitation({ link }: { link: string }) {
       <Title>{t('invite.title')}</Title>
       <p className="text-lg md:text-2xl">{t('invite.lead')}</p>
       <p className="rounded-2xl bg-quiet p-4 wrap-anywhere select-all md:text-xl">{link}</p>
-      {isReplacing ? (
-        <ReplaceLink onClose={() => setIsReplacing(false)} />
-      ) : (
-        <div className="mt-auto flex flex-col gap-4 md:mt-0">
-          {copied === false && <Alert>{t('invite.copyFailed')}</Alert>}
-          <div className="flex flex-wrap gap-3 *:flex-auto *:basis-36">
-            <Button look="action" onClick={() => void copyLink()}>
-              <span role="status">{t(copied ? 'invite.copied' : 'invite.copy')}</span>
-            </Button>
-            {'share' in navigator && <Button onClick={() => void shareLink()}>{t('invite.share')}</Button>}
-          </div>
-          <div className="flex flex-wrap gap-3 *:flex-auto *:basis-36">
-            <Button look="quiet" onClick={() => setIsReplacing(true)}>
-              {t('invite.replace')}
-            </Button>
-            <Back onBack={goBack} />
-          </div>
-        </div>
-      )}
+      <Moving className="mt-auto md:mt-0">
+        {isReplacing ? (
+          <ReplaceLink onClose={() => setIsReplacing(false)} />
+        ) : (
+          <Moving className="flex flex-col gap-4">
+            {copied === false && <Alert>{t('invite.copyFailed')}</Alert>}
+            <div className="flex flex-wrap gap-3 *:flex-auto *:basis-36">
+              <Button look="action" onClick={() => void copyLink()}>
+                <span role="status">{t(copied ? 'invite.copied' : 'invite.copy')}</span>
+              </Button>
+              {'share' in navigator && <Button onClick={() => void shareLink()}>{t('invite.share')}</Button>}
+            </div>
+            <div className="flex flex-wrap gap-3 *:flex-auto *:basis-36">
+              <Button look="quiet" onClick={() => setIsReplacing(true)}>
+                {t('invite.replace')}
+              </Button>
+              <Back onBack={goBack} />
+            </div>
+          </Moving>
+        )}
+      </Moving>
     </SplitScreen>
   )
 }
@@ -100,7 +103,7 @@ function ReplaceLink({ onClose }: { onClose: () => void }) {
   })
 
   return (
-    <div className="mt-auto flex flex-col gap-4 md:mt-0">
+    <div className="flex flex-col gap-4">
       <Alert>{t(state === 'failed' ? 'invite.replaceFailed' : 'invite.replaceWarning')}</Alert>
       <div className="flex flex-wrap gap-3 *:flex-auto *:basis-36">
         <Button disabled={state === 'saving'} onClick={() => void save()}>

@@ -7,6 +7,7 @@ import { EARLIEST_DATE } from '../../../convex/model/dates'
 import { MAX_AMOUNT, MAX_KG, MAX_SETS } from '../../../convex/model/trainings'
 import { Button } from '../../components/Button'
 import { Field, WithUnit } from '../../components/Field'
+import { Moving } from '../../components/Moving'
 import { RemoveInSheet } from '../../components/RemoveInSheet'
 import { SaveButtons } from '../../components/SaveButtons'
 import { currentLanguage } from '../../i18n'
@@ -68,7 +69,8 @@ export function ResultForm({ exercise, result, onDone }: { exercise: Exercise; r
 
   return (
     <>
-      <form
+      <Moving
+        as="form"
         className="flex flex-col gap-6"
         onSubmit={(event) => {
           event.preventDefault()
@@ -172,7 +174,7 @@ export function ResultForm({ exercise, result, onDone }: { exercise: Exercise; r
           )}
         </div>
         <SaveButtons state={state} onBack={onDone} />
-      </form>
+      </Moving>
       {result && (
         <RemoveInSheet
           label={t('client.removeResult')}

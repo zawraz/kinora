@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
 import { Alert } from './Alert'
 import { Button } from './Button'
+import { Moving } from './Moving'
 
 type FlowError = OauthFlowError['error']
 
@@ -33,9 +34,9 @@ export function GoogleButton() {
   }
 
   return (
-    <>
+    <Moving className="flex flex-col gap-4">
       {error && <Alert>{t(ERROR_TEXT[error])}</Alert>}
       <Button onClick={() => void start()}>{t('signIn.google')}</Button>
-    </>
+    </Moving>
   )
 }

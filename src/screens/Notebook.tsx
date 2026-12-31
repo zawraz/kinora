@@ -10,6 +10,7 @@ import { MAX_DAYS_AHEAD, MAX_ITEM, type Deadline } from '../../convex/model/note
 import { Alert } from '../components/Alert'
 import { INPUT } from '../components/classes'
 import { Field } from '../components/Field'
+import { Moving } from '../components/Moving'
 import { InlineOffer, NotificationOffer } from '../components/NotificationOffer'
 import { Leaving } from '../components/Leaving'
 import { Page } from '../components/Page'
@@ -112,7 +113,7 @@ function Items({
   const failure = failureAt('items')
 
   return (
-    <div ref={rest} tabIndex={-1} className="flex flex-col gap-4 outline-none empty:-mb-4">
+    <Moving ref={rest} tabIndex={-1} className="flex flex-col gap-4 outline-none empty:-mb-4">
       {failure && <Alert>{failure}</Alert>}
       {items.length > 0 && (
         <ul ref={list} className="grid gap-2">
@@ -158,7 +159,7 @@ function Items({
           }}
         />
       )}
-    </div>
+    </Moving>
   )
 }
 
@@ -305,7 +306,8 @@ function NoteSheet({
   )
   return (
     <Sheet title={t('notebook.changeTitle')} keepOpen onClose={onClose}>
-      <form
+      <Moving
+        as="form"
         className="flex flex-col gap-6"
         onSubmit={(event) => {
           event.preventDefault()
@@ -323,7 +325,7 @@ function NoteSheet({
         <DeadlineFields draft={draft} kept={item.deadline ? draftOf(item.deadline).day : undefined} onChange={setDraft} />
         {problem && <Alert>{problem}</Alert>}
         <SaveButtons state={state} />
-      </form>
+      </Moving>
       <RemoveInSheet
         label={t('notebook.remove')}
         warning={t('notebook.removeWarning')}
@@ -403,7 +405,7 @@ function NewItem({ attempt, failureAt, onSay, onDeadline }: { onSay: (text: stri
   )
   const failure = failureAt('form')
   return (
-    <>
+    <Moving>
       <form
         className="flex flex-col gap-2"
         onSubmit={(event) => {
@@ -430,6 +432,6 @@ function NewItem({ attempt, failureAt, onSay, onDeadline }: { onSay: (text: stri
         <DeadlineFields draft={draft} onChange={setDraft} />
       </form>
       {failure && <Alert>{failure}</Alert>}
-    </>
+    </Moving>
   )
 }

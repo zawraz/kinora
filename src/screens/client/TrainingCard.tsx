@@ -14,6 +14,7 @@ import { InProgress, Skipped } from '../../components/ItemMarks'
 import { Leaving } from '../../components/Leaving'
 import { Mark } from '../../components/Mark'
 import { MovableList } from '../../components/MovableList'
+import { Moving } from '../../components/Moving'
 import { ProgressChart } from '../../components/ProgressChart'
 import { Fact, QuantityName, SetsDone } from '../../components/Quantity'
 import { Runner } from '../../components/Runner'
@@ -21,6 +22,7 @@ import { ADD_BUTTON } from '../../components/classes'
 import { currentLanguage } from '../../i18n'
 import { forgetFailed, useAdding } from '../../lib/adding'
 import { formatDay, today } from '../../lib/dates'
+import { MOVES } from '../../lib/moves'
 import { goTo, trainingPath } from '../../lib/path'
 import { QUANTITY_ICONS } from '../../lib/quantityIcons'
 import { useSaving } from '../../lib/useSaving'
@@ -93,7 +95,7 @@ export function TrainingCard({
   }
 
   return (
-    <article className={`flex min-w-0 flex-col gap-3 slab p-4 md:p-5 ${inDeck ? 'h-full min-h-0' : ''} ${TRAINING_COLORS[color]}`}>
+    <Moving as="article" only={MOVES} className={`flex min-w-0 flex-col gap-3 slab p-4 md:p-5 ${inDeck ? 'h-full min-h-0' : ''} ${TRAINING_COLORS[color]}`}>
       {/* The icons go below a name whose words don't fit beside them. */}
       <header className={`flex items-center justify-between gap-3 pl-2 ${canStart ? 'flex-wrap gap-y-2' : ''}`}>
         <h3 className={`flex min-w-0 items-center gap-2.5 text-2xl font-extrabold md:text-3xl ${canStart ? 'flex-[1_1_min-content] wrap-break-word' : 'wrap-anywhere'}`}>
@@ -207,14 +209,14 @@ export function TrainingCard({
         </div>
       )}
       {!inDeck && !isCoach && step !== null && (!decision || decision.isSkipped) && (
-        <div className="flex flex-wrap gap-3">
+        <Moving className="flex flex-wrap gap-3">
           {hasWork(training) && (
             <Button look="action" className="flex-[2_1_auto]" onClick={() => goTo(trainingPath(id))}>
               {t(isStarted ? 'workout.resume' : 'workout.start')}
             </Button>
           )}
           {!decision && <SkipTraining id={id} step={step} />}
-        </div>
+        </Moving>
       )}
       {isCoach && adding?.state === 'failed' && <Alert>{t('client.notAdded', { name: adding.name })}</Alert>}
       {isCoach && !isEndurance && !isRemoved && (
@@ -242,7 +244,7 @@ export function TrainingCard({
           )}
         </div>
       )}
-    </article>
+    </Moving>
   )
 }
 
@@ -294,7 +296,7 @@ function Exercises({
   }
 
   return (
-    <>
+    <Moving className="flex flex-col gap-3">
       {state === 'failed' && <Alert>{t('client.failed')}</Alert>}
       <MovableList
         ids={ids}
@@ -314,7 +316,7 @@ function Exercises({
           {shown.at(-1) !== ENDURANCE && leaving((place) => place >= exercises.length)}
         </ul>
       </MovableList>
-    </>
+    </Moving>
   )
 }
 

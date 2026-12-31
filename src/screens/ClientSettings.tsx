@@ -5,6 +5,7 @@ import { api } from '../../convex/_generated/api'
 import type { Id } from '../../convex/_generated/dataModel'
 import { MAX_NAME } from '../../convex/model/trainings'
 import { Field } from '../components/Field'
+import { Moving } from '../components/Moving'
 import { RemoveInSheet } from '../components/RemoveInSheet'
 import { SaveButtons } from '../components/SaveButtons'
 import { Sheet } from '../components/Sheet'
@@ -33,7 +34,8 @@ export function ClientSettings({
 
   return (
     <Sheet title={t('home.settingsTitle')} keepOpen onClose={onClose}>
-      <form
+      <Moving
+        as="form"
         className="flex flex-col gap-6"
         onSubmit={(event) => {
           event.preventDefault()
@@ -54,7 +56,7 @@ export function ClientSettings({
           <p>{t('home.clientNameHint')}</p>
         </div>
         <SaveButtons state={state} />
-      </form>
+      </Moving>
       <RemoveInSheet
         label={t('home.deleteClient')}
         warning={`${t('home.deleteArmed')}. ${t('home.deleteHint')}`}

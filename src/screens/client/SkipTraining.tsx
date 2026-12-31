@@ -6,6 +6,7 @@ import { api } from '../../../convex/_generated/api'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
 import { today } from '../../lib/dates'
+import { useMoves } from '../../lib/moves'
 import { forgetDoneDraft } from '../../lib/useDoneDraft'
 import { useSaving } from '../../lib/useSaving'
 
@@ -22,11 +23,16 @@ export function SkipTraining({ id, step, onCancel }: { id: Id<'trainings'>; step
     forgetDoneDraft(id, step)
     stop()
   })
-  const stop = () => (onCancel ? onCancel() : setIsAsking(false))
+  const move = useMoves()
+  const ask = (isAsking: boolean) => {
+    move()
+    setIsAsking(isAsking)
+  }
+  const stop = () => (onCancel ? onCancel() : ask(false))
 
   if (!isAsking) {
     return (
-      <Button look="quiet" className="flex-1 bg-white/70!" onClick={() => setIsAsking(true)}>
+      <Button look="quiet" className="flex-1 bg-white/70!" onClick={() => ask(true)}>
         {t('cycle.skip')}
       </Button>
     )

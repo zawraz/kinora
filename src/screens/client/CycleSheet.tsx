@@ -8,6 +8,7 @@ import { MAX_NAME } from '../../../convex/model/trainings'
 import { Button } from '../../components/Button'
 import { Choice } from '../../components/Choice'
 import { Field } from '../../components/Field'
+import { Moving } from '../../components/Moving'
 import { RemoveInSheet } from '../../components/RemoveInSheet'
 import { SaveButtons } from '../../components/SaveButtons'
 import { Sheet } from '../../components/Sheet'
@@ -54,7 +55,8 @@ export function CycleSheet({
 
   return (
     <Sheet title={t(isPrepared(plan) ? 'client.editPlan' : 'cycle.title')} keepOpen onClose={onClose}>
-      <form
+      <Moving
+        as="form"
         className="flex flex-col gap-6"
         onSubmit={(event) => {
           event.preventDefault()
@@ -62,7 +64,7 @@ export function CycleSheet({
         }}
       >
         {/* What would be changed while it is being saved would be lost once it is. */}
-        <div inert={state === 'saving'} className="flex min-w-0 flex-col gap-6">
+        <Moving inert={state === 'saving'} className="flex min-w-0 flex-col gap-6">
           {naming && (
             <Field
               label={t('plans.name')}
@@ -110,9 +112,9 @@ export function CycleSheet({
           {hasTrainings(plan) && kind === 'simple' && cycle.kind === 'periodized' && (
             <p className="max-w-3xl text-lg">{t('cycle.toSimple')}</p>
           )}
-        </div>
+        </Moving>
         <SaveButtons state={state} />
-      </form>
+      </Moving>
       {remove && <RemoveInSheet {...remove} />}
     </Sheet>
   )

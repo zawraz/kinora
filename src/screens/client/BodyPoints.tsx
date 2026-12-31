@@ -11,6 +11,7 @@ import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
 import { ICON_BUTTON } from '../../components/classes'
 import { MapLayout } from '../../components/MapLayout'
+import { Moving } from '../../components/Moving'
 import { DotMark, PointFigure, SideChoice, type Dot } from '../../components/PointFigure'
 import { Said } from '../../components/Said'
 import { Sheet } from '../../components/Sheet'
@@ -172,7 +173,8 @@ export function BodyPoints({ points, viewer }: { points: Points; viewer: 'coach'
                   const failure = failureAt(point.id)
                   return (
                     // On a computer the open one is in its card above instead.
-                    <li
+                    <Moving
+                      as="li"
                       key={point.id}
                       data-id={point.id}
                       tabIndex={-1}
@@ -183,7 +185,7 @@ export function BodyPoints({ points, viewer }: { points: Points; viewer: 'coach'
                         <PointDate point={point} />
                       </PointRow>
                       {failure && point.id !== open?.id && <Alert>{failure}</Alert>}
-                    </li>
+                    </Moving>
                   )
                 })}
               </ul>
@@ -340,7 +342,7 @@ function PointDetails({
   const { t } = useTranslation()
   const button = 'min-h-12! flex-auto px-3! py-2 text-lg!'
   return (
-    <div className="flex flex-col gap-4">
+    <Moving className="flex flex-col gap-4">
       <p className="text-lg whitespace-pre-wrap wrap-anywhere">{point.note}</p>
       <p>
         <PointDate point={point} />
@@ -360,7 +362,7 @@ function PointDetails({
           </div>
         </>
       )}
-    </div>
+    </Moving>
   )
 }
 

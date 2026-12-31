@@ -16,9 +16,11 @@ import {
   type LibraryExercise,
   type Search,
 } from '../../lib/library'
+import { useIsNarrow } from '../../lib/useIsPhone'
 import { useSaving } from '../../lib/useSaving'
 import { useTraitNames } from './useTraitNames'
 import { INPUT } from '../../components/classes'
+import { Moving } from '../../components/Moving'
 
 const PAGE = 30
 /** A button reached with the keyboard is scrolled clear of the part that stays at the bottom. */
@@ -59,6 +61,8 @@ export function LibraryPicker({
   const [areFiltersOpen, setFiltersOpen] = useState(false)
   const [shown, setShown] = useState(PAGE)
   const filtersId = useId()
+  // Only a phone folds them.
+  const folds = useIsNarrow()
   const chosen = FILTER_NAMES.filter((filter) => search[filter]).length + (search.onlyFavorites ? 1 : 0)
   const all = useMemo(() => library && own && withOwn(library, own), [library, own])
   const favorites = useMemo(() => favoriteIds && new Set<string>(favoriteIds), [favoriteIds])
@@ -79,7 +83,7 @@ export function LibraryPicker({
         value={search.text}
         onChange={(event) => change({ ...search, text: event.target.value })}
       />
-      <div className="flex flex-col gap-4">
+      <Moving className="flex flex-col gap-4">
         <button
           type="button"
           aria-expanded={areFiltersOpen}
@@ -88,31 +92,30 @@ export function LibraryPicker({
           className="flex min-h-11 cursor-pointer items-center gap-2 self-start rounded-xl text-lg font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action md:hidden"
         >
           {chosen > 0 ? t('library.filtersChosen', { number: chosen }) : t('library.filters')}
-          <ChevronDown aria-hidden className={`size-5 ${areFiltersOpen ? 'rotate-180' : ''}`} />
+          <ChevronDown aria-hidden className={`size-5 motion-safe:transition-transform motion-safe:duration-(--time-close) motion-safe:ease-fade ${areFiltersOpen ? 'rotate-180' : ''}`} />
         </button>
-        <div
-          id={filtersId}
-          className={`${areFiltersOpen ? 'grid' : 'hidden'} grid-cols-2 gap-3 md:grid md:grid-cols-3 lg:grid-cols-6`}
-        >
-          {FILTER_NAMES.map((filter) => (
-            <FilterSelect
-              key={filter}
-              filter={filter}
-              value={search[filter] ?? ''}
-              onChange={(value) => change({ ...search, [filter]: value || undefined })}
-            />
-          ))}
-          <label className="col-span-full flex min-h-11 cursor-pointer items-center gap-3 justify-self-start text-lg font-semibold">
-            <input
-              type="checkbox"
-              checked={search.onlyFavorites ?? false}
-              onChange={(event) => change({ ...search, onlyFavorites: event.target.checked || undefined })}
-              className="size-6 cursor-pointer accent-action focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action"
-            />
-            {t('library.favorites')}
-          </label>
-        </div>
-      </div>
+        {(areFiltersOpen || !folds) && (
+          <div id={filtersId} className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+            {FILTER_NAMES.map((filter) => (
+              <FilterSelect
+                key={filter}
+                filter={filter}
+                value={search[filter] ?? ''}
+                onChange={(value) => change({ ...search, [filter]: value || undefined })}
+              />
+            ))}
+            <label className="col-span-full flex min-h-11 cursor-pointer items-center gap-3 justify-self-start text-lg font-semibold">
+              <input
+                type="checkbox"
+                checked={search.onlyFavorites ?? false}
+                onChange={(event) => change({ ...search, onlyFavorites: event.target.checked || undefined })}
+                className="size-6 cursor-pointer accent-action focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action"
+              />
+              {t('library.favorites')}
+            </label>
+          </div>
+        )}
+      </Moving>
       {!found ? (
         <p role="status" className="text-lg md:text-xl">
           {t('library.loading')}
@@ -154,7 +157,7 @@ export function LibraryPicker({
           )}
         </>
       )}
-      <div className="sticky bottom-0 z-10 -mx-6 -mb-6 flex flex-col gap-3 border-t-3 border-ink bg-panel px-6 py-4 md:-mx-10 md:-mb-10 md:px-10">
+      <Moving className="sticky bottom-0 z-10 -mx-6 -mb-6 flex flex-col gap-3 border-t-3 border-ink bg-panel px-6 py-4 md:-mx-10 md:-mb-10 md:px-10">
         {/* Here it is seen from any place in the list. */}
         {(hasFailed || marking === 'failed') && <Alert>{t('client.failed')}</Alert>}
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
@@ -179,7 +182,7 @@ export function LibraryPicker({
             </span>
           </Button>
         </div>
-      </div>
+      </Moving>
     </div>
   )
 }

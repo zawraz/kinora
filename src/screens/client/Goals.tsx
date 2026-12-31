@@ -10,6 +10,7 @@ import { AreaConnecting, AreaHeader } from '../../components/Area'
 import { Block, Blocks } from '../../components/Block'
 import { Button } from '../../components/Button'
 import { ICON_BUTTON } from '../../components/classes'
+import { Moving } from '../../components/Moving'
 import { Page } from '../../components/Page'
 import { Said } from '../../components/Said'
 import { ShowMore } from '../../components/ShowMore'
@@ -149,7 +150,7 @@ function GoalsToTick({
   const failure = failureAt('current')
 
   return (
-    <div ref={rest} tabIndex={-1} className="flex flex-col gap-4 outline-none">
+    <Moving ref={rest} tabIndex={-1} className="flex flex-col gap-4 outline-none">
       {failure && <Alert>{failure}</Alert>}
       {shown.length === 0 && <p className="text-lg">{t('goals.none')}</p>}
       {shown.length > 0 && (
@@ -195,7 +196,7 @@ function GoalsToTick({
           }}
         />
       )}
-    </div>
+    </Moving>
   )
 }
 
@@ -238,7 +239,7 @@ function ReachedToUntick({
   const failure = failureAt('reached')
 
   return (
-    <div ref={rest} tabIndex={-1} className="flex flex-col gap-4 outline-none">
+    <Moving ref={rest} tabIndex={-1} className="flex flex-col gap-4 outline-none">
       {failure && <Alert>{failure}</Alert>}
       {reached.length > 0 && (
         <ul ref={list} className="flex flex-col gap-2">
@@ -255,7 +256,7 @@ function ReachedToUntick({
         </ul>
       )}
       {after}
-    </div>
+    </Moving>
   )
 }
 

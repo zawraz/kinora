@@ -1,4 +1,5 @@
 import { Bell } from 'lucide-react'
+import { Moving } from './Moving'
 import { useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNotifications } from '../lib/notifications'
@@ -23,7 +24,7 @@ export function NotificationOffer({ onAnswered, isCoach = false }: { onAnswered:
     if (isOn || Notification.permission === 'denied') onAnswered()
   })
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-4">
+    <Moving as="section" aria-labelledby={id} className="flex flex-col gap-4">
       <div className="flex items-start gap-3">
         <Bell aria-hidden className="mt-0.5 size-6 flex-none" />
         <div className="min-w-0">
@@ -55,7 +56,7 @@ export function NotificationOffer({ onAnswered, isCoach = false }: { onAnswered:
           </>
         )}
       </div>
-    </section>
+    </Moving>
   )
 }
 

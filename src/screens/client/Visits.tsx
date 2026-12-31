@@ -11,6 +11,7 @@ import { AreaHeader } from '../../components/Area'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
 import { ICON_BUTTON } from '../../components/classes'
+import { Moving } from '../../components/Moving'
 import { Page } from '../../components/Page'
 import { Said } from '../../components/Said'
 import { ShowMore } from '../../components/ShowMore'
@@ -255,7 +256,7 @@ function VisitToChange({
         </button>
       }
     >
-      <div className="flex flex-col gap-2">
+      <Moving className="flex flex-col gap-2">
         <DoneHeadline
           name={name}
           isPublic={visit.isPublic}
@@ -268,7 +269,7 @@ function VisitToChange({
         </DoneHeadline>
         {failure && <Alert>{failure}</Alert>}
         <Done text={visit.done} />
-      </div>
+      </Moving>
       {visit.next && (
         <p className="mt-auto flex items-start gap-2 border-2 border-ink bg-white/60 px-3 py-2 text-lg">
           <Lock role="img" aria-label={t('visits.onlyYou')} className="mt-1 size-5 flex-none" />

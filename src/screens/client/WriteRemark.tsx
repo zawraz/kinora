@@ -8,6 +8,7 @@ import { MAX_COMMENT } from '../../../convex/model/comments'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
 import { INPUT } from '../../components/classes'
+import { Moving } from '../../components/Moving'
 import { InlineOffer, NotificationOffer } from '../../components/NotificationOffer'
 import { ChoiceQuestion } from '../../components/Question'
 import { today, weekStart } from '../../lib/dates'
@@ -77,7 +78,8 @@ export function WriteRemark({ clientId, onSent }: { clientId: Id<'users'>; onSen
           {t('comments.add')}
         </Button>
       ) : (
-        <form
+        <Moving
+          as="form"
           className="flex flex-col gap-4 slab bg-card-a p-4 md:p-5"
           onSubmit={(event) => {
             event.preventDefault()
@@ -132,7 +134,7 @@ export function WriteRemark({ clientId, onSent }: { clientId: Id<'users'>; onSen
               {t('client.cancel')}
             </Button>
           )}
-        </form>
+        </Moving>
       )}
       <InlineOffer isOpen={offer.isOpen}>
         <div className="pt-4">

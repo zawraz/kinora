@@ -12,6 +12,7 @@ import { Alert } from '../../components/Alert'
 import { ADD_BUTTON, INPUT } from '../../components/classes'
 import { Leaving } from '../../components/Leaving'
 import { MovableList } from '../../components/MovableList'
+import { Moving } from '../../components/Moving'
 import { Said } from '../../components/Said'
 import { SaveButtons } from '../../components/SaveButtons'
 import { Sheet } from '../../components/Sheet'
@@ -125,7 +126,8 @@ export function ChooseLifts({
 
   return (
     <Sheet title={firstName ? t('maxes.chooseFor', { name: firstName }) : t('maxes.chooseForNoName')} keepOpen onClose={onClose}>
-      <form
+      <Moving
+        as="form"
         onSubmit={(event) => {
           event.preventDefault()
           setIsMissing(how.trim() === '')
@@ -244,7 +246,7 @@ export function ChooseLifts({
         {isChanged && state !== 'saving' && <Alert>{t('tests.changedMeanwhile')}</Alert>}
         {failure && <Alert>{failure}</Alert>}
         <SaveButtons state={state} />
-      </form>
+      </Moving>
       {isPicking && (
         <PickExerciseSheet
           title={t('client.addExercise')}

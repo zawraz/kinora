@@ -24,6 +24,7 @@ import { Button } from '../../components/Button'
 import { INPUT } from '../../components/classes'
 import { Field } from '../../components/Field'
 import { Connecting } from '../../components/Connecting'
+import { Moving } from '../../components/Moving'
 import { Page, PageHeader } from '../../components/Page'
 import { ProgressBar } from '../../components/ProgressBar'
 import { ChoiceQuestion, RulerQuestion } from '../../components/Question'
@@ -31,6 +32,7 @@ import { QuestionCard } from '../../components/QuestionCard'
 import type { Scale } from '../../components/Ruler'
 import { currentLanguage } from '../../i18n'
 import { formatWeek, utcOffset } from '../../lib/dates'
+import { MOVES } from '../../lib/moves'
 import { EARLIER_REPORTS, goBackOr, goTo } from '../../lib/path'
 import { REPORT_ICONS } from '../../lib/reportIcons'
 import { reportDrafts as drafts, reportKey, type Entered, type ReportDraft as Draft } from '../../lib/reportDrafts'
@@ -202,7 +204,7 @@ function Filling({ id, week, mine }: { id: string; week: string; mine: Mine }) {
             </button>
           ))}
         </nav>
-        <div className="flex min-w-0 flex-1 flex-col gap-3 md:gap-4">
+        <Moving only={MOVES} className="flex min-w-0 flex-1 flex-col gap-3 md:gap-4">
           <QuestionCard key={step} card={card} under={cards.slice(step + 1)} isNext={hasMoved}>
             {topic?.answers.map((name) => {
               const label = t(`report.questions.${name}`)
@@ -245,7 +247,7 @@ function Filling({ id, week, mine }: { id: string; week: string; mine: Mine }) {
               />
             )}
             {topic && !card.isDone && (
-              <p className="mt-auto text-sm md:text-lg">
+              <p data-moves className="mt-auto text-sm md:text-lg">
                 {t(topic.answers.length === 2 ? 'report.answerBoth' : 'report.answerAll')}
               </p>
             )}
@@ -290,7 +292,7 @@ function Filling({ id, week, mine }: { id: string; week: string; mine: Mine }) {
               </Button>
             )}
           </div>
-        </div>
+        </Moving>
       </div>
     </ReportPage>
   )

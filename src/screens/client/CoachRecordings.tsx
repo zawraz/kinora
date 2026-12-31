@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { Button } from '../../components/Button'
+import { Moving } from '../../components/Moving'
 import { Notice } from '../../components/Notice'
 import type { Places, Recording } from '../../lib/recordings'
 import { CommentForm, MessageText, TextButton } from './Comments'
@@ -133,11 +134,13 @@ function PlacesUsed({ places: { used, limit, canUpgrade } }: { places: Places })
       {canUpgrade && (
         <>
           <Button onClick={() => setIsAsked(true)}>{t('recordings.upgrade')}</Button>
-          <div role="status" className="-mt-4 not-empty:mt-0">
+          <Moving role="status" className="-mt-4">
             {isAsked && (
-              <p className="border-2 border-ink bg-signal px-4 py-3 text-lg font-semibold">{t('recordings.upgradeText')}</p>
+              <div className="pt-4">
+                <p className="border-2 border-ink bg-signal px-4 py-3 text-lg font-semibold">{t('recordings.upgradeText')}</p>
+              </div>
             )}
-          </div>
+          </Moving>
         </>
       )}
     </Notice>

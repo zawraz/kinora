@@ -7,6 +7,7 @@ import { Button } from '../components/Button'
 import { CardFan } from '../components/CardFan'
 import { GoogleButton } from '../components/GoogleButton'
 import { Connecting } from '../components/Connecting'
+import { Moving } from '../components/Moving'
 import { SplitScreen } from '../components/SplitScreen'
 import { Title } from '../components/Title'
 import { goTo, HOME } from '../lib/path'
@@ -40,7 +41,7 @@ export function Join({ code }: { code: string }) {
             : t('join.titleNoName')}
       </Title>
       <p className="text-lg md:text-2xl">{t(isOpen && isAuthenticated ? 'join.ready' : `join.${status}`)}</p>
-      <div className="mt-auto flex flex-col gap-4 md:mt-4">
+      <Moving className="mt-auto flex flex-col gap-4 md:mt-4">
         {state === 'failed' && <Alert>{t('join.failed')}</Alert>}
         {!isOpen ? (
           <Button onClick={() => goTo(HOME)}>{t('join.home')}</Button>
@@ -51,7 +52,7 @@ export function Join({ code }: { code: string }) {
         ) : (
           <GoogleButton />
         )}
-      </div>
+      </Moving>
     </SplitScreen>
   )
 }

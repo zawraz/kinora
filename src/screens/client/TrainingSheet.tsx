@@ -10,6 +10,7 @@ import { Button } from '../../components/Button'
 import { EffortBlocks } from '../../components/EffortBlocks'
 import { EnduranceFact } from '../../components/EnduranceFacts'
 import { Field } from '../../components/Field'
+import { Moving } from '../../components/Moving'
 import { Options } from '../../components/Options'
 import { Runner } from '../../components/Runner'
 import { SaveButtons } from '../../components/SaveButtons'
@@ -80,7 +81,8 @@ export function NewTrainingSheet({ plan, onAdded, onClose }: { plan: PlanView; o
 
   return (
     <Sheet title={t('client.newTraining')} keepOpen onClose={onClose}>
-      <form
+      <Moving
+        as="form"
         className="flex flex-col gap-6"
         onSubmit={(event) => {
           event.preventDefault()
@@ -139,7 +141,7 @@ export function NewTrainingSheet({ plan, onAdded, onClose }: { plan: PlanView; o
         ) : (
           <SaveButtons state={state} />
         )}
-      </form>
+      </Moving>
     </Sheet>
   )
 }

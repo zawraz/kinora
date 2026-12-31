@@ -1,6 +1,8 @@
 import { ChevronDown } from 'lucide-react'
-import { useId, type ComponentType, type ReactNode } from 'react'
+import { useId, useRef, type ComponentType, type ReactNode } from 'react'
+import { keepInSight } from '../lib/keepInSight'
 import { useIsPhone } from '../lib/useIsPhone'
+import { Moving } from './Moving'
 
 /**
  * A block with a heading, in a list. On a phone it folds: the list keeps which one `isOpen`, so that
@@ -29,6 +31,7 @@ export function FoldingBlock({
   children: ReactNode
 }) {
   const id = useId()
+  const header = useRef<HTMLButtonElement>(null)
   const folds = useIsPhone()
   const isShown = isOpen || !folds
   const line = (
@@ -51,22 +54,26 @@ export function FoldingBlock({
       <h3>
         {folds ? (
           <button
+            ref={header}
             type="button"
             aria-expanded={isOpen}
             aria-controls={id}
-            onClick={onToggle}
-            className={`cursor-pointer focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action ${look}`}
+            onClick={() => {
+              keepInSight(header.current!)
+              onToggle()
+            }}
+            className={`scroll-mt-[calc(var(--spacing-header)+0.5rem)] cursor-pointer focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action ${look}`}
           >
             {line}
-            <ChevronDown aria-hidden strokeWidth={2.5} className={`size-6 flex-none ${isOpen ? 'rotate-180' : ''}`} />
+            <ChevronDown aria-hidden strokeWidth={2.5} className={`size-6 flex-none motion-safe:transition-transform motion-safe:duration-(--time-close) motion-safe:ease-fade ${isOpen ? 'rotate-180' : ''}`} />
           </button>
         ) : (
           <span className={look}>{line}</span>
         )}
       </h3>
-      <div id={id} hidden={!isShown} className={isShown ? 'flex flex-1 flex-col gap-1 p-4 md:p-5' : ''}>
-        {isShown && children}
-      </div>
+      <Moving id={id} className="flex flex-col md:flex-1">
+        {isShown && <div className="flex flex-1 flex-col gap-1 p-4 md:p-5">{children}</div>}
+      </Moving>
     </li>
   )
 }

@@ -10,6 +10,7 @@ import { BAR_BUTTON } from '../../components/classes'
 import { Sheet } from '../../components/Sheet'
 import { currentLanguage } from '../../i18n'
 import { formatRecentMoment } from '../../lib/dates'
+import { useMoves } from '../../lib/moves'
 import type { ClientPage } from '../../lib/progress'
 import { useSaving } from '../../lib/useSaving'
 import { ChangeList } from '../ChangeList'
@@ -66,6 +67,11 @@ function BarContent({ client, unsaved: { changes }, onShow }: { client: ClientPa
   const { t } = useTranslation()
   const name = useShortName(client)
   const [isAsking, setIsAsking] = useState(false)
+  const move = useMoves()
+  const ask = (isAsking: boolean) => {
+    move()
+    setIsAsking(isAsking)
+  }
   const discard = useMutation(api.savedPlans.discard)
   const saving = useSavePlan(client)
   const discarding = useSaving(() => discard({ clientId: client.id }))
@@ -75,13 +81,13 @@ function BarContent({ client, unsaved: { changes }, onShow }: { client: ClientPa
   if (isAsking) {
     const button = `flex-1 md:flex-none ${BAR_BUTTON}`
     return (
-      <div className="flex basis-full flex-col gap-2 md:gap-3">
+      <div data-moves className="flex basis-full flex-col gap-2 md:gap-3">
         <Alert>{discarding.state === 'failed' ? t('client.failed') : t('unsaved.discardWarning', { count, name })}</Alert>
         <div className="flex flex-wrap gap-2 md:gap-3">
           <Button className={button} disabled={isBusy} onClick={() => void discarding.save()}>
             {t('unsaved.discardAll')}
           </Button>
-          <Button look="quiet" className={button} onClick={() => setIsAsking(false)}>
+          <Button look="quiet" className={button} onClick={() => ask(false)}>
             {t('unsaved.keep')}
           </Button>
         </div>
@@ -95,7 +101,7 @@ function BarContent({ client, unsaved: { changes }, onShow }: { client: ClientPa
           <Alert>{saving.problem ?? t('client.failed')}</Alert>
         </div>
       )}
-      <p className="flex flex-wrap items-center gap-x-3 max-md:basis-full md:pr-3 md:text-lg">
+      <p data-moves className="flex flex-wrap items-center gap-x-3 max-md:basis-full md:pr-3 md:text-lg">
         <strong className="font-bold">{t('unsaved.count', { count })}</strong>
         <button
           type="button"
@@ -105,10 +111,10 @@ function BarContent({ client, unsaved: { changes }, onShow }: { client: ClientPa
           {t('unsaved.show')}
         </button>
       </p>
-      <Button look="action" className={`flex-[2_0_auto] md:flex-none ${BAR_BUTTON}`} disabled={isBusy} onClick={() => void saving.save()}>
+      <Button data-moves look="action" className={`flex-[2_0_auto] md:flex-none ${BAR_BUTTON}`} disabled={isBusy} onClick={() => void saving.save()}>
         {t('unsaved.save')}
       </Button>
-      <Button look="quiet" className={`flex-1 md:flex-none ${BAR_BUTTON}`} disabled={isBusy} onClick={() => setIsAsking(true)}>
+      <Button data-moves look="quiet" className={`flex-1 md:flex-none ${BAR_BUTTON}`} disabled={isBusy} onClick={() => ask(true)}>
         {t('unsaved.discard')}
       </Button>
     </>
@@ -150,7 +156,7 @@ export function LostChanges({ client }: { client: ClientPage }) {
   const { save, state } = useSaving(() => see({ clientId: client.id }))
   if (!client.hasLostChanges) return null
   return (
-    <div role="status" className="flex flex-wrap items-center justify-between gap-4 slab bg-card-c p-5">
+    <div role="status" data-moves className="flex flex-wrap items-center justify-between gap-4 slab bg-card-c p-5">
       <p className="min-w-0 flex-[1_1_16rem] text-lg md:text-xl">{state === 'failed' ? t('client.failed') : t('unsaved.lost', { name })}</p>
       <Button className="flex-auto md:flex-none" disabled={state === 'saving'} onClick={() => void save()}>
         {t('unsaved.lostSeen')}

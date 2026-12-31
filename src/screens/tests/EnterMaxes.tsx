@@ -10,6 +10,7 @@ import { Barbell } from '../../components/Barbell'
 import { BodyMap } from '../../components/BodyMap'
 import { Button } from '../../components/Button'
 import { MaxChange } from '../../components/MaxChange'
+import { Moving } from '../../components/Moving'
 import { Page, PageHeader } from '../../components/Page'
 import { ProgressBar } from '../../components/ProgressBar'
 import { QuestionCard } from '../../components/QuestionCard'
@@ -182,7 +183,8 @@ export function EnterMaxes({
         />
       )}
       {isReady && !exercise && (
-        <form
+        <Moving
+          as="form"
           key="check"
           onSubmit={(event) => {
             event.preventDefault()
@@ -239,7 +241,7 @@ export function EnterMaxes({
           {/* It may come when another day is chosen already. */}
           {failure && <Alert>{tried === date ? failure : `${formatPastDay(tried, now, language)}: ${failure}`}</Alert>}
           {buttons(!isSaving && entered.length > 0)}
-        </form>
+        </Moving>
       )}
     </Page>
   )

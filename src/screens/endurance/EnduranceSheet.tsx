@@ -2,6 +2,7 @@ import { useMutation } from 'convex/react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import type { Part } from '../../../convex/model/endurance'
+import { Moving } from '../../components/Moving'
 import { RemoveInSheet } from '../../components/RemoveInSheet'
 import { SaveButtons } from '../../components/SaveButtons'
 import { Sheet } from '../../components/Sheet'
@@ -43,7 +44,8 @@ export function EnduranceSheet({
 
   return (
     <Sheet title={t('endurance.short')} keepOpen onClose={onClose}>
-      <form
+      <Moving
+        as="form"
         className="flex flex-col gap-6"
         onSubmit={(event) => {
           event.preventDefault()
@@ -68,7 +70,7 @@ export function EnduranceSheet({
           />
         </div>
         <SaveButtons state={state} />
-      </form>
+      </Moving>
       {endurance && (
         <RemoveInSheet
           label={t('endurance.removeSection')}

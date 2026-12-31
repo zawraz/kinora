@@ -2,8 +2,10 @@ import { X } from 'lucide-react'
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from './Button'
+import { Moving } from './Moving'
 import { QuestionMark } from './QuestionMark'
 import { SheetActions } from './sheetActions'
+import { MOVES } from '../lib/moves'
 
 /**
  * A panel that slides up from the bottom, over the screen. Escape and the cross close it; so does a
@@ -101,9 +103,9 @@ export function Sheet({
           </div>
         </header>
         <div ref={body}>
-          <div hidden={isInfo} className={`flex flex-col gap-6 md:gap-8 [&[hidden]]:hidden ${fade}`}>
+          <Moving only={MOVES} hidden={isInfo} className={`flex flex-col gap-6 md:gap-8 [&[hidden]]:hidden ${fade}`}>
             <SheetActions value={actions}>{children}</SheetActions>
-          </div>
+          </Moving>
           {isInfo && (
             <div className={`flex flex-col gap-6 ${fade}`}>
               {info!.content}

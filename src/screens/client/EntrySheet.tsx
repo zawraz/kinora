@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Alert } from '../../components/Alert'
+import { Moving } from '../../components/Moving'
 import { RemoveInSheet } from '../../components/RemoveInSheet'
 import { SaveButtons } from '../../components/SaveButtons'
 import { Sheet } from '../../components/Sheet'
@@ -67,7 +68,8 @@ export function EntrySheet({
 
   return (
     <Sheet title={title} keepOpen onClose={onClose}>
-      <form
+      <Moving
+        as="form"
         onSubmit={(event) => {
           event.preventDefault()
           const canSave = takenNote === null && refusal === null
@@ -95,7 +97,7 @@ export function EntrySheet({
         {changedNote !== null && state !== 'saving' && !isGoneElsewhere && <Alert>{changedNote}</Alert>}
         {failure && <Alert>{failure}</Alert>}
         <SaveButtons state={state} />
-      </form>
+      </Moving>
       {!isGoneElsewhere && (
         <RemoveInSheet
           label={t('measurements.remove')}

@@ -7,8 +7,10 @@ import type { Role } from '../../../convex/model/roles'
 import { MAX_TRAININGS } from '../../../convex/model/trainings'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
+import { Moving } from '../../components/Moving'
 import { Runner } from '../../components/Runner'
 import { Sheet } from '../../components/Sheet'
+import { MOVES } from '../../lib/moves'
 import type { PartDraft } from '../../lib/partDrafts'
 import { isPrepared, isUnsaved, type KeptEndurance, type PlanView } from '../../lib/plan'
 import { hasWork, type Training } from '../../lib/progress'
@@ -171,7 +173,7 @@ export function TrainingList({
   )
 
   return (
-    <section className={`flex min-w-0 flex-1 flex-col ${deck ? 'gap-3' : 'gap-4'}`}>
+    <Moving as="section" only={MOVES} className={`flex min-w-0 flex-1 flex-col ${deck ? 'gap-3' : 'gap-4'}`}>
       <h2 className="sr-only">{t('client.trainings')}</h2>
       {trainings.length === 0 && (
         <p className="slab bg-card-a p-6 text-lg md:p-10 md:text-2xl">
@@ -212,7 +214,7 @@ export function TrainingList({
           onClose={() => close(open)}
         />
       )}
-    </section>
+    </Moving>
   )
 }
 
@@ -285,12 +287,12 @@ function CopyPrevious({ plan: { of, shown } }: { plan: PlanView }) {
   const copy = useMutation(api.trainings.copyPrevious)
   const { save, state } = useSaving(async () => void (await copy({ plan: of, step: shown })))
   return (
-    <>
+    <Moving className="flex flex-col gap-4">
       {state === 'failed' && <Alert>{t('client.failed')}</Alert>}
       <Button look="action" className="md:self-start" disabled={state === 'saving'} onClick={() => void save()}>
         {t('cycle.copyPrevious')}
       </Button>
-    </>
+    </Moving>
   )
 }
 

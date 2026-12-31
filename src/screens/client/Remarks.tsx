@@ -13,6 +13,7 @@ import { AreaConnecting, AreaHeader } from '../../components/Area'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
 import { Choice } from '../../components/Choice'
+import { Moving } from '../../components/Moving'
 import { Page } from '../../components/Page'
 import { goBack } from '../../lib/path'
 import { remarkCount } from '../../lib/remarks'
@@ -165,7 +166,7 @@ function RemarkList({
   }
 
   return (
-    <div ref={box} hidden={!isShown} tabIndex={-1} className="flex min-w-0 flex-col gap-6 outline-none">
+    <Moving ref={box} hidden={!isShown} tabIndex={-1} className="flex min-w-0 flex-col gap-6 outline-none">
       <p role="status" className="sr-only">
         {isMoved && t(isCurrent ? 'remarks.wasSettled' : 'remarks.isCurrentAgain')}
       </p>
@@ -206,7 +207,7 @@ function RemarkList({
               : t('remarks.noteNoName')}
         </p>
       )}
-    </div>
+    </Moving>
   )
 }
 

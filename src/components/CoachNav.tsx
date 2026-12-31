@@ -28,6 +28,7 @@ import { remarkCount } from '../lib/remarks'
 import { Barbell } from './Barbell'
 import { COUNT } from './classes'
 import { Footer, type NavItem } from './Footer'
+import { Moving } from './Moving'
 
 const PANE_KEY = 'kinora:pane'
 const FOCUS = 'focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-signal'
@@ -172,7 +173,8 @@ function PaneItem({
 /** The way to the client cards, with a list of the clients that folds away to the open one. */
 function MyClients({ isClosed }: { isClosed: boolean }) {
   const { t } = useTranslation()
-  const clients = useQuery(api.coachings.clients) ?? []
+  const loaded = useQuery(api.coachings.clients)
+  const clients = loaded ?? []
   const open = useOpenClient()
   const listId = useId()
   const [isFolded, setIsFolded] = useState(false)
@@ -180,7 +182,8 @@ function MyClients({ isClosed }: { isClosed: boolean }) {
   const shown = isFolded ? clients.filter(({ id }) => id === open?.id) : clients
 
   return (
-    <div className="flex min-h-0 flex-col gap-1">
+    // Another one for the closed pane, which has another list.
+    <Moving key={String(isClosed)} isStill={!loaded} className="flex min-h-0 flex-col gap-1">
       <div className="flex flex-none items-center gap-1">
         <PaneItem path={HOME} label={t('home.clients')} icon={Users} isClosed={isClosed} />
         {hasList && (
@@ -192,15 +195,15 @@ function MyClients({ isClosed }: { isClosed: boolean }) {
             onClick={() => setIsFolded(!isFolded)}
             className={`flex size-12 flex-none cursor-pointer items-center justify-center rounded-2xl hover:bg-white/15 ${FOCUS}`}
           >
-            <ChevronDown aria-hidden className={`size-5 ${isFolded ? '' : 'rotate-180'}`} />
+            <ChevronDown aria-hidden className={`size-5 motion-safe:transition-transform motion-safe:duration-(--time-close) motion-safe:ease-fade ${isFolded ? '' : 'rotate-180'}`} />
           </button>
         )}
       </div>
       {hasList && shown.length > 0 && (
         // Only a list longer than the window scrolls, on its own.
-        <ul id={listId} className="flex min-h-0 flex-col gap-0.5 overflow-y-auto">
+        <Moving as="ul" id={listId} className="flex min-h-0 flex-col gap-0.5 overflow-y-auto">
           {shown.map(({ id, name }) => (
-            <li key={id}>
+            <Moving as="li" key={id}>
               <button
                 type="button"
                 onClick={() => goTo(clientPath(id))}
@@ -209,12 +212,12 @@ function MyClients({ isClosed }: { isClosed: boolean }) {
                 {name ?? t('home.noName')}
               </button>
               {open?.id === id && <Parts key={id} label={open.name} parts={open.parts} isClosed={false} />}
-            </li>
+            </Moving>
           ))}
-        </ul>
+        </Moving>
       )}
       {isClosed && open && <Parts label={open.name} parts={open.parts} isClosed />}
-    </div>
+    </Moving>
   )
 }
 
