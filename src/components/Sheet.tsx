@@ -38,7 +38,6 @@ export function Sheet({
   const header = useRef<HTMLElement>(null)
   const question = useRef<HTMLButtonElement>(null)
   const [actions, setActions] = useState<HTMLElement | null>(null)
-  const [isScrolled, setIsScrolled] = useState(false)
   const [wantsInfo, setWantsInfo] = useState(false)
   // What is on the screen: it follows `wantsInfo` once the old content has faded. Undefined until the first change.
   const [shown, setShown] = useState<boolean>()
@@ -84,17 +83,16 @@ export function Sheet({
       onClose={() => {
         if (!dialog.current?.open) onClose()
       }}
-      onScroll={(event) => setIsScrolled(event.currentTarget.scrollTop > 0)}
       onClick={(event) => {
         if (event.target === event.currentTarget && !keepOpen) onClose()
       }}
       className="mx-auto mt-auto mb-0 max-h-[92dvh] w-full max-w-6xl overflow-y-auto overscroll-contain rounded-t-3xl border-t-3 border-ink bg-white text-ink backdrop:bg-ink/50 motion-safe:animate-sheet"
     >
       <div className="flex flex-col gap-6 p-6 md:gap-8 md:p-10">
-        {/* It stays while the rest scrolls under it, which the line shows. */}
+        {/* It stays while the rest scrolls under it. */}
         <header
           ref={header}
-          className={`sticky top-0 z-20 -mx-6 -mt-6 -mb-4 border-b-3 bg-white px-6 pt-6 pb-[0.8125rem] motion-safe:transition-colors motion-safe:duration-(--time-fade) motion-safe:ease-fade md:-mx-10 md:-mt-10 md:-mb-5 md:px-10 md:pt-10 md:pb-[1.0625rem] ${isScrolled ? 'border-ink' : 'border-transparent'}`}
+          className="sticky top-0 z-20 -mx-6 -mt-6 border-b-2 border-ink/20 bg-white px-6 pt-6 pb-4 md:-mx-10 md:-mt-10 md:px-10 md:pt-10 md:pb-5"
         >
           <div className="relative flex items-start gap-3 md:gap-4">
             <div className="min-w-0 flex-1 text-xl max-md:pt-2.5 md:text-4xl">

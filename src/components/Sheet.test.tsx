@@ -86,16 +86,9 @@ it('is gone at once for someone who wants no motion', async () => {
   expect(leaving()).toHaveLength(0)
 })
 
-it('keeps its header above what scrolls, with a line under it only then', () => {
+it('keeps its header, with the cross, above what scrolls', () => {
   render(sheet('Przysiad'))
-  const dialog = screen.getByRole('dialog')
   const header = screen.getByRole('heading', { name: 'Przysiad' }).closest('header')!
-  expect(header).toHaveClass('sticky', 'top-0', 'border-transparent')
+  expect(header).toHaveClass('sticky', 'top-0', 'bg-white')
   expect(header).toContainElement(screen.getByRole('button', { name: t('sheet.close') }))
-  dialog.scrollTop = 40
-  fireEvent.scroll(dialog)
-  expect(header).toHaveClass('border-ink')
-  dialog.scrollTop = 0
-  fireEvent.scroll(dialog)
-  expect(header).not.toHaveClass('border-ink')
 })
