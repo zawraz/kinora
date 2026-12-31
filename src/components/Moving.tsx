@@ -30,7 +30,7 @@ export function Moving<T extends Tag = 'div'>({ as, ref, ...props }: { as?: T } 
 
 /** Where a child was on the screen, from the corner of the box; `isPlaced` when the others don't make room for it. */
 type Place = { left: number; top: number; width: number; height: number; isPlaced: boolean; isHidden: boolean }
-type Before = { places: Map<HTMLElement, Place>; height: number; panel: number }
+type Before = { places: Map<HTMLElement, Place>; height: number }
 
 const LEAVING = 'data-leaving'
 
@@ -78,8 +78,6 @@ function holdScroll(box: HTMLElement) {
   }
 }
 
-const panelOf = (box: HTMLElement) => box.closest('dialog')?.firstElementChild as HTMLElement | null | undefined
-
 /** What is only hidden stays where it is, for React: a copy fades out instead. */
 function copyOf(child: HTMLElement) {
   const copy = child.cloneNode(true) as HTMLElement
@@ -92,9 +90,6 @@ function copyOf(child: HTMLElement) {
 class Watched extends Component<Own & { tag: Tag; outerRef?: Ref<HTMLElement>; children?: ReactNode }> {
   box: HTMLElement | null = null
   running = new Set<Animation>()
-  /** The sheet whose height is kept. */
-  panel: HTMLElement | null = null
-
   setBox = (box: HTMLElement | null) => {
     const last = this.box
     this.box = box
@@ -129,7 +124,6 @@ class Watched extends Component<Own & { tag: Tag; outerRef?: Ref<HTMLElement>; c
     return {
       places: this.places(),
       height: this.box.getBoundingClientRect().height,
-      panel: panelOf(this.box)?.getBoundingClientRect().height ?? 0,
     }
   }
 
@@ -155,14 +149,6 @@ class Watched extends Component<Own & { tag: Tag; outerRef?: Ref<HTMLElement>; c
     const { height } = box.getBoundingClientRect()
     const { fade, ahead, close, glide, easeFade, easeGlide } = motion()
     left.forEach(([child, place]) => this.fadeOut(child.isConnected ? copyOf(child) : child, place, { duration: fade, easing: easeFade, fill: 'forwards' }))
-    // A sheet stands on the bottom of the window: it keeps its height, so that nothing above moves.
-    const panel = panelOf(box)
-    if (panel && height < before.height - 0.5) {
-      panel.style.minHeight = `${before.panel}px`
-      this.panel = panel
-      window.addEventListener('resize', this.release)
-    }
-
     startTogether((delay) => {
       // Gone again, by another change right after this one.
       if (!box.isConnected) return
@@ -197,17 +183,6 @@ class Watched extends Component<Own & { tag: Tag; outerRef?: Ref<HTMLElement>; c
         this.play(child, [{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }], slide)
       })
     }, left.length > 0)
-  }
-
-  componentWillUnmount() {
-    this.release()
-  }
-
-  /** Lets the sheet have its own height again, such as when a phone is turned. */
-  release = () => {
-    window.removeEventListener('resize', this.release)
-    this.panel?.style.removeProperty('min-height')
-    this.panel = null
   }
 
   play(element: HTMLElement, frames: Keyframe[], options: KeyframeAnimationOptions) {
