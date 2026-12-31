@@ -1,7 +1,6 @@
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MAX_NOTE, MAX_SETS, MAX_TARGET, type Measure, type SentExercise } from '../../../convex/model/trainings'
-import { BodyMap } from '../../components/BodyMap'
 import { Field } from '../../components/Field'
 import { QuantityName } from '../../components/Quantity'
 import { SaveButtons } from '../../components/SaveButtons'
@@ -19,21 +18,20 @@ const MEASURES: readonly Measure[] = ['reps', 'seconds']
 
 /**
  * What the coach asks for in an exercise of a plan. What the exercise is, its name and its body parts,
- * isn't changed here: the name is the sheet's title, and the body parts are only a picture.
+ * isn't changed here: the name is the sheet's title, and the body parts are behind the question mark by it.
  */
 export function ExerciseForm({
   exercise,
   onSave,
   onSaved,
-  onCancel,
-  cancelLabel,
+  onBack,
 }: {
   exercise: PlanExercise
   onSave: (fields: SentExercise) => Promise<unknown>
   /** Not called once the form is closed. */
   onSaved: () => void
-  onCancel: () => void
-  cancelLabel?: string
+  /** Where the form is a step within its sheet. */
+  onBack?: () => void
 }) {
   const { t } = useTranslation()
   const [sets, setSets] = useState(String(exercise.sets))
@@ -158,20 +156,8 @@ export function ExerciseForm({
             className={`${INPUT} py-3 font-normal`}
           />
         </label>
-        {bodyParts.length > 0 && (
-          <div className="min-w-0">
-            <p className="pb-3 font-semibold md:text-xl">{t('client.bodyParts')}</p>
-            <div className="flex max-md:justify-center">
-              <BodyMap
-                label={`${t('client.bodyParts')}: ${bodyParts.map((part) => t(`bodyParts.${part}`)).join(', ')}`}
-                fillOf={(part) => (bodyParts.includes(part) ? 'fill-action' : 'fill-white')}
-                className="h-64 md:h-80"
-              />
-            </div>
-          </div>
-        )}
       </div>
-      <SaveButtons state={state} onCancel={onCancel} cancelLabel={cancelLabel} />
+      <SaveButtons state={state} onBack={onBack} />
     </form>
   )
 }

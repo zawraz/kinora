@@ -4,9 +4,8 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
 import type { Id } from '../../convex/_generated/dataModel'
 import { MAX_NAME } from '../../convex/model/trainings'
-import { Alert } from '../components/Alert'
-import { ArmedButton } from '../components/ArmedButton'
 import { Field } from '../components/Field'
+import { RemoveInSheet } from '../components/RemoveInSheet'
 import { SaveButtons } from '../components/SaveButtons'
 import { Sheet } from '../components/Sheet'
 import { useSaving } from '../lib/useSaving'
@@ -29,10 +28,6 @@ export function ClientSettings({
   const close = useWhileHere(onClose)
   const { save, state } = useSaving(async () => {
     await rename({ clientId, name })
-    close()
-  })
-  const { save: remove, state: removing } = useSaving(async () => {
-    await end({ clientId })
     close()
   })
 
@@ -58,19 +53,16 @@ export function ClientSettings({
           />
           <p>{t('home.clientNameHint')}</p>
         </div>
-        <SaveButtons state={state} onCancel={onClose} />
+        <SaveButtons state={state} />
       </form>
-      <div className="flex flex-col gap-3 border-t-3 border-ink pt-6">
-        {removing === 'failed' && <Alert>{t('client.failed')}</Alert>}
-        <ArmedButton
-          label={t('home.deleteClient')}
-          armedLabel={t('home.deleteArmed')}
-          hint={t('home.deleteHint')}
-          className="self-start"
-          disabled={removing === 'saving'}
-          onFire={() => void remove()}
-        />
-      </div>
+      <RemoveInSheet
+        label={t('home.deleteClient')}
+        warning={`${t('home.deleteArmed')}. ${t('home.deleteHint')}`}
+        onRemove={async () => {
+          await end({ clientId })
+          close()
+        }}
+      />
     </Sheet>
   )
 }

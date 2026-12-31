@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MAX_OPEN_ITEMS } from '../../convex/model/notebook'
 import { setLanguage } from '../i18n'
 import { ARMED_AFTER, ARMED_FOR } from '../lib/armed'
+import { waitUntilArmed } from '../test/armed'
 import { t } from '../test/t'
 import { Notebook } from './Notebook'
 
@@ -174,8 +175,9 @@ describe('the notebook', () => {
     const { rerender } = render(<Notebook />)
     await userEvent.click(words('1'))
     await userEvent.click(button(t('notebook.remove')))
-    expect(screen.getByRole('alert')).toHaveTextContent(t('notebook.removeWarning'))
+    expect(screen.getByText(t('notebook.removeWarning'))).toBeInTheDocument()
     expect(backend.mutate).not.toHaveBeenCalled()
+    waitUntilArmed()
     await userEvent.click(button(t('notebook.remove')))
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('notebook:remove', { id: '1' })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -191,6 +193,7 @@ describe('the notebook', () => {
     const place = screen.getByRole('list').parentElement!
     await userEvent.click(words('1'))
     await userEvent.click(button(t('notebook.remove')))
+    waitUntilArmed()
     await userEvent.click(button(t('notebook.remove')))
     have([])
     rerender(<Notebook />)
@@ -269,6 +272,7 @@ describe('the notebook', () => {
     await userEvent.click(words('1'))
     await userEvent.click(button(t('notebook.remove')))
     // The sheet's warning is an alert too.
+    waitUntilArmed()
     await userEvent.click(button(t('notebook.remove')))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 

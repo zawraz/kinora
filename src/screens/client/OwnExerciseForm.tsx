@@ -18,7 +18,7 @@ import { isPictureLink, videoOf } from '../../../convex/model/videos'
 import { BodyMap } from '../../components/BodyMap'
 import { Button } from '../../components/Button'
 import { Field } from '../../components/Field'
-import { Remove } from '../../components/Remove'
+import { RemoveInSheet } from '../../components/RemoveInSheet'
 import { SaveButtons } from '../../components/SaveButtons'
 import { FILTER_NAMES, FILTERS, type LibraryExercise } from '../../lib/library'
 import { useSaving } from '../../lib/useSaving'
@@ -217,10 +217,10 @@ function Form({
             problemWith={(link) => (videoOf(link) ? '' : t('own.videoHint'))}
           />
         </div>
-        <SaveButtons state={state} onCancel={onCancel} />
+        <SaveButtons state={state} onBack={onCancel} />
       </form>
       {own && (
-        <Remove
+        <RemoveInSheet
           label={t('own.remove')}
           warning={t('own.removeWarning')}
           onRemove={async () => {

@@ -7,6 +7,7 @@ import type { Id } from '../../../convex/_generated/dataModel'
 import { MAX_GOALS } from '../../../convex/model/goals'
 import { setLanguage } from '../../i18n'
 import { formatPastDay, today } from '../../lib/dates'
+import { waitUntilArmed } from '../../test/armed'
 import { t } from '../../test/t'
 import { ClientGoals, Goals } from './Goals'
 import { HEADER } from '../../test/header'
@@ -167,12 +168,13 @@ describe('all goals, for the coach', () => {
     await userEvent.click(button(t('goals.change', { name: 'Cel 2' })))
     await userEvent.click(button(t('goals.remove')))
     expect(backend.mutate).not.toHaveBeenCalled()
-    expect(screen.getByRole('alert')).toHaveTextContent(t('goals.removeWarning'))
+    expect(screen.getByText(t('goals.removeWarning'))).toBeInTheDocument()
     // The list without it may come before the answer.
     backend.mutate.mockImplementationOnce(async () => {
       have([goal('3', 3), goal('1', 1)])
       rerender(<ClientGoals clientId={id} />)
     })
+    waitUntilArmed()
     await userEvent.click(button(t('goals.remove')))
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('goals:remove', { id: '2' })
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
@@ -231,6 +233,7 @@ describe('a failure', () => {
       expect(screen.getByRole('alert')).toHaveTextContent(t('client.failed'))
       for (const press of presses) {
         if (press === t('client.save')) await userEvent.type(field(), '!')
+        waitUntilArmed()
         await userEvent.click(button(press))
       }
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -257,13 +260,16 @@ describe('a form closed before its answer', () => {
     for (const presses of [[t('client.save')], [t('goals.remove'), t('goals.remove')]]) {
       const answer = answerLater()
       await userEvent.click(button(t('goals.change', { name: 'Cel 3' })))
-      for (const press of presses) await userEvent.click(button(press))
-      await userEvent.click(button(t('client.cancel')))
+      for (const press of presses) {
+        waitUntilArmed()
+        await userEvent.click(button(press))
+      }
+      await userEvent.click(button(t('sheet.close')))
       await userEvent.click(button(t('goals.change', { name: 'Cel 2' })))
       await userEvent.type(field(), '!')
       await answer()
       expect(field()).toHaveValue('Cel 2!')
-      await userEvent.click(button(t('client.cancel')))
+      await userEvent.click(button(t('sheet.close')))
     }
   })
 
@@ -273,7 +279,7 @@ describe('a form closed before its answer', () => {
     await userEvent.click(button(t('goals.add')))
     await userEvent.type(field(), 'Bieg')
     await userEvent.click(button(t('client.save')))
-    await userEvent.click(button(t('client.cancel')))
+    await userEvent.click(button(t('sheet.close')))
     await userEvent.click(button(t('goals.add')))
     await userEvent.type(field(), 'Skok')
     await answer()
@@ -299,7 +305,7 @@ describe('a goal deleted elsewhere', () => {
     await userEvent.click(button(t('goals.change', { name: 'Cel 2' })))
     have([goal('3', 3), goal('1', 1)])
     rerender(<ClientGoals clientId={id} />)
-    await userEvent.click(button(t('client.cancel')))
+    await userEvent.click(button(t('sheet.close')))
     expect(box('Cel 1').closest('li')).toHaveFocus()
   })
 

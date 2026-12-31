@@ -29,11 +29,11 @@ export function Field({
 }
 
 /** A text box with its unit after it. */
-export function WithUnit({ unit, children }: { unit: string; children: ComponentProps<'div'>['children'] }) {
+export function WithUnit({ unit, unitClass = '', children }: { unit: string; unitClass?: string; children: ComponentProps<'div'>['children'] }) {
   return (
     <div className="flex min-w-0 items-center gap-2">
       {children}
-      <span aria-hidden className="flex-none font-semibold md:text-lg md:leading-6">
+      <span aria-hidden className={`flex-none font-semibold md:text-lg md:leading-6 ${unitClass}`}>
         {unit}
       </span>
     </div>

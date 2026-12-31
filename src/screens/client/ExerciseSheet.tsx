@@ -8,7 +8,7 @@ import type { Role } from '../../../convex/model/roles'
 import { Button } from '../../components/Button'
 import { ProgressChart } from '../../components/ProgressChart'
 import { Fact, QuantityName, SetsDone } from '../../components/Quantity'
-import { Remove } from '../../components/Remove'
+import { RemoveInSheet } from '../../components/RemoveInSheet'
 import { Sheet } from '../../components/Sheet'
 import { Warning } from '../../components/Warning'
 import { currentLanguage } from '../../i18n'
@@ -28,16 +28,15 @@ import {
   type Result,
 } from '../../lib/progress'
 import { QUANTITY_ICONS } from '../../lib/quantityIcons'
-import { useGuide } from '../../lib/useGuide'
 import { useWhileHere } from '../../lib/useWhileHere'
 import { CoachRecordings } from './CoachRecordings'
 import { Comments } from './Comments'
 import { ExerciseForm } from './ExerciseForm'
-import { Guide } from './Guide'
 import { OwnExerciseForm } from './OwnExerciseForm'
 import { PickExerciseSheet } from './PickExerciseSheet'
 import { RecordingsSheet } from './RecordingsSheet'
 import { ResultForm } from './ResultForm'
+import { useAbout } from './useAbout'
 
 /**
  * Adds an exercise: the one picked is in the plan at once, and then the coach says how many sets and
@@ -49,13 +48,13 @@ export function NewExerciseSheet({ trainingId, onClose }: { trainingId: Id<'trai
   const update = useMutation(api.exercises.update)
   const close = useWhileHere(onClose)
   const [added, setAdded] = useState<{ id: Id<'exercises'>; exercise: PlanExercise } | null>(null)
-  const guide = useGuide(added?.exercise ?? {})
+  const about = useAbout(added?.exercise ?? {})
   // Here the picker says it.
   const forget = useWhileHere(() => forgetFailed(trainingId))
   return (
     <PickExerciseSheet
       title={added?.exercise.name ?? t('client.newExercise')}
-      info={guide && { label: t('library.howTo'), content: <Guide {...guide} /> }}
+      info={about}
       onPick={async (picked) => {
         const exercise = fieldsFrom(picked)
         try {
@@ -72,14 +71,7 @@ export function NewExerciseSheet({ trainingId, onClose }: { trainingId: Id<'trai
           message: t('client.added'),
           content: (
             <>
-              <ExerciseForm
-                exercise={added.exercise}
-                onSave={(fields) => update({ id: added.id, fields })}
-                onSaved={onClose}
-                // It is in the plan already: leaving takes nothing back.
-                cancelLabel={t('sheet.close')}
-                onCancel={onClose}
-              />
+              <ExerciseForm exercise={added.exercise} onSave={(fields) => update({ id: added.id, fields })} onSaved={onClose} />
               <RemoveExercise id={added.id} onRemoved={close} />
             </>
           ),
@@ -94,7 +86,7 @@ function RemoveExercise({ id, onRemoved }: { id: Id<'exercises'>; onRemoved: () 
   const { t } = useTranslation()
   const remove = useMutation(api.exercises.remove)
   return (
-    <Remove
+    <RemoveInSheet
       label={t('client.removeExercise')}
       warning={t('client.removeExerciseWarning')}
       onRemove={async () => {
@@ -137,8 +129,8 @@ export function ExerciseSheet({
   const [isWriting, setIsWriting] = useState(false)
   const [isAnswering, setIsAnswering] = useState(false)
   const [isFilming, setIsFilming] = useState(false)
-  const guide = useGuide(exercise)
-  const hasGuide = mode.kind === 'progress' || (isPrepared && mode.kind === 'exercise')
+  const about = useAbout(exercise)
+  const hasAbout = mode.kind === 'progress' || mode.kind === 'exercise'
   const update = useMutation(api.exercises.update)
   const showProgress = () => setMode({ kind: 'progress' })
   const leaveOwn = () => setMode({ kind: isPrepared ? 'exercise' : 'progress' })
@@ -168,7 +160,7 @@ export function ExerciseSheet({
     <>
       <Sheet
         title={nameOf(exercise, t)}
-        info={hasGuide && guide ? { label: t('library.howTo'), content: <Guide {...guide} /> } : null}
+        info={hasAbout ? about : null}
         keepOpen={mode.kind !== 'progress' || isWriting || isAnswering}
         onClose={onClose}
       >
@@ -206,7 +198,7 @@ export function ExerciseSheet({
               exercise={exercise}
               onSave={(fields) => update({ id: exercise.id, fields })}
               onSaved={leaveForm}
-              onCancel={leaveForm}
+              onBack={isPrepared ? undefined : showProgress}
             />
             {removal}
           </>

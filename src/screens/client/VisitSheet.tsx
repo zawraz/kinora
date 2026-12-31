@@ -8,7 +8,7 @@ import { Choice } from '../../components/Choice'
 import { INPUT } from '../../components/classes'
 import { Field } from '../../components/Field'
 import { ChoiceQuestion } from '../../components/Question'
-import { Remove } from '../../components/Remove'
+import { RemoveInSheet } from '../../components/RemoveInSheet'
 import { SaveButtons } from '../../components/SaveButtons'
 import { Sheet } from '../../components/Sheet'
 import { useSaving } from '../../lib/useSaving'
@@ -152,19 +152,17 @@ export function VisitSheet({
           </div>
         </fieldset>
         {failure && <Alert>{failure}</Alert>}
-        <SaveButtons state={state} onCancel={onClose} />
+        <SaveButtons state={state} />
       </form>
       {onRemove && (
-        <div className="flex flex-col border-t-2 border-ink pt-6">
-          <Remove
-            label={t('visits.remove')}
-            warning={t('visits.removeWarning')}
-            onRemove={async () => {
-              await onRemove()
-              close()
-            }}
-          />
-        </div>
+        <RemoveInSheet
+          label={t('visits.remove')}
+          warning={t('visits.removeWarning')}
+          onRemove={async () => {
+            await onRemove()
+            close()
+          }}
+        />
       )}
     </Sheet>
   )

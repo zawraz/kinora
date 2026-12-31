@@ -1,7 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { Alert } from '../components/Alert'
 import { ArmedButton } from '../components/ArmedButton'
-import { Button } from '../components/Button'
 import { Sheet } from '../components/Sheet'
 
 /** Says what goes with the account, and deletes it only on a second press. */
@@ -29,19 +28,15 @@ export function DeleteAccount({
         <p className="font-bold">{t('account.forever')}</p>
       </div>
       {state === 'failed' && <Alert>{t('client.failed')}</Alert>}
-      <div className="flex flex-col gap-3 md:flex-row">
-        <ArmedButton
-          look="dark"
-          keepsSize
-          label={t('account.delete')}
-          armedLabel={t('home.deleteArmed')}
-          disabled={isDeleting}
-          onFire={onDelete}
-        />
-        <Button look="quiet" disabled={isDeleting} onClick={onClose}>
-          {t('client.cancel')}
-        </Button>
-      </div>
+      <ArmedButton
+        look="dark"
+        keepsSize
+        className="md:self-start"
+        label={t('account.delete')}
+        armedLabel={t('home.deleteArmed')}
+        disabled={isDeleting}
+        onFire={onDelete}
+      />
     </Sheet>
   )
 }

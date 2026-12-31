@@ -7,7 +7,7 @@ import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
 import { INPUT } from '../../components/classes'
 import { PointFigure, SideChoice } from '../../components/PointFigure'
-import { Remove } from '../../components/Remove'
+import { RemoveInSheet } from '../../components/RemoveInSheet'
 import { Said } from '../../components/Said'
 import { SaveButtons } from '../../components/SaveButtons'
 import { Sheet } from '../../components/Sheet'
@@ -198,10 +198,10 @@ export function PointSheet({
               </Alert>
             )}
             {failure && <Alert>{failure}</Alert>}
-            <SaveButtons state={state} onCancel={onClose} />
+            <SaveButtons state={state} />
           </form>
           {onRemove && (
-            <Remove
+            <RemoveInSheet
               label={t('points.remove')}
               warning={t('points.removeWarning')}
               onRemove={async () => {
@@ -262,7 +262,7 @@ export function EarlierPointSheet({
           {isGone ? (
             <Alert>{t('points.gone')}</Alert>
           ) : (
-            <Remove label={t('points.remove')} warning={t('points.removeEarlierWarning')} onRemove={onRemove} />
+            <RemoveInSheet label={t('points.remove')} warning={t('points.removeEarlierWarning')} onRemove={onRemove} />
           )}
         </div>
       </FigureAndText>

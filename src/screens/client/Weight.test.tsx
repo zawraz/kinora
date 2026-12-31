@@ -8,6 +8,7 @@ import type { Id } from '../../../convex/_generated/dataModel'
 import { setLanguage } from '../../i18n'
 import { formatPastDay, today } from '../../lib/dates'
 import { setPhone } from '../../test/phone'
+import { waitUntilArmed } from '../../test/armed'
 import { t } from '../../test/t'
 import { ClientMeasurements, Measurements } from './Measurements'
 import { HEADER } from '../../test/header'
@@ -492,6 +493,7 @@ describe('the entries', () => {
     const answer = Promise.withResolvers<boolean>()
     backend.mutate.mockReturnValueOnce(answer.promise)
     await userEvent.click(sheet().getByRole('button', { name: t('measurements.remove') }))
+    waitUntilArmed()
     await userEvent.click(sheet().getByRole('button', { name: t('measurements.remove') }))
     return answer
   }
@@ -521,7 +523,6 @@ describe('the entries', () => {
     render(asClient())
     const { reject } = await startRemoving(1)
     await answerWithoutAct(() => reject(new Error('offline')), t('client.failed'))
-    expect(sheet().getByRole('alert')).toHaveTextContent(t('client.failed'))
     await userEvent.click(button(t('sheet.close')))
     expect(rows()).toHaveLength(4)
     expect(rows()[1]).toHaveFocus()
@@ -554,7 +555,8 @@ describe('the entries', () => {
     await userEvent.click(rows()[0]!)
     await userEvent.click(sheet().getByRole('button', { name: t('measurements.remove') }))
     expect(backend.mutate).not.toHaveBeenCalled()
-    expect(sheet().getByRole('alert')).toHaveTextContent(t('measurements.removeWarning'))
+    expect(sheet().getByText(t('measurements.removeWarning'))).toBeInTheDocument()
+    waitUntilArmed()
     await userEvent.click(sheet().getByRole('button', { name: t('measurements.remove') }))
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('weights:remove', { id: '4' })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()

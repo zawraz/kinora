@@ -4,6 +4,7 @@ import { getFunctionName, type FunctionReference } from 'convex/server'
 import { ConvexError } from 'convex/values'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { today } from '../lib/dates'
+import { waitUntilArmed } from '../test/armed'
 import { t } from '../test/t'
 import { Plans } from './Plans'
 import { PreparedPlan } from './PreparedPlan'
@@ -201,6 +202,7 @@ it('deletes a template only after asking', async () => {
   await userEvent.click(button(t('client.editPlan')))
   await userEvent.click(button(t('plans.remove.template')))
   expect(backend.mutate).not.toHaveBeenCalled()
+  waitUntilArmed()
   await userEvent.click(button(t('plans.remove.template')))
   expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('programs:remove', { id: 'p1' })
   expect(window.location.pathname).toBe('/plans')
@@ -212,6 +214,7 @@ it('leaves whoever went elsewhere while it was being deleted where they are', as
   const { unmount } = open({ state: 'template', client: null })
   await userEvent.click(button(t('client.editPlan')))
   await userEvent.click(button(t('plans.remove.template')))
+  waitUntilArmed()
   await userEvent.click(button(t('plans.remove.template')))
   unmount()
   window.history.replaceState(null, '', '/clients/u2/tests')

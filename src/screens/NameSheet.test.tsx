@@ -5,6 +5,7 @@ import { useState, type ReactNode } from 'react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { PlanView } from '../lib/plan'
 import type { Training } from '../lib/progress'
+import { waitUntilArmed } from '../test/armed'
 import { t } from '../test/t'
 import { NewTrainingSheet, TrainingSheet } from './client/TrainingSheet'
 import { NameSheet } from './NameSheet'
@@ -41,7 +42,7 @@ it('closed before the answer, it neither passes it on nor closes the one opened 
   render(<Opener>{(close) => <NameSheet title="Plan" label="Nazwa" onSave={() => promise} onSaved={onSaved} onClose={close} />}</Opener>)
   await press('Open')
   await userEvent.type(screen.getByLabelText('Nazwa'), 'A{Enter}')
-  await press(t('client.cancel'))
+  await press(t('sheet.close'))
   await press('Open')
   await userEvent.type(screen.getByLabelText('Nazwa'), 'B')
   await act(async () => resolve('p1'))
@@ -77,9 +78,12 @@ it('is the same for a training, saved, added or removed', async () => {
     const field = () => screen.getByLabelText(t('client.trainingName'))
     await press('Open')
     await userEvent.type(field(), 'X')
-    for (const each of presses) await press(each)
+    for (const each of presses) {
+      waitUntilArmed()
+      await press(each)
+    }
     expect(backend.mutate.mock.lastCall![0]).toBe(name)
-    await press(t('client.cancel'))
+    await press(t('sheet.close'))
     await press('Open')
     await userEvent.type(field(), 'Y')
     await act(async () => resolve(null))

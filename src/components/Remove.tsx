@@ -5,7 +5,7 @@ import { Alert } from './Alert'
 import { Button } from './Button'
 import { BAR_BUTTON } from './classes'
 
-/** A button that says what will be lost, and removes only after a second press. */
+/** A button that says what will be lost, and removes only after a second press. What a whole sheet is about has `RemoveInSheet`. */
 export function Remove({
   label,
   warning,

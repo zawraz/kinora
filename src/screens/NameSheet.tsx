@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { MAX_NAME } from '../../convex/model/trainings'
 import { Alert } from '../components/Alert'
 import { Field } from '../components/Field'
-import { Remove } from '../components/Remove'
+import { RemoveInSheet } from '../components/RemoveInSheet'
 import { SaveButtons } from '../components/SaveButtons'
 import { Sheet } from '../components/Sheet'
 import { useSaving } from '../lib/useSaving'
@@ -64,10 +64,10 @@ export function NameSheet<Saved>({
           data-autofocus
         />
         {problem && <Alert>{problem}</Alert>}
-        <SaveButtons state={state} onCancel={onClose} />
+        <SaveButtons state={state} />
       </form>
       {remove && (
-        <Remove
+        <RemoveInSheet
           {...remove}
           onRemove={async () => {
             await remove.onRemove()

@@ -9,6 +9,7 @@ import { MAX_POINTS } from '../../../convex/model/bodyPoints'
 import { setLanguage } from '../../i18n'
 import { positionOf } from '../../lib/points'
 import { setPhone } from '../../test/phone'
+import { waitUntilArmed } from '../../test/armed'
 import { t } from '../../test/t'
 import { Body, ClientBody } from './Body'
 import { HEADER } from '../../test/header'
@@ -230,7 +231,7 @@ describe('the points', () => {
     expect(button('Przód (2)')).toHaveAttribute('aria-pressed', 'true')
     await userEvent.click(button(t('points.change')))
     expect(note()).toHaveValue('Rwie')
-    await userEvent.click(button(t('client.cancel')))
+    await userEvent.click(button(t('sheet.close')))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 })
@@ -354,7 +355,7 @@ describe('changing a point', () => {
     await save()
     expect(within(dialog()).getByRole('alert')).toHaveTextContent(t('points.gone'))
     expect(note()).toHaveValue('Rwie bardzo')
-    await userEvent.click(button(t('client.cancel')))
+    await userEvent.click(within(dialog()).getByRole('button', { name: t('sheet.close') }))
     // Nor does the card go on as if nothing had happened.
     expect(within(screen.getByRole('region')).getByRole('alert')).toHaveTextContent(t('points.left'))
     expect(screen.queryByRole('button', { name: t('points.change') })).not.toBeInTheDocument()
@@ -499,8 +500,9 @@ describe('changing a point', () => {
     await openForm()
     await userEvent.click(button(t('points.remove')))
     expect(backend.mutate).not.toHaveBeenCalled()
-    expect(within(dialog()).getByRole('alert')).toHaveTextContent(t('points.removeWarning'))
+    expect(within(dialog()).getByText(t('points.removeWarning'))).toBeInTheDocument()
     const { done } = answerLater()
+    waitUntilArmed()
     await userEvent.click(button(t('points.remove')))
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('bodyPoints:remove', { id: 'p3' })
     backend.points = answer(CURRENT.slice(1))
@@ -521,6 +523,7 @@ describe('changing a point', () => {
       await userEvent.click(button(t('points.remove')))
       const { promise, resolve } = Promise.withResolvers<null>()
       backend.mutate.mockReturnValueOnce(promise)
+      waitUntilArmed()
       await userEvent.click(button(t('points.remove')))
       backend.points = answer(CURRENT.slice(1))
       rerender(page())
@@ -614,9 +617,10 @@ describe('a point that is no longer current', () => {
         await userEvent.click(within(row('Po rowerze')).getByRole('button'))
         await userEvent.click(button(t('points.remove')))
         expect(backend.mutate).not.toHaveBeenCalled()
-        expect(within(dialog()).getByRole('alert')).toHaveTextContent('Usunąć ten wcześniejszy punkt? Usuniętego punktu nie da się przywrócić.')
+        expect(within(dialog()).getByText('Naciśnij ponownie, aby trwale usunąć ten wcześniejszy punkt.')).toBeInTheDocument()
         const { promise, resolve } = Promise.withResolvers<null>()
         backend.mutate.mockReturnValueOnce(promise)
+        waitUntilArmed()
         await userEvent.click(button(t('points.remove')))
         expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('bodyPoints:remove', { id: 'e1' })
         const current = last ? CURRENT.slice(0, 1) : CURRENT
@@ -648,8 +652,9 @@ describe('a point that is no longer current', () => {
     await userEvent.click(within(row('Po rowerze')).getByRole('button'))
     backend.mutate.mockRejectedValueOnce(new Error('offline'))
     await userEvent.click(button(t('points.remove')))
+    waitUntilArmed()
     await userEvent.click(button(t('points.remove')))
-    expect(within(dialog()).getByRole('alert')).toHaveTextContent(t('client.failed'))
+    expect(within(dialog()).getByText(t('client.failed'))).toBeInTheDocument()
     await userEvent.click(button(t('sheet.close')))
     expect(within(row('Po rowerze')).getByRole('button')).toHaveFocus()
   })
@@ -666,7 +671,7 @@ describe('a point that is no longer current', () => {
     expect(screen.queryByRole('button', { name: t('points.remove') })).not.toBeInTheDocument()
     await userEvent.click(button(t('points.again')))
     expect(note()).toHaveValue('Po rowerze')
-    await userEvent.click(button(t('client.cancel')))
+    await userEvent.click(button(t('sheet.close')))
     expect(screen.queryByText(t('points.earlier'))).not.toBeInTheDocument()
   })
 
