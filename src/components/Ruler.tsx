@@ -74,10 +74,14 @@ const toStep = (value: number, scale: Scale) => {
 const isEvery = (value: number, every: number | undefined) =>
   !!every && Math.abs(value / every - Math.round(value / every)) < 1e-9
 
-/** Room for all of a long number: a point or a colon is half as wide as a digit. Past 8 digits the field stops growing. */
+/**
+ * Room for all of a long number: a digit takes two thirds of the font's size, a point or a colon
+ * half of that. In `em`, as `ch` comes out wrong while the font's files are loading. Past 8 digits
+ * the field stops growing.
+ */
 function roomFor(text: string) {
   const digits = text.replace(/\D/g, '').length
-  return `calc(${Math.min(digits + (text.length - digits) / 2, 8)}ch + 2px)`
+  return `${(Math.min(digits + (text.length - digits) / 2, 8) * 0.69).toFixed(2)}em`
 }
 
 /**
