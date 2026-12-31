@@ -15,6 +15,7 @@ import { EffortBlocks, EffortLegend } from '../../components/EffortBlocks'
 import { EnduranceFact, LevelName } from '../../components/EnduranceFacts'
 import { Field } from '../../components/Field'
 import { Connecting } from '../../components/Connecting'
+import { Moving } from '../../components/Moving'
 import { Page, PageHeader } from '../../components/Page'
 import { Remove } from '../../components/Remove'
 import { amountOf, formatPulse, formatTime, headlineOf, mainLevel, partName, secondsAt } from '../../lib/endurance'
@@ -231,7 +232,7 @@ function PartCard({
       ? count !== null && intervalSeconds !== null && amountOf({ seconds: intervalSeconds, intervals: shape })
       : steadySeconds !== null && formatTime(steadySeconds)
     return (
-      <li className="slab bg-panel">
+      <Moving as="li" className="slab bg-panel">
         <button
           type="button"
           aria-expanded={false}
@@ -248,11 +249,11 @@ function PartCard({
           </span>
           <ChevronDown aria-hidden className="size-6 flex-none" />
         </button>
-      </li>
+      </Moving>
     )
   }
   return (
-    <li aria-labelledby={id} className="flex flex-col gap-4 slab bg-panel p-4 md:p-5">
+    <Moving as="li" aria-labelledby={id} className="flex flex-col gap-4 slab bg-panel p-4 md:p-5">
       <div className="flex min-h-12 items-center justify-between gap-3">
         <h2 ref={heading} id={id} tabIndex={-1} className="min-w-0 text-xl font-extrabold outline-none md:text-2xl">
           {name}
@@ -269,7 +270,7 @@ function PartCard({
         )}
       </div>
       <PartFields draft={draft} last={last} isUnfinished={isUnfinished} tests={tests} onChange={onChange} />
-    </li>
+    </Moving>
   )
 }
 

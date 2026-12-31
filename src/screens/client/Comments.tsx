@@ -8,6 +8,7 @@ import { MAX_COMMENT, MAX_REPLIES } from '../../../convex/model/comments'
 import type { Role } from '../../../convex/model/roles'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
+import { Moving } from '../../components/Moving'
 import { InlineOffer, NotificationOffer } from '../../components/NotificationOffer'
 import { Remove } from '../../components/Remove'
 import { SaveButtons } from '../../components/SaveButtons'
@@ -82,7 +83,7 @@ export function Comments({
     )
 
   return (
-    <section className="flex max-w-3xl flex-col gap-4">
+    <Moving as="section" className="flex max-w-3xl flex-col gap-4">
       <h3 ref={heading} tabIndex={-1} className="text-xl font-bold outline-none md:text-2xl">
         {t('comments.title')}
       </h3>
@@ -151,7 +152,7 @@ export function Comments({
             {t('comments.add')}
           </Button>
         ))}
-    </section>
+    </Moving>
   )
 }
 
@@ -190,7 +191,7 @@ export function NewComments({ clientId }: { clientId: string }) {
   }
 
   return (
-    <section className="flex flex-col gap-4">
+    <Moving as="section" className="flex flex-col gap-4">
       <h2 className="text-2xl font-bold md:text-3xl">{t('comments.new')}</h2>
       {state === 'failed' && <Alert>{t('client.failed')}</Alert>}
       <ul ref={list} className="flex max-w-3xl flex-col gap-3">
@@ -211,7 +212,7 @@ export function NewComments({ clientId }: { clientId: string }) {
           </li>
         ))}
       </ul>
-    </section>
+    </Moving>
   )
 }
 
@@ -289,7 +290,7 @@ export function ChangeForm({
   const update = useMutation(api.comments.update)
   const remove = useMutation(api.comments.remove)
   return (
-    <div className="flex flex-col gap-4">
+    <Moving className="flex flex-col gap-4">
       <CommentForm label={label} initial={text} onSave={(text) => update({ id, text })} onDone={onDone} />
       <Remove
         label={t('comments.remove')}
@@ -299,7 +300,7 @@ export function ChangeForm({
           onDone()
         }}
       />
-    </div>
+    </Moving>
   )
 }
 
@@ -322,7 +323,8 @@ export function CommentForm({
     close()
   })
   return (
-    <form
+    <Moving
+      as="form"
       className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault()
@@ -344,6 +346,6 @@ export function CommentForm({
         />
       </label>
       <SaveButtons state={state} onCancel={onDone} />
-    </form>
+    </Moving>
   )
 }

@@ -9,6 +9,7 @@ import { Alert } from '../../components/Alert'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
 import { MeasureFigure } from '../../components/MeasureFigure'
+import { Moving } from '../../components/Moving'
 import { Page, PageHeader } from '../../components/Page'
 import { ProgressBar } from '../../components/ProgressBar'
 import { QuestionCard } from '../../components/QuestionCard'
@@ -164,7 +165,8 @@ export function Measure({
         />
       )}
       {graph && !measure && (
-        <form
+        <Moving
+          as="form"
           key={step}
           onSubmit={(event) => {
             event.preventDefault()
@@ -220,7 +222,7 @@ export function Measure({
           {/* It may come when another day is chosen already. */}
           {failure && <Alert>{tried === date ? failure : `${formatPastDay(tried, now, language)}: ${failure}`}</Alert>}
           {buttons(!isSaving && countSizes(measured) > 0)}
-        </form>
+        </Moving>
       )}
     </Page>
   )

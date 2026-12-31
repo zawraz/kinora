@@ -8,8 +8,10 @@ import type { LevelTests } from '../../../convex/model/tests'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
 import { EffortBlocks } from '../../components/EffortBlocks'
+import { Moving } from '../../components/Moving'
 import { Runner } from '../../components/Runner'
 import type { Endurance } from '../../lib/endurance'
+import { MOVES } from '../../lib/moves'
 import type { Training } from '../../lib/progress'
 import { TRAINING_COLORS } from '../../lib/trainingColors'
 import { forgetDoneDraft, useDoneDraft } from '../../lib/useDoneDraft'
@@ -74,7 +76,7 @@ export function SectionCard({
   const isTimed = !!done?.parts
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 md:gap-4 tiny:gap-2.5">
+    <Moving only={MOVES} className="flex min-h-0 flex-1 flex-col gap-3 md:gap-4 tiny:gap-2.5">
       <div ref={box} className="flex min-h-0 flex-1 flex-col motion-safe:animate-card">
         <article
           ref={card}
@@ -137,6 +139,6 @@ export function SectionCard({
           </>
         )}
       </div>
-    </div>
+    </Moving>
   )
 }

@@ -33,6 +33,7 @@ import { BadgeLine, TipBadge } from '../components/Badge'
 import { Button } from '../components/Button'
 import { ChangeBadge } from '../components/ChangeBadge'
 import { Leaving } from '../components/Leaving'
+import { Moving } from '../components/Moving'
 import { currentLanguage } from '../i18n'
 import { formatWeek } from '../lib/dates'
 import { upAndDownInOneColumn } from '../lib/dragging'
@@ -127,7 +128,7 @@ export function ClientCards({ clients, last }: { clients: ClientSummary[]; last:
   }
 
   return (
-    <>
+    <Moving className="flex flex-col gap-6 md:gap-8">
       {state === 'failed' && <Alert>{t('client.failed')}</Alert>}
       <DndContext
         sensors={sensors}
@@ -155,7 +156,7 @@ export function ClientCards({ clients, last }: { clients: ClientSummary[]; last:
           </ul>
         </SortableContext>
       </DndContext>
-    </>
+    </Moving>
   )
 }
 

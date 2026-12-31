@@ -141,6 +141,13 @@
   }
 }
 
+/* What `Moving` puts back to fade out is as it was: nothing in it starts over. */
+[data-leaving],
+[data-leaving] * {
+  animation: none !important;
+  transition: none !important;
+}
+
 /* Nothing scrolls behind an open sheet. */
 :root:has(dialog[open]) {
   overflow: hidden;

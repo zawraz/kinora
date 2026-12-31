@@ -7,6 +7,7 @@ import type { EffortScale } from '../../convex/model/effort'
 import { Back } from '../components/Back'
 import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
+import { Moving } from '../components/Moving'
 import { Title } from '../components/Title'
 import { Warning } from '../components/Warning'
 import { currentLanguage, LANGUAGES, setLanguage, type Language } from '../i18n'
@@ -142,7 +143,7 @@ function AccountSetting() {
 
   if (!me) return null
   return (
-    <div className="flex flex-col gap-2.5 p-4 md:px-6 md:py-5">
+    <Moving className="flex flex-col gap-2.5 p-4 md:px-6 md:py-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-sans! text-lg font-bold! md:text-xl">{t('account.title')}</h2>
         <Button
@@ -170,7 +171,7 @@ function AccountSetting() {
           }}
         />
       )}
-    </div>
+    </Moving>
   )
 }
 
@@ -179,7 +180,7 @@ function Setting({ name, hint, hasFailed, children }: { name: string; hint?: Rea
   const { t } = useTranslation()
   const id = useId()
   return (
-    <div className="flex flex-col gap-2.5 p-4 md:px-6 md:py-5">
+    <Moving className="flex flex-col gap-2.5 p-4 md:px-6 md:py-5">
       <div className="grid items-center gap-x-3 gap-y-2.5 min-[22rem]:grid-cols-[minmax(0,1fr)_auto] md:gap-x-8 md:gap-y-1">
         <h2 id={id} className={`font-sans! text-lg font-bold! md:text-xl ${hint ? 'md:self-end' : ''}`}>
           {name}
@@ -199,7 +200,7 @@ function Setting({ name, hint, hasFailed, children }: { name: string; hint?: Rea
         </div>
       </div>
       {hasFailed && <Alert>{t('client.failed')}</Alert>}
-    </div>
+    </Moving>
   )
 }
 

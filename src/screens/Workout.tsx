@@ -10,6 +10,7 @@ import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
 import { EffortRating } from '../components/EffortRating'
 import { InProgress, Skipped } from '../components/ItemMarks'
+import { Moving } from '../components/Moving'
 import { Peek } from '../components/Peek'
 import { ProgressBar } from '../components/ProgressBar'
 import { Ruler } from '../components/Ruler'
@@ -22,6 +23,7 @@ import { currentLanguage } from '../i18n'
 import { today } from '../lib/dates'
 import { startRun } from '../lib/enduranceTimer'
 import { formatRatings, useEffortScale } from '../lib/effort'
+import { MOVES } from '../lib/moves'
 import { KG, REPS, SECONDS } from '../lib/workoutScales'
 import { enduranceStart, goBack, goTo, HOME, showsTimer, showsTrainingDone, timerPath, usePath } from '../lib/path'
 import {
@@ -302,7 +304,9 @@ function Deck({
 
   return (
     // On an exercise the page is as tall as the window and never scrolls; the end can be longer.
-    <main
+    <Moving
+      as="main"
+      only={MOVES}
       className={`mx-auto flex w-full max-w-[100rem] flex-col gap-2.5 px-6 pt-6 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:gap-8 md:px-12 md:py-6 ${isOnCard ? 'tiny:gap-2 tiny:pt-2 tiny:pb-[max(0.75rem,env(safe-area-inset-bottom))] short:md:gap-4 short:md:py-4 h-[calc(100dvh-theme(--spacing-header)-var(--footer,0px))] flex-none overflow-hidden' : 'flex-1'}`}
     >
       <div className="flex items-start justify-between gap-4">
@@ -377,7 +381,7 @@ function Deck({
         </div>
       </div>
       {!isOnCard && <EndBar training={training} step={page.current} onGo={setChosen} onDone={leave} />}
-    </main>
+    </Moving>
   )
 }
 
@@ -449,7 +453,7 @@ function Card({
   const check = useCallback(() => setIsFilled(form.current?.checkValidity() ?? false), [])
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 md:gap-4 tiny:gap-2.5">
+    <Moving only={MOVES} className="flex min-h-0 flex-1 flex-col gap-3 md:gap-4 tiny:gap-2.5">
       {/* As tall as the screen allows, down to the buttons. */}
       <div ref={stack} className="flex min-h-0 flex-1 flex-col motion-safe:animate-card">
         {under.map((each, place) => {
@@ -664,7 +668,7 @@ function Card({
           onClose={() => setIsFilming(false)}
         />
       )}
-    </div>
+    </Moving>
   )
 }
 
@@ -739,7 +743,14 @@ function EndBar({
   })
   return (
     <>
-      {state === 'failed' && <Alert>{t('client.failed')}</Alert>}
+      {/* The gap above belongs to what comes and goes. */}
+      <Moving className="-mt-2.5 md:-mt-8">
+        {state === 'failed' && (
+          <div className="pt-2.5 md:pt-8">
+            <Alert>{t('client.failed')}</Alert>
+          </div>
+        )}
+      </Moving>
       <ActionBar label={t('workout.actions')}>
         <Button look="quiet" className={`flex-1 md:flex-none ${BAR_BUTTON}`} onClick={() => onGo(cardsOf(training) - 1)}>
           {t('workout.previous')}

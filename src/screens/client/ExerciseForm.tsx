@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MAX_NOTE, MAX_SETS, MAX_TARGET, type Measure, type SentExercise } from '../../../convex/model/trainings'
 import { Field } from '../../components/Field'
+import { Moving } from '../../components/Moving'
 import { QuantityName } from '../../components/Quantity'
 import { SaveButtons } from '../../components/SaveButtons'
 import { Warning } from '../../components/Warning'
@@ -63,7 +64,8 @@ export function ExerciseForm({
   })
 
   return (
-    <form
+    <Moving
+      as="form"
       ref={form}
       className="flex flex-col gap-6"
       onSubmit={(event) => {
@@ -72,7 +74,7 @@ export function ExerciseForm({
       }}
     >
       {/* What would be changed while it is being saved would be lost once it is. */}
-      <div inert={state === 'saving'} className="flex min-w-0 flex-col gap-6">
+      <Moving inert={state === 'saving'} className="flex min-w-0 flex-col gap-6">
         <div
           className={`grid grid-cols-2 items-end gap-4 ${isEffortShown ? 'md:grid-cols-[minmax(4.5rem,1fr)_2fr_2.5fr_2fr_2.5fr]' : 'md:grid-cols-[1fr_2fr_2fr_3fr]'}`}
         >
@@ -156,8 +158,8 @@ export function ExerciseForm({
             className={`${INPUT} py-3 font-normal`}
           />
         </label>
-      </div>
+      </Moving>
       <SaveButtons state={state} onBack={onBack} />
-    </form>
+    </Moving>
   )
 }

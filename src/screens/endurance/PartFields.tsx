@@ -3,6 +3,7 @@ import { LEVELS, type Part } from '../../../convex/model/endurance'
 import type { LevelTests } from '../../../convex/model/tests'
 import { Alert } from '../../components/Alert'
 import { LevelMark } from '../../components/EnduranceFacts'
+import { Moving } from '../../components/Moving'
 import { Options } from '../../components/Options'
 import { Ruler } from '../../components/Ruler'
 import { restingAt } from '../../lib/endurance'
@@ -69,7 +70,7 @@ export function PartFields({
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <Moving className="flex flex-col gap-4">
       {isUnfinished && <Alert>{t('endurance.unfinished')}</Alert>}
       {/* Another shape has rulers of its own. */}
       <div key={shape} className={isIntervals ? grid : ''}>
@@ -107,7 +108,7 @@ export function PartFields({
         onChange={(level) => onChange({ level })}
       />
       {/* It can be left empty. */}
-      <div role="group" aria-label={t('endurance.pulse')} className="flex flex-col gap-3">
+      <Moving role="group" aria-label={t('endurance.pulse')} className="flex flex-col gap-3">
         <div aria-hidden className="flex min-h-11 items-center font-semibold md:text-xl">
           {t('endurance.pulse')}
         </div>
@@ -116,7 +117,7 @@ export function PartFields({
           {pulseRuler('to')}
         </div>
         {isPulseWrong(draft) && <Alert>{t('endurance.pulseOrder')}</Alert>}
-      </div>
+      </Moving>
       {isIntervals && (
         <div className={`border-t-2 border-ink pt-4 ${grid}`}>
           <div className="flex min-w-0 flex-col gap-1">
@@ -141,6 +142,6 @@ export function PartFields({
           />
         </div>
       )}
-    </div>
+    </Moving>
   )
 }

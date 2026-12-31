@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
+import { MOVES } from '../lib/moves'
 import { goBackOr, HOME } from '../lib/path'
 import { Back } from './Back'
+import { Moving } from './Moving'
 import { Title } from './Title'
 
 const USUAL = 'gap-6 p-6 min-[150rem]:max-w-[132rem]'
@@ -20,9 +22,9 @@ export function Page({
   children: ReactNode
 }) {
   return (
-    <main className={`mx-auto flex w-full max-w-[100rem] flex-1 flex-col md:gap-8 md:px-12 ${isCompact ? COMPACT : USUAL} ${className}`}>
+    <Moving as="main" only={MOVES} className={`mx-auto flex w-full max-w-[100rem] flex-1 flex-col md:gap-8 md:px-12 ${isCompact ? COMPACT : USUAL} ${className}`}>
       {children}
-    </main>
+    </Moving>
   )
 }
 

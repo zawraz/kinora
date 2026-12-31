@@ -10,6 +10,7 @@ import { BodyMap } from '../components/BodyMap'
 import { Button } from '../components/Button'
 import { Choice } from '../components/Choice'
 import { Connecting } from '../components/Connecting'
+import { Moving } from '../components/Moving'
 import { Page, PageHeader } from '../components/Page'
 import { ProgressChart } from '../components/ProgressChart'
 import { QuantityName } from '../components/Quantity'
@@ -79,7 +80,7 @@ export function Review({ clientId }: { clientId: string }) {
       {step && <Decisions step={step} />}
       <NewComments clientId={pending.id} />
       <Progress pending={pending} />
-      <section className="flex flex-col gap-4">
+      <Moving as="section" className="flex flex-col gap-4">
         <h2 className="text-2xl font-bold md:text-3xl">{t('review.whatNext')}</h2>
         {hasPlan && client.current === null && !isPreparing && (
           <p className="max-w-3xl rounded-2xl bg-card-warmup p-4 text-lg md:text-xl">{t('review.over')}</p>
@@ -91,7 +92,7 @@ export function Review({ clientId }: { clientId: string }) {
             {t('review.changePlan')}
           </Button>
         )}
-      </section>
+      </Moving>
       <Finish key={step?.id} pending={pending} onDone={finished} />
     </Page>
   )
@@ -270,15 +271,19 @@ function ExerciseProgress({ exercise, isOpen, onToggle }: { exercise: Worked; is
             className={`flex w-full cursor-pointer items-center justify-between gap-4 text-left focus-visible:outline-3 focus-visible:outline-action ${LINE}`}
           >
             {line}
-            <ChevronDown aria-hidden strokeWidth={2.5} className={`size-6 flex-none ${isOpen ? 'rotate-180' : ''}`} />
+            <ChevronDown aria-hidden strokeWidth={2.5} className={`size-6 flex-none motion-safe:transition-transform motion-safe:duration-(--time-close) motion-safe:ease-fade ${isOpen ? 'rotate-180' : ''}`} />
           </button>
         ) : (
           <span className={`block ${LINE}`}>{line}</span>
         )}
       </h3>
-      <div id={graphId} hidden={!isOpen} className="px-4 pb-4 md:px-5 md:pb-5">
-        {isOpen && <ProgressChart points={points} measure={exercise.measure} label="" isPreview className="h-28" />}
-      </div>
+      <Moving id={graphId}>
+        {isOpen && (
+          <div className="px-4 pb-4 md:px-5 md:pb-5">
+            <ProgressChart points={points} measure={exercise.measure} label="" isPreview className="h-28" />
+          </div>
+        )}
+      </Moving>
     </li>
   )
 }
@@ -306,7 +311,8 @@ function Finish({ pending: { id, steps, changes }, onDone }: { pending: Pending;
   const isAllWell = text.trim() === '' && changes.length === 0
 
   return (
-    <form
+    <Moving
+      as="form"
       className="flex flex-col gap-4 slab bg-panel p-5 md:p-8"
       onSubmit={(event) => {
         event.preventDefault()
@@ -336,6 +342,6 @@ function Finish({ pending: { id, steps, changes }, onDone }: { pending: Pending;
       <Button type="submit" look="action" className="md:self-start" disabled={state === 'saving'}>
         {t(isAllWell ? 'review.finishWell' : 'review.finish')}
       </Button>
-    </form>
+    </Moving>
   )
 }

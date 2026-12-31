@@ -18,6 +18,7 @@ import { isPictureLink, videoOf } from '../../../convex/model/videos'
 import { BodyMap } from '../../components/BodyMap'
 import { Button } from '../../components/Button'
 import { Field } from '../../components/Field'
+import { Moving } from '../../components/Moving'
 import { RemoveInSheet } from '../../components/RemoveInSheet'
 import { SaveButtons } from '../../components/SaveButtons'
 import { FILTER_NAMES, FILTERS, type LibraryExercise } from '../../lib/library'
@@ -98,7 +99,8 @@ function Form({
 
   return (
     <>
-      <form
+      <Moving
+        as="form"
         ref={form}
         className="flex flex-col gap-6 md:gap-8"
         onSubmit={(event) => {
@@ -218,7 +220,7 @@ function Form({
           />
         </div>
         <SaveButtons state={state} onBack={onCancel} />
-      </form>
+      </Moving>
       {own && (
         <RemoveInSheet
           label={t('own.remove')}
@@ -271,7 +273,7 @@ function List({
           onChange: (event: { target: { value: string } }) => onChange(items.with(index, event.target.value)),
         }
         return (
-          <div key={index} className="flex flex-col gap-2">
+          <Moving key={index} className="flex flex-col gap-2">
             <div className="flex items-start gap-2">
               {kind === 'Step' ? (
                 <textarea rows={2} {...props} className={`${INPUT} field-sizing-content py-3`} />
@@ -296,7 +298,7 @@ function List({
             </div>
             {problem && <p id={`${id}-${index}`}>{problem}</p>}
             {!problem && item.trim() && preview?.(item.trim())}
-          </div>
+          </Moving>
         )
       })}
       {items.length < max && (

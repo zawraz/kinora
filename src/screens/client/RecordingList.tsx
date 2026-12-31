@@ -2,6 +2,7 @@ import { History, Play } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Badge } from '../../components/Badge'
+import { Moving } from '../../components/Moving'
 import { Player } from '../../components/Player'
 import { currentLanguage } from '../../i18n'
 import { formatDayOf, formatLength, type Recording } from '../../lib/recordings'
@@ -60,7 +61,8 @@ export function RecordingList<Each extends Recording>({
     <ul className="flex flex-col gap-2">
       {recordings.map((recording) =>
         recording === open ? (
-          <li
+          <Moving
+            as="li"
             key={recording.id}
             ref={opened}
             tabIndex={-1}
@@ -77,10 +79,10 @@ export function RecordingList<Each extends Recording>({
               />
               {under?.(recording)}
             </div>
-            <div className="flex min-w-0 flex-col gap-3">{beside(recording)}</div>
-          </li>
+            <Moving className="flex min-w-0 flex-col gap-3">{beside(recording)}</Moving>
+          </Moving>
         ) : (
-          <li key={recording.id}>
+          <Moving as="li" key={recording.id}>
             <button
               type="button"
               onClick={() => {
@@ -100,7 +102,7 @@ export function RecordingList<Each extends Recording>({
               </span>
               {recording.seconds !== null && <span className="flex-none">{formatLength(recording.seconds)}</span>}
             </button>
-          </li>
+          </Moving>
         ),
       )}
     </ul>

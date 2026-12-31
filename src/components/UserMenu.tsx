@@ -7,6 +7,7 @@ import { endNotifications } from '../lib/notifications'
 import { forgetDrafts } from '../lib/unsaved'
 import { discardUploads, useUploads } from '../lib/uploads'
 import { ARMED_TO_READ, useArmed } from '../lib/armed'
+import { Moving } from './Moving'
 import { TimeLeft } from './TimeLeft'
 import { YourPlan } from './YourPlan'
 
@@ -156,9 +157,13 @@ function SignOut({ onSignOut }: { onSignOut: () => void }) {
         {isWarning && <TimeLeft time={time} />}
       </button>
       {/* Below the button, which stays where it is, and no wider than the menu. */}
-      <p id={warningId} aria-live="polite" className={isWarning ? 'w-0 min-w-full px-4 pt-2 pb-1' : 'sr-only'}>
-        {isWarning && t(uploads.some(({ state }) => state === 'sending') ? 'recordings.lost.sending' : 'recordings.lost.unsent')}
-      </p>
+      <Moving id={warningId} aria-live="polite" className="w-0 min-w-full">
+        {isWarning && (
+          <p className="px-4 pt-2 pb-1">
+            {t(uploads.some(({ state }) => state === 'sending') ? 'recordings.lost.sending' : 'recordings.lost.unsent')}
+          </p>
+        )}
+      </Moving>
     </>
   )
 }

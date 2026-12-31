@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { motion, moves } from './motion'
 
 /** Where each item was, by its `data-id`, without what a drag or an animation adds. */
 type Places = Map<string, { left: number; top: number }>
@@ -15,20 +16,16 @@ export function useSlide(list: RefObject<HTMLElement | null>, order: string, isB
     const before = last.current
     last.current = { order, places }
     if (order === before.order || isByHand) return
-    if (!window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches) return
+    if (!moves()) return
+    const { glide, easeGlide } = motion()
     for (const item of items) {
       const from = before.places.get(item.dataset.id!)
       const to = places.get(item.dataset.id!)!
       if (!from || (from.left === to.left && from.top === to.top)) continue
-      item.animate([{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)` }, { transform: 'none' }], glide(item))
+      item.animate([{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)` }, { transform: 'none' }], {
+        duration: glide,
+        easing: easeGlide,
+      })
     }
   })
-}
-
-/** The app's own time and curve for what glides, from index.css. */
-function glide(item: HTMLElement) {
-  const style = getComputedStyle(item)
-  const time = style.getPropertyValue('--time-glide').trim()
-  // A build may write it in seconds.
-  return { duration: parseFloat(time) * (time.endsWith('ms') ? 1 : 1000), easing: style.getPropertyValue('--ease-glide').trim() }
 }

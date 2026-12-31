@@ -7,6 +7,7 @@ import { Alert } from '../../components/Alert'
 import { Choice } from '../../components/Choice'
 import { INPUT } from '../../components/classes'
 import { Field } from '../../components/Field'
+import { Moving } from '../../components/Moving'
 import { ChoiceQuestion } from '../../components/Question'
 import { RemoveInSheet } from '../../components/RemoveInSheet'
 import { SaveButtons } from '../../components/SaveButtons'
@@ -80,7 +81,8 @@ export function VisitSheet({
 
   return (
     <Sheet title={t(onRemove ? 'visits.changeTitle' : 'visits.add')} keepOpen onClose={onClose}>
-      <form
+      <Moving
+        as="form"
         onSubmit={(event) => {
           event.preventDefault()
           // `required` lets spaces through.
@@ -153,7 +155,7 @@ export function VisitSheet({
         </fieldset>
         {failure && <Alert>{failure}</Alert>}
         <SaveButtons state={state} />
-      </form>
+      </Moving>
       {onRemove && (
         <RemoveInSheet
           label={t('visits.remove')}
