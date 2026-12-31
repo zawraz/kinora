@@ -203,7 +203,7 @@ describe('the entries', () => {
 
   it('say how much was measured, and by whom when it was the coach, in both languages', async () => {
     const { rerender } = render(asClient())
-    expect(rows().map(({ textContent }) => textContent!.trim())).toEqual([
+    expect(rows().map(({ textContent }) => textContent!.trim().replace(/\s+/g, ' '))).toEqual([
       `${dayText(ago(7))} 2 wymiary`,
       `${dayText(ago(20))} 2 wymiary, wpis dodany przez: Jan Nowak`,
       `${dayText(ago(40))} 3 wymiary`,
@@ -358,7 +358,7 @@ describe('the cards', () => {
   const type = (value: string) => fireEvent.change(field(), { target: { value } })
   const date = () => screen.getByLabelText<HTMLInputElement>(t('measurements.date'))
   const place = (measure: 'chest' | 'arm' | 'waist') => screen.getByText(t(`sizes.places.${measure}`), { selector: '.md\\:hidden' })
-  const checked = () => screen.getAllByRole('listitem').map(({ textContent }) => textContent!.trim())
+  const checked = () => screen.getAllByRole('listitem').map(({ textContent }) => textContent!.trim().replace(/\s+/g, ' '))
   /** Skips from the first card to the last, but sets what is given. */
   const enter = async (sizes: Record<number, string>) => {
     for (let card = 0; card < 7; card++) {
@@ -393,7 +393,7 @@ describe('the cards', () => {
     expect(checked()).toEqual([
       '104,0 cm Klatka',
       'Pominięte Barki',
-      '37,1 cm Ramię',
+      '37,1 cm więcej niż ostatnio Ramię',
       'Pominięte Talia',
       'Pominięte Biodra',
       'Pominięte Udo',
@@ -414,7 +414,7 @@ describe('the cards', () => {
     expect(field()).toHaveValue(105)
     await goOn()
     for (let card = 1; card < 7; card++) await skip()
-    await press(/^105,0 cm Klatka/)
+    await press(/^105,0 cm .*Klatka/)
     await skip()
     await press(t('report.previous'))
     // Not the last value again, which "Next" would then save as today's.
@@ -449,7 +449,7 @@ describe('the cards', () => {
     await goOn()
     // The waist, which has a last value.
     for (let card = 3; card < 7; card++) await skip()
-    await press(/^37,0 cm Ramię/)
+    await press(/^37,0 cm .*Ramię/)
     type('37.4')
     await goOn()
     expect(place('waist')).toBeInTheDocument()
@@ -465,6 +465,24 @@ describe('the cards', () => {
     for (let card = 3; card < 7; card++) await skip()
     await userEvent.click(save())
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('sizes:save', { clientId: id, date: now, sizes: { chest: 104, arm: 37.4 }, seen: null })
+  })
+
+  it('say at the end whether each is more or less than the last time, but nothing of what is the same, was skipped or never measured', async () => {
+    render(asClient())
+    await enter({ 0: '104', 1: '120', 2: '37.1', 3: '83.9' })
+    expect(checked().slice(0, 5)).toEqual([
+      '104,0 cm Klatka',
+      '120,0 cm Barki',
+      '37,1 cm więcej niż ostatnio Ramię',
+      '83,9 cm mniej niż ostatnio Talia',
+      'Pominięte Biodra',
+    ])
+    await act(() => setLanguage('en'))
+    expect(checked()[0]).toBe('104.0 cm Chest')
+    expect(checked()[2]).toBe('37.1 cm more than last time Arm')
+    expect(checked()[3]).toBe('83.9 cm less than last time Waist')
+    await userEvent.click(save())
+    expect(backend.mutate).toHaveBeenCalledWith('sizes:save', { clientId: id, date: now, sizes: { chest: 104, shoulders: 120, arm: 37.1, waist: 83.9 }, seen: null })
   })
 
   it('keep what was entered when left, also half way', async () => {
@@ -546,7 +564,7 @@ describe('the cards', () => {
     }
     fireEvent.change(date(), { target: { value: ago(3) } })
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    expect(checked()[0]).toBe('105,0 cm Klatka')
+    expect(checked()[0]).toBe('105,0 cm więcej niż ostatnio Klatka')
     expect(window.location.pathname).toBe('/measurements/measure')
   })
 

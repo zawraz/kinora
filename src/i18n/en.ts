@@ -1236,6 +1236,8 @@ export const en: Messages = {
     by: '{{what}}, added by {{name}}',
     /** Goes on with the size. */
     lastTime: 'Last time, on {{date}}:',
+    /** What the arrow by a size about to be saved means. */
+    trend: { up: 'more than last time', down: 'less than last time' },
     setOrSkip: 'Set the ruler or type it in, from {{min}} to {{max}} cm. Or skip it.',
     skip: 'Skip',
     skipped: 'Skipped',
