@@ -200,7 +200,7 @@ it('shows on each card how far the client is, and what the coach should do', asy
   ]
   render(<App online />)
   const cardOf = (name: string) => within(screen.getByRole('button', { name }).closest('li')!)
-  expect(cardOf('Marek').getByText('Runda 2 z 4 Ukończone: 3 z 8 Pominięte: 1')).toHaveClass('sr-only')
+  expect(cardOf('Marek').getByText('Cykl 2 z 4 Ukończone: 3 z 8 Pominięte: 1')).toHaveClass('sr-only')
   for (const text of ['Do sprawdzenia: 1', 'Nowe wiadomości: 2', 'Aktualne wiadomości: 3', '„Au”']) {
     expect(cardOf('Marek').getByText(text)).toBeInTheDocument()
   }

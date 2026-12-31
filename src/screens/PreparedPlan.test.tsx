@@ -233,7 +233,7 @@ it('lists the templates, and adds one', async () => {
     { id: 'p1', name: 'Siła', cycle: { kind: 'simple', repeats: 4 }, trainings: ['Góra', 'Dół'] },
   ]
   render(<Plans />)
-  expect(button(/^Siła/)).toHaveTextContent('Liczba rund: 4')
+  expect(button(/^Siła/)).toHaveTextContent('Liczba cykli: 4')
   await userEvent.click(button(t('plans.add')))
   await userEvent.type(screen.getByLabelText(t('plans.name')), 'Masa')
   await userEvent.click(button(t('client.save')))

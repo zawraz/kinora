@@ -208,7 +208,7 @@ describe('a client’s page', () => {
 describe('changing it', () => {
   it('sets how many times the trainings are repeated', async () => {
     showPage()
-    expect(screen.getByText('Runda 2 z 2')).toBeInTheDocument()
+    expect(screen.getByText('Cykl 2 z 2')).toBeInTheDocument()
     await userEvent.click(button(t('client.editPlan')))
     await userEvent.clear(sheet().getByLabelText(t('cycle.repeats')))
     await userEvent.type(sheet().getByLabelText(t('cycle.repeats')), '4')

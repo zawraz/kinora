@@ -15,6 +15,8 @@ export type Mesocycle = Infer<typeof vMesocycle>
  * How a plan is spread over time, chosen from a template. `simple`: every training once is a step,
  * normally a week, repeated a number of times. `periodized`: each microcycle is a step with its own
  * trainings.
+ *
+ * In the app's texts a step of a simple plan is a "cycle", and all of them together the "plan".
  */
 export const vCycle = v.union(
   v.object({ kind: v.literal('simple'), repeats: v.number() }),

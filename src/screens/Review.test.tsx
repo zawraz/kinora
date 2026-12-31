@@ -64,7 +64,7 @@ beforeEach(() => {
 
 it('shows the round and the progress over a chosen time', async () => {
   show()
-  expect(screen.getByText('Runda 1 z 4, ukończona 5 stycznia 2026')).toBeInTheDocument()
+  expect(screen.getByText('Cykl 1 z 4, ukończony 5 stycznia 2026')).toBeInTheDocument()
   expect(screen.getByText('Trening B').closest('li')).toHaveTextContent('pominięty 5 sty')
   expect(screen.getByText('z 50 na 60 kg')).toBeInTheDocument()
   const from = () => (backend.asked['reviews:progress'] as { from: string }).from
