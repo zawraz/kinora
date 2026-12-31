@@ -14,7 +14,7 @@ import { CommentForm } from './client/Comments'
 import { Measurements } from './client/Measurements'
 import { WriteRemark } from './client/WriteRemark'
 import { EnduranceForm } from './endurance/EnduranceForm'
-import { SectionForm } from './endurance/SectionForm'
+import { EnduranceSheet } from './endurance/EnduranceSheet'
 import { ClientHome } from './ClientHome'
 import { SkipTraining } from './client/SkipTraining'
 import { Notebook } from './Notebook'
@@ -129,8 +129,8 @@ describe('something entered and not saved is said to be', () => {
       expect(hasUnsaved()).toBe(true)
     })
 
-    it('at the end of a training', () => {
-      show(<SectionForm plan={plan} training={training([])} who="Marek" home="/" />)
+    it('in a training with exercises', () => {
+      show(<EnduranceSheet plan={plan} training={training([])} onClose={() => {}} />)
       fireEvent.keyDown(minutes(), { key: 'ArrowRight' })
       expect(hasUnsaved()).toBe(true)
     })

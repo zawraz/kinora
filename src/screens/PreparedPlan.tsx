@@ -7,12 +7,13 @@ import { api } from '../../convex/_generated/api'
 import { Back } from '../components/Back'
 import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
+import { PLAN_HEADER } from '../components/classes'
 import { Connecting } from '../components/Connecting'
 import { Sheet } from '../components/Sheet'
 import { Page } from '../components/Page'
 import { today } from '../lib/dates'
-import { clientPath, enduranceStart, goBack, goTo, openedEndurance, planPath, PLANS, usePath } from '../lib/path'
-import { hasTrainings, planPrepared, type PreparedPlan as Prepared } from '../lib/plan'
+import { clientPath, enduranceStart, goBack, goTo, keptDraft, openedEndurance, planPath, PLANS, usePath } from '../lib/path'
+import { hasTrainings, planPrepared, type KeptEndurance, type PreparedPlan as Prepared } from '../lib/plan'
 import { hasWork } from '../lib/progress'
 import { useIsPhone } from '../lib/useIsPhone'
 import { useKept } from '../lib/useKept'
@@ -31,7 +32,7 @@ import { EnduranceScreen } from './endurance/EnduranceScreen'
 export function PreparedPlan({ id }: { id: string }) {
   const { t } = useTranslation()
   const endurance = openedEndurance(usePath())
-  const [step, setStep] = useState(() => (endurance ? enduranceStart().step : undefined))
+  const [step, setStep] = useState(() => (endurance ? enduranceStart().step : keptDraft<KeptEndurance>()?.step))
   const plan = useKept(useQuery(api.programs.prepared, { id, step }))
   const [isLeaving, setIsLeaving] = useState(false)
   // Here, as the plan is gone before the answer comes. Whoever left meanwhile stays where they went.
@@ -84,10 +85,10 @@ function Preparing({
   return (
     // On a phone the plan is as tall as the room for it, so that only the training scrolls.
     <Page className="max-lg:h-[calc(100dvh-var(--spacing-header)-var(--footer))] max-lg:flex-none max-lg:gap-3 max-lg:overflow-y-auto max-lg:py-3">
-      <div className="flex items-center justify-between gap-4 md:items-start">
+      <div className={PLAN_HEADER}>
         <div className="flex min-w-0 flex-1 items-center gap-3 md:flex-initial md:items-start md:gap-6">
           <div className="min-w-0 flex-1 md:flex-initial">
-            <h1 className="text-2xl leading-tight font-extrabold tracking-tight wrap-anywhere md:text-4xl">
+            <h1 className="text-lg leading-tight font-extrabold tracking-tight wrap-anywhere md:text-4xl">
               {client ? t('plans.forClient', { name: clientName }) : name}
             </h1>
             <Step plan={view} onShow={onShow} />

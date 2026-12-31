@@ -21,7 +21,6 @@ export function PartFields({
   draft,
   last,
   isUnfinished,
-  isNarrow = false,
   tests,
   onChange,
 }: {
@@ -30,8 +29,6 @@ export function PartFields({
   last: Part | undefined
   /** Whether it was to be saved with something missing. */
   isUnfinished: boolean
-  /** One ruler under another also on a computer. */
-  isNarrow?: boolean
   /** What the client's latest tests say about each level. */
   tests?: LevelTests
   onChange: (fields: Partial<PartDraft>) => void
@@ -39,7 +36,7 @@ export function PartFields({
   const { t } = useTranslation()
   const { role, level, isIntervals, from, to, count, restSeconds, rest } = draft
   const shape = role !== 'main' ? role : isIntervals ? 'intervals' : 'steady'
-  const grid = `grid gap-4 ${isNarrow ? '' : 'md:grid-cols-2'}`
+  const grid = 'grid gap-4 md:grid-cols-2'
   // What someone's pulse was at another level says nothing about this one.
   const lastPulse = last?.level === level ? last.pulse : undefined
   const time = t('endurance.quantities.time')

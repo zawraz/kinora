@@ -17,7 +17,7 @@ import { vSizes } from './model/sizes'
 import { vTestFields } from './model/ownTests'
 import { vNumbers, vTestId } from './model/tests'
 import { vUnsavedExercise, vUnsavedProgram, vUnsavedTraining } from './model/unsaved'
-import { vEndedAt, vExerciseFields, vOwnInPlan, vSet, vTrainingColor } from './model/trainings'
+import { vEndedAt, vExerciseFields, vExerciseOrder, vOwnInPlan, vSet, vTrainingColor } from './model/trainings'
 import { vVisitKind } from './model/visits'
 
 const inTraining = {
@@ -179,12 +179,12 @@ export default defineSchema({
     unsaved: v.optional(vUnsavedTraining),
     /**
      * The order of its exercises, when someone moved them; missing ones (added later) follow by when
-     * they were added. The client may change it too.
+     * they were added. The client may change it too. It has `ENDURANCE` only where that isn't last.
      */
-    exerciseOrder: v.optional(v.array(v.id('exercises'))),
+    exerciseOrder: v.optional(vExerciseOrder),
     /** An endurance training has no exercises; missing on strength trainings. */
     kind: v.optional(v.literal('endurance')),
-    /** The endurance in it: all of an endurance training, or a section after a strength training's exercises. */
+    /** The endurance in it: all of an endurance training, or a section among a strength training's exercises, the last unless it was moved. */
     parts: v.optional(v.array(vPart)),
     /** The training this one goes on from, of the same client: they share their endurance results. */
     lineId: v.optional(v.id('trainings')),

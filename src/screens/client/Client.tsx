@@ -5,8 +5,8 @@ import { api } from '../../../convex/_generated/api'
 import { Connecting } from '../../components/Connecting'
 import { Page } from '../../components/Page'
 import { weekStart } from '../../lib/dates'
-import { clientPath, enduranceStart, goTo, HOME, openedEndurance, openedRecordings, usePath } from '../../lib/path'
-import { hasTrainings, planOfClient } from '../../lib/plan'
+import { clientPath, enduranceStart, goTo, HOME, keptDraft, openedEndurance, openedRecordings, usePath } from '../../lib/path'
+import { hasTrainings, planOfClient, type KeptEndurance } from '../../lib/plan'
 import { usePlanReminder } from '../../lib/planReminder'
 import type { ClientPage } from '../../lib/progress'
 import { useKept } from '../../lib/useKept'
@@ -28,7 +28,7 @@ export function Client({ id }: { id: string }) {
   const path = usePath()
   const opened = openedRecordings(path)
   const endurance = openedEndurance(path)
-  const [step, setStep] = useState(() => (endurance ? enduranceStart().step : opened?.step))
+  const [step, setStep] = useState(() => (endurance ? enduranceStart().step : (keptDraft<KeptEndurance>()?.step ?? opened?.step)))
   const client = useKept(useQuery(api.trainings.ofClient, { clientId: id, weekStart: week, step }))
 
   const hasReview = !!useQuery(api.reviews.queue)?.some(({ clientId }) => clientId === id)

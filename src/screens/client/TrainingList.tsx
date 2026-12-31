@@ -9,13 +9,16 @@ import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
 import { Runner } from '../../components/Runner'
 import { Sheet } from '../../components/Sheet'
-import { isPrepared, isUnsaved, type PlanView } from '../../lib/plan'
+import type { PartDraft } from '../../lib/partDrafts'
+import { isPrepared, isUnsaved, type KeptEndurance, type PlanView } from '../../lib/plan'
 import { hasWork, type Training } from '../../lib/progress'
 import { shortNames } from '../../lib/shortNames'
+import { useKeptDraft } from '../../lib/useKeptDraft'
 import { useSaving } from '../../lib/useSaving'
 import { useWhileHere } from '../../lib/useWhileHere'
 import { CalendarDays } from 'lucide-react'
 import { endurancePath, goTo, trainingDonePath, trainingPath } from '../../lib/path'
+import { EnduranceSheet } from '../endurance/EnduranceSheet'
 import { Comments } from './Comments'
 import { Deck, type DeckCard } from './Deck'
 import { SeeSummary, type Summary } from './SeeSummary'
@@ -34,6 +37,8 @@ export type Open =
   | { kind: 'training'; id: Id<'trainings'> }
   | { kind: 'newTraining' }
   | { kind: 'comments'; id: Id<'trainings'> }
+  /** The endurance in a strength training, or a new one, with what was filled in before. */
+  | { kind: 'endurance'; id: Id<'trainings'>; kept?: PartDraft[] }
 
 /** What is open at first, by the address: an exercise at its recordings or comments, or the comments on a training. */
 export type First = { at: 'recordings'; exerciseId: string } | { at: 'comments'; trainingId: string; exerciseId: string | null }
@@ -92,7 +97,11 @@ export function TrainingList({
   onFirstClosed?: () => void
 }) {
   const { t } = useTranslation()
-  const [openAtFirst] = useState(() => first && openFirst(plan, first))
+  // The coach is back from the client's tests, which were opened from it.
+  const kept = useKeptDraft<KeptEndurance>()
+  const [openAtFirst] = useState<Open | null | undefined>(() =>
+    kept ? { kind: 'endurance', id: kept.trainingId, kept: kept.drafts } : first && openFirst(plan, first),
+  )
   const [open, setOpen] = useState<Open | null>(openAtFirst ?? null)
   const latest = useRef(open)
   useLayoutEffect(() => {
@@ -137,10 +146,11 @@ export function TrainingList({
     </Button>
   )
 
+  const wantedAtFirst = kept?.trainingId ?? (first && wantedBy(first))
   const shorts = shortNames(trainings.map(({ name }) => name))
   const [added, setAdded] = useState<Id<'trainings'>>()
   // One that is gone, or of another week, gives way to the next one to do.
-  const [openTab, setOpenTab] = useState(() => trainings.find((training) => first && isAbout(training, wantedBy(first)))?.id as string | undefined)
+  const [openTab, setOpenTab] = useState(() => trainings.find((training) => isAbout(training, wantedAtFirst))?.id as string | undefined)
   const nextUp = trainings.find(({ decision, mark }) => !decision && mark !== 'removed') ?? trainings[0]
   const tabShown = trainings.some(({ id }) => id === openTab) ? openTab : nextUp?.id
   if (tabShown !== undefined && tabShown !== openTab) setOpenTab(tabShown)
@@ -179,7 +189,7 @@ export function TrainingList({
           step={step}
           deck={deck}
           card={card}
-          first={first && wantedBy(first)}
+          first={wantedAtFirst}
           added={added}
         />
       ) : (
@@ -285,7 +295,7 @@ function CopyPrevious({ plan: { of, shown } }: { plan: PlanView }) {
 }
 
 /** The open sheet; nothing when what it was about is gone. `onClose` may come after that, or when another one is open. */
-export function OpenSheet({ plan, open, onAdded, onClose }: { plan: PlanView; open: Open; onAdded?: (id: Id<'trainings'>) => void; onClose: () => void }) {
+function OpenSheet({ plan, open, onAdded, onClose }: { plan: PlanView; open: Open; onAdded?: (id: Id<'trainings'>) => void; onClose: () => void }) {
   const { trainings, viewer } = plan
   switch (open.kind) {
     case 'exercise': {
@@ -309,6 +319,10 @@ export function OpenSheet({ plan, open, onAdded, onClose }: { plan: PlanView; op
     case 'training': {
       const training = trainings.find(({ id }) => id === open.id)
       return training ? <TrainingSheet training={training} onClose={onClose} /> : null
+    }
+    case 'endurance': {
+      const training = trainings.find(({ id }) => id === open.id)
+      return training ? <EnduranceSheet plan={plan} training={training} kept={open.kept} onClose={onClose} /> : null
     }
     case 'newTraining':
       return <NewTrainingSheet plan={plan} onAdded={onAdded} onClose={onClose} />

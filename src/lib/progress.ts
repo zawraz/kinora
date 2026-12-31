@@ -1,6 +1,7 @@
 import type { FunctionReturnType } from 'convex/server'
 import type { TFunction } from 'i18next'
 import type { api } from '../../convex/_generated/api'
+import { ENDURANCE } from '../../convex/model/trainings'
 import type { Language } from '../i18n'
 
 export type ClientPage = NonNullable<FunctionReturnType<typeof api.trainings.ofClient>>
@@ -13,6 +14,11 @@ export const staying = ({ trainings }: Pick<ClientPage, 'trainings'>): Training[
   trainings
     .filter(({ mark }) => mark !== 'removed')
     .map((training) => ({ ...training, exercises: training.exercises.filter(({ mark }) => mark !== 'removed') }))
+
+/** What a strength training consists of, in its order: the exercises, and the endurance in its place. */
+export function itemsOf({ exercises, endurance, enduranceAt = exercises.length }: Training): (Exercise | typeof ENDURANCE)[] {
+  return endurance ? [...exercises.slice(0, enduranceAt), ENDURANCE, ...exercises.slice(enduranceAt)] : exercises
+}
 
 /** An exercise's name, or why there is none to show. */
 export const nameOf = ({ name, missing }: Pick<Exercise, 'name' | 'missing'>, t: TFunction) =>

@@ -443,12 +443,10 @@ export const en: Messages = {
   endurance: {
     title: 'Endurance training',
     short: 'Endurance',
-    section: 'Endurance section',
     addSection: 'Add endurance',
-    changeSection: 'Change the endurance section',
     removeTrainingWarning: 'It will leave the plan. Saved results stay.',
     removeSection: 'Remove the section',
-    removeSectionWarning: 'It will leave the training. Saved results stay.',
+    removeSectionWarning: 'Press again to remove it. Saved results stay.',
     kind: 'Kind',
     kinds: { strength: 'Strength', endurance: 'Endurance' },
     startFrom: 'Start from',

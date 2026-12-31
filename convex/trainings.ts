@@ -31,12 +31,17 @@ import {
   activeExercises,
   checkName,
   clientOf,
+  ENDURANCE,
+  orderWith,
+  placeOfEndurance,
   requireTraining,
   UNSAVED,
+  vExerciseOrder,
+  type ExerciseOrder,
 } from './model/trainings'
 import { requireCoach, requireUser } from './model/users'
 import { changeTraining, touchPlanOf } from './model/planEdits'
-import { deleteAdded, moveTrainings, planned, plannedExercises, plannedTrainings, planOrder, planTraining, touch, unsavedChanges } from './model/unsaved'
+import { deleteAdded, moveTrainings, planned, plannedExercises, plannedTraining, plannedTrainings, planOrder, planTraining, touch, unsavedChanges } from './model/unsaved'
 import { unseenSummary } from './model/summaries'
 
 /**
@@ -214,22 +219,35 @@ export const create = mutation({
   },
 })
 
+/** The order, with the endurance where it is when an app from before it could be moved says nothing about it. */
+function withEndurance(order: ExerciseOrder, now: ExerciseOrder): ExerciseOrder {
+  const at = now.indexOf(ENDURANCE)
+  return at === -1 || order.includes(ENDURANCE) ? order : order.toSpliced(at, 0, ENDURANCE)
+}
+
 /**
  * Puts a training's exercises in a new order. The client may do it too: the order is the training's,
  * so the coach sees it as well. The coach's own order waits, as any change of theirs, and then it wins.
- * `order` has every exercise still in the training, once, for the coach also those that wait to be removed.
+ * `order` has every exercise still in the training, once, for the coach also those that wait to be removed,
+ * and `ENDURANCE` where there is any.
  */
 export const reorder = mutation({
-  args: { id: v.id('trainings'), order: v.array(v.id('exercises')) },
+  args: { id: v.id('trainings'), order: vExerciseOrder },
   returns: v.null(),
-  handler: async (ctx, { id, order }) => {
+  handler: async (ctx, args) => {
+    const { id } = args
     const training = await requireTraining(ctx, id, 'reorder')
     const isWaiting = training.clientId !== undefined && (await requireUser(ctx)).role === 'coach'
-    const ids = new Set((await (isWaiting ? plannedExercises : activeExercises)(ctx, id)).map(({ _id }) => _id))
+    const { parts, exerciseOrder } = isWaiting ? plannedTraining(training) : training
+    const exercises = await (isWaiting ? plannedExercises : activeExercises)(ctx, id)
+    const now = orderWith(exercises.map(({ _id }) => _id), parts && placeOfEndurance(exercises, exerciseOrder))
+    const order = parts ? withEndurance(args.order, now) : args.order
+    const ids = new Set([...now, ...(parts && order.includes(ENDURANCE) ? [ENDURANCE] : [])])
     const isEveryOnce = order.length === ids.size && order.every((each) => ids.has(each)) && new Set(order).size === ids.size
     if (!isEveryOnce) throw new ConvexError({ code: 'OTHER_EXERCISES' })
     if (!isWaiting || training.endedAt === UNSAVED) {
-      await ctx.db.patch('trainings', id, { exerciseOrder: order })
+      // At the end it stays there, also when exercises are added.
+      await ctx.db.patch('trainings', id, { exerciseOrder: order.at(-1) === ENDURANCE ? order.slice(0, -1) : order })
       return null
     }
     await planOrder(ctx, training, order)

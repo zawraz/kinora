@@ -3,6 +3,7 @@ import { ChevronLeft, CircleCheck, History, MessageSquareText, Video } from 'luc
 import { useCallback, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Id } from '../../convex/_generated/dataModel'
+import { ENDURANCE } from '../../convex/model/trainings'
 import { api } from '../../convex/_generated/api'
 import { Back } from '../components/Back'
 import { Alert } from '../components/Alert'
@@ -26,6 +27,7 @@ import {
   aimOf,
   formatSets,
   hasWork,
+  itemsOf,
   nameOf,
   opensTimer,
   weightOf,
@@ -50,6 +52,7 @@ import { RecordingsSheet } from './client/RecordingsSheet'
 import { WeekMap } from './client/WeekMap'
 import { ResultScreen } from './endurance/ResultScreen'
 import { RunScreen, type Saved, type Timer } from './endurance/RunScreen'
+import { Runner } from '../components/Runner'
 import { SectionCard } from './endurance/SectionCard'
 import { TimerScreen } from './endurance/TimerScreen'
 import { ActionBar } from '../components/ActionBar'
@@ -75,6 +78,8 @@ export function Workout({ id, clientId }: { id: string; clientId: Id<'users'> })
   const isOpen = !page || opensTimer(page, id)
   // Its result is saved, but it didn't complete the training: the client is told before they go on.
   const [saved, setSaved] = useState<Saved | null>(null)
+  // Back from the timer of its endurance, the client goes on after that.
+  const [isAfterTimer, setIsAfterTimer] = useState(false)
   const onSaved = (answer: Saved) => (answer.isCompleted ? goTo(HOME, { replace: true }) : setSaved(answer))
   if (saved) {
     return (
@@ -107,6 +112,7 @@ export function Workout({ id, clientId }: { id: string; clientId: Id<'users'> })
               }
         }
         onSaved={onSaved}
+        onSectionSaved={() => setIsAfterTimer(true)}
       />
     )
   }
@@ -141,7 +147,7 @@ export function Workout({ id, clientId }: { id: string; clientId: Id<'users'> })
   if (isEndurance && endurance) {
     return <RunScreen training={training} endurance={endurance} step={here} paces={page.paces} tests={page.tests} timer={timer} onSaved={onSaved} />
   }
-  return <Deck page={page} training={training} day={day} timer={timer} />
+  return <Deck page={page} training={training} day={day} timer={timer} isAfterEndurance={isAfterTimer} />
 }
 
 /** One sentence in place of the training, and where to go from it. */
@@ -224,29 +230,50 @@ function startOf(exercise: Exercise, set: TrainingSet | undefined, latest: Resul
   }
 }
 
-/** How many cards come before the summary: the exercises, and the endurance after them. */
-const cardsOf = ({ exercises, endurance }: Training) => exercises.length + (endurance ? 1 : 0)
+/** How many cards come before the summary: the exercises, and the endurance in its place among them. */
+const cardsOf = (training: Training) => itemsOf(training).length
 const doneCards = ({ exercises, endurance }: Training, day: string) =>
   exercises.filter((each) => isDone(each, day)).length + (endurance?.done ? 1 : 0)
 
 /** The training as a deck: a card for each exercise and one for the endurance, then the summary. */
-function Deck({ page, training, day, timer }: { page: ClientPage; training: Training; day: string; timer: Timer }) {
+function Deck({
+  page,
+  training,
+  day,
+  timer,
+  isAfterEndurance,
+}: {
+  page: ClientPage
+  training: Training
+  day: string
+  timer: Timer
+  /** Whether it opens on what comes after the endurance, not on what was skipped before it. */
+  isAfterEndurance: boolean
+}) {
   const { t } = useTranslation()
-  const { exercises, endurance, name, color } = training
-  const all = cardsOf(training)
+  const { endurance, name, color } = training
+  const items = itemsOf(training)
+  const all = items.length
+  /** The first card not done yet from this one on; the summary without any. */
+  const toDoFrom = (place: number) => {
+    const next = items.findIndex((item, at) => at >= place && (item === ENDURANCE ? !endurance?.done : !isDone(item, day)))
+    return next === -1 ? all : next
+  }
   // Coming back during a training opens the first card not done yet.
   const [chosen, setChosen] = useState(() => {
-    const next = exercises.findIndex((exercise) => !isDone(exercise, day))
-    return next !== -1 ? next : endurance?.done ? all : exercises.length
+    const after = isAfterEndurance ? toDoFrom(items.indexOf(ENDURANCE) + 1) : all
+    return after === all ? toDoFrom(0) : after
   })
   // The coach can take exercises out meanwhile.
   const index = Math.min(chosen, all)
   // Whoever left while it was being completed stays where they went.
   const leave = useWhileHere(() => goTo(HOME))
-  const exercise = exercises[index]
+  const item = items[index]
+  const exercise = item === ENDURANCE ? undefined : item
   const isOnCard = index < all
   // The endurance has the whole width, for its rulers.
-  const isOnSection = isOnCard && !exercise
+  const isOnSection = item === ENDURANCE
+  const afterSection = toDoFrom(index + 1)
 
   return (
     // On an exercise the page is as tall as the window and never scrolls; the end can be longer.
@@ -267,18 +294,30 @@ function Deck({ page, training, day, timer }: { page: ClientPage; training: Trai
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-8 lg:flex-row lg:gap-10">
         <nav aria-label={t('workout.exercises')} className={`hidden w-64 flex-none flex-col gap-2 overflow-y-auto ${isOnSection ? '' : 'lg:flex'}`}>
-          {exercises.map((each, position) => (
-            <button
-              key={each.id}
-              type="button"
-              aria-current={position === index ? 'step' : undefined}
-              onClick={() => setChosen(position)}
-              className={`min-h-16 cursor-pointer rounded-2xl px-4 py-3 text-left ${FOCUS} ${position === index ? TRAINING_COLORS[color] : isDone(each, day) ? 'bg-panel' : 'bg-quiet'}`}
-            >
-              <span className="block text-lg font-semibold wrap-anywhere">{nameOf(each, t)}</span>
-              {!each.missing && t('workout.setsOf', { done: doneOn(each, day).length, all: each.sets })}
-            </button>
-          ))}
+          {items.map((each, position) =>
+            each === ENDURANCE ? (
+              <button
+                key={each}
+                type="button"
+                onClick={() => setChosen(position)}
+                className={`flex min-h-16 cursor-pointer items-center gap-2.5 rounded-2xl px-4 py-3 text-left text-lg font-semibold ${FOCUS} ${endurance?.done ? 'bg-panel' : 'bg-quiet'}`}
+              >
+                <Runner className="size-6 flex-none" />
+                {t('endurance.short')}
+              </button>
+            ) : (
+              <button
+                key={each.id}
+                type="button"
+                aria-current={position === index ? 'step' : undefined}
+                onClick={() => setChosen(position)}
+                className={`min-h-16 cursor-pointer rounded-2xl px-4 py-3 text-left ${FOCUS} ${position === index ? TRAINING_COLORS[color] : isDone(each, day) ? 'bg-panel' : 'bg-quiet'}`}
+              >
+                <span className="block text-lg font-semibold wrap-anywhere">{nameOf(each, t)}</span>
+                {!each.missing && t('workout.setsOf', { done: doneOn(each, day).length, all: each.sets })}
+              </button>
+            ),
+          )}
         </nav>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {exercise ? (
@@ -293,7 +332,8 @@ function Deck({ page, training, day, timer }: { page: ClientPage; training: Trai
               tests={page.tests}
               timer={timer}
               onBack={index > 0 ? () => setChosen(index - 1) : undefined}
-              onNext={() => setChosen(all)}
+              isLast={afterSection === all}
+              onNext={() => setChosen(afterSection)}
             />
           ) : (
             <Summary training={training} day={day} step={page.current} />
@@ -309,7 +349,7 @@ function Deck({ page, training, day, timer }: { page: ClientPage; training: Trai
 }
 
 function Card({
-  training: { id: trainingId, color, exercises, endurance },
+  training,
   day,
   index,
   exercise,
@@ -323,6 +363,7 @@ function Card({
   onGo: (index: number) => void
 }) {
   const { t } = useTranslation()
+  const { id: trainingId, color, exercises } = training
   const formId = useId()
   const { box: stack, card: front } = useFit<HTMLDivElement, HTMLElement>()
   const [isOpen, setIsOpen] = useState(false)
@@ -339,9 +380,10 @@ function Card({
   const before = results.findLast((result) => result.id !== now?.id && result.date <= day)
   const done = now?.sets ?? []
   const isFull = isDone(exercise, day)
-  const isLast = index === exercises.length - 1 && !endurance
+  const isLast = index === cardsOf(training) - 1
+  const at = exercises.findIndex((each) => each.id === exercise.id)
   // The exercises still to do lie under this one, in the order they come after it.
-  const pending = [...exercises.slice(index + 1), ...exercises.slice(0, index)].filter((each) => !isDone(each, day))
+  const pending = [...exercises.slice(at + 1), ...exercises.slice(0, at)].filter((each) => !isDone(each, day))
   const under = pending.slice(0, 3).reverse()
   // Every set is saved at once, so nothing is lost when the phone goes back into the pocket.
   // A set already saved can be opened again, to correct a mistake; otherwise the fields are for the next one.

@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { mesocycleOf } from '../../../convex/model/cycles'
 import { Back } from '../../components/Back'
+import { PLAN_HEADER } from '../../components/classes'
 import { clientPath, goTo } from '../../lib/path'
 import { hasTrainings, isPrepared, lengthOf, planOfClient, type PlanView } from '../../lib/plan'
 import type { ClientPage } from '../../lib/progress'
@@ -29,10 +30,10 @@ export function PlanHeader({
   const [isChanging, setIsChanging] = useState(false)
   const plan = planOfClient(client)
   return (
-    <div className="flex items-center justify-between gap-4 md:items-start">
+    <div className={PLAN_HEADER}>
       <div className="flex min-w-0 flex-1 items-center gap-3 md:flex-initial md:items-start md:gap-6">
         <div className="min-w-0 flex-1 md:flex-initial">
-          <h1 className="text-2xl leading-tight font-extrabold tracking-tight wrap-anywhere md:text-4xl">{client.name ?? t('home.noName')}</h1>
+          <h1 className="text-lg leading-tight font-extrabold tracking-tight wrap-anywhere md:text-4xl">{client.name ?? t('home.noName')}</h1>
           {hasTrainings(client) && <Step plan={plan} onShow={onShow} />}
         </div>
         {(hasReview || hasTrainings(client)) && (

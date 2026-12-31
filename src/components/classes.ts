@@ -18,3 +18,6 @@ export const ICON_BUTTON =
 /** How many things wait somewhere, beside its name or on its icon. */
 export const COUNT =
   'flex h-6 min-w-6 flex-none items-center justify-center rounded-full bg-signal px-1.5 text-sm font-bold text-ink ring-2 ring-ink'
+
+/** The top of a plan; on a phone a line separates it from the tabs of the trainings. */
+export const PLAN_HEADER = 'flex items-center justify-between gap-4 max-md:border-b-2 max-md:border-ink max-md:pb-3 md:items-start'
