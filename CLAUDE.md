@@ -12,6 +12,14 @@ Convex agent skills for common tasks can be installed by running
 
 <!-- convex-ai-end -->
 
+## Schema changes
+
+People's data is already in production, so a change to `convex/schema.ts`, or to a validator it uses, must fit the rows that exist.
+
+1. **Only add or widen**: a new table, a new `v.optional(...)` field, or more allowed values. Anything else, such as a required field, a removed or renamed one, fewer allowed values or a new meaning for the same field, needs a migration. Follow the `convex:migrate` skill: widen, fill in the old rows, check them, and only then tighten, in a later release. Install `@convex-dev/migrations` when the first one is needed.
+2. **Say what happens to existing rows** in the pull request, and add a test with a row in the old shape. Convex refuses a schema that rows don't fit, but it doesn't notice a field that now means something else.
+3. **Before `dev` goes to `main`**, compare the two schemas, including the validators in `convex/model/`. List every migration, when it has to run, and whether the previous version could still be deployed once new data is saved.
+
 ## From ticket to app
 
 Every change people can see goes ticket → design → approval → app. The [design canvas](https://claude.ai/artifact/FVkzdDKX3tBuZQfSPkFmGW) is the source of truth for how it looks and works. Tickets and their status on the board follow the `github-issue` skill.
