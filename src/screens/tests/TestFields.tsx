@@ -6,6 +6,7 @@ import { MAX_HOW, QUANTITIES, type Quantity } from '../../../convex/model/tests'
 import { MAX_NAME } from '../../../convex/model/trainings'
 import { INPUT } from '../../components/classes'
 import { Field } from '../../components/Field'
+import { Moving } from '../../components/Moving'
 import { TEST_ICONS } from '../../lib/quantityIcons'
 import { betterChoices, withMeasures, withUnit } from '../../lib/tests'
 
@@ -110,7 +111,7 @@ function Measure({
   const name = withUnit(what, t)
   const units = UNITS[what]
   return (
-    <div className="flex min-w-0 gap-2">
+    <Moving className="flex min-w-0 gap-2">
       <button
         type="button"
         aria-pressed={isTicked}
@@ -135,6 +136,6 @@ function Measure({
           ))}
         </select>
       )}
-    </div>
+    </Moving>
   )
 }

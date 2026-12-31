@@ -14,6 +14,7 @@ import { ChangeBadge } from '../../components/ChangeBadge'
 import { ICON_BUTTON } from '../../components/classes'
 import { LevelMark } from '../../components/EnduranceFacts'
 import { Message } from '../../components/Message'
+import { Moving } from '../../components/Moving'
 import { NumberRow, NumberRows } from '../../components/NumberRows'
 import { Page } from '../../components/Page'
 import { Fact } from '../../components/Quantity'
@@ -21,6 +22,7 @@ import { Said } from '../../components/Said'
 import { currentLanguage } from '../../i18n'
 import { formatPastDay } from '../../lib/dates'
 import { leftOf, settle, type Run } from '../../lib/enduranceTimer'
+import { itemsOf } from '../../lib/itemsOf'
 import { canEnter, type Maxes } from '../../lib/maxes'
 import { clientPath, goBack, goTo, newMaxesPath, newTestPath, openedOwnTest, ownTestPath, TESTS, testTimerPath, timedTest, usePath } from '../../lib/path'
 import { TEST_ICONS } from '../../lib/quantityIcons'
@@ -172,10 +174,10 @@ function TestCards({
   // Nothing opened the form that a timer's end did, so the focus goes to the card of its test.
   const [timerClosed, setTimerClosed] = useState<{ place: number } | null>(null)
   useEffect(() => {
-    const card = timerClosed && cards.current?.children[timerClosed.place]
+    const card = timerClosed && itemsOf(cards.current)[timerClosed.place]
     if (!card || document.activeElement !== document.body) return
     // On a phone, its header.
-    ;(card.querySelector<HTMLElement>('h2 button') ?? (card as HTMLElement)).focus({ preventScroll: true })
+    ;(card.querySelector<HTMLElement>('h2 button') ?? card).focus({ preventScroll: true })
   }, [timerClosed])
   const builtIn = builtInTests(t)
   const tests: Test[] = [...builtIn, ...ownTestsOf(latest ?? [])]
@@ -225,7 +227,7 @@ function TestCards({
   return (
     <Page>
       {header}
-      <div ref={cards} tabIndex={-1} className="grid gap-4 outline-none max-md:[overflow-anchor:none] md:grid-cols-2">
+      <Moving ref={cards} tabIndex={-1} className="grid gap-4 outline-none max-md:[overflow-anchor:none] md:grid-cols-2">
         {tests.map((test) => (
           <TestCard
             key={test.id}
@@ -239,7 +241,7 @@ function TestCards({
           />
         ))}
         {maxes && <MaxLiftsCard clientId={clientId} maxes={maxes} coaching={coaching} home={home} fold={foldOf('max')} onSaid={setSaid} />}
-      </div>
+      </Moving>
       <Levels tests={builtIn} latest={latest} viewer={viewer} />
       {open && opened?.sheet === 'new' && (
         <NewResult

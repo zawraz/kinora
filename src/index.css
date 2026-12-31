@@ -148,6 +148,15 @@
   transition: none !important;
 }
 
+/* What comes in above slides the rest down (`Moving`); the browser would scroll by as much at once. */
+@media (prefers-reduced-motion: no-preference) {
+  :root,
+  body,
+  dialog {
+    overflow-anchor: none;
+  }
+}
+
 /* Nothing scrolls behind an open sheet. */
 :root:has(dialog[open]) {
   overflow: hidden;

@@ -283,12 +283,6 @@ function Exercises({
   const ids = moved ?? items.map(idOf)
   const shown = ids.flatMap((each) => items.find((item) => idOf(item) === each) ?? [])
 
-  const left = useLeft(exercises)
-  const leaving = (isThere: (place: number) => boolean) =>
-    left
-      .filter(({ place }) => isThere(place))
-      .map(({ exercise }) => <LeavingRow key={`left-${exercise.id}`}>{row(exercise, false)}</LeavingRow>)
-
   const nameOfId = (each: ItemId) => {
     if (each === ENDURANCE) return t('endurance.short')
     const exercise = exercises.find((one) => one.id === each)
@@ -306,57 +300,11 @@ function Exercises({
           void save(next)
         }}
       >
-        <ul className="flex flex-col gap-2">
-          {shown.flatMap((item, index) => {
-            // Those that leave have their places among the exercises.
-            const place = shown.slice(0, index).filter((each) => each !== ENDURANCE).length
-            if (item === ENDURANCE) return [...(place === exercises.length ? leaving((each) => each >= place) : []), section(shown.length > 1)]
-            return [...leaving((each) => each === place), row(item, shown.length > 1 && item.mark !== 'removed')]
-          })}
-          {shown.at(-1) !== ENDURANCE && leaving((place) => place >= exercises.length)}
-        </ul>
+        <Moving as="ul" isByHand className="flex flex-col gap-2">
+          {shown.map((item) => (item === ENDURANCE ? section(shown.length > 1) : row(item, shown.length > 1 && item.mark !== 'removed')))}
+        </Moving>
       </MovableList>
     </Moving>
-  )
-}
-
-/** Exercises that have just left the list with the plan saved or its changes discarded, and their places in it. */
-function useLeft(exercises: Exercise[]) {
-  const [before, setBefore] = useState(exercises)
-  const [left, setLeft] = useState<{ exercise: Exercise; place: number }[]>([])
-  if (exercises !== before) {
-    setBefore(exercises)
-    const gone = before.filter(({ id, mark }) => mark && !exercises.some((each) => each.id === id))
-    if (gone.length > 0) {
-      const stays = before.filter((each) => !gone.includes(each))
-      setLeft(gone.map((exercise) => ({ exercise, place: stays.filter((each) => before.indexOf(each) < before.indexOf(exercise)).length })))
-    }
-  }
-  useEffect(() => {
-    if (left.length === 0) return
-    const timer = setTimeout(() => setLeft([]), LEAVING_MS)
-    return () => clearTimeout(timer)
-  }, [left])
-  return left
-}
-
-/** Until a `Leaving` has closed: `--time-fade-ahead` and `--time-close` in index.css. */
-const LEAVING_MS = 400
-
-/** Fades out a row that is gone, and closes its place with the gap above it. */
-function LeavingRow({ children }: { children: ReactNode }) {
-  const [isGone, setIsGone] = useState(false)
-  useEffect(() => {
-    // Shown as it was first, so that there is something to fade.
-    const frame = requestAnimationFrame(() => setIsGone(true))
-    return () => cancelAnimationFrame(frame)
-  }, [])
-  return (
-    <li className="-mt-2">
-      <Leaving isGone={isGone}>
-        <ul className="pt-2">{children}</ul>
-      </Leaving>
-    </li>
   )
 }
 

@@ -79,7 +79,7 @@ export function Visits() {
       <AreaHeader page="visits" />
       {results.length === 0 && status === 'Exhausted' && <p className="text-lg">{t('visits.none')}</p>}
       {results.length > 0 && (
-        <ul ref={list} className={LIST}>
+        <Moving as="ul" ref={list} className={LIST}>
           {results.map((visit, index) => (
             <li key={visit.id} data-id={visit.id} tabIndex={-1} className="min-w-0 outline-none">
               <VisitCard visit={visit} isLatest={index === 0}>
@@ -87,7 +87,7 @@ export function Visits() {
               </VisitCard>
             </li>
           ))}
-        </ul>
+        </Moving>
       )}
       <ShowMore list={list} status={status} onMore={() => loadMore(AT_ONCE)} />
     </Page>
@@ -157,7 +157,7 @@ function VisitsToChange({
   }
 
   return (
-    <div ref={rest} tabIndex={-1} className="flex flex-col gap-6 outline-none">
+    <Moving isStill={status === 'LoadingFirstPage'} ref={rest} tabIndex={-1} className="flex flex-col gap-6 outline-none">
       <Said text={said} />
       <p
         role="status"
@@ -169,7 +169,7 @@ function VisitsToChange({
       </p>
       {shown.length === 0 && status === 'Exhausted' && <p className="text-lg">{t('visits.none')}</p>}
       {shown.length > 0 && (
-        <ul ref={list} className={LIST}>
+        <Moving as="ul" ref={list} className={LIST}>
           {shown.map((visit, index) => (
             <li key={visit.id} data-id={visit.id} tabIndex={-1} className="min-w-0 outline-none">
               <VisitToChange
@@ -182,7 +182,7 @@ function VisitsToChange({
               />
             </li>
           ))}
-        </ul>
+        </Moving>
       )}
       <ShowMore list={list} status={status} onMore={() => loadMore(AT_ONCE)} />
       {open && (
@@ -209,7 +209,7 @@ function VisitsToChange({
           }}
         />
       )}
-    </div>
+    </Moving>
   )
 }
 

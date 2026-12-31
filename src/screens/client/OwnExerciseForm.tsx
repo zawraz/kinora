@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from 'convex/react'
 import { X } from 'lucide-react'
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
@@ -21,6 +21,7 @@ import { Field } from '../../components/Field'
 import { Moving } from '../../components/Moving'
 import { RemoveInSheet } from '../../components/RemoveInSheet'
 import { SaveButtons } from '../../components/SaveButtons'
+import { itemsOf } from '../../lib/itemsOf'
 import { FILTER_NAMES, FILTERS, type LibraryExercise } from '../../lib/library'
 import { useSaving } from '../../lib/useSaving'
 import { useWhileHere } from '../../lib/useWhileHere'
@@ -235,6 +236,8 @@ function Form({
   )
 }
 
+let lastRow = 0
+
 /** Steps or links, each in its own box. Empty ones are left out when saving. */
 function List({
   kind,
@@ -258,51 +261,72 @@ function List({
 }) {
   const { t } = useTranslation()
   const id = useId()
+  // So that the one that is taken out is the one that leaves.
+  const [keys, setKeys] = useState(() => items.map(() => ++lastRow))
+  const rows = useRef<HTMLDivElement>(null)
+  /** The place of the one that was taken out: the focus goes to the button of the next one, which is there now. */
+  const takenOut = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    if (takenOut.current === null) return
+    itemsOf(rows.current)[takenOut.current]?.querySelector('button')?.focus()
+    takenOut.current = null
+  }, [keys])
+  const takeOut = (index: number) => {
+    takenOut.current = index
+    setKeys(keys.toSpliced(index, 1))
+    onChange(items.toSpliced(index, 1))
+  }
+  const add = () => {
+    setKeys([...keys, ++lastRow])
+    onChange([...items, ''])
+  }
   const nameOf = { Step: 'own.step', Image: 'own.image', Video: 'own.video' } as const
   return (
     <fieldset className="flex min-w-0 flex-col gap-3">
       <legend className="pb-3 font-semibold md:text-xl">{label}</legend>
-      {items.map((item, index) => {
-        const problem = item.trim() ? problemWith(item) : ''
-        const props = {
-          'aria-label': t(nameOf[kind], { number: index + 1 }),
-          'aria-describedby': problem ? `${id}-${index}` : undefined,
-          'aria-invalid': !!problem,
-          value: item,
-          maxLength,
-          onChange: (event: { target: { value: string } }) => onChange(items.with(index, event.target.value)),
-        }
-        return (
-          <Moving key={index} className="flex flex-col gap-2">
-            <div className="flex items-start gap-2">
-              {kind === 'Step' ? (
-                <textarea rows={2} {...props} className={`${INPUT} field-sizing-content py-3`} />
-              ) : (
-                <input
-                  type="url"
-                  placeholder="https://"
-                  // The browser keeps the form from being sent, and says why.
-                  ref={(input) => input?.setCustomValidity(problem)}
-                  {...props}
-                  className={INPUT}
-                />
-              )}
-              <button
-                type="button"
-                aria-label={t(`own.remove${kind}`, { number: index + 1 })}
-                onClick={() => onChange(items.toSpliced(index, 1))}
-                className="flex size-14 flex-none cursor-pointer items-center justify-center rounded-2xl bg-quiet focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action"
-              >
-                <X aria-hidden className="size-5" />
-              </button>
-            </div>
-            {problem && <p id={`${id}-${index}`}>{problem}</p>}
-            {!problem && item.trim() && preview?.(item.trim())}
-          </Moving>
-        )
-      })}
+      <Moving ref={rows} className="flex flex-col gap-3 empty:hidden">
+        {items.map((item, index) => {
+          const problem = item.trim() ? problemWith(item) : ''
+          const props = {
+            'aria-label': t(nameOf[kind], { number: index + 1 }),
+            'aria-describedby': problem ? `${id}-${index}` : undefined,
+            'aria-invalid': !!problem,
+            value: item,
+            maxLength,
+            onChange: (event: { target: { value: string } }) => onChange(items.with(index, event.target.value)),
+          }
+          return (
+            <Moving key={keys[index]} className="flex flex-col gap-2">
+              <div className="flex items-start gap-2">
+                {kind === 'Step' ? (
+                  <textarea rows={2} {...props} className={`${INPUT} field-sizing-content py-3`} />
+                ) : (
+                  <input
+                    type="url"
+                    placeholder="https://"
+                    // The browser keeps the form from being sent, and says why.
+                    ref={(input) => input?.setCustomValidity(problem)}
+                    {...props}
+                    className={INPUT}
+                  />
+                )}
+                <button
+                  type="button"
+                  aria-label={t(`own.remove${kind}`, { number: index + 1 })}
+                  onClick={() => takeOut(index)}
+                  className="flex size-14 flex-none cursor-pointer items-center justify-center rounded-2xl bg-quiet focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action"
+                >
+                  <X aria-hidden className="size-5" />
+                </button>
+              </div>
+              {problem && <p key="problem" id={`${id}-${index}`}>{problem}</p>}
+              {!problem && item.trim() && preview?.(item.trim())}
+            </Moving>
+          )
+        })}
+      </Moving>
       {items.length < max && (
-        <Button look="quiet" className="self-start" onClick={() => onChange([...items, ''])}>
+        <Button look="quiet" className="self-start" onClick={add}>
           {t(`own.add${kind}`)}
         </Button>
       )}

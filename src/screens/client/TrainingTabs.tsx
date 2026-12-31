@@ -4,6 +4,7 @@ import { Check, GripVertical, Plus } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MovableList } from '../../components/MovableList'
+import { Moving } from '../../components/Moving'
 
 /** `short` is what a phone has room for: the part of the name that sets it apart, or an icon. */
 export type Tab = { key: string; name: string; short: ReactNode; isDone: boolean }
@@ -32,13 +33,13 @@ export function TrainingTabs({
   const { t } = useTranslation()
   return (
     <div role="group" aria-label={t('client.trainings')} className="flex items-center gap-1.5 md:gap-2">
-      <div className="-m-1 flex min-w-0 gap-1.5 overflow-x-auto p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:gap-2">
+      <Moving isByHand className="-m-1 flex min-w-0 gap-1.5 overflow-x-auto p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:gap-2">
         <MovableList isRow ids={tabs.map(({ key }) => key)} nameOf={(key) => tabs.find((tab) => tab.key === key)?.name ?? ''} onMove={(keys) => onMove?.(keys)}>
           {tabs.map((tab) => (
             <TrainingTab key={tab.key} tab={tab} isHere={tab.key === shown} canMove={!!onMove && tabs.length > 1} onShow={() => onShow(tab.key)} />
           ))}
         </MovableList>
-      </div>
+      </Moving>
       {onAdd && (
         <button
           type="button"

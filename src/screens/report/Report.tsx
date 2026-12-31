@@ -240,6 +240,7 @@ function Filling({ id, week, mine }: { id: string; week: string; mine: Mine }) {
             })}
             {topic?.topic === 'diet' && answers.digestion !== undefined && answers.digestion !== 'fine' && (
               <Field
+                data-moves
                 label={t('report.details')}
                 maxLength={MAX_DETAILS}
                 value={digestionDetails}
