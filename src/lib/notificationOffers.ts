@@ -83,3 +83,19 @@ export function useCommentOffer() {
     onAnswered: () => setIsMade(false),
   }
 }
+
+/** The offer after a coach gives a note a deadline: the first time, then at most every 30 days. */
+export function useDeadlineOffer() {
+  const canOffer = useCanOffer()
+  const [isMade, setIsMade] = useState(false)
+  return {
+    isOpen: isMade && canOffer,
+    onDeadline: () => {
+      const { at } = read(stored())
+      if (!canOffer || (at !== undefined && Date.now() - at < AGAIN_AFTER)) return
+      keepOffer({ at: Date.now() })
+      setIsMade(true)
+    },
+    onAnswered: () => setIsMade(false),
+  }
+}

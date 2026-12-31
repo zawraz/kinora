@@ -3,9 +3,11 @@ import userEvent from '@testing-library/user-event'
 import { ConvexError } from 'convex/values'
 import { getFunctionName, type FunctionReference } from 'convex/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { addDays } from '../../convex/model/dates'
 import { MAX_OPEN_ITEMS } from '../../convex/model/notebook'
 import { setLanguage } from '../i18n'
 import { ARMED_AFTER, ARMED_FOR } from '../lib/armed'
+import { today } from '../lib/dates'
 import { waitUntilArmed } from '../test/armed'
 import { t } from '../test/t'
 import { Notebook } from './Notebook'
@@ -16,7 +18,8 @@ vi.mock('convex/react', () => ({
   useMutation: (mutation: FunctionReference<'mutation'>) => (args: unknown) => backend.mutate(getFunctionName(mutation), args),
 }))
 
-const item = (id: string, isTicked = false) => ({ id, text: `Rzecz ${id}`, isTicked, at: Number(id) })
+type Deadline = { at: number; hasHour: boolean }
+const item = (id: string, isTicked = false, deadline: Deadline | null = null) => ({ id, text: `Rzecz ${id}`, isTicked, deadline, at: Number(id) })
 const have = (items: ReturnType<typeof item>[], hasMoreTicked = false, newestTickedAt = 100) => {
   backend.notebook = { items, hasMoreTicked, newestTickedAt }
 }
@@ -60,7 +63,7 @@ afterEach(async () => {
 describe('the notebook', () => {
   it('lists the items with a box and words for each, and says who sees them', async () => {
     render(<Notebook />)
-    expect(screen.getByRole('heading', { level: 2, name: 'Notatnik' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Notatki' })).toBeInTheDocument()
     expect(screen.getAllByRole('checkbox').map((each) => each.getAttribute('aria-checked'))).toEqual(['false', 'false', 'true', 'true'])
     expect(screen.getByText('Rzecz 3')).toHaveClass('line-through')
     expect(screen.getByText('Rzecz 1')).not.toHaveClass('line-through')
@@ -68,15 +71,16 @@ describe('the notebook', () => {
     expect(button('Usuń odhaczone (2)')).toBeInTheDocument()
 
     act(() => void setLanguage('en'))
-    expect(await screen.findByRole('heading', { name: 'Notebook' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Notes' })).toBeInTheDocument()
     expect(button('Clear 2 ticked')).toBeInTheDocument()
     expect(screen.getByPlaceholderText('What to remember')).toBe(screen.getByLabelText('New note'))
   })
 
-  it('shows nothing until it is loaded', () => {
+  it('shows no list or form until it is loaded', () => {
     backend.notebook = undefined
-    const { container } = render(<Notebook />)
-    expect(container).toBeEmptyDOMElement()
+    render(<Notebook />)
+    expect(screen.queryByRole('list')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(t('notebook.new'))).not.toBeInTheDocument()
   })
 
   it('has only the form when there is nothing in it', () => {
@@ -111,7 +115,7 @@ describe('the notebook', () => {
     render(<Notebook />)
     const answer = answerLater()
     await userEvent.type(field(), 'Kupić liny{Enter}')
-    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('notebook:create', { text: 'Kupić liny' })
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('notebook:create', { text: 'Kupić liny', deadline: null })
     expect(field()).toHaveValue('Kupić liny')
     // Once more while it is being saved adds nothing.
     await userEvent.keyboard('{Enter}')
@@ -131,7 +135,7 @@ describe('the notebook', () => {
     await userEvent.clear(field())
     await userEvent.type(field(), 'A')
     await userEvent.click(button('Dodaj'))
-    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('notebook:create', { text: 'A' })
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('notebook:create', { text: 'A', deadline: null })
     await waitFor(() => expect(field()).toHaveFocus())
   })
 
@@ -157,7 +161,7 @@ describe('the notebook', () => {
     expect(input).toHaveValue('Rzecz 1')
     await userEvent.clear(input)
     await userEvent.type(input, 'Nowa{Enter}')
-    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('notebook:update', { id: '1', text: 'Nowa' })
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('notebook:update', { id: '1', text: 'Nowa', deadline: null })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
@@ -321,6 +325,61 @@ describe('the notebook', () => {
     await act(async () => reject(new Error('offline')))
     expect(clearButton()).toHaveFocus()
     expect(clearButton()).toHaveAttribute('aria-disabled', 'false')
+  })
+
+  it('adds one with a deadline, at noon without an hour', async () => {
+    render(<Notebook />)
+    await userEvent.type(field(), 'A')
+    await userEvent.click(button(t('notebook.addDeadline')))
+    const day = screen.getByLabelText(t('notebook.day'))
+    expect(day).toHaveFocus()
+    const next = addDays(today(), 3)
+    fireEvent.change(day, { target: { value: next } })
+    await userEvent.click(button('Dodaj'))
+    expect(backend.mutate).toHaveBeenLastCalledWith('notebook:create', { text: 'A', deadline: { at: new Date(`${next}T12:00`).getTime(), hasHour: false } })
+    // The next one starts without a deadline.
+    expect(screen.getByLabelText(t('notebook.day')).closest('[inert]')).not.toBeNull()
+    await userEvent.type(field(), 'B{Enter}')
+    expect(backend.mutate).toHaveBeenLastCalledWith('notebook:create', { text: 'B', deadline: null })
+  })
+
+  it('doesn’t add one with a new deadline in the past', async () => {
+    render(<Notebook />)
+    await userEvent.type(field(), 'A')
+    await userEvent.click(button(t('notebook.addDeadline')))
+    fireEvent.change(screen.getByLabelText(t('notebook.day')), { target: { value: addDays(today(), -1) } })
+    await userEvent.click(button('Dodaj'))
+    expect(backend.mutate).not.toHaveBeenCalled()
+  })
+
+  it('changes a deadline, also one that has passed, and takes it away', async () => {
+    const past = addDays(today(), -2)
+    const at = (day: string, hour: string) => new Date(`${day}T${hour}`).getTime()
+    have([item('1', false, { at: at(past, '17:30'), hasHour: true })])
+    render(<Notebook />)
+    const open = async () => {
+      await userEvent.click(words('1'))
+      return within(screen.getByRole('dialog'))
+    }
+    let sheet = await open()
+    expect(sheet.getByLabelText(t('notebook.day'))).toHaveValue(past)
+    fireEvent.change(sheet.getByLabelText(t('notebook.hour')), { target: { value: '18:15' } })
+    await userEvent.click(sheet.getByRole('button', { name: t('client.save') }))
+    expect(backend.mutate).toHaveBeenLastCalledWith('notebook:update', { id: '1', text: 'Rzecz 1', deadline: { at: at(past, '18:15'), hasHour: true } })
+    sheet = await open()
+    await userEvent.click(sheet.getByRole('button', { name: t('notebook.removeDeadline') }))
+    expect(sheet.getByRole('button', { name: t('notebook.addDeadline') })).toHaveFocus()
+    await userEvent.click(sheet.getByRole('button', { name: t('client.save') }))
+    expect(backend.mutate).toHaveBeenLastCalledWith('notebook:update', { id: '1', text: 'Rzecz 1', deadline: null })
+  })
+
+  it('shows when each is due, and only one that is due stands out, unless it is ticked', () => {
+    const at = (days: number) => new Date(`${addDays(today(), days)}T12:00`).getTime()
+    have([item('1', false, { at: at(-1), hasHour: false }), item('2', false, { at: at(1), hasHour: true }), item('3', true, { at: at(-1), hasHour: false })])
+    render(<Notebook />)
+    expect(screen.getByText('Termin minął: wczoraj')).toHaveClass('bg-signal')
+    expect(screen.getByText('Termin: jutro, 12:00')).not.toHaveClass('bg-signal')
+    expect(screen.getByText('Termin: wczoraj')).not.toHaveClass('bg-signal')
   })
 
   it('writes a plus when there are more ticked ones than it shows', () => {

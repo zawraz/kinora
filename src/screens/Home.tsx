@@ -10,9 +10,8 @@ import { useKept } from '../lib/useKept'
 import { useToday } from '../lib/useToday'
 import { ClientCards } from './ClientCards'
 import { NameSheet } from './NameSheet'
-import { Notebook } from './Notebook'
 
-/** Where a coach lands: their clients, and below them their notebook. Those who wait for the coach are at the top. */
+/** Where a coach lands: their clients. Those who wait for the coach are at the top. */
 export function Home() {
   const { t } = useTranslation()
   const clients = useKept(useQuery(api.coachings.board, { weekStart: weekStart(useToday()) }))
@@ -25,7 +24,6 @@ export function Home() {
         <p className="slab bg-card-a p-6 text-lg md:p-10 md:text-2xl">{t('home.noClients')}</p>
       )}
       {clients && <ClientCards clients={clients} last={<AddClient />} />}
-      {clients && <Notebook />}
     </Page>
   )
 }

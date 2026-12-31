@@ -1,5 +1,5 @@
 import { Check } from 'lucide-react'
-import { useId, type MouseEvent } from 'react'
+import { useId, type MouseEvent, type ReactNode } from 'react'
 
 /** Two clicks closer than this, in milliseconds and pixels, are a double click. */
 const DOUBLE_CLICK = { time: 500, distance: 24 }
@@ -38,7 +38,7 @@ export function TickRow({
   opening,
 }: {
   text: string
-  note?: string
+  note?: ReactNode
   isTicked: boolean
   onTick: () => void
   /** What a click on the words does, and what a screen reader calls them then. */

@@ -10,6 +10,8 @@ import { NOTIFICATIONS, vNotification } from './model/notifications'
 const SENDER = 'https://getkinora.netlify.app'
 /** How long one waits for a device that is off, in seconds: after that it is no news. */
 const KEPT_FOR = 3 * 24 * 60 * 60
+/** The same for one that says “tomorrow”. */
+const KEPT_FOR_A_DAY = 24 * 60 * 60
 /** The answers that mean that this device takes no more of them. */
 const GONE = [404, 410]
 
@@ -27,7 +29,7 @@ export const send = internalAction({
           await webpush.sendNotification(
             { endpoint, keys: { p256dh, auth } },
             JSON.stringify({ ...NOTIFICATIONS[kind][language], language, path }),
-            { vapidDetails: { subject: SENDER, publicKey, privateKey }, TTL: KEPT_FOR, urgency: 'normal', timeout: 10_000 },
+            { vapidDetails: { subject: SENDER, publicKey, privateKey }, TTL: kind === 'noteSoon' ? KEPT_FOR_A_DAY : KEPT_FOR, urgency: 'normal', timeout: 10_000 },
           )
           return null
         } catch (error) {

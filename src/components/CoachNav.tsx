@@ -2,6 +2,7 @@ import { useQuery } from 'convex/react'
 import {
   ChevronDown,
   Layers,
+  NotebookPen,
   PanelLeftClose,
   PanelLeftOpen,
   Users,
@@ -16,11 +17,13 @@ import {
   clientPath,
   goTo,
   HOME,
+  NOTES,
   openedClient,
   partOf,
   PLANS,
   usePath,
 } from '../lib/path'
+import { useDueNotes } from '../lib/notebook'
 import { remarkCount } from '../lib/remarks'
 import { Barbell } from './Barbell'
 import { COUNT } from './classes'
@@ -106,6 +109,7 @@ export function CoachNav() {
 function Pane() {
   const { t } = useTranslation()
   const [isClosed, setIsClosed] = usePaneClosed()
+  const due = useDueNotes()
   const Toggle = isClosed ? PanelLeftOpen : PanelLeftClose
 
   return (
@@ -126,6 +130,7 @@ function Pane() {
       </div>
       <MyClients isClosed={isClosed} />
       <PaneItem path={PLANS} label={t('plans.title')} icon={Layers} isClosed={isClosed} />
+      <PaneItem path={NOTES} label={t('notebook.title')} icon={NotebookPen} count={due} isClosed={isClosed} />
     </nav>
   )
 }
@@ -135,25 +140,31 @@ function PaneItem({
   path,
   label,
   icon: Icon,
+  count = 0,
   isClosed,
 }: {
   path: string
   label: string
   icon: LucideIcon
+  /** How many things wait there. */
+  count?: number
   isClosed: boolean
 }) {
+  const { t } = useTranslation()
   const here = usePath()
+  const fullLabel = count > 0 ? t('nav.waiting', { label, number: count }) : label
   return (
     <button
       type="button"
-      aria-label={label}
-      title={isClosed ? label : undefined}
+      aria-label={fullLabel}
+      title={isClosed ? fullLabel : undefined}
       aria-current={here === path ? 'page' : undefined}
       onClick={() => goTo(path)}
-      className={ITEM}
+      className={`relative ${ITEM}`}
     >
       <Icon aria-hidden className="size-6 flex-none" />
       {!isClosed && <span className="truncate">{label}</span>}
+      {count > 0 && <span className={`${COUNT} ${isClosed ? 'absolute top-0 right-0' : 'ml-auto'}`}>{count}</span>}
     </button>
   )
 }
@@ -250,9 +261,11 @@ function CoachFooter() {
   const { t } = useTranslation()
   const here = usePath()
   const open = useOpenClient()
+  const due = useDueNotes()
   const usual: NavItem[] = [
     { path: HOME, label: t('nav.clients'), icon: Users },
     { path: PLANS, label: t('nav.plans'), icon: Layers },
+    { path: NOTES, label: t('nav.notes'), icon: NotebookPen, count: due || undefined },
   ].map((item) => ({ ...item, current: here === item.path ? 'page' : undefined }))
   return <Footer label={open?.name ?? t('nav.title')} items={open?.parts ?? usual} />
 }

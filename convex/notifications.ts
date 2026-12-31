@@ -6,8 +6,8 @@ import { checkUtcOffset } from './model/reports'
 import { currentUser, requireUser } from './model/users'
 
 /**
- * Whether the signed-in client has notifications on at this device, by the address its browser has for
- * them. Null for anyone else, and where they aren't set up (see the README).
+ * Whether the signed-in client or coach has notifications on at this device, by the address its browser has for
+ * them. Null for someone without a role yet, and where they aren't set up (see the README).
  */
 export const here = query({
   args: { endpoint: v.optional(v.string()) },
@@ -27,7 +27,7 @@ export const here = query({
   handler: async (ctx, { endpoint }) => {
     const user = await currentUser(ctx)
     const publicKey = env.VAPID_PUBLIC_KEY
-    if (user?.role !== 'client' || !publicKey || !env.VAPID_PRIVATE_KEY) return null
+    if (!user?.role || !publicKey || !env.VAPID_PRIVATE_KEY) return null
     const device =
       endpoint === undefined
         ? null
@@ -41,13 +41,13 @@ export const here = query({
   },
 })
 
-/** Turns them on for the signed-in client at this device, or changes their language or clock there. */
+/** Turns them on for the signed-in client or coach at this device, or changes their language or clock there. */
 export const turnOn = mutation({
   args: { endpoint: v.string(), p256dh: v.string(), auth: v.string(), language: vLanguage, utcOffset: v.number() },
   returns: v.null(),
   handler: async (ctx, { endpoint, p256dh, auth, language, utcOffset }) => {
     const { _id: userId, role } = await requireUser(ctx)
-    if (role !== 'client') throw new ConvexError({ code: 'NOT_A_CLIENT' })
+    if (!role) throw new ConvexError({ code: 'NO_ROLE' })
     if (!isPushAddress(endpoint) || p256dh.length > 200 || auth.length > 100) throw new ConvexError({ code: 'NOT_A_DEVICE' })
     checkUtcOffset(utcOffset)
     // Someone else may have been signed in here before; the device is now this person's.

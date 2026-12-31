@@ -1,4 +1,5 @@
-import { ConvexError } from 'convex/values'
+import { ConvexError, v, type Infer } from 'convex/values'
+import { internal } from '../_generated/api'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { checkText } from './trainings'
@@ -12,6 +13,40 @@ export const MAX_OPEN_ITEMS = 50
 export const MAX_SHOWN_TICKED = 50
 /** How many ticked ones one transaction deletes. */
 export const CLEARED_AT_ONCE = 500
+
+/** A deadline: the moment, by the coach's clock, and whether they chose its hour. Without one it is noon. */
+export const vDeadline = v.object({ at: v.number(), hasHour: v.boolean() })
+export type Deadline = Infer<typeof vDeadline>
+
+export const deadlineOf = ({ dueAt, hasHour }: Doc<'notebookItems'>): Deadline | null =>
+  dueAt === undefined ? null : { at: dueAt, hasHour: hasHour ?? false }
+
+const DAY_MS = 24 * 60 * 60 * 1000
+/** How far ahead a deadline can be: about three years. */
+export const MAX_DAYS_AHEAD = 1095
+
+/** What is saved of a deadline; null takes it away. */
+export function deadlineFields(deadline: Deadline | null) {
+  // Two days more, as the coach's day may have begun before the server's.
+  if (deadline && !(Number.isSafeInteger(deadline.at) && deadline.at > 0 && deadline.at < Date.now() + (MAX_DAYS_AHEAD + 2) * DAY_MS)) {
+    throw new ConvexError({ code: 'NOT_A_DEADLINE' })
+  }
+  return { dueAt: deadline?.at, hasHour: deadline?.hasHour }
+}
+
+/**
+ * Arranges both notifications about a deadline: a day before and when the note is due. What is past
+ * already isn't told. Nothing has to be called off later: `notebook.remind` looks at the note first.
+ */
+export async function arrangeReminders(ctx: MutationCtx, id: Id<'notebookItems'>, { at: dueAt }: Deadline): Promise<void> {
+  for (const [kind, at] of [['noteSoon', dueAt - DAY_MS], ['noteDue', dueAt]] as const) {
+    if (at > Date.now()) await ctx.scheduler.runAt(at, internal.notebook.remind, { id, kind, dueAt, at })
+  }
+}
+
+/** The soonest deadline first, then those without one, the oldest first. */
+export const byDeadline = (a: Doc<'notebookItems'>, b: Doc<'notebookItems'>) =>
+  (a.dueAt ?? Infinity) === (b.dueAt ?? Infinity) ? a._creationTime - b._creationTime : (a.dueAt ?? Infinity) - (b.dueAt ?? Infinity)
 
 /** A coach's open items, the oldest first. */
 export const openItems = (ctx: QueryCtx, coachId: Id<'users'>) =>

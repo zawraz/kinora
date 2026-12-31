@@ -19,6 +19,7 @@ import {
   INVITE,
   MEASURE,
   MEASUREMENTS,
+  NOTES,
   invitationCode,
   openedClient,
   openedComment,
@@ -46,6 +47,7 @@ import { ClientHome } from './screens/ClientHome'
 import { Home } from './screens/Home'
 import { Invite } from './screens/Invite'
 import { Join } from './screens/Join'
+import { Notebook } from './screens/Notebook'
 import { Plans } from './screens/Plans'
 import { PreparedPlan } from './screens/PreparedPlan'
 import { ClientReport } from './screens/report/ClientReport'
@@ -87,6 +89,7 @@ function SignedIn() {
   const plan = planId(path)
   if (plan && me.role === 'coach') return <PreparedPlan key={plan} id={plan} />
   if (path === PLANS && me.role === 'coach') return <Plans />
+  if (path === NOTES && me.role === 'coach') return <Notebook />
   if (path === REVIEWS && me.role === 'coach') return <Moved to={HOME} />
   if (me.role === 'coach') return <Home />
   const training = trainingId(path)

@@ -149,8 +149,9 @@ it.each(['coach', 'client'] as const)('greets a %s, shows their plan and signs t
   if (role === 'client') expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Cześć, Ola!')
   else expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(t('home.clients'))
   expect(screen.getByText(t(role === 'coach' ? 'home.noClients' : 'home.noCoach'))).toBeInTheDocument()
-  // The notebook is the coach's alone, also before they have clients.
-  expect(screen.queryByRole('heading', { name: t('notebook.title') }) !== null).toBe(role === 'coach')
+  // The notes are the coach's alone, also before they have clients, and on a screen of their own.
+  expect(screen.queryAllByRole('button', { name: t('notebook.title') }).length > 0).toBe(role === 'coach')
+  expect(screen.queryByRole('heading', { name: t('notebook.title') })).toBeNull()
   // The billing plan is only in the menu.
   expect(screen.queryByText(t('billing.plans.free'))).not.toBeInTheDocument()
   expect(screen.queryByText(t('userMenu.signOut'))).not.toBeInTheDocument()
@@ -782,7 +783,22 @@ describe('a coach’s clients', () => {
       // Not to the plan, where the browser's own button leads.
       await userEvent.click(inPage().getByRole('button', { name: t('client.back') }))
       expect(window.location.pathname).toBe('/')
-      expect(names()).toEqual([t('nav.clients'), t('nav.plans')])
+      expect(names()).toEqual([t('nav.clients'), t('nav.plans'), t('nav.notes')])
+    })
+
+    it('with the number of notes that are due, not of those ticked, later or without a deadline', () => {
+      const note = (id: string, at: number | null, isTicked = false) => ({ id, text: id, isTicked, at: 1, deadline: at === null ? null : { at, hasHour: true } })
+      const now = Date.now()
+      backend.queries['notebook:mine'] = {
+        items: [note('a', now - 1), note('b', now - 5000), note('c', now + 60_000), note('d', null), note('e', now - 1, true)],
+        hasMoreTicked: false,
+        newestTickedAt: 1,
+      }
+      window.history.replaceState(null, '', '/notes')
+      render(<App online />)
+      const name = t('nav.waiting', { label: t('nav.notes'), number: 2 })
+      expect(footer().getByRole('button', { name })).toHaveAttribute('aria-current', 'page')
+      expect(screen.getByRole('heading', { level: 1, name: t('notebook.title') })).toBeInTheDocument()
     })
 
     it('with a plus on the new messages past the limit of the counting', () => {

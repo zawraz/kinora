@@ -2,7 +2,11 @@ import { v } from 'convex/values'
 import { internal } from './_generated/api'
 import { internalMutation, mutation, query } from './_generated/server'
 import {
+  arrangeReminders,
+  byDeadline,
   checkItem,
+  deadlineFields,
+  deadlineOf,
   deleteTicked,
   MAX_OPEN_ITEMS,
   MAX_SHOWN_TICKED,
@@ -10,11 +14,13 @@ import {
   requireItem,
   requireRoomForItem,
   tickedItems,
+  vDeadline,
 } from './model/notebook'
+import { notify } from './model/notifications'
 import { currentUser, requireCoach } from './model/users'
 
 /**
- * The signed-in coach's notebook: the open items, the oldest first, then the ticked ones, the last
+ * The signed-in coach's notebook: the open items, the soonest deadline first, then the ticked ones, the last
  * ticked last. Null for anyone who isn't a coach. Nobody gets another's.
  */
 export const mine = query({
@@ -27,6 +33,7 @@ export const mine = query({
           id: v.id('notebookItems'),
           text: v.string(),
           isTicked: v.boolean(),
+          deadline: v.union(vDeadline, v.null()),
           /** When it was written, in milliseconds. */
           at: v.number(),
         }),
@@ -40,14 +47,15 @@ export const mine = query({
   handler: async (ctx) => {
     const user = await currentUser(ctx)
     if (user?.role !== 'coach') return null
-    const open = await openItems(ctx, user._id).take(MAX_OPEN_ITEMS)
+    const open = (await openItems(ctx, user._id).take(MAX_OPEN_ITEMS)).sort(byDeadline)
     const ticked = await tickedItems(ctx, user._id).take(MAX_SHOWN_TICKED + 1)
     return {
-      items: [...open, ...ticked.slice(0, MAX_SHOWN_TICKED).reverse()].map(({ _id, _creationTime, text, tickedAt }) => ({
-        id: _id,
-        text,
-        isTicked: tickedAt !== undefined,
-        at: _creationTime,
+      items: [...open, ...ticked.slice(0, MAX_SHOWN_TICKED).reverse()].map((item) => ({
+        id: item._id,
+        text: item.text,
+        isTicked: item.tickedAt !== undefined,
+        deadline: deadlineOf(item),
+        at: item._creationTime,
       })),
       hasMoreTicked: ticked.length > MAX_SHOWN_TICKED,
       newestTickedAt: ticked[0]?.tickedAt ?? null,
@@ -56,21 +64,25 @@ export const mine = query({
 })
 
 export const create = mutation({
-  args: { text: v.string() },
+  args: { text: v.string(), deadline: v.optional(v.union(vDeadline, v.null())) },
   returns: v.id('notebookItems'),
-  handler: async (ctx, { text }) => {
+  handler: async (ctx, { text, deadline = null }) => {
     const { _id: coachId } = await requireCoach(ctx)
     await requireRoomForItem(ctx, coachId)
-    return await ctx.db.insert('notebookItems', { coachId, text: checkItem(text) })
+    const id = await ctx.db.insert('notebookItems', { coachId, text: checkItem(text), ...deadlineFields(deadline) })
+    if (deadline) await arrangeReminders(ctx, id, deadline)
+    return id
   },
 })
 
 export const update = mutation({
-  args: { id: v.id('notebookItems'), text: v.string() },
+  /** Without `deadline` it stays as it is: an app still open in an older version doesn't know of it. */
+  args: { id: v.id('notebookItems'), text: v.string(), deadline: v.optional(v.union(vDeadline, v.null())) },
   returns: v.null(),
-  handler: async (ctx, { id, text }) => {
-    await requireItem(ctx, id)
-    await ctx.db.patch('notebookItems', id, { text: checkItem(text) })
+  handler: async (ctx, { id, text, deadline }) => {
+    const item = await requireItem(ctx, id)
+    await ctx.db.patch('notebookItems', id, { text: checkItem(text), ...(deadline !== undefined && deadlineFields(deadline)) })
+    if (deadline && deadline.at !== item.dueAt) await arrangeReminders(ctx, id, deadline)
     return null
   },
 })
@@ -113,6 +125,24 @@ export const clearTicked = mutation({
     if (await deleteTicked(ctx, coachId, upTo)) {
       await ctx.scheduler.runAfter(0, internal.notebook.clearMore, { coachId, upTo })
     }
+    return null
+  },
+})
+
+/**
+ * Tells the coach about a note's deadline, arranged for the moment `at`. Not when the note is ticked
+ * off or gone by then, or has another deadline, nor twice when it got the same one back.
+ */
+export const remind = internalMutation({
+  args: { id: v.id('notebookItems'), kind: v.union(v.literal('noteSoon'), v.literal('noteDue')), dueAt: v.number(), at: v.number() },
+  returns: v.null(),
+  handler: async (ctx, { id, kind, dueAt, at }) => {
+    const item = await ctx.db.get('notebookItems', id)
+    if (!item || item.tickedAt !== undefined || item.dueAt !== dueAt || item.toldAt === at) return null
+    const coach = await ctx.db.get('users', item.coachId)
+    if (coach?.role !== 'coach') return null
+    await ctx.db.patch('notebookItems', id, { toldAt: at })
+    await notify(ctx, item.coachId, kind, '/notes')
     return null
   },
 })

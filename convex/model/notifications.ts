@@ -8,7 +8,7 @@ export const vLanguage = v.union(v.literal('pl'), v.literal('en'))
 export type Language = Infer<typeof vLanguage>
 
 /** What a notification can be about. Another kind needs its texts below and a call of `notify`. */
-export const vNotification = v.union(v.literal('review'), v.literal('reply'), v.literal('plan'), v.literal('report'))
+export const vNotification = v.union(v.literal('review'), v.literal('reply'), v.literal('plan'), v.literal('report'), v.literal('noteSoon'), v.literal('noteDue'))
 export type NotificationKind = Infer<typeof vNotification>
 
 /**
@@ -31,6 +31,14 @@ export const NOTIFICATIONS: Record<NotificationKind, Record<Language, { title: s
   report: {
     pl: { title: 'Raport tygodniowy czeka', body: 'Możesz go wysłać do środy.' },
     en: { title: 'Your weekly report is waiting', body: 'You can send it until Wednesday.' },
+  },
+  noteSoon: {
+    pl: { title: 'Jutro mija termin notatki', body: 'Otwórz i zobacz, co jest do zrobienia.' },
+    en: { title: 'A note is due tomorrow', body: 'Open it to see what to do.' },
+  },
+  noteDue: {
+    pl: { title: 'Mija termin notatki', body: 'Otwórz i zobacz, co jest do zrobienia.' },
+    en: { title: 'A note is due now', body: 'Open it to see what to do.' },
   },
 }
 

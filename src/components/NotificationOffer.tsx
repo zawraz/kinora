@@ -13,7 +13,7 @@ const BUTTON = 'min-h-12! flex-1 py-2 text-lg!'
  * Offers to turn notifications on at this device. On an iPhone where they need the app on the home screen,
  * it says how to put it there instead. `onAnswered` is for any answer but an unanswered permission.
  */
-export function NotificationOffer({ onAnswered }: { onAnswered: () => void }) {
+export function NotificationOffer({ onAnswered, isCoach = false }: { onAnswered: () => void; isCoach?: boolean }) {
   const { t } = useTranslation()
   const id = useId()
   const notifications = useNotifications()
@@ -30,7 +30,7 @@ export function NotificationOffer({ onAnswered }: { onAnswered: () => void }) {
           <h2 id={id} className="font-sans! text-lg leading-snug font-bold!">
             {t('notifications.offer')}
           </h2>
-          <p aria-live="polite">{t(showsHow ? 'notifications.onHomeScreen' : 'notifications.offerText')}</p>
+          <p aria-live="polite">{t(showsHow ? 'notifications.onHomeScreen' : isCoach ? 'notifications.whenCoach' : 'notifications.offerText')}</p>
         </div>
       </div>
       {state === 'failed' && <Alert>{t('client.failed')}</Alert>}
