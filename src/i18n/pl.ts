@@ -5,6 +5,7 @@ export const pl = {
     missing: 'Brak serwera: ustaw VITE_CONVEX_URL',
   },
   settings: {
+    version: 'Wersja {{version}}',
     title: 'Ustawienia',
     language: 'Język',
     effort: 'Skala wysiłku',

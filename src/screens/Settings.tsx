@@ -16,6 +16,7 @@ import { useNotifications } from '../lib/notifications'
 import { goBack, goTo, HOME } from '../lib/path'
 import { forgetDrafts } from '../lib/unsaved'
 import { useSaving } from '../lib/useSaving'
+import { VERSION } from '../lib/version'
 import { DeleteAccount } from './DeleteAccount'
 
 /** Each language in its own words, so people find theirs whatever the app is showing. */
@@ -47,6 +48,9 @@ export function Settings({ online }: { online: boolean }) {
         {online && <AccountSetting />}
       </div>
       <Back className="self-start" onBack={goBack} />
+      <p className="mt-auto text-sm">
+        {t('settings.version', { version: VERSION })}
+      </p>
     </main>
   )
 }

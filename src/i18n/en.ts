@@ -7,6 +7,7 @@ export const en: Messages = {
     missing: 'No server: set VITE_CONVEX_URL',
   },
   settings: {
+    version: 'Version {{version}}',
     title: 'Settings',
     language: 'Language',
     effort: 'Effort scale',

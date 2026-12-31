@@ -6,6 +6,7 @@ const testTimeout = 15_000
 
 export default defineConfig({
   plugins: [react()],
+  define: { __VERSION__: JSON.stringify('1.2.3') },
   test: {
     projects: [
       {

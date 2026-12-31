@@ -33,6 +33,8 @@ A production build on Netlify deploys `convex/` first, then builds the app again
 - **Production** (a push to `main`): the Convex production deployment.
 - **Deploy previews** (a pull request into `main`): the Convex development deployment. All previews and `pnpm dev` share it, so the last one to push replaces the others' functions and schema.
 
+The version at the bottom of Settings is the one in `package.json`, and changes only with a release (see `CLAUDE.md`). Outside production it has the commit in brackets.
+
 ## Sign-in
 
 People sign in with Google through [Convex Auth](https://docs.convex.dev/auth/convex-auth), then choose once whether they are a coach or a client. Each Convex deployment needs its own environment variables (`pnpm exec convex env set NAME value`, with `--prod` for production); a deploy fails without the first two:

@@ -1,9 +1,19 @@
-import { defineConfig } from 'vite'
+import { execSync } from 'node:child_process'
+import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { version } from './package.json'
+import { versionName } from './src/lib/versionName'
 
-export default defineConfig({
+/** The commit the app is built from, or null for production. Netlify says both; on a computer, Git does. */
+function commitOf(mode: string): string | null {
+  const { CONTEXT, COMMIT_REF } = loadEnv(mode, '.', ['CONTEXT', 'COMMIT_REF'])
+  return CONTEXT === 'production' ? null : COMMIT_REF || execSync('git rev-parse HEAD').toString().trim()
+}
+
+export default defineConfig(({ mode }) => ({
+  define: { __VERSION__: JSON.stringify(versionName(version, commitOf(mode))) },
   plugins: [
     react(),
     tailwindcss(),
@@ -34,4 +44,4 @@ export default defineConfig({
       },
     }),
   ],
-})
+}))
