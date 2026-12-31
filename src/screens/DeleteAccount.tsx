@@ -29,8 +29,6 @@ export function DeleteAccount({
       </div>
       {state === 'failed' && <Alert>{t('client.failed')}</Alert>}
       <ArmedButton
-        look="dark"
-        keepsSize
         className="md:self-start"
         label={t('account.delete')}
         armedLabel={t('home.deleteArmed')}
