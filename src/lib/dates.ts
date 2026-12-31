@@ -1,4 +1,5 @@
 import { addDays, weekStart } from '../../convex/model/dates'
+import type { TFunction } from 'i18next'
 import type { Language } from '../i18n'
 
 // Days are `YYYY-MM-DD` texts, as on the server. For display they are read as UTC, so that the time
@@ -48,8 +49,19 @@ export const formatPastDays = (from: string, to: string, today: string, language
 export const dayOf = (time: number) => today(new Date(time))
 
 /** A moment in milliseconds, in the person's own time zone, such as "21 grudnia 18:05". */
-export const formatMoment = (time: number, language: Language) =>
-  new Intl.DateTimeFormat(language, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(time)
+export const formatMoment = (time: number, language: Language, hour: 'numeric' | '2-digit' = '2-digit') =>
+  new Intl.DateTimeFormat(language, { day: 'numeric', month: 'long', hour, minute: '2-digit' }).format(time)
+
+/** The same for one that is most likely recent, such as "wczoraj o 18:05". */
+export function formatRecentMoment(time: number, language: Language, t: TFunction, now = Date.now()): string {
+  const day = dayOf(time)
+  const ago = day === dayOf(now) ? 0 : day === addDays(dayOf(now), -1) ? 1 : null
+  if (ago === null) return formatMoment(time, language, 'numeric')
+  return t('unsaved.dayAt', {
+    day: new Intl.RelativeTimeFormat(language, { numeric: 'auto' }).format(-ago, 'day'),
+    time: new Intl.DateTimeFormat(language, { hour: 'numeric', minute: '2-digit' }).format(time),
+  })
+}
 
 /** Such as "21–27 grudnia". */
 export const formatWeek = (start: string, language: Language) =>

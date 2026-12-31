@@ -46,6 +46,42 @@ describe('a coach’s notebook', () => {
     expect(await texts()).toEqual(['Zamówić gumy', 'C', '[x] B'])
   })
 
+  it('puts the soonest deadline first, then the notes without one, and ticked ones still last', async () => {
+    const { coach, add, tick, mine, texts } = await setup()
+    const at = Date.now() + 100_000
+    const due = (text: string, time: number) => coach.as.mutation(api.notebook.create, { text, deadline: { at: time, hasHour: false } })
+    await add('none 1')
+    await due('later', at + 2)
+    const first = await due('first', at)
+    await add('none 2')
+    await due('same', at + 2)
+    expect(await texts()).toEqual(['first', 'later', 'same', 'none 1', 'none 2'])
+    expect((await mine())!.items[0]!.deadline).toEqual({ at, hasHour: false })
+    expect((await mine())!.items[3]!.deadline).toBeNull()
+    await tick(first)
+    expect(await texts()).toEqual(['later', 'same', 'none 1', 'none 2', '[x] first'])
+  })
+
+  it('changes and takes away a deadline, and leaves it to a change that says nothing of it', async () => {
+    const { coach, add, mine } = await setup()
+    const id = await add('A')
+    const change = async (deadline?: { at: number; hasHour: boolean } | null) => {
+      await coach.as.mutation(api.notebook.update, { id, text: 'A', ...(deadline !== undefined && { deadline }) })
+      return (await mine())!.items[0]!.deadline
+    }
+    const deadline = { at: Date.now() + 100_000, hasHour: true }
+    expect(await change(deadline)).toEqual(deadline)
+    expect(await change()).toEqual(deadline)
+    expect(await change(null)).toBeNull()
+    for (const at of [NaN, 0.5, -1, Date.now() + 2000 * 24 * 60 * 60 * 1000]) await expect(change({ at, hasHour: true })).rejects.toThrow('NOT_A_DEADLINE')
+  })
+
+  it('has the notes written before there were deadlines, without one', async () => {
+    const { t, coach, mine } = await setup()
+    await t.run((ctx) => ctx.db.insert('notebookItems', { coachId: coach.userId, text: 'old' }))
+    expect((await mine())!.items).toMatchObject([{ text: 'old', isTicked: false, deadline: null }])
+  })
+
   it('can change and delete a note', async () => {
     const { coach, add, tick, texts } = await setup()
     const id = await add('A')

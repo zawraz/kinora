@@ -8,25 +8,28 @@ import {
   type Announcements,
   type DragEndEvent,
 } from '@dnd-kit/core'
-import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { arrayMove, horizontalListSortingStrategy, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { upAndDownInOneColumn } from '../lib/dragging'
+import { sidewaysOnly, upAndDownInOneColumn } from '../lib/dragging'
 
 /**
- * Lets the exercises of a list be put in another order, by dragging or with the keyboard, which is said
- * to a screen reader. `children` is the list, with a `useSortable` row for each of the `ids`.
+ * Lets the exercises of a list, or the trainings in a row, be put in another order, by dragging or with the keyboard, which is said
+ * to a screen reader. `children` is the list, with a `useSortable` item for each of the `ids`.
  */
 export function MovableList<Id extends string>({
   ids,
   nameOf,
   onMove,
+  isRow = false,
   children,
 }: {
   ids: Id[]
   nameOf: (id: Id) => string
   /** Gets the new order. */
   onMove: (ids: Id[]) => void
+  /** The trainings of a plan, side by side. */
+  isRow?: boolean
   children: ReactNode
 }) {
   const { t } = useTranslation()
@@ -51,13 +54,13 @@ export function MovableList<Id extends string>({
     <DndContext
       sensors={sensors}
       collisionDetection={closestCenter}
-      modifiers={[upAndDownInOneColumn]}
-      // Only up and down: the handle sits by the edge of the deck, which would otherwise slide sideways.
-      autoScroll={{ threshold: { x: 0, y: 0.2 } }}
+      modifiers={[isRow ? sidewaysOnly : upAndDownInOneColumn]}
+      // A list only up and down: the handle sits by the edge of the deck, which would otherwise slide sideways.
+      autoScroll={{ threshold: isRow ? { x: 0.2, y: 0 } : { x: 0, y: 0.2 } }}
       onDragEnd={drop}
-      accessibility={{ announcements, screenReaderInstructions: { draggable: t('client.moveHint') } }}
+      accessibility={{ announcements, screenReaderInstructions: { draggable: t(isRow ? 'client.moveTrainingHint' : 'client.moveHint') } }}
     >
-      <SortableContext items={ids} strategy={verticalListSortingStrategy}>
+      <SortableContext items={ids} strategy={isRow ? horizontalListSortingStrategy : verticalListSortingStrategy}>
         {children}
       </SortableContext>
     </DndContext>

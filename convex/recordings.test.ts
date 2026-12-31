@@ -3,9 +3,9 @@ import { api, internal } from './_generated/api'
 import type { Id } from './_generated/dataModel'
 import { BILLING_PLANS } from './model/billingPlans'
 import { MAX_CLIENTS_SHOWN } from './model/coachings'
-import { MAX_CARD_RECORDINGS, MAX_RECORDING_SIZE } from './model/recordings'
+import { MAX_ALL_RECORDINGS_SIZE, MAX_CARD_RECORDINGS, MAX_RECORDING_SIZE } from './model/recordings'
 import schema from './schema'
-import { setupTest, signInAs } from './test.setup'
+import { savingAtOnce, setupTest, signInAs } from './test.setup'
 
 const DAY = 24 * 60 * 60 * 1000
 const START = Date.parse('2026-12-01T10:00:00Z')
@@ -21,10 +21,10 @@ afterEach(() => vi.useRealTimers())
 
 async function setup() {
   const t = setupTest()
-  const coach = await signInAs(t, { name: 'Ola', role: 'coach' })
+  const coach = savingAtOnce(t, await signInAs(t, { name: 'Ola', role: 'coach' }))
   const client = await signInAs(t, { name: 'Marek Lis', role: 'client' })
   const stranger = await signInAs(t, { name: 'Ida', role: 'client' })
-  const otherCoach = await signInAs(t, { name: 'Jan', role: 'coach' })
+  const otherCoach = savingAtOnce(t, await signInAs(t, { name: 'Jan', role: 'coach' }))
   const clientId = client.userId
   await t.run((ctx) => ctx.db.insert('coachings', { coachId: coach.userId, clientId }))
   const trainingId = await coach.as.mutation(api.trainings.create, { plan: { clientId }, name: 'A' })
@@ -71,7 +71,7 @@ describe('who gets a recording', () => {
         id, at: expect.any(Number), until: expect.any(Number), seconds: 24.4, url: expect.stringContaining('/api/storage/'),
         isNew: false, question: 'Prosto?', answer: null,
       }],
-      places: { used: 1, limit: FREE, isFull: false, canUpgrade: false },
+      places: { used: 1, limit: FREE, isFull: false, canUpgrade: false, isStorageFull: false },
       elsewhere: [],
       isGone: false,
       isInPlan: true,
@@ -377,6 +377,83 @@ describe('the places for recordings', () => {
   })
 })
 
+describe('the room for all recordings together', () => {
+  /** Leaves `left` bytes of it, as if other clients had sent the rest. */
+  const leave = (t: ReturnType<typeof setupTest>, left: number) =>
+    t.run(async (ctx) => {
+      const row = await ctx.db.query('recordingsSize').unique()
+      if (row) await ctx.db.delete('recordingsSize', row._id)
+      await ctx.db.insert('recordingsSize', { bytes: MAX_ALL_RECORDINGS_SIZE - left })
+    })
+  const used = (t: ReturnType<typeof setupTest>) => t.run(async (ctx) => (await ctx.db.query('recordingsSize').unique())?.bytes ?? null)
+
+  it('has to be enough for the largest file before one can be started, and only the client is told', async () => {
+    const { t, coach, client, exerciseId, read } = await setup()
+    await leave(t, MAX_RECORDING_SIZE)
+    expect(await read()).toMatchObject({ places: { isStorageFull: false } })
+    expect(await client.as.mutation(api.recordings.start, { exerciseId })).toContain('http')
+    await leave(t, MAX_RECORDING_SIZE - 1)
+    expect(await read()).toMatchObject({ places: { isStorageFull: true, isFull: false } })
+    expect(await read(coach.as)).toMatchObject({ places: { isStorageFull: false } })
+    await expect(client.as.mutation(api.recordings.start, { exerciseId })).rejects.toThrow('STORAGE_FULL')
+  })
+
+  it('is checked again with the real size when files arrive, also several at the same time', async () => {
+    const { t, coach, stranger, exerciseId, store, attach, files, rows } = await setup()
+    await t.run((ctx) => ctx.db.insert('coachings', { coachId: coach.userId, clientId: stranger.userId }))
+    const trainingId = await coach.as.mutation(api.trainings.create, { plan: { clientId: stranger.userId }, name: 'B' })
+    const theirs = await coach.as.mutation(api.exercises.create, { trainingId, fields: FIELDS })
+    await leave(t, 25)
+    const sent = [await store(), await store(), await store()]
+    const answers = await Promise.all([
+      attach(sent[0]!),
+      stranger.as.mutation(api.recordings.attach, { exerciseId: theirs, storageId: sent[1]!, question: '' }),
+      attach(sent[2]!, { exerciseId }),
+    ])
+    expect(answers.filter((each) => 'problem' in each)).toEqual([{ problem: 'STORAGE_FULL' }])
+    expect(await rows()).toHaveLength(2)
+    expect(await files()).toHaveLength(2)
+    expect(await used(t)).toBe(MAX_ALL_RECORDINGS_SIZE - 5)
+    // One that fits to the byte.
+    expect(await attach(await store(video(5)))).toHaveProperty('id')
+    expect(await used(t)).toBe(MAX_ALL_RECORDINGS_SIZE)
+  })
+
+  it('is there again once a recording is deleted, by hand or after 30 days', async () => {
+    const { t, client, exerciseId, send, read, runJobs } = await setup()
+    const id = await send()
+    await send()
+    await leave(t, MAX_RECORDING_SIZE - 10)
+    await client.as.mutation(api.recordings.remove, { id })
+    // Deleting the same one again makes no more room.
+    await client.as.mutation(api.recordings.remove, { id })
+    expect(await used(t)).toBe(MAX_ALL_RECORDINGS_SIZE - MAX_RECORDING_SIZE)
+    expect(await client.as.mutation(api.recordings.start, { exerciseId })).toContain('http')
+    await leave(t, MAX_RECORDING_SIZE - 10)
+    vi.setSystemTime(START + 31 * DAY)
+    await runJobs()
+    expect(await read()).toMatchObject({ places: { isStorageFull: false } })
+    expect(await used(t)).toBe(MAX_ALL_RECORDINGS_SIZE - MAX_RECORDING_SIZE)
+  })
+
+  it.each(['adding', 'deleting'] as const)('counts those from before there was a limit, first when %s one', async (what) => {
+    const { t, client, clientId, exerciseId, send, attach, store, read } = await setup()
+    const old = await t.run(async (ctx) => {
+      const add = async (size: number) =>
+        ctx.db.insert('recordings', { clientId, exerciseId, lineId: exerciseId, storageId: await ctx.storage.store(video(size)) })
+      await add(30)
+      return await add(40)
+    })
+    expect(await read()).toMatchObject({ places: { isStorageFull: false } })
+    expect(await used(t)).toBeNull()
+    if (what === 'adding') await send()
+    else await client.as.mutation(api.recordings.remove, { id: old })
+    expect(await used(t)).toBe(what === 'adding' ? 80 : 30)
+    expect(await attach(await store(video(7)))).toHaveProperty('id')
+    expect(await used(t)).toBe(what === 'adding' ? 87 : 37)
+  })
+})
+
 describe('the coach', () => {
   it('answers once and can change the answer; a later coach can’t', async () => {
     const { coach, client, stranger, otherCoach, send, read, changeCoach } = await setup()
@@ -478,7 +555,7 @@ describe('an exercise in a later plan', () => {
 
   it('is found on the coach’s home for many clients at once', async () => {
     const t = setupTest(true)
-    const coach = await signInAs(t, { name: 'Ola', role: 'coach' })
+    const coach = savingAtOnce(t, await signInAs(t, { name: 'Ola', role: 'coach' }))
     const storageId = await t.run((ctx) => ctx.storage.store(video()))
     for (let place = 0; place < 15; place++) {
       await t.run(async (ctx) => {
@@ -507,7 +584,7 @@ describe('an exercise in a later plan', () => {
     const clients = 10
     const part = (limit: number) => Math.floor((limit * clients) / MAX_CLIENTS_SHOWN)
     const t = setupTest({ databaseQueries: part(4096), documentsRead: part(32_000) })
-    const coach = await signInAs(t, { name: 'Ola', role: 'coach' })
+    const coach = savingAtOnce(t, await signInAs(t, { name: 'Ola', role: 'coach' }))
     const storageId = await t.run((ctx) => ctx.storage.store(video()))
     const cycle = { kind: 'simple' as const, repeats: 8 }
     for (let place = 0; place < clients; place++) {

@@ -77,7 +77,7 @@ Merge in order, with merge commits. These groups can each be tried and merged as
 
 At the end of each group, have the whole group's diff reviewed once more, then report to the user.
 
-**After a merge:** set the ticket to "Done", capture the finished screens onto the canvas's `App` pages, delete the feature's page and point the ticket's links to the `App` screens (step 5 in `CLAUDE.md`). A page shared by several tickets stays until all of them are merged.
+**After a merge:** set the ticket to "Done", capture the finished screens onto the canvas's `App` pages, delete the feature's page and point the ticket's links to the `App` screens (step 6 in `CLAUDE.md`). A page shared by several tickets stays until all of them are merged.
 
 ### Stop and ask the user
 
@@ -143,7 +143,7 @@ It is the orchestrator's tool. Stop its server when done.
 | Ticket | Why |
 | --- | --- |
 | #103 Muscle layers, #104 Muscle chains | Designs not approved. The review stopped at #103, with four fixes proposed and unanswered |
-| #120 Save plan, #31 Push notifications | Designs not approved. #31 needs #120 first |
+| #120 Save plan, #31 Push notifications | Designs not approved then. Both approved and built on 30 December 2026 |
 | #125 Timer sounds | Four open questions. Needs task 16 |
 | #121 Google Calendar, #122 Client's hours | Open questions. #121 needs task 20 |
 

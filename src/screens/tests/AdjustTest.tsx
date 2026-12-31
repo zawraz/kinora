@@ -3,7 +3,8 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import { Alert } from '../../components/Alert'
-import { Remove } from '../../components/Remove'
+import { Moving } from '../../components/Moving'
+import { RemoveInSheet } from '../../components/RemoveInSheet'
 import { SaveButtons } from '../../components/SaveButtons'
 import { Sheet } from '../../components/Sheet'
 import { missingIn, testProblem, type OwnTest } from '../../lib/tests'
@@ -64,7 +65,8 @@ export function AdjustTest({
 
   return (
     <Sheet title={test.name} text={name ? t('tests.whose', { name }) : undefined} keepOpen onClose={onClose}>
-      <form
+      <Moving
+        as="form"
         onSubmit={(event) => {
           event.preventDefault()
           if (isGone) return
@@ -88,26 +90,24 @@ export function AdjustTest({
         {/* While it is being saved, the change is the one made here. */}
         {isChanged && state !== 'saving' && !isGone && <Alert>{t('tests.changedMeanwhile')}</Alert>}
         {failure && <Alert>{failure}</Alert>}
-        <SaveButtons state={state} onCancel={onClose} />
-      </form>
+        <SaveButtons state={state} />
+      </Moving>
       {!isGoneElsewhere && (
-        <div className="flex flex-col border-t-2 border-ink pt-6">
-          <Remove
-            label={t('tests.takeOff')}
-            warning={t(hadResults ? 'tests.takeOffWithResults' : 'tests.takeOffWarning')}
-            onRemove={async () => {
-              setIsRemoving(true)
-              try {
-                await remove({ id: test.id })
-              } catch (error) {
-                setIsRemoving(false)
-                throw error
-              }
-              onSaved(t('tests.wasTakenOff', { test: test.name }))
-              closeTakenOff()
-            }}
-          />
-        </div>
+        <RemoveInSheet
+          label={t('tests.takeOff')}
+          warning={t(hadResults ? 'tests.takeOffWithResults' : 'tests.takeOffWarning')}
+          onRemove={async () => {
+            setIsRemoving(true)
+            try {
+              await remove({ id: test.id })
+            } catch (error) {
+              setIsRemoving(false)
+              throw error
+            }
+            onSaved(t('tests.wasTakenOff', { test: test.name }))
+            closeTakenOff()
+          }}
+        />
       )}
     </Sheet>
   )

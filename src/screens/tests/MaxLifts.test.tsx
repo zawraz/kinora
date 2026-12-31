@@ -10,8 +10,10 @@ import { addDays } from '../../../convex/model/dates'
 import { formatPastDay, today } from '../../lib/dates'
 import { drag, layOut } from '../../test/drag'
 import { setPhone } from '../../test/phone'
+import { waitUntilArmed } from '../../test/armed'
 import { t } from '../../test/t'
 import { ClientTests, Tests } from './Tests'
+import { HEADER } from '../../test/header'
 
 type Entry = { id: string; date: string; maxes: Max[]; at: number }
 const backend = vi.hoisted(() => ({
@@ -31,6 +33,7 @@ vi.mock('convex/react', async (original) => ({
   useQuery: (query: FunctionReference<'query'>, args: { id: string; date: string } | 'skip') => {
     if (args === 'skip') return undefined
     const name = getFunctionName(query)
+    if (name in HEADER) return HEADER[name]
     if (name === 'weights:about') return backend.about
     if (name === 'tests:latest') return NONE
     if (name === 'maxes:about') return backend.maxes
@@ -285,7 +288,7 @@ describe('max lifts on a phone', () => {
     await press(t('maxes.add', { name: 'Wiosłowanie' }))
     setMaxes({ exercises: [ROW] })
     rerender(coachPage())
-    await userEvent.click(sheet().getByRole('button', { name: t('client.cancel') }))
+    await userEvent.click(sheet().getByRole('button', { name: t('sheet.close') }))
     expect(header()).toHaveAttribute('aria-expanded', 'true')
     expect(pencil()).toHaveFocus()
   })
@@ -380,6 +383,7 @@ describe('earlier max lifts', () => {
     expect(field('Martwy ciąg')).toHaveValue(155)
     await press(t('measurements.remove'))
     expect(backend.mutate).not.toHaveBeenCalled()
+    waitUntilArmed()
     await press(t('measurements.remove'))
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('maxes:remove', { id: '2' })
   })

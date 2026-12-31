@@ -8,8 +8,10 @@ import type { LevelTests } from '../../../convex/model/tests'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
 import { EffortBlocks } from '../../components/EffortBlocks'
+import { Moving } from '../../components/Moving'
 import { Runner } from '../../components/Runner'
 import type { Endurance } from '../../lib/endurance'
+import { MOVES } from '../../lib/moves'
 import type { Training } from '../../lib/progress'
 import { TRAINING_COLORS } from '../../lib/trainingColors'
 import { forgetDoneDraft, useDoneDraft } from '../../lib/useDoneDraft'
@@ -26,7 +28,7 @@ import type { Timer } from './RunScreen'
 
 const TIMER_BUTTON = 'short:min-h-12 tight:max-md:min-h-10 max-md:px-4!'
 
-/** The endurance at the end of a strength training: its last card, after the exercises. */
+/** The endurance in a strength training: a card in its place among the exercises. */
 export function SectionCard({
   training: { id, color },
   endurance: { parts, done, last },
@@ -36,7 +38,9 @@ export function SectionCard({
   tests,
   timer,
   onBack,
+  isLast,
   onNext,
+  onSkip,
 }: {
   training: Training
   endurance: Endurance
@@ -46,9 +50,13 @@ export function SectionCard({
   paces: Paces | undefined
   tests: LevelTests | undefined
   timer: Timer
+  /** Whether nothing is still to do after it. */
+  isLast: boolean
   /** To the exercise before; none without any. */
   onBack?: () => void
   onNext: () => void
+  /** The same, without doing it. */
+  onSkip: () => void
 }) {
   const { t } = useTranslation()
   const { box, card } = useFit<HTMLDivElement, HTMLElement>()
@@ -68,7 +76,7 @@ export function SectionCard({
   const isTimed = !!done?.parts
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 md:gap-4 tiny:gap-2.5">
+    <Moving only={MOVES} className="flex min-h-0 flex-1 flex-col gap-3 md:gap-4 tiny:gap-2.5">
       <div ref={box} className="flex min-h-0 flex-1 flex-col motion-safe:animate-card">
         <article
           ref={card}
@@ -116,11 +124,11 @@ export function SectionCard({
         )}
         {isTimed || step === null ? (
           <Button look="action" className="flex-1" onClick={onNext}>
-            {t('workout.finish')}
+            {t(isLast ? 'workout.finish' : 'workout.next')}
           </Button>
         ) : (
           <>
-            <Button look="quiet" className="flex-none max-md:px-4!" onClick={onNext}>
+            <Button look="quiet" className="flex-none max-md:px-4!" onClick={onSkip}>
               {t('workout.skip')}
             </Button>
             {!timer.isOn && (
@@ -131,6 +139,6 @@ export function SectionCard({
           </>
         )}
       </div>
-    </div>
+    </Moving>
   )
 }

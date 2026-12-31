@@ -7,8 +7,10 @@ import type { Id } from '../../../convex/_generated/dataModel'
 import type { TestFields } from '../../../convex/model/ownTests'
 import type { Numbers } from '../../../convex/model/tests'
 import { setPhone } from '../../test/phone'
+import { waitUntilArmed } from '../../test/armed'
 import { t } from '../../test/t'
 import { ClientTests, Tests } from './Tests'
+import { HEADER } from '../../test/header'
 
 type Result = { id: string; date: string; numbers: Numbers; at: number }
 const backend = vi.hoisted(() => ({
@@ -25,6 +27,7 @@ vi.mock('convex/react', async (original) => ({
   useQuery: (query: FunctionReference<'query'>, args: { id: string; date: string } | 'skip') => {
     if (args === 'skip') return undefined
     const name = getFunctionName(query)
+    if (name in HEADER) return HEADER[name]
     if (name === 'weights:about') return backend.about
     if (name === 'maxes:about') return null
     if (name === 'ownTests:list') return backend.own
@@ -195,7 +198,7 @@ describe('adding a test', () => {
       if (isPhone) await press(/^Spacer farmera/)
       // It is at the top of its own sheet, under the title.
       await press('Marek, zmień test: Spacer farmera')
-      await userEvent.click(sheet().getByRole('button', { name: t('client.cancel') }))
+      await userEvent.click(sheet().getByRole('button', { name: t('sheet.close') }))
       expect(scroll).not.toHaveBeenCalled()
       await press(t('tests.add'))
       await press(/^Sanki/)
@@ -288,7 +291,7 @@ describe('adjusting a client’s test', () => {
     await open()
     expect(sheet().getByText('Wersja dla: Marek Lis')).toBeInTheDocument()
     expect(sheet().queryByRole('heading', { name: /^Wersja dla/ })).not.toBeInTheDocument()
-    await userEvent.click(sheet().getByRole('button', { name: t('client.cancel') }))
+    await userEvent.click(sheet().getByRole('button', { name: t('sheet.close') }))
     // Where one is added it stays a heading, with the first name.
     await press(t('tests.add'))
     await press(/^Sanki/)
@@ -334,7 +337,7 @@ describe('adjusting a client’s test', () => {
     coachPage()
     await open()
     expect(sheet().queryByText(t('tests.copy', { name: 'Marek' }))).not.toBeInTheDocument()
-    await userEvent.click(sheet().getByRole('button', { name: t('client.cancel') }))
+    await userEvent.click(sheet().getByRole('button', { name: t('sheet.close') }))
     await press(t('tests.add'))
     await press(/^Spacer farmera/)
     expect(sheet().getByText(t('tests.copy', { name: 'Marek' }))).toBeInTheDocument()
@@ -364,13 +367,12 @@ describe('adjusting a client’s test', () => {
     // The card may go away before the answer comes.
     let answer = () => {}
     backend.mutate.mockImplementation(() => new Promise<void>((resolve) => (answer = resolve)))
+    waitUntilArmed()
     await press(t('tests.takeOff'))
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('clientTests:remove', { id: 'k1' })
     backend.test = null
     act(() => rerender(<ClientTests clientId={id} userId={COACH} />))
     expect(sheet().queryByText(t('tests.gone'))).not.toBeInTheDocument()
-    // Still what it said when it was tapped.
-    expect(sheet().getByText(t(warning))).toBeInTheDocument()
     await act(async () => answer())
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.getByText('Zdjęto: Spacer farmera.')).toBeInTheDocument()
@@ -407,19 +409,18 @@ describe('its time in minutes', () => {
   const starts = () => sheet().queryByRole('group', { name: 'Ustaw miarkę, minuty' })
   const slider = () => sheet().getByRole('slider', { name: t('workout.ruler', { what: 'Czas' }) })
 
-  it('starts at 30:00 without a last time, with ways to start elsewhere', async () => {
+  it('starts at 30:00 without a last time, with buttons that move it', async () => {
     inMinutes()
     render(<Tests clientId={id} />)
     await openNew()
     expect(slider()).toHaveAttribute('aria-valuenow', '30')
     expect(sheet().getByRole('slider', { name: t('workout.ruler', { what: 'Średnie tętno' }) })).toHaveAttribute('aria-valuenow', '140')
-    expect(within(starts()!).getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['5 minut', '15 minut', '40 minut'])
+    expect(within(starts()!).getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['15 minut', '30 minut', '45 minut', '60 minut', '90 minut'])
     await press('15 minut')
-    // A start is not a result.
+    // Moving it there is not a result.
     expect(slider()).toHaveAttribute('aria-valuenow', '15')
     expect(sheet().getByLabelText('Czas')).toHaveValue('')
-    expect(starts()).not.toBeInTheDocument()
-    expect(slider()).toHaveFocus()
+    expect(starts()).toBeInTheDocument()
     fireEvent.change(sheet().getByLabelText('Średnie tętno'), { target: { value: '150' } })
     await save()
     expect(backend.mutate).not.toHaveBeenCalled()
@@ -428,24 +429,24 @@ describe('its time in minutes', () => {
     expect(backend.mutate).toHaveBeenCalledWith('tests:save', expect.objectContaining({ numbers: { time: 905, pulse: 150 } }))
   })
 
-  it('starts at the last time, without them', async () => {
+  it('starts at the last time, with them too', async () => {
     inMinutes({ id: 'b', date: '2026-12-20', numbers: { time: 2590, pulse: 146 }, at: 2 })
     render(<Tests clientId={id} />)
     await openNew()
     expect(slider()).toHaveAttribute('aria-valuenow', '43.17')
     expect(sheet().getByLabelText('Czas')).toHaveValue('')
-    expect(starts()).not.toBeInTheDocument()
+    expect(starts()).toBeInTheDocument()
   })
 
   it.each([
     { what: 'one with a time', numbers: { time: 2590, pulse: 146 } },
     { what: 'one from before the time was measured', numbers: { pulse: 146 } },
-  ])('is corrected without them in $what', async ({ numbers }) => {
+  ])('is corrected with them in $what', async ({ numbers }) => {
     inMinutes({ id: 'b', date: '2026-12-20', numbers, at: 2 })
     render(<Tests clientId={id} />)
     await userEvent.click(card().getByRole('button', { name: t('tests.earlier') }))
     await userEvent.click(within(sheet().getByRole('list')).getByRole('button'))
-    expect(starts()).not.toBeInTheDocument()
+    expect(starts()).toBeInTheDocument()
   })
 })
 
@@ -495,7 +496,7 @@ describe('its results', () => {
     act(() => rerender(<Tests clientId={id} />))
     expect(sheet().getByText(t('tests.gone'))).toBeInTheDocument()
     expect(sheet().getByLabelText('Czas')).toHaveValue(73)
-    await userEvent.click(sheet().getByRole('button', { name: t('client.cancel') }))
+    await userEvent.click(sheet().getByRole('button', { name: t('sheet.close') }))
     expect(sheet().getByText(t('tests.gone'))).toBeInTheDocument()
   })
 

@@ -8,6 +8,7 @@ import { MAX_COMMENT } from '../../../convex/model/comments'
 import { RECORDING_KEPT_MS } from '../../../convex/model/recordings'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
+import { Moving } from '../../components/Moving'
 import { Refusal } from '../../components/Refusal'
 import { INPUT } from '../../components/classes'
 import { Notice } from '../../components/Notice'
@@ -75,26 +76,30 @@ export function RecordingsSheet({
 
   const title = t(upload ? 'recordings.yours' : 'recordings.title')
   const places = page?.places ?? null
+  // Their own places come first: those they can free themselves.
+  const isStorageFull = !!places && !places.isFull && places.isStorageFull
+  const hasNoRoom = !!places?.isFull || isStorageFull
   const choose = (file: File) => me && chooseVideo({ exerciseId, clientId: me.id, name, file })
 
   return (
     <Sheet title={title} keepOpen={!!upload} onClose={onClose}>
       <Said text={isSent ? t('recordings.isSent') : ''} />
-      <div ref={content} role="group" tabIndex={-1} aria-label={title} className="flex flex-col gap-6 outline-none md:gap-8">
+      <Moving isStill={page === undefined} ref={content} role="group" tabIndex={-1} aria-label={title} className="flex flex-col gap-6 outline-none md:gap-8">
         {upload && upload.state !== 'draft' ? (
           <Sending upload={upload} onRetry={send} />
         ) : (
           <>
             {page && places?.isFull && <Full places={places} all={[...page.recordings, ...page.elsewhere]} />}
+            {isStorageFull && <Notice title={t('recordings.storageFull')} text={t('recordings.storageFullText')} />}
             {page && !places && (
               <Notice title={t('recordings.noCoach')} />
             )}
             {upload ? (
-              <Draft upload={upload} isGone={!!page?.isGone} isFull={!!places?.isFull} onChoose={choose} onSave={send} />
+              <Draft upload={upload} isGone={!!page?.isGone} hasNoRoom={hasNoRoom} onChoose={choose} onSave={send} />
             ) : (
-              canSend && places && !places.isFull && !page?.isGone && <NewRecording onChoose={choose} />
+              canSend && places && !hasNoRoom && !page?.isGone && <NewRecording onChoose={choose} />
             )}
-            {page && (!upload || places?.isFull) && (
+            {page && (!upload || hasNoRoom) && (
               <>
                 {page.recordings.length > 0 ? (
                   <section className="flex flex-col gap-4">
@@ -124,7 +129,7 @@ export function RecordingsSheet({
             {page === null && <Alert>{t('recordings.notFound')}</Alert>}
           </>
         )}
-      </div>
+      </Moving>
     </Sheet>
   )
 }
@@ -160,7 +165,7 @@ function NewRecording({ onChoose }: { onChoose: (file: File) => void }) {
   const isTouch = useIsTouch()
   const { problem, take } = useChoosing(onChoose)
   return (
-    <section className="flex flex-col gap-4">
+    <Moving as="section" className="flex flex-col gap-4">
       <h3 className="text-xl font-bold md:text-2xl">{t('recordings.new')}</h3>
       {problem}
       <div className={`gap-3 ${isTouch ? 'grid grid-cols-2 md:flex' : 'flex'}`}>
@@ -172,7 +177,7 @@ function NewRecording({ onChoose }: { onChoose: (file: File) => void }) {
         <VideoInput onFile={take}>{t('recordings.choose')}</VideoInput>
       </div>
       <p className="text-lg">{t('recordings.limit', { max: MAX_MB })}</p>
-    </section>
+    </Moving>
   )
 }
 
@@ -245,14 +250,15 @@ function useAddress(file: File) {
 function Draft({
   upload,
   isGone,
-  isFull,
+  hasNoRoom,
   onChoose,
   onSave,
 }: {
   upload: Upload
   /** The exercise has left the plan: the video can only be given up. */
   isGone: boolean
-  isFull: boolean
+  /** The client's own places are used, or the room for everyone. */
+  hasNoRoom: boolean
   onChoose: (file: File) => void
   onSave: () => void
 }) {
@@ -261,9 +267,10 @@ function Draft({
   const hintId = useId()
   const address = useAddress(file)
   const { problem, take } = useChoosing(onChoose)
-  const canSave = !isGone && !isFull
-  // When all places are used, that is said above, for as long as it is so.
-  const refused = isGone ? 'EXERCISE_GONE' : upload.problem === 'PLACES_USED' ? null : upload.problem
+  const canSave = !isGone && !hasNoRoom
+  // When there is no room, that is said above, for as long as it is so.
+  const refused =
+    isGone ? 'EXERCISE_GONE' : upload.problem === 'PLACES_USED' || upload.problem === 'STORAGE_FULL' ? null : upload.problem
   return (
     <form
       className="grid gap-6 md:grid-cols-2 md:gap-10"
@@ -272,7 +279,7 @@ function Draft({
         if (canSave) onSave()
       }}
     >
-      <div className="flex min-w-0 flex-col items-start gap-4">
+      <Moving className="flex min-w-0 flex-col items-start gap-4">
         {address && (
           <Player
             key={address}
@@ -285,8 +292,8 @@ function Draft({
         {problem}
         <p className="text-lg">{t('recordings.size', { max: MAX_MB, size: megabytes(file.size) })}</p>
         {!isGone && <VideoInput onFile={take}>{t('recordings.chooseAnother')}</VideoInput>}
-      </div>
-      <div className="flex min-w-0 flex-col gap-6">
+      </Moving>
+      <Moving className="flex min-w-0 flex-col gap-6">
         <label className="flex flex-col gap-2 font-semibold md:text-xl">
           {t('recordings.question')}
           <textarea
@@ -318,7 +325,7 @@ function Draft({
             {t('client.cancel')}
           </Button>
         </div>
-      </div>
+      </Moving>
     </form>
   )
 }
@@ -331,7 +338,7 @@ function Sending({ upload, onRetry }: { upload: Upload; onRetry: () => void }) {
   const done = megabytesSent(upload)
   const progress = t('recordings.progress', { done, all })
   return (
-    <div className="flex max-w-xl flex-col gap-4">
+    <Moving className="flex max-w-xl flex-col gap-4">
       {state === 'failed' ? (
         <Alert>{t('recordings.failed')}</Alert>
       ) : (
@@ -364,7 +371,7 @@ function Sending({ upload, onRetry }: { upload: Upload; onRetry: () => void }) {
           {t('client.cancel')}
         </Button>
       </div>
-    </div>
+    </Moving>
   )
 }
 

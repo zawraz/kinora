@@ -1,13 +1,15 @@
 import { useMutation, useQuery } from 'convex/react'
-import { ChevronLeft, Pencil } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronLeft, Pencil } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { countSizes, isSize, MAX_SIZE, MEASURES, MIN_SIZE, type Measure as MeasureName, type Sizes } from '../../../convex/model/sizes'
 import { Alert } from '../../components/Alert'
+import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
 import { MeasureFigure } from '../../components/MeasureFigure'
+import { Moving } from '../../components/Moving'
 import { Page, PageHeader } from '../../components/Page'
 import { ProgressBar } from '../../components/ProgressBar'
 import { QuestionCard } from '../../components/QuestionCard'
@@ -109,7 +111,8 @@ export function Measure({
   ]
   const card = cards[step]!
   const measure = MEASURES[step]
-  const last = measure && graph && historyOf(graph.points)[measure]?.last
+  const history = graph && historyOf(graph.points)
+  const last = measure && history?.[measure]?.last
   const next = (size: number | 'skipped') => {
     set(measure!, size)
     go(step + 1)
@@ -162,7 +165,8 @@ export function Measure({
         />
       )}
       {graph && !measure && (
-        <form
+        <Moving
+          as="form"
           key={step}
           onSubmit={(event) => {
             event.preventDefault()
@@ -199,9 +203,12 @@ export function Measure({
                       className="flex min-h-14 w-full cursor-pointer items-center justify-between gap-3 bg-white px-4 py-2 text-left focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action"
                     >
                       <span className="min-w-0">
-                        <strong className="block text-lg leading-snug">
-                          {measured[each] === undefined ? t('sizes.skipped') : sizeText(measured[each], language)}
-                        </strong>{' '}
+                        <span className="flex h-6 items-center gap-2">
+                          <strong className="text-lg leading-snug">
+                            {measured[each] === undefined ? t('sizes.skipped') : sizeText(measured[each], language)}
+                          </strong>{' '}
+                          <SizeTrend cm={measured[each]} before={history?.[each]?.last.cm} />
+                        </span>{' '}
                         {t(`sizes.names.${each}`)}
                       </span>{' '}
                       <Pencil role="img" aria-hidden={false} aria-label={t('measurements.changeEntry')} className="size-5 flex-none" />
@@ -215,10 +222,20 @@ export function Measure({
           {/* It may come when another day is chosen already. */}
           {failure && <Alert>{tried === date ? failure : `${formatPastDay(tried, now, language)}: ${failure}`}</Alert>}
           {buttons(!isSaving && countSizes(measured) > 0)}
-        </form>
+        </Moving>
       )}
     </Page>
   )
+}
+
+/**
+ * Whether a size is more or less than the last one; nothing when it is the same, or the first.
+ * Always white, as neither way is better or worse.
+ */
+function SizeTrend({ cm, before }: { cm: number | undefined; before: number | undefined }) {
+  const { t } = useTranslation()
+  if (cm === undefined || before === undefined || cm === before) return null
+  return cm > before ? <Badge icon={ArrowUp} label={t('sizes.trend.up')} /> : <Badge icon={ArrowDown} label={t('sizes.trend.down')} />
 }
 
 /** One measurement: where to take it, and the ruler, which starts at the last one. */

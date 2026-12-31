@@ -8,8 +8,10 @@ import type { Id } from '../../../convex/_generated/dataModel'
 import { setLanguage } from '../../i18n'
 import { formatPastDay, today } from '../../lib/dates'
 import { setPhone } from '../../test/phone'
+import { waitUntilArmed } from '../../test/armed'
 import { t } from '../../test/t'
 import { ClientMeasurements, Measurements } from './Measurements'
+import { HEADER } from '../../test/header'
 
 type Entry = { id: string; date: string; kg: number; at: number; addedBy: { isMe: boolean; name: string | null; isAuthorGone?: boolean } | null }
 const backend = vi.hoisted(() => ({
@@ -30,6 +32,7 @@ vi.mock('convex/react', async (original) => ({
   useQuery: (query: FunctionReference<'query'>, args: { id: string; date: string; from: string | null } | 'skip') => {
     if (args === 'skip') return undefined
     const name = getFunctionName(query)
+    if (name in HEADER) return HEADER[name]
     if (name === 'weights:about') return backend.about
     if (name === 'sizes:last') return null
     if (name === 'sizes:graph') return NO_SIZES
@@ -490,6 +493,7 @@ describe('the entries', () => {
     const answer = Promise.withResolvers<boolean>()
     backend.mutate.mockReturnValueOnce(answer.promise)
     await userEvent.click(sheet().getByRole('button', { name: t('measurements.remove') }))
+    waitUntilArmed()
     await userEvent.click(sheet().getByRole('button', { name: t('measurements.remove') }))
     return answer
   }
@@ -519,7 +523,6 @@ describe('the entries', () => {
     render(asClient())
     const { reject } = await startRemoving(1)
     await answerWithoutAct(() => reject(new Error('offline')), t('client.failed'))
-    expect(sheet().getByRole('alert')).toHaveTextContent(t('client.failed'))
     await userEvent.click(button(t('sheet.close')))
     expect(rows()).toHaveLength(4)
     expect(rows()[1]).toHaveFocus()
@@ -552,7 +555,8 @@ describe('the entries', () => {
     await userEvent.click(rows()[0]!)
     await userEvent.click(sheet().getByRole('button', { name: t('measurements.remove') }))
     expect(backend.mutate).not.toHaveBeenCalled()
-    expect(sheet().getByRole('alert')).toHaveTextContent(t('measurements.removeWarning'))
+    expect(sheet().getByText(t('measurements.removeWarning'))).toBeInTheDocument()
+    waitUntilArmed()
     await userEvent.click(sheet().getByRole('button', { name: t('measurements.remove') }))
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('weights:remove', { id: '4' })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()

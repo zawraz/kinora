@@ -55,6 +55,10 @@ const signedInAs = (role: 'coach' | 'client' | null, isAdmin = false) => {
   }
 }
 
+/** The page without the header, which has the same "Back" for phones: styles, which these tests don't have, hide one of them. */
+const inPage = () => within(screen.getByRole('main'))
+const header = () => within(screen.getAllByRole('banner')[0])
+
 /** A client on the coach's home screen. */
 const card = (id: string, name: string | null, fields: object = {}) => ({
   id,
@@ -68,7 +72,6 @@ const card = (id: string, name: string | null, fields: object = {}) => ({
   completed: 0,
   skipped: 0,
   all: 8,
-  completedThisWeek: 0,
   toReview: 0,
   remarks: { new: 0, current: 0, newest: null },
   recordings: { new: 0, newest: null },
@@ -146,8 +149,9 @@ it.each(['coach', 'client'] as const)('greets a %s, shows their plan and signs t
   if (role === 'client') expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Cześć, Ola!')
   else expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(t('home.clients'))
   expect(screen.getByText(t(role === 'coach' ? 'home.noClients' : 'home.noCoach'))).toBeInTheDocument()
-  // The notebook is the coach's alone, also before they have clients.
-  expect(screen.queryByRole('heading', { name: t('notebook.title') }) !== null).toBe(role === 'coach')
+  // The notes are the coach's alone, also before they have clients, and on a screen of their own.
+  expect(screen.queryAllByRole('button', { name: t('notebook.title') }).length > 0).toBe(role === 'coach')
+  expect(screen.queryByRole('heading', { name: t('notebook.title') })).toBeNull()
   // The billing plan is only in the menu.
   expect(screen.queryByText(t('billing.plans.free'))).not.toBeInTheDocument()
   expect(screen.queryByText(t('userMenu.signOut'))).not.toBeInTheDocument()
@@ -181,7 +185,8 @@ it('lists a coach’s clients', () => {
   signedInAs('coach')
   backend.queries['coachings:board'] = [card('u2', 'Marek'), card('u3', null, { hasPlan: false })]
   render(<App online />)
-  const [first, second] = screen.getAllByRole('listitem')
+  // Whoever has no plan comes first, above the line.
+  const [second, first] = screen.getAllByRole('listitem').filter((each) => each.dataset.id)
   expect(within(first!).getByRole('button', { name: 'Marek' })).toBeInTheDocument()
   expect(second).toHaveTextContent(t('home.noName'))
   expect(second).toHaveTextContent(t('home.noPlan'))
@@ -190,13 +195,14 @@ it('lists a coach’s clients', () => {
 it('shows on each card how far the client is, and what the coach should do', async () => {
   signedInAs('coach')
   backend.queries['coachings:board'] = [
-    card('u2', 'Marek', { step: 2, completed: 3, skipped: 1, all: 8, completedThisWeek: 2, toReview: 1, remarks: { new: 2, current: 3, newest: 'Au' } }),
+    card('u2', 'Marek', { step: 2, completed: 3, skipped: 1, all: 8, toReview: 1, remarks: { new: 2, current: 3, newest: 'Au' } }),
     card('u3', 'Ewa', { step: null, completed: 8, all: 8, toReview: 0 }),
     card('u4', 'Jan'),
   ]
   render(<App online />)
   const cardOf = (name: string) => within(screen.getByRole('button', { name }).closest('li')!)
-  for (const text of ['Runda 2 z 4', 'Ukończone: 3 z 8', 'Pominięte: 1', 'Do sprawdzenia: 1', 'Nowe uwagi: 2', 'Aktualne uwagi: 3', '„Au”']) {
+  expect(cardOf('Marek').getByText('Cykl 2 z 4 Ukończone: 3 z 8 Pominięte: 1')).toHaveClass('sr-only')
+  for (const text of ['Do sprawdzenia: 1', 'Nowe wiadomości: 2', 'Aktualne wiadomości: 3', '„Au”']) {
     expect(cardOf('Marek').getByText(text)).toBeInTheDocument()
   }
   expect(cardOf('Marek').queryByText(t('home.needsPlan'))).not.toBeInTheDocument()
@@ -204,12 +210,10 @@ it('shows on each card how far the client is, and what the coach should do', asy
   expect(cardOf('Ewa').getByText(t('home.needsPlan'))).toBeInTheDocument()
   // Nothing completed, nothing to review.
   expect(screen.queryByRole('button', { name: 'Sprawdź: Jan' })).not.toBeInTheDocument()
-  // A new remark takes the button from the review.
-  expect(screen.queryByRole('button', { name: 'Sprawdź: Marek' })).not.toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: t('home.spans.week') }))
-  expect(cardOf('Marek').getByText('Ukończone: 2')).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: 'Zobacz uwagi: Marek' }))
-  expect(window.location.pathname).toBe('/clients/u2/remarks')
+  // A review comes before a new message.
+  expect(screen.queryByRole('button', { name: 'Zobacz wiadomości: Marek' })).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Sprawdź: Marek' }))
+  expect(window.location.pathname).toBe('/clients/u2/review')
 })
 
 it('ranks the badges on a card and gives a button only to the most important one', async () => {
@@ -225,9 +229,9 @@ it('ranks the badges on a card and gives a button only to the most important one
   const cardOf = (name: string) => within(screen.getByRole('button', { name }).closest('li')!)
   const badges = (name: string) =>
     cardOf(name).getAllByRole('button', { expanded: false }).map((badge) => badge.getAttribute('aria-label'))
-  expect(badges('Marek')).toEqual(['Do sprawdzenia: 1', 'Aktualne uwagi: 2'])
+  expect(badges('Marek')).toEqual(['Do sprawdzenia: 1', 'Aktualne wiadomości: 2'])
   expect(badges('Ewa')).toEqual([t('home.needsPlan'), 'Do sprawdzenia: 2'])
-  expect(badges('Jan')).toEqual([t('home.emptyWeek'), 'Aktualne uwagi: 1'])
+  expect(badges('Jan')).toEqual([t('home.emptyWeek'), 'Aktualne wiadomości: 1'])
   for (const [name, action] of [
     ['Marek', 'home.actions.review'],
     ['Ewa', 'home.actions.plan'],
@@ -250,7 +254,7 @@ it('ranks the badges on a card and gives a button only to the most important one
   await userEvent.click(document.body)
   expect(badge).toHaveAttribute('aria-expanded', 'false')
 
-  await userEvent.click(cardOf('Ola').getByRole('button', { name: 'Zobacz uwagę: Ola' }))
+  await userEvent.click(cardOf('Ola').getByRole('button', { name: 'Zobacz wiadomość: Ola' }))
   expect(window.location.pathname).toBe('/clients/u5/remarks')
 })
 
@@ -272,13 +276,11 @@ it('has a pane for coaches with a list of clients, which folds away and can be o
   const pane = () => within(screen.getAllByRole('navigation', { name: t('nav.title') })[0]!)
   await userEvent.click(pane().getByRole('button', { name: t('nav.open') }))
   await userEvent.click(pane().getByRole('button', { name: 'Marek' }))
-  expect(window.location.pathname).toBe('/clients/u2')
+  expect(window.location.pathname).toBe('/clients/u2/plan')
   await userEvent.click(pane().getByRole('button', { name: t('nav.clientList') }))
   // The open client stays, with their parts.
   expect(pane().getByRole('button', { name: 'Marek' })).toBeInTheDocument()
   expect(pane().queryByRole('button', { name: 'Ewa' })).not.toBeInTheDocument()
-  await userEvent.click(pane().getByRole('button', { name: t('home.invite') }))
-  expect(window.location.pathname).toBe('/invite')
   // Open or closed, it stays as it was left.
   unmount()
   render(<App online />)
@@ -286,42 +288,77 @@ it('has a pane for coaches with a list of clients, which folds away and can be o
   expect(pane().getByRole('button', { name: t('nav.open') })).toBeInTheDocument()
 })
 
-it('leads through the reviews waiting, and shows how many there are', async () => {
+it('leads from the old address of the reviews to the clients', async () => {
   signedInAs('coach')
-  backend.queries['reviews:queue'] = [{ id: 's1', clientId: 'u2' }, { id: 's2', clientId: 'u3' }]
-  backend.queries['reviews:pending'] = null
-  const { rerender } = render(<App online />)
-  const [link] = screen.getAllByRole('button', { name: `${t('review.title')}, czeka: 2` })
-  await userEvent.click(link!)
-  expect(window.location.pathname).toBe('/reviews')
-  backend.queries['reviews:queue'] = []
-  rerender(<App online />)
-  expect(screen.getByText(t('review.none'))).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: /czeka/ })).not.toBeInTheDocument()
-})
-
-it('starts the next review at its top, also when it is there before the answer', async () => {
-  signedInAs('coach')
-  backend.queries['reviews:queue'] = [{ id: 's1', clientId: 'u2' }, { id: 's2', clientId: 'u3' }]
-  backend.queries['reviews:pending'] = { id: 'u2', name: 'Marek', steps: [], endurance: [], changes: [], cycleFrom: '2026-01-01', programFrom: '' }
-  backend.queries['comments:fresh'] = []
   window.history.replaceState(null, '', '/reviews')
-  const { rerender } = render(<App online />)
-  let answer = () => {}
-  backend.mutate.mockReturnValueOnce(new Promise<null>((resolve) => (answer = () => resolve(null))))
-  await userEvent.click(screen.getByRole('button', { name: t('review.finishWell') }))
-  backend.queries['reviews:queue'] = [{ id: 's2', clientId: 'u3' }]
-  rerender(<App online />)
-  vi.mocked(window.scrollTo).mockClear()
-  await act(async () => answer())
-  expect(window.scrollTo).toHaveBeenCalledWith(0, 0)
-  expect(window.location.pathname).toBe('/reviews')
+  const steps = window.history.length
+  render(<App online />)
+  await waitFor(() => expect(window.location.pathname).toBe('/'))
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(t('home.clients'))
+  // Without a step back to the old one.
+  expect(window.history.length).toBe(steps)
 })
 
-it('has no such navigation for clients', () => {
-  signedInAs('client')
-  render(<App online />)
-  expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+describe('a client’s navigation', () => {
+  const navigations = () => screen.getAllByRole('navigation', { name: t('nav.title') })
+  /** The header's, and the footer's for a phone: styles, which these tests don't have, hide one of them. */
+  const places = () => navigations().map((each) => within(each).getAllByRole('button').map((button) => button.textContent))
+  const marked = () => navigations().map((each) => within(each).getAllByRole('button').find((button) => button.hasAttribute('aria-current'))?.textContent)
+  const open = (path: string, queries: object = {}) => {
+    signedInAs('client')
+    Object.assign(backend.queries, { 'coachings:coach': { name: 'Jan' } }, queries)
+    window.history.replaceState(null, '', path)
+    return render(<App online />)
+  }
+
+  it('has three places, without a way for coaches', async () => {
+    open('/')
+    expect(places()).toEqual([['Trening', 'Postępy', 'Kontakt'], ['Trening', 'Postępy', 'Kontakt']])
+    expect(marked()).toEqual(['Trening', 'Trening'])
+    await userEvent.click(within(navigations()[0]!).getByRole('button', { name: 'Postępy' }))
+    expect(window.location.pathname).toBe('/measurements')
+    expect(marked()).toEqual(['Postępy', 'Postępy'])
+    await userEvent.click(within(navigations()[1]!).getByRole('button', { name: 'Kontakt' }))
+    expect(window.location.pathname).toBe('/remarks')
+    await openMenu()
+    expect(screen.queryByRole('menuitem', { name: t('home.invite') })).not.toBeInTheDocument()
+  })
+
+  it('stays marked on every page of a place, which are tabs that take each other’s place', async () => {
+    open('/measurements')
+    const steps = window.history.length
+    for (const [name, path] of [['Ciało', '/body'], ['Testy', '/tests'], ['Cele', '/goals'], ['Pomiary', '/measurements']] as const) {
+      const tab = () => within(screen.getByRole('navigation', { name: 'Postępy' })).getByRole('button', { name })
+      await userEvent.click(tab())
+      expect(window.location.pathname).toBe(path)
+      expect(tab()).toHaveAttribute('aria-current', 'page')
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Postępy')
+      expect(marked()).toEqual(['Postępy', 'Postępy'])
+    }
+    expect(window.history.length).toBe(steps)
+  })
+
+  it('says on Contact that the weekly report is due, only to those with a coach', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-10T19:15') })
+    try {
+      const due = { 'reports:mine': { report: null, last: null } }
+      open('/', due)
+      expect(screen.getAllByRole('button', { name: 'Kontakt, czeka: 1' })).toHaveLength(2)
+      cleanup()
+      open('/', { ...due, 'coachings:coach': null })
+      expect(screen.queryByRole('button', { name: /czeka/ })).not.toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('leaves the phone’s footer to a form, and is nowhere beside an invitation', () => {
+    open('/report', { 'reports:mine': { report: null, last: null } })
+    expect(navigations()).toHaveLength(1)
+    cleanup()
+    open('/join/abc123', { 'invitations:open': { coachName: 'Jan', status: 'open' } })
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+  })
 })
 
 it('names a client’s coach', () => {
@@ -338,7 +375,8 @@ describe('inviting', () => {
     const user = userEvent.setup()
     signedInAs('coach')
     render(<App online />)
-    await user.click(screen.getByRole('button', { name: t('home.invite') }))
+    await openMenu()
+    await user.click(screen.getByRole('menuitem', { name: t('home.invite') }))
     expect(screen.getByRole('img', { name: t('invite.qrLabel') })).toBeInTheDocument()
     expect(screen.getByText(LINK)).toBeInTheDocument()
 
@@ -346,8 +384,8 @@ describe('inviting', () => {
     expect(await screen.findByRole('status')).toHaveTextContent(t('invite.copied'))
     expect(await navigator.clipboard.readText()).toBe(LINK)
 
-    await user.click(screen.getByRole('button', { name: t('invite.back') }))
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(t('home.clients'))
+    await user.click(inPage().getByRole('button', { name: t('client.back') }))
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(t('home.clients')))
   })
 
   it('says when the link could not be copied', async () => {
@@ -488,7 +526,7 @@ describe('the user’s menu', () => {
     expect(items()[0]).toHaveFocus()
     await userEvent.keyboard('{ArrowDown}')
     expect(items()[1]).toHaveFocus()
-    await userEvent.keyboard('{ArrowDown}')
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}')
     expect(items()[0]).toHaveFocus()
     await userEvent.keyboard('{Escape}')
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
@@ -541,7 +579,7 @@ describe('the user’s menu', () => {
     window.history.replaceState(null, '', '/settings')
     render(<App online />)
     await openMenu()
-    await userEvent.click(items()[1])
+    await userEvent.click(items().at(-1)!)
     expect(backend.signOut).toHaveBeenCalledOnce()
     expect(window.location.pathname).toBe('/')
   })
@@ -597,7 +635,7 @@ describe('settings', () => {
     backend.queries['invitations:open'] = { coachName: 'Jan Nowak', status: 'open' }
     render(<App online />)
     await open()
-    await userEvent.click(screen.getByRole('button', { name: t('settings.back') }))
+    await userEvent.click(inPage().getByRole('button', { name: t('client.back') }))
     expect(await screen.findByRole('heading', { name: /Jan Nowak/ })).toBeInTheDocument()
   })
 
@@ -605,7 +643,7 @@ describe('settings', () => {
     signedInAs('client')
     window.history.replaceState(null, '', '/settings')
     render(<App online />)
-    await userEvent.click(screen.getByRole('button', { name: t('settings.back') }))
+    await userEvent.click(inPage().getByRole('button', { name: t('client.back') }))
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Cześć, Ola!')
   })
 
@@ -621,9 +659,7 @@ describe('an app left open past midnight on Sunday', () => {
   afterEach(() => vi.useRealTimers())
 
   it.each([
-    ['a client’s main screen', 'client', '/', 'trainings:ofClient'],
     ['the coach’s cards', 'coach', '/', 'coachings:board'],
-    ['a client’s page', 'coach', '/clients/u2', 'trainings:ofClient'],
   ] as const)('goes on to the new week on %s', (_, role, path, query) => {
     vi.useFakeTimers({ now: new Date(2027, 0, 10, 23, 59, 50) })
     signedInAs(role)
@@ -645,9 +681,9 @@ describe('a coach’s clients', () => {
   it('opens a client’s page from the list, and goes back', async () => {
     render(<App online />)
     await userEvent.click(screen.getByRole('button', { name: 'Marek' }))
-    expect(window.location.pathname).toBe('/clients/u2')
+    expect(window.location.pathname).toBe('/clients/u2/plan')
     expect(screen.getByText(t('client.notFound'))).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: t('client.back') }))
+    await userEvent.click(inPage().getByRole('button', { name: t('client.back') }))
     expect(await screen.findByRole('button', { name: 'Marek' })).toBeInTheDocument()
   })
 
@@ -680,13 +716,17 @@ describe('a coach’s clients', () => {
   })
 
   describe('has a navigation of its own', () => {
-    const pane = () => within(screen.getAllByRole('navigation')[0]!)
-    const footer = () => within(screen.getAllByRole('navigation')[1]!)
-    const COUNTED = 'Komentarze, czeka: 2'
+    // A page of the client has tabs besides them.
+    const pane = () => within(screen.getAllByRole('navigation', { name: t('nav.title') })[0]!)
+    const footer = () => within(screen.getAllByRole('navigation').at(-1)!)
+    const PLAN = 'Plan, czeka: 1'
+    const CONTACT = 'Kontakt, czeka: 2'
     beforeEach(() => {
       localStorage.setItem('kinora:pane', 'open')
       backend.queries['coachings:clients'] = [{ id: 'u2', name: 'Marek' }, { id: 'u3', name: 'Ewa' }]
       backend.queries['comments:freshCount'] = 2
+      // One of them is of another client.
+      backend.queries['reviews:queue'] = [{ id: 's1', clientId: 'u2' }, { id: 's2', clientId: 'u3' }]
       window.history.replaceState(null, '', '/clients/u2')
     })
 
@@ -694,16 +734,16 @@ describe('a coach’s clients', () => {
       render(<App online />)
       const parts = () => within(pane().getByRole('list', { name: 'Marek' }))
       const names = () => parts().getAllByRole('button').map((each) => each.getAttribute('aria-label') ?? each.textContent)
-      expect(names()).toEqual([t('client.parts.about'), t('client.parts.plan'), COUNTED])
-      expect(parts().getByRole('button', { name: t('client.parts.about') })).toHaveAttribute('aria-current', 'page')
+      expect(names()).toEqual([PLAN, t('area.progress'), CONTACT])
+      expect(parts().getByRole('button', { name: PLAN })).toHaveAttribute('aria-current', 'page')
       for (const name of ['Marek', 'Ewa', t('plans.title')]) expect(pane().getByRole('button', { name })).toBeInTheDocument()
 
-      await userEvent.click(parts().getByRole('button', { name: COUNTED }))
-      expect(window.location.pathname).toBe('/clients/u2/comments')
-      expect(parts().getByRole('button', { name: COUNTED })).toHaveAttribute('aria-current', 'page')
+      await userEvent.click(parts().getByRole('button', { name: CONTACT }))
+      expect(window.location.pathname).toBe('/clients/u2/remarks')
+      expect(parts().getByRole('button', { name: CONTACT })).toHaveAttribute('aria-current', 'page')
       window.history.back()
       await waitFor(() => expect(window.location.pathname).toBe('/clients/u2'))
-      expect(parts().getByRole('button', { name: t('client.parts.about') })).toHaveAttribute('aria-current', 'page')
+      expect(parts().getByRole('button', { name: PLAN })).toHaveAttribute('aria-current', 'page')
     })
 
     it('leaves without a trace when the browser scrolls with a promise', async () => {
@@ -713,7 +753,7 @@ describe('a coach’s clients', () => {
       try {
         render(<App online />)
         expect(scroll).toHaveBeenCalled()
-        await userEvent.click(screen.getByRole('button', { name: t('client.back') }))
+        await userEvent.click(inPage().getByRole('button', { name: t('client.back') }))
         expect(window.location.pathname).toBe('/')
         expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(t('home.clients'))
       } finally {
@@ -724,31 +764,47 @@ describe('a coach’s clients', () => {
     it('as icons with names when the pane is folded', async () => {
       render(<App online />)
       await userEvent.click(pane().getByRole('button', { name: t('nav.close') }))
-      const plan = within(pane().getByRole('list', { name: 'Marek' })).getByRole('button', { name: t('client.parts.plan') })
-      expect(plan).toHaveAttribute('title', t('client.parts.plan'))
-      expect(plan).toHaveTextContent('')
-      await userEvent.click(plan)
-      expect(window.location.pathname).toBe('/clients/u2/plan')
+      const progress = within(pane().getByRole('list', { name: 'Marek' })).getByRole('button', { name: t('area.progress') })
+      expect(progress).toHaveAttribute('title', t('area.progress'))
+      expect(progress).toHaveTextContent('')
+      await userEvent.click(progress)
+      expect(window.location.pathname).toBe('/clients/u2/measurements')
     })
 
     it('alone in the footer of a phone, until going back to all clients', async () => {
       render(<App online />)
       const names = () => footer().getAllByRole('button').map((each) => each.getAttribute('aria-label') ?? each.textContent)
-      expect(names()).toEqual([t('client.parts.about'), t('nav.plan'), COUNTED])
-      await userEvent.click(footer().getByRole('button', { name: t('nav.plan') }))
-      expect(window.location.pathname).toBe('/clients/u2/plan')
-      // Not to About, where the browser's own button leads.
-      await userEvent.click(screen.getByRole('button', { name: t('client.back') }))
+      expect(names()).toEqual([PLAN, t('area.progress'), CONTACT])
+      backend.queries['weights:about'] = { id: 'u2', name: 'Marek', firstName: 'Marek' }
+      await userEvent.click(footer().getByRole('button', { name: t('area.progress') }))
+      expect(window.location.pathname).toBe('/clients/u2/measurements')
+      // Not to the plan, where the browser's own button leads.
+      await userEvent.click(inPage().getByRole('button', { name: t('client.back') }))
       expect(window.location.pathname).toBe('/')
-      expect(names()).toContain(t('nav.clients'))
+      expect(names()).toEqual([t('nav.clients'), t('nav.plans'), t('nav.notes')])
     })
 
-    it('with a plus on the new comments past the limit of the counting', () => {
+    it('with the number of notes that are due, not of those ticked, later or without a deadline', () => {
+      const note = (id: string, at: number | null, isTicked = false) => ({ id, text: id, isTicked, at: 1, deadline: at === null ? null : { at, hasHour: true } })
+      const now = Date.now()
+      backend.queries['notebook:mine'] = {
+        items: [note('a', now - 1), note('b', now - 5000), note('c', now + 60_000), note('d', null), note('e', now - 1, true)],
+        hasMoreTicked: false,
+        newestTickedAt: 1,
+      }
+      window.history.replaceState(null, '', '/notes')
+      render(<App online />)
+      const name = t('nav.waiting', { label: t('nav.notes'), number: 2 })
+      expect(footer().getByRole('button', { name })).toHaveAttribute('aria-current', 'page')
+      expect(screen.getByRole('heading', { level: 1, name: t('notebook.title') })).toBeInTheDocument()
+    })
+
+    it('with a plus on the new messages past the limit of the counting', () => {
       for (const [count, shown] of [[50, '50'], [51, '50+']] as const) {
         backend.queries['comments:freshCount'] = count
         const { unmount } = render(<App online />)
         for (const nav of [pane(), footer()]) {
-          expect(nav.getByRole('button', { name: `Komentarze, czeka: ${shown}` })).toHaveTextContent(shown)
+          expect(nav.getByRole('button', { name: `Kontakt, czeka: ${shown}` })).toHaveTextContent(shown)
         }
         unmount()
       }
@@ -758,8 +814,8 @@ describe('a coach’s clients', () => {
       backend.queries['reviews:pending'] = null
       window.history.replaceState(null, '', '/clients/u2/review')
       render(<App online />)
-      expect(footer().getByRole('button', { name: t('nav.plan') })).toHaveAttribute('aria-current', 'true')
-      expect(footer().getByRole('button', { name: t('client.parts.about') })).not.toHaveAttribute('aria-current')
+      expect(footer().getByRole('button', { name: PLAN })).toHaveAttribute('aria-current', 'true')
+      expect(footer().getByRole('button', { name: t('area.progress') })).not.toHaveAttribute('aria-current')
     })
   })
 
@@ -783,213 +839,84 @@ describe('the weekly report', () => {
     unmount()
     window.history.replaceState(null, '', '/report/earlier')
     const earlier = render(<App online />)
-    expect(screen.getByRole('heading', { level: 1, name: t('report.yourEarlier') })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: t('area.contact') })).toBeInTheDocument()
     earlier.unmount()
 
     signedInAs('coach')
     backend.queries['reports:ofClient'] = { name: 'Marek', reports: [] }
     window.history.replaceState(null, '', '/clients/u2/report')
     render(<App online />)
-    expect(screen.getByRole('heading', { level: 1, name: t('report.title') })).toBeInTheDocument()
-    expect(screen.getByText('Marek')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Marek' })).toBeInTheDocument()
   })
 })
 
-describe('the remarks', () => {
-  it('are opened from the client’s main screen, and are below the client for the coach', async () => {
-    vi.stubGlobal('scrollTo', () => {})
-    signedInAs('client')
-    backend.queries['coachings:coach'] = { name: 'Jan' }
-    backend.queries['comments:currentCount'] = { new: 1, current: 2 }
-    backend.queries['comments:remarksOf'] = { name: 'Ola', firstName: 'Ola', current: 0, settled: 0 }
-    window.history.replaceState(null, '', '/')
-    const { unmount, rerender } = render(<App online />)
-    // Whether they are new is only for the coach.
-    const way = screen.getByRole('button', { name: new RegExp(`^${t('remarks.title')}.*${t('remarks.currentCount', { number: 2 })}`) })
-    expect(way).toHaveClass('bg-card-a')
-    backend.queries['comments:currentCount'] = { new: 1, current: 200 }
-    rerender(<App online />)
-    expect(way).toHaveTextContent(/200$/)
-    backend.queries['comments:currentCount'] = { new: 1, current: 201 }
-    rerender(<App online />)
-    expect(way).toHaveTextContent(/200\+$/)
-    await userEvent.click(way)
-    expect(window.location.pathname).toBe('/remarks')
-    expect(screen.getByRole('heading', { level: 1, name: t('remarks.title') })).toBeInTheDocument()
-    unmount()
+describe('a client’s pages, for their coach', () => {
+  const PROGRESS = [
+    ['measurements', 'Pomiary', { 'weights:about': { id: 'u2', name: 'Marek', firstName: 'Marek' } }],
+    ['body', 'Ciało', { 'body:sets': { name: 'Marek', hasCycle: false, time: 'week', bodyParts: [] } }],
+    ['tests', 'Testy', { 'weights:about': { id: 'u2', name: 'Marek', firstName: 'Marek' }, 'tests:latest': [] }],
+    ['goals', 'Cele', { 'goals:ofClient': { id: 'u2', name: 'Marek', current: [], hasReached: false } }],
+  ] as const
+  const CONTACT = [
+    ['remarks', 'Wiadomości', { 'comments:remarksOf': { name: 'Marek', firstName: 'Marek', current: 0, settled: 0 } }],
+    ['report', 'Raport', { 'reports:ofClient': { name: 'Marek', reports: [] } }],
+    ['visits', 'Wizyty', { 'visits:about': { id: 'u2', name: 'Marek', firstName: 'Marek' } }],
+  ] as const
 
+  it.each([...PROGRESS.map((each) => ['Postępy', ...each] as const), ...CONTACT.map((each) => ['Kontakt', ...each] as const)])(
+    'have in %s the page %s, with their name, the tabs and the part marked, also while it loads',
+    (area, page, label, queries) => {
+      signedInAs('coach')
+      backend.queries['coachings:clients'] = [{ id: 'u2', name: 'Marek' }]
+      window.history.replaceState(null, '', `/clients/u2/${page}`)
+      const { rerender } = render(<App online />)
+      const check = () => {
+        expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Marek')
+        const tabs = within(screen.getByRole('navigation', { name: area }))
+        expect(tabs.getAllByRole('button').filter((each) => each.hasAttribute('aria-current')).map(({ textContent }) => textContent)).toEqual([label])
+        for (const part of screen.getAllByRole('button', { name: area })) expect(part).toHaveAttribute('aria-current')
+      }
+      check()
+      Object.assign(backend.queries, queries)
+      rerender(<App online />)
+      check()
+    },
+  )
+
+  it('say in the tabs how many messages are new and answers got worse', () => {
     signedInAs('coach')
-    backend.queries['comments:remarksOf'] = { name: 'Marek', firstName: 'Marek', current: 0, settled: 0 }
+    Object.assign(backend.queries, CONTACT[0][2], {
+      'coachings:clients': [{ id: 'u2', name: 'Marek' }],
+      'comments:freshCount': 51,
+      'reports:newest': { weekStart: '2027-01-04', worse: ['wellbeing', 'water'] },
+    })
     window.history.replaceState(null, '', '/clients/u2/remarks')
     render(<App online />)
-    expect(screen.getByRole('heading', { level: 1, name: t('remarks.title') })).toBeInTheDocument()
-    expect(screen.getByText('Marek')).toBeInTheDocument()
-    vi.unstubAllGlobals()
-  })
-})
-
-describe('the goals', () => {
-  const GOALS = { id: 'u1', name: 'Ola', current: [{ id: 'g1', text: 'Bieg', addedOn: '2027-01-05', at: 0 }], hasReached: false }
-
-  it('are on the client’s main screen, with a coach, without one and without trainings, and on their own page', async () => {
-    for (const coach of [{ name: 'Jan' }, null]) {
-      signedInAs('client')
-      backend.queries['coachings:coach'] = coach
-      backend.queries['goals:ofClient'] = GOALS
-      window.history.replaceState(null, '', '/')
-      const { unmount } = render(<App online />)
-      expect(screen.getAllByText('Bieg')).toHaveLength(1)
-      await userEvent.click(screen.getByRole('button', { name: t('goals.all') }))
-      expect(window.location.pathname).toBe('/goals')
-      expect(screen.getByRole('heading', { level: 1, name: t('goals.yours') })).toBeInTheDocument()
-      unmount()
-    }
+    const tabs = within(screen.getByRole('navigation', { name: 'Kontakt' }))
+    expect(tabs.getByRole('button', { name: `Wiadomości, ${t('remarks.newCount', { number: '50+' })}` })).toHaveTextContent('50+')
+    expect(tabs.getByRole('button', { name: `Raport, ${t('report.worseCount', { number: 2 })}` })).toHaveTextContent('2')
   })
 
-  it('are below the client for the coach, with About marked', () => {
+  it('have the messages at the old address of the comments', () => {
     signedInAs('coach')
-    backend.queries['coachings:clients'] = [{ id: 'u2', name: 'Marek' }]
-    backend.queries['goals:ofClient'] = { ...GOALS, id: 'u2', name: 'Marek' }
-    window.history.replaceState(null, '', '/clients/u2/goals')
+    Object.assign(backend.queries, CONTACT[0][2])
+    window.history.replaceState(null, '', '/clients/u2/comments')
     render(<App online />)
-    expect(screen.getByRole('heading', { level: 1, name: t('goals.title') })).toBeInTheDocument()
-    const marked = screen.getAllByRole('button', { name: t('client.parts.about') })
-    expect(marked.some((each) => each.hasAttribute('aria-current'))).toBe(true)
+    expect(screen.getByRole('button', { name: 'Wiadomości' })).toHaveAttribute('aria-current', 'page')
   })
 })
 
-describe('the visits', () => {
-  const VISIT = { date: '2026-12-01', kind: 'massage', done: 'Rozluźnione plecy' }
-
-  it('have the last public one on the client’s main screen, with a coach and without one, and a page', async () => {
-    for (const coach of [{ name: 'Jan' }, null]) {
-      signedInAs('client')
-      backend.queries['coachings:coach'] = coach
-      backend.queries['visits:myLast'] = VISIT
-      window.history.replaceState(null, '', '/')
-      const { unmount } = render(<App online />)
-      expect(screen.getByText(/Rozluźnione plecy/)).toBeInTheDocument()
-      await userEvent.click(screen.getByRole('button', { name: t('visits.all') }))
-      expect(window.location.pathname).toBe('/visits')
-      expect(screen.getByRole('heading', { level: 1, name: t('visits.yours') })).toBeInTheDocument()
-      unmount()
-    }
-  })
-
-  it('leave no trace on the client’s main screen without a public one', () => {
+it('a client without a coach reads their messages, but has no one to write to', () => {
+  for (const coach of [{ name: 'Jan' }, null]) {
     signedInAs('client')
-    backend.queries['coachings:coach'] = { name: 'Jan' }
-    backend.queries['visits:myLast'] = null
+    backend.queries['coachings:coach'] = coach
+    backend.queries['comments:remarksOf'] = { name: 'Ola', firstName: 'Ola', current: 0, settled: 0 }
+    window.history.replaceState(null, '', '/remarks')
     render(<App online />)
-    expect(screen.queryByText(t('visits.last'))).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: t('visits.all') })).not.toBeInTheDocument()
-  })
-
-  it('are below the client for the coach, with About marked', () => {
-    signedInAs('coach')
-    backend.queries['coachings:clients'] = [{ id: 'u2', name: 'Marek' }]
-    backend.queries['visits:about'] = { id: 'u2', name: 'Marek', firstName: 'Marek' }
-    window.history.replaceState(null, '', '/clients/u2/visits')
-    render(<App online />)
-    expect(screen.getByRole('heading', { level: 1, name: t('visits.title') })).toBeInTheDocument()
-    const marked = screen.getAllByRole('button', { name: t('client.parts.about') })
-    expect(marked.some((each) => each.hasAttribute('aria-current'))).toBe(true)
-  })
-})
-
-describe('the body page', () => {
-  const SETS = { name: 'Marek', hasCycle: false, time: 'week', bodyParts: [] }
-
-  it('opens from the client’s main screen', async () => {
-    signedInAs('client')
-    backend.queries['coachings:coach'] = { name: 'Jan' }
-    backend.queries['body:sets'] = SETS
-    render(<App online />)
-    await userEvent.click(screen.getByRole('button', { name: t('body.title') }))
-    expect(window.location.pathname).toBe('/body')
-    await userEvent.click(screen.getByRole('button', { name: t('points.views.points') }))
-    expect(window.location.pathname).toBe('/body/points')
-    expect(screen.getByRole('heading', { level: 1, name: t('body.title') })).toBeInTheDocument()
-  })
-
-  it('has the number of current points on the way in, for both, and nothing without any', () => {
-    for (const role of ['client', 'coach'] as const) {
-      signedInAs(role)
-      backend.queries['coachings:coach'] = { name: 'Jan' }
-      backend.queries['trainings:ofClient'] = { ...(backend.queries['trainings:ofClient'] as object), viewer: role }
-      window.history.replaceState(null, '', role === 'coach' ? '/clients/u2' : '/')
-      for (const [count, name] of [[3, 'Ciało 3 punkty'], [1, 'Ciało 1 punkt'], [0, 'Ciało']] as const) {
-        backend.queries['bodyPoints:currentCount'] = count
-        const { unmount } = render(<App online />)
-        expect(screen.getByRole('button', { name: /^Ciało/ }).textContent).toBe(name.replace('Ciało ', 'Ciało'))
-        unmount()
-      }
-    }
-  })
-
-  it('opens from the main screen also without a coach, after the weight, as the points stay the client’s', async () => {
-    signedInAs('client')
-    backend.queries['bodyPoints:currentCount'] = 3
-    backend.queries['body:sets'] = SETS
-    window.history.replaceState(null, '', '/')
-    render(<App online />)
-    const way = screen.getByRole('button', { name: /^Ciało/ })
-    expect(way.textContent).toBe('Ciało3 punkty')
-    expect(way.previousElementSibling).toHaveTextContent(t('measurements.title'))
-    await userEvent.click(way)
-    expect(window.location.pathname).toBe('/body')
-    expect(screen.getByRole('heading', { level: 1, name: t('body.title') })).toBeInTheDocument()
-  })
-
-  it('opens from About for the coach, which stays marked', async () => {
-    signedInAs('coach')
-    backend.queries['coachings:clients'] = [{ id: 'u2', name: 'Marek' }]
-    backend.queries['trainings:ofClient'] = { ...(backend.queries['trainings:ofClient'] as object), id: 'u2', viewer: 'coach' }
-    backend.queries['body:sets'] = SETS
-    window.history.replaceState(null, '', '/clients/u2')
-    render(<App online />)
-    await userEvent.click(screen.getByRole('button', { name: t('body.title') }))
-    expect(window.location.pathname).toBe('/clients/u2/body')
-    expect(screen.getByRole('heading', { level: 1, name: t('body.title') })).toBeInTheDocument()
-    const marked = screen.getAllByRole('button', { name: t('client.parts.about') })
-    expect(marked.some((each) => each.hasAttribute('aria-current'))).toBe(true)
-  })
-})
-
-describe('weight and sizes', () => {
-  it('open from the client’s main screen with the last weight on the way in, also without a coach', async () => {
-    for (const coach of [{ name: 'Jan' }, null]) {
-      signedInAs('client')
-      backend.queries['coachings:coach'] = coach
-      backend.queries['weights:last'] = 82.4
-      window.history.replaceState(null, '', '/')
-      const { unmount } = render(<App online />)
-      const way = screen.getByRole('button', { name: /^Waga i wymiary/ })
-      expect(way).toHaveTextContent(/82,4 kg$/)
-      await userEvent.click(way)
-      expect(window.location.pathname).toBe('/measurements')
-      expect(screen.getByRole('heading', { level: 1, name: t('measurements.title') })).toBeInTheDocument()
-      unmount()
-    }
-  })
-
-  it('open from About for the coach, which stays marked, and have no fact without an entry', async () => {
-    signedInAs('coach')
-    backend.queries['coachings:clients'] = [{ id: 'u2', name: 'Marek' }]
-    backend.queries['trainings:ofClient'] = { ...(backend.queries['trainings:ofClient'] as object), id: 'u2', viewer: 'coach' }
-    backend.queries['weights:last'] = null
-    backend.queries['weights:about'] = { id: 'u2', name: 'Marek Lis', firstName: 'Marek' }
-    window.history.replaceState(null, '', '/clients/u2')
-    render(<App online />)
-    const way = screen.getByRole('button', { name: /^Waga i wymiary/ })
-    expect(way.textContent).toBe('Waga i wymiary')
-    await userEvent.click(way)
-    expect(window.location.pathname).toBe('/clients/u2/measurements')
-    expect(screen.getByRole('heading', { level: 1, name: t('measurements.title') })).toBeInTheDocument()
-    expect(screen.getByText('Marek Lis')).toBeInTheDocument()
-    const marked = screen.getAllByRole('button', { name: t('client.parts.about') })
-    expect(marked.some((each) => each.hasAttribute('aria-current'))).toBe(true)
-  })
+    expect(screen.getByText(t('remarks.noCurrent'))).toBeInTheDocument()
+    expect(screen.queryByLabelText(t('remarks.yours')) !== null).toBe(coach !== null)
+    cleanup()
+  }
 })
 
 // Else it would hold a new version back until the app is closed.
@@ -1100,5 +1027,67 @@ describe('a kept draft that nobody can get back to is forgotten', () => {
     expect(hasUnsaved()).toBe(true)
     act(() => void vi.advanceTimersByTime(2 * 60_000))
     expect(hasUnsaved()).toBe(false)
+  })
+})
+
+describe('the way back in the header of a phone', () => {
+  const back = () => header().queryByRole('button', { name: t('client.back') })
+  const home = () => header().queryByRole('button', { name: t('nav.home') })
+  const logo = () => header().getByRole('button', { name: t('appTitle') })
+  const open = (role: 'coach' | 'client', path: string) => {
+    signedInAs(role)
+    window.history.replaceState(null, '', path)
+    return render(<App online />)
+  }
+
+  it.each([
+    ['coach', '/'], ['coach', '/plans'], ['client', '/'], ['client', '/measurements'], ['client', '/body/points'], ['client', '/remarks'], ['client', '/report/earlier'],
+  ] as const)('is not there on the main screen of a %s, %s, which has the logo', (role, path) => {
+    signedInAs(role)
+    backend.queries['plans:mine'] = []
+    window.history.replaceState(null, '', path)
+    render(<App online />)
+    expect(back()).not.toBeInTheDocument()
+    expect(home()).not.toBeInTheDocument()
+    expect(logo()).not.toHaveClass('max-md:hidden')
+  })
+
+  it('takes the place of the logo deeper in the app, and does what the page’s own does', async () => {
+    open('client', '/')
+    await userEvent.click(header().getByRole('button', { name: new RegExp(t('userMenu.label')) }))
+    await userEvent.click(screen.getByRole('menuitem', { name: t('settings.title') }))
+    expect(logo()).toHaveClass('max-md:hidden')
+    expect(inPage().getByRole('button', { name: t('client.back') })).toHaveClass('max-md:hidden')
+    await userEvent.click(back()!)
+    await waitFor(() => expect(window.location.pathname).toBe('/'))
+    expect(back()).not.toBeInTheDocument()
+    expect(logo()).not.toHaveClass('max-md:hidden')
+  })
+
+  it('has the way home beside it', async () => {
+    open('client', '/settings')
+    await userEvent.click(home()!)
+    expect(window.location.pathname).toBe('/')
+    expect(home()).not.toBeInTheDocument()
+  })
+
+  it('is there while the screen still waits for the server, and works', async () => {
+    signedInAs('client')
+    backend.queries['trainings:ofClient'] = undefined
+    window.history.replaceState(null, '', '/trainings/a')
+    render(<App online />)
+    expect(inPage().getByRole('status')).toHaveTextContent(t('backend.connecting'))
+    await userEvent.click(back()!)
+    expect(window.location.pathname).toBe('/')
+  })
+
+  it('is not there while a main screen or an invitation waits', () => {
+    backend.auth = { isLoading: true, isAuthenticated: false }
+    for (const path of ['/', '/join/abc123']) {
+      window.history.replaceState(null, '', path)
+      render(<App online />)
+      expect(back()).not.toBeInTheDocument()
+      cleanup()
+    }
   })
 })

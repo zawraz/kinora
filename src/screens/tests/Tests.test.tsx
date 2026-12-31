@@ -8,8 +8,10 @@ import { addDays } from '../../../convex/model/dates'
 import type { Numbers } from '../../../convex/model/tests'
 import { formatPastDay, today } from '../../lib/dates'
 import { setPhone } from '../../test/phone'
+import { waitUntilArmed } from '../../test/armed'
 import { t } from '../../test/t'
 import { ClientTests, Tests } from './Tests'
+import { HEADER } from '../../test/header'
 
 type Result = { id: string; test: string; date: string; numbers: Numbers; at: number }
 const backend = vi.hoisted(() => ({ about: undefined as unknown, results: [] as Result[], mutate: vi.fn() }))
@@ -26,6 +28,7 @@ vi.mock('convex/react', async (original) => ({
   useQuery: (query: FunctionReference<'query'>, args: { id: string; test: string; date: string } | 'skip') => {
     if (args === 'skip') return undefined
     const name = getFunctionName(query)
+    if (name in HEADER) return HEADER[name]
     if (name === 'weights:about') return backend.about
     if (name === 'maxes:about') return null
     if (name === 'tests:latest')
@@ -74,7 +77,7 @@ afterEach(() => {
 describe('the tests', () => {
   it('have their instructions, the latest result and how it changed', () => {
     render(<Tests clientId={id} />)
-    expect(screen.getByRole('heading', { level: 1, name: 'Testy' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: t('area.progress') })).toBeInTheDocument()
     expect(card('mas').getByText(t('tests.builtIn.mas.how'))).toBeInTheDocument()
     expect(card('mas').getByText('1420 m')).toBeInTheDocument()
     expect(card('mas').getByText('17,0 km/h')).toBeInTheDocument()
@@ -147,7 +150,7 @@ describe('the tests on a phone', () => {
     await userEvent.click(button)
     backend.results = [...backend.results, { id: 'd', test: 'talk', date: now, numbers: { pulse: 148, speed: 105 }, at: 9 }]
     rerender(<Tests clientId={id} />)
-    await userEvent.click(sheet(name('talk')).getByRole('button', { name: t('client.cancel') }))
+    await userEvent.click(sheet(name('talk')).getByRole('button', { name: t('sheet.close') }))
     expect(areOpen()).toEqual(['talk'])
     expect(card('talk').getByRole('button', { name: t('tests.newResult') })).toBe(button)
     expect(header('talk')).toHaveAccessibleName(/148/)
@@ -297,6 +300,7 @@ describe('earlier results', () => {
     const form = sheet(t('tests.changeTitle'))
     await userEvent.click(form.getByRole('button', { name: t('measurements.remove') }))
     expect(backend.mutate).not.toHaveBeenCalled()
+    waitUntilArmed()
     await userEvent.click(form.getByRole('button', { name: t('measurements.remove') }))
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('tests:remove', { id: 'c' })
   })
@@ -355,7 +359,7 @@ describe('the timer of a test', () => {
     expect(sheet(name('mas')).getByText('Przerwano po 3:12')).toBeInTheDocument()
     expect(backend.mutate).not.toHaveBeenCalled()
     // Closing the form keeps it, and discarding it leaves room for another try.
-    press(t('client.cancel'))
+    press(t('sheet.close'))
     expect(card('mas').queryByRole('button', { name: t('tests.newResult') })).not.toBeInTheDocument()
     fireEvent.click(card('mas').getByRole('button', { name: 'Wpisz wynik' }))
     expect(screen.getByText('Przerwano po 3:12')).toBeInTheDocument()
@@ -372,7 +376,7 @@ describe('the timer of a test', () => {
     expect(screen.getByText(/wpisz przebyty dystans$/)).toBeInTheDocument()
     wait(1)
     press(t('tests.stop'))
-    press(t('client.cancel'))
+    press(t('sheet.close'))
     fireEvent.click(card('threshold').getByRole('button', { name: t('tests.newResult') }))
     press(t('tests.startTimer', { time: '30 min' }))
     expect(screen.getByText(/wpisz tętno i przebyty dystans$/)).toBeInTheDocument()
@@ -404,7 +408,7 @@ describe('the timer of a test', () => {
     if (device === 'phone') fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${name('mas')}`) }))
     begin()
     wait(301)
-    press(t('client.cancel'))
+    press(t('sheet.close'))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(
       device === 'phone' ? screen.getByRole('button', { name: new RegExp(`^${name('mas')}`) }) : screen.getByRole('region', { name: name('mas') }),
@@ -417,7 +421,7 @@ describe('the timer of a test', () => {
       begin()
       wait(192)
       press(t('tests.stop'))
-      press(t('client.cancel'))
+      press(t('sheet.close'))
       vi.setSystemTime(new Date(2027, 0, 14, 9, 0))
       fireEvent.click(card('mas').getByRole('button', { name: /wynik$/ }))
       const date = screen.getByLabelText(t('measurements.date'))

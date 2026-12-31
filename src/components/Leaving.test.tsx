@@ -1,8 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import { expect, it } from 'vitest'
 import { Leaving } from './Leaving'
-
-afterEach(() => vi.restoreAllMocks())
 
 const sheet = (isGone: boolean) => (
   <dialog open>
@@ -26,27 +24,8 @@ it('takes what has left out of reach, and only fades and closes for those who wa
   }
 })
 
-it('keeps the height the sheet had, also without motion', () => {
-  // As the browser would measure it: the closed part takes no room.
-  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-    const isOpen = this.querySelector('[inert]') === null || this.querySelector<HTMLElement>('[style*="1fr"]') !== null
-    return { height: isOpen ? 500 : 438 } as DOMRect
-  })
+it('holds no height in the sheet, which shrinks along', () => {
   const { rerender } = render(sheet(false))
-  expect(screen.getByTestId('panel').style.minHeight).toBe('')
   rerender(sheet(true))
-  expect(screen.getByTestId('panel').style.minHeight).toBe('500px')
-  // Another size of the window, such as a phone that is turned, gives the sheet another height.
-  fireEvent(window, new Event('resize'))
   expect(screen.getByTestId('panel').style.minHeight).toBe('')
-})
-
-it('leaves no listener behind', () => {
-  const [add, remove] = [vi.spyOn(window, 'addEventListener'), vi.spyOn(window, 'removeEventListener')]
-  const { rerender, unmount } = render(sheet(false))
-  rerender(sheet(true))
-  unmount()
-  const added = add.mock.calls.filter(([type]) => type === 'resize')
-  expect(added.length).toBeGreaterThan(0)
-  for (const [, listener] of added) expect(remove).toHaveBeenCalledWith('resize', listener)
 })

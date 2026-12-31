@@ -1,8 +1,8 @@
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MAX_NOTE, MAX_SETS, MAX_TARGET, type Measure, type SentExercise } from '../../../convex/model/trainings'
-import { BodyMap } from '../../components/BodyMap'
 import { Field } from '../../components/Field'
+import { Moving } from '../../components/Moving'
 import { QuantityName } from '../../components/Quantity'
 import { SaveButtons } from '../../components/SaveButtons'
 import { Warning } from '../../components/Warning'
@@ -19,21 +19,20 @@ const MEASURES: readonly Measure[] = ['reps', 'seconds']
 
 /**
  * What the coach asks for in an exercise of a plan. What the exercise is, its name and its body parts,
- * isn't changed here: the name is the sheet's title, and the body parts are only a picture.
+ * isn't changed here: the name is the sheet's title, and the body parts are behind the question mark by it.
  */
 export function ExerciseForm({
   exercise,
   onSave,
   onSaved,
-  onCancel,
-  cancelLabel,
+  onBack,
 }: {
   exercise: PlanExercise
   onSave: (fields: SentExercise) => Promise<unknown>
   /** Not called once the form is closed. */
   onSaved: () => void
-  onCancel: () => void
-  cancelLabel?: string
+  /** Where the form is a step within its sheet. */
+  onBack?: () => void
 }) {
   const { t } = useTranslation()
   const [sets, setSets] = useState(String(exercise.sets))
@@ -65,7 +64,8 @@ export function ExerciseForm({
   })
 
   return (
-    <form
+    <Moving
+      as="form"
       ref={form}
       className="flex flex-col gap-6"
       onSubmit={(event) => {
@@ -74,7 +74,7 @@ export function ExerciseForm({
       }}
     >
       {/* What would be changed while it is being saved would be lost once it is. */}
-      <div inert={state === 'saving'} className="flex min-w-0 flex-col gap-6">
+      <Moving inert={state === 'saving'} className="flex min-w-0 flex-col gap-6">
         <div
           className={`grid grid-cols-2 items-end gap-4 ${isEffortShown ? 'md:grid-cols-[minmax(4.5rem,1fr)_2fr_2.5fr_2fr_2.5fr]' : 'md:grid-cols-[1fr_2fr_2fr_3fr]'}`}
         >
@@ -158,20 +158,8 @@ export function ExerciseForm({
             className={`${INPUT} py-3 font-normal`}
           />
         </label>
-        {bodyParts.length > 0 && (
-          <div className="min-w-0">
-            <p className="pb-3 font-semibold md:text-xl">{t('client.bodyParts')}</p>
-            <div className="flex max-md:justify-center">
-              <BodyMap
-                label={`${t('client.bodyParts')}: ${bodyParts.map((part) => t(`bodyParts.${part}`)).join(', ')}`}
-                fillOf={(part) => (bodyParts.includes(part) ? 'fill-action' : 'fill-white')}
-                className="h-64 md:h-80"
-              />
-            </div>
-          </div>
-        )}
-      </div>
-      <SaveButtons state={state} onCancel={onCancel} cancelLabel={cancelLabel} />
-    </form>
+      </Moving>
+      <SaveButtons state={state} onBack={onBack} />
+    </Moving>
   )
 }

@@ -197,7 +197,7 @@ export async function sendUpload(exerciseId: string, server: Server): Promise<bo
 /** What refused to give an address for the file, in the words `attach` has for it. */
 function problemOf(error: unknown): UploadProblem | null {
   const code = error instanceof ConvexError ? (error.data as { code?: string }).code : undefined
-  if (code === 'NO_COACH' || code === 'PLACES_USED') return code
+  if (code === 'NO_COACH' || code === 'PLACES_USED' || code === 'STORAGE_FULL') return code
   return code === 'EXERCISE_NOT_FOUND' || code === 'TRAINING_NOT_FOUND' ? 'EXERCISE_GONE' : null
 }
 

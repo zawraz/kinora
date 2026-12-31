@@ -7,8 +7,10 @@ import type { Id } from '../../../convex/_generated/dataModel'
 import { MAX_GOALS } from '../../../convex/model/goals'
 import { setLanguage } from '../../i18n'
 import { formatPastDay, today } from '../../lib/dates'
+import { waitUntilArmed } from '../../test/armed'
 import { t } from '../../test/t'
-import { ClientGoals, ClientGoalsNow, Goals, GoalsNow } from './Goals'
+import { ClientGoals, Goals } from './Goals'
+import { HEADER } from '../../test/header'
 
 type Goal = { id: string; text: string; addedOn: string; at: number }
 const backend = vi.hoisted(() => ({
@@ -19,7 +21,10 @@ const backend = vi.hoisted(() => ({
   mutate: vi.fn(),
 }))
 vi.mock('convex/react', () => ({
-  useQuery: () => backend.goals,
+  useQuery: (query: FunctionReference<'query'>) => {
+    const name = getFunctionName(query)
+    return name in HEADER ? HEADER[name] : backend.goals
+  },
   usePaginatedQuery: () => ({ results: backend.reached, status: backend.status, loadMore: backend.loadMore }),
   useMutation: (mutation: FunctionReference<'mutation'>) => (args: unknown) => backend.mutate(getFunctionName(mutation), args),
 }))
@@ -57,8 +62,8 @@ afterEach(async () => await setLanguage('pl'))
 describe('all goals, for the coach', () => {
   it('has the current ones with a pencil, their number and what ticking means, then the reached ones', async () => {
     render(<ClientGoals clientId={id} />)
-    expect(screen.getByRole('heading', { level: 1, name: 'Cele' })).toBeInTheDocument()
-    expect(screen.getByText('Marek Lis')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Marek Lis' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Cele' })).toHaveAttribute('aria-current', 'page')
     expect(texts()).toEqual(['Cel 3', 'Cel 2', 'Cel 1', 'Cel 0'])
     expect(box('Cel 3')).toHaveAccessibleName('Cel 3 od 5 stycznia 2020')
     expect(box('Cel 3')).toHaveAttribute('aria-checked', 'false')
@@ -163,12 +168,13 @@ describe('all goals, for the coach', () => {
     await userEvent.click(button(t('goals.change', { name: 'Cel 2' })))
     await userEvent.click(button(t('goals.remove')))
     expect(backend.mutate).not.toHaveBeenCalled()
-    expect(screen.getByRole('alert')).toHaveTextContent(t('goals.removeWarning'))
+    expect(screen.getByText(t('goals.removeWarning'))).toBeInTheDocument()
     // The list without it may come before the answer.
     backend.mutate.mockImplementationOnce(async () => {
       have([goal('3', 3), goal('1', 1)])
       rerender(<ClientGoals clientId={id} />)
     })
+    waitUntilArmed()
     await userEvent.click(button(t('goals.remove')))
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('goals:remove', { id: '2' })
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
@@ -227,6 +233,7 @@ describe('a failure', () => {
       expect(screen.getByRole('alert')).toHaveTextContent(t('client.failed'))
       for (const press of presses) {
         if (press === t('client.save')) await userEvent.type(field(), '!')
+        waitUntilArmed()
         await userEvent.click(button(press))
       }
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -253,13 +260,16 @@ describe('a form closed before its answer', () => {
     for (const presses of [[t('client.save')], [t('goals.remove'), t('goals.remove')]]) {
       const answer = answerLater()
       await userEvent.click(button(t('goals.change', { name: 'Cel 3' })))
-      for (const press of presses) await userEvent.click(button(press))
-      await userEvent.click(button(t('client.cancel')))
+      for (const press of presses) {
+        waitUntilArmed()
+        await userEvent.click(button(press))
+      }
+      await userEvent.click(button(t('sheet.close')))
       await userEvent.click(button(t('goals.change', { name: 'Cel 2' })))
       await userEvent.type(field(), '!')
       await answer()
       expect(field()).toHaveValue('Cel 2!')
-      await userEvent.click(button(t('client.cancel')))
+      await userEvent.click(button(t('sheet.close')))
     }
   })
 
@@ -269,7 +279,7 @@ describe('a form closed before its answer', () => {
     await userEvent.click(button(t('goals.add')))
     await userEvent.type(field(), 'Bieg')
     await userEvent.click(button(t('client.save')))
-    await userEvent.click(button(t('client.cancel')))
+    await userEvent.click(button(t('sheet.close')))
     await userEvent.click(button(t('goals.add')))
     await userEvent.type(field(), 'Skok')
     await answer()
@@ -295,7 +305,7 @@ describe('a goal deleted elsewhere', () => {
     await userEvent.click(button(t('goals.change', { name: 'Cel 2' })))
     have([goal('3', 3), goal('1', 1)])
     rerender(<ClientGoals clientId={id} />)
-    await userEvent.click(button(t('client.cancel')))
+    await userEvent.click(button(t('sheet.close')))
     expect(box('Cel 1').closest('li')).toHaveFocus()
   })
 
@@ -312,11 +322,11 @@ describe('a goal deleted elsewhere', () => {
 })
 
 it('a double click ticks one goal, though the next one has moved under the pointer; two clicks apart tick two', async () => {
-  const { rerender } = render(<ClientGoalsNow clientId={id} />)
+  const { rerender } = render(<ClientGoals clientId={id} />)
   const ticked = () => backend.mutate.mock.calls.map(([, args]) => (args as { id: string }).id)
   await click(box('Cel 3'), 5000)
   have([goal('2', 2), goal('1', 1)])
-  rerender(<ClientGoalsNow clientId={id} />)
+  rerender(<ClientGoals clientId={id} />)
   await click(box('Cel 2'), 5003)
   expect(ticked()).toEqual(['3'])
   await click(box('Cel 1'), 5080)
@@ -327,40 +337,15 @@ it('a double click ticks one goal, though the next one has moved under the point
   expect(ticked()).toEqual(['3', '1', '2'])
 })
 
-describe('“Goals now” in About', () => {
-  it('ticks off, adds and leads to all goals, without the pencils', async () => {
-    render(<ClientGoalsNow clientId={id} />)
-    expect(texts()).toEqual(['Cel 3', 'Cel 2', 'Cel 1'])
-    expect(screen.getAllByRole('button').map((each) => each.getAttribute('aria-label') ?? each.textContent)).toEqual([
-      t('goals.add'), t('goals.all'),
-    ])
-    await click(box('Cel 1'))
-    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('goals:reach', { id: '1', date: today() })
-    await userEvent.click(button(t('goals.add')))
-    await userEvent.type(field(), 'Bieg{Enter}')
-    expect(backend.mutate).toHaveBeenLastCalledWith('goals:create', { clientId: id, text: 'Bieg', date: today() })
-    expect(screen.getByText('Dodano: Bieg')).toHaveAttribute('role', 'status')
-    await userEvent.click(button(t('goals.all')))
-    expect(window.location.pathname).toBe('/clients/u2/goals')
-  })
-
-  it('stays with a short line and the plus when there are none', () => {
-    have([])
-    render(<ClientGoalsNow clientId={id} />)
-    expect(screen.getByText(t('goals.none'))).toBeInTheDocument()
-    expect(button(t('goals.add'))).toBeInTheDocument()
-  })
-})
-
 describe('for the client', () => {
   it('all goals have nothing to tick or change', () => {
     render(<Goals clientId={id} />)
-    expect(screen.getByRole('heading', { level: 1, name: t('goals.yours') })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: t('area.progress') })).toBeInTheDocument()
     expect(screen.getAllByRole('listitem').map(({ textContent }) => textContent)).toEqual([
       'Cel 3 od 5 stycznia 2020', 'Cel 2 od 5 stycznia 2020', 'Cel 1 od 5 stycznia 2020', 'Cel 0 10 stycznia 2020',
     ])
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
-    expect(screen.getAllByRole('button').map(({ textContent }) => textContent)).toEqual([t('client.back')])
+    expect(screen.getAllByRole('button').map(({ textContent }) => textContent)).toEqual(['Pomiary', 'Ciało', 'Testy', 'Cele'])
   })
 
   it('both blocks say when they have none', () => {
@@ -369,21 +354,6 @@ describe('for the client', () => {
     render(<Goals clientId={id} />)
     expect(screen.getByText(t('goals.none'))).toBeInTheDocument()
     expect(screen.getByText(t('goals.noneReached'))).toBeInTheDocument()
-  })
-
-  it('the main screen has the current ones, a short line with only reached ones, and no card without any', async () => {
-    const { rerender, container } = render(<GoalsNow clientId={id} />)
-    expect(screen.getAllByRole('listitem')).toHaveLength(3)
-    expect(screen.getAllByRole('button')).toHaveLength(1)
-    await userEvent.click(button(t('goals.all')))
-    expect(window.location.pathname).toBe('/goals')
-    have([], true)
-    rerender(<GoalsNow clientId={id} />)
-    expect(screen.getByText(t('goals.none'))).toBeInTheDocument()
-    expect(button(t('goals.all'))).toBeInTheDocument()
-    have([])
-    rerender(<GoalsNow clientId={id} />)
-    expect(container).toBeEmptyDOMElement()
   })
 })
 

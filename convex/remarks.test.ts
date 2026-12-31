@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { api } from './_generated/api'
 import type { Doc, Id } from './_generated/dataModel'
 import { MAX_CARD_REMARKS, MAX_CARD_TEXT, MAX_COMMENTS_SHOWN, MAX_REMARKS_COUNTED } from './model/comments'
-import { setupTest, signInAs } from './test.setup'
+import { savingAtOnce, setupTest, signInAs } from './test.setup'
 
 const page = (numItems: number, cursor: string | null = null) => ({ numItems, cursor })
 
 async function setup() {
   const t = setupTest()
-  const coach = await signInAs(t, { name: 'Ola', role: 'coach' })
+  const coach = savingAtOnce(t, await signInAs(t, { name: 'Ola', role: 'coach' }))
   const client = await signInAs(t, { name: 'Marek Lis', role: 'client' })
   const clientId = client.userId
   await t.run((ctx) => ctx.db.insert('coachings', { coachId: coach.userId, clientId }))
@@ -91,6 +91,53 @@ describe('a client’s remarks', () => {
     expect(await settled()).toEqual(['Dawna'])
   })
 
+  it('are current again after the coach or the client takes the settling back, in their place and with the replies', async () => {
+    const { coach, client, clientId, write, read, current, settled } = await setup()
+    const [a, b] = [await write('A'), await write('B'), await write('C')]
+    await coach.as.mutation(api.comments.reply, { to: a, text: 'D' })
+    await coach.as.mutation(api.comments.settle, { id: a })
+    await client.as.mutation(api.comments.settle, { id: b })
+    expect(await current()).toEqual(['C'])
+
+    // Whoever settled it.
+    await client.as.mutation(api.comments.makeCurrent, { id: a })
+    await coach.as.mutation(api.comments.makeCurrent, { id: b })
+    expect(await settled()).toEqual([])
+    expect(await read()).toMatchObject([{ text: 'C' }, { text: 'B' }, { text: 'A', replies: [{ text: 'D' }] }])
+    expect(await client.as.query(api.comments.remarksOf, { clientId })).toMatchObject({ current: 3, settled: 0 })
+  })
+
+  it('are new again when made current only if they were when settled, and the coach hasn’t answered since', async () => {
+    const { t, coach, client, clientId, write, read, old } = await setup()
+    const [waiting, known, answered] = [await write('Nowa'), await write('Przeczytana'), await write('Odpisana')]
+    const before = await old('Dawna', { settledAt: 1 })
+    await coach.as.mutation(api.comments.markRead, { id: known })
+    for (const id of [waiting, known, answered]) await client.as.mutation(api.comments.settle, { id })
+    // Settling it twice doesn't lose that it was new.
+    await client.as.mutation(api.comments.settle, { id: waiting })
+    await coach.as.mutation(api.comments.reply, { to: answered, text: 'Tak' })
+    expect(await coach.as.query(api.comments.currentCount, { clientId })).toEqual({ new: 0, current: 0 })
+
+    for (const id of [waiting, known, answered, before]) await client.as.mutation(api.comments.makeCurrent, { id })
+    // Nor does making it current twice.
+    await client.as.mutation(api.comments.makeCurrent, { id: waiting })
+    expect((await read(coach.as)).filter(({ isNew }) => isNew).map(({ text }) => text)).toEqual(['Nowa'])
+    expect(await coach.as.query(api.comments.currentCount, { clientId })).toEqual({ new: 1, current: 4 })
+
+    // Once read, settling it again and taking that back doesn't make it new.
+    await coach.as.mutation(api.comments.markRead, { id: waiting })
+    await coach.as.mutation(api.comments.settle, { id: waiting })
+    await coach.as.mutation(api.comments.makeCurrent, { id: waiting })
+    expect(await coach.as.query(api.comments.currentCount, { clientId })).toEqual({ new: 0, current: 4 })
+    expect(await t.run((ctx) => ctx.db.get('comments', waiting))).not.toHaveProperty('wasNew')
+  })
+
+  it('that are replies can’t be made current', async () => {
+    const { coach, write } = await setup()
+    const id = await coach.as.mutation(api.comments.reply, { to: await write('A'), text: 'B' })
+    await expect(coach.as.mutation(api.comments.makeCurrent, { id })).rejects.toThrow('NOT_A_COMMENT')
+  })
+
   it('that are settled come in the order of settling, the last first', async () => {
     const { settled, old } = await setup()
     await old('A', { settledAt: 2 })
@@ -163,7 +210,7 @@ describe('a client’s remarks', () => {
     await coach.as.mutation(api.comments.settle, { id: third })
     expect(await card()).toEqual({ new: 0, current: 1, newest: null })
 
-    const stranger = await signInAs(t, { role: 'coach' })
+    const stranger = savingAtOnce(t, await signInAs(t, { role: 'coach' }))
     expect(await card(stranger)).toBeUndefined()
     await coach.as.mutation(api.coachings.end, { clientId })
     expect(await card()).toBeUndefined()
@@ -216,12 +263,12 @@ describe('a client’s remarks', () => {
     const replyId = await coach.as.mutation(api.comments.reply, { to: id, text: 'B' })
     const fresh = await write('C')
     await client.as.mutation(api.comments.settle, { id: await write('D') })
-    const next = await signInAs(t, { role: 'coach' })
+    const next = savingAtOnce(t, await signInAs(t, { role: 'coach' }))
     await t.run(async (ctx) => {
       await ctx.db.patch('coachings', (await ctx.db.query('coachings').unique())!._id, { endedAt: 1 })
       await ctx.db.insert('coachings', { coachId: next.userId, clientId })
     })
-    const stranger = await signInAs(t, { role: 'coach' })
+    const stranger = savingAtOnce(t, await signInAs(t, { role: 'coach' }))
     const other = await signInAs(t, { role: 'client' })
     for (const who of [coach.as, stranger.as, other.as, t]) {
       expect(await who.query(api.comments.remarksOf, { clientId })).toBeNull()

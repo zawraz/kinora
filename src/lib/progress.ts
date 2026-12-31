@@ -1,12 +1,24 @@
 import type { FunctionReturnType } from 'convex/server'
 import type { TFunction } from 'i18next'
 import type { api } from '../../convex/_generated/api'
+import { ENDURANCE } from '../../convex/model/trainings'
 import type { Language } from '../i18n'
 
 export type ClientPage = NonNullable<FunctionReturnType<typeof api.trainings.ofClient>>
 export type Training = ClientPage['trainings'][number]
 export type Exercise = Training['exercises'][number]
 export type Result = Exercise['results'][number]
+
+/** The trainings and exercises without those that leave the plan once it is saved. */
+export const staying = ({ trainings }: Pick<ClientPage, 'trainings'>): Training[] =>
+  trainings
+    .filter(({ mark }) => mark !== 'removed')
+    .map((training) => ({ ...training, exercises: training.exercises.filter(({ mark }) => mark !== 'removed') }))
+
+/** What a strength training consists of, in its order: the exercises, and the endurance in its place. */
+export function itemsOf({ exercises, endurance, enduranceAt = exercises.length }: Training): (Exercise | typeof ENDURANCE)[] {
+  return endurance ? [...exercises.slice(0, enduranceAt), ENDURANCE, ...exercises.slice(enduranceAt)] : exercises
+}
 
 /** An exercise's name, or why there is none to show. */
 export const nameOf = ({ name, missing }: Pick<Exercise, 'name' | 'missing'>, t: TFunction) =>
@@ -92,10 +104,6 @@ export const hasWork = ({ exercises, endurance }: Pick<Training, 'exercises' | '
 /** Whether the client has begun a training on a day. */
 export const isStartedOn = ({ exercises, endurance }: Pick<Training, 'exercises' | 'endurance'>, day: string) =>
   exercises.some(({ done }) => done?.date === day) || endurance?.done?.date === day
-
-/** The trainings of the round the client is at that are neither completed nor skipped yet. */
-export const leftOf = ({ trainings, current, shown }: Pick<ClientPage, 'trainings' | 'current' | 'shown'>) =>
-  current !== null && current === shown ? trainings.filter(({ decision }) => !decision).map(({ name }) => name) : []
 
 /** Whether a client's card on their start screen leads to the timer of this training or its section. */
 export function opensTimer({ trainings, current, shown }: Pick<ClientPage, 'trainings' | 'current' | 'shown'>, id: string): boolean {

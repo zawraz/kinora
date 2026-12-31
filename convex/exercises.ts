@@ -1,38 +1,42 @@
 import { ConvexError, v } from 'convex/values'
-import type { Id } from './_generated/dataModel'
+import type { Doc } from './_generated/dataModel'
 import { mutation, type MutationCtx } from './_generated/server'
-import { requireOwn, whatIs } from './model/ownExercises'
-import { noteChange, type PlanChange } from './model/planChanges'
+import { requireOwn } from './model/ownExercises'
+import { touchPlanOf } from './model/planEdits'
 import {
-  activeExercises,
   checkExercise,
   MAX_EXERCISES,
   requireExercise,
   requireTraining,
+  UNSAVED,
   vSentExercise,
+  type PlanFields,
 } from './model/trainings'
-import { requireUser } from './model/users'
+import { isSame, keptExercises, planOrder, planTraining } from './model/unsaved'
 
-/** Tells the client with the next review what happened to an exercise. */
-async function noteExercise(ctx: MutationCtx, id: Id<'exercises'>, kind: PlanChange['kind']): Promise<void> {
-  const exercise = await ctx.db.get('exercises', id)
-  const training = exercise && (await ctx.db.get('trainings', exercise.trainingId))
-  if (!training) return
-  const { name } = await whatIs(ctx, exercise, (await requireUser(ctx))._id)
-  await noteChange(ctx, training, { kind, what: 'exercise', name, subject: id })
+// In a plan that a client follows, all of these wait until the coach saves it; see model/unsaved.ts.
+
+/** Notes on a training that something waits on its exercises. */
+async function noteExercises(ctx: MutationCtx, training: Doc<'trainings'>): Promise<void> {
+  if (!training.clientId) return
+  if (training.endedAt !== UNSAVED) await planTraining(ctx, training._id, { hasExercises: true })
+  await touchPlanOf(ctx, training)
 }
 
 export const create = mutation({
   args: { trainingId: v.id('trainings'), fields: vSentExercise },
   returns: v.id('exercises'),
   handler: async (ctx, { trainingId, fields }) => {
-    const { kind } = await requireTraining(ctx, trainingId, 'changePlan')
-    if (kind === 'endurance') throw new ConvexError({ code: 'ENDURANCE_TRAINING' })
+    const training = await requireTraining(ctx, trainingId, 'changePlan')
+    if (training.kind === 'endurance') throw new ConvexError({ code: 'ENDURANCE_TRAINING' })
     if ('ownId' in fields) await requireOwn(ctx, fields.ownId)
-    const exercises = await activeExercises(ctx, trainingId)
-    if (exercises.length >= MAX_EXERCISES) throw new ConvexError({ code: 'TOO_MANY_EXERCISES' })
-    const id = await ctx.db.insert('exercises', { trainingId, ...checkExercise(fields) })
-    await noteExercise(ctx, id, 'added')
+    if ((await keptExercises(ctx, trainingId)).length >= MAX_EXERCISES) throw new ConvexError({ code: 'TOO_MANY_EXERCISES' })
+    const id = await ctx.db.insert('exercises', {
+      trainingId,
+      ...checkExercise(fields),
+      ...(training.clientId && { endedAt: UNSAVED }),
+    })
+    await noteExercises(ctx, training)
     return id
   },
 })
@@ -50,7 +54,7 @@ export const update = mutation({
     if (ownId !== ('ownId' in exercise ? exercise.ownId : undefined)) throw new ConvexError({ code: 'OTHER_EXERCISE' })
     if (ownId !== undefined) await requireOwn(ctx, ownId)
     const { sets, measure, target, weight, rir, note } = checkExercise(fields)
-    await ctx.db.patch('exercises', id, {
+    const change = {
       sets,
       measure,
       target,
@@ -58,20 +62,40 @@ export const update = mutation({
       // What an older version of the app says nothing about stays; the effort's target goes with a null.
       ...(weight !== undefined && { weight }),
       ...(fields.rir !== undefined && { rir }),
-    })
-    await noteExercise(ctx, id, 'changed')
+    }
+    const training = (await ctx.db.get('trainings', exercise.trainingId))!
+    if (training.clientId === undefined || exercise.endedAt === UNSAVED) await ctx.db.patch('exercises', id, change)
+    else {
+      const now = planOf(exercise)
+      const next = planOf({ ...now, ...(exercise.unsaved?.kind === 'changed' && exercise.unsaved.fields), ...change })
+      await ctx.db.patch('exercises', id, { unsaved: isSame(next, now) ? undefined : { kind: 'changed', fields: next } })
+    }
+    await noteExercises(ctx, training)
     return null
   },
 })
+
+/** Only what the coach asks for. A weight left empty is the same as none. */
+function planOf({ sets, measure, target, weight, rir, note }: PlanFields): PlanFields {
+  return { sets, measure, target, note, weight: weight ?? '', ...(rir && { rir }) }
+}
 
 /** Takes an exercise out of its training. Its results stay in the database. */
 export const remove = mutation({
   args: { id: v.id('exercises') },
   returns: v.null(),
   handler: async (ctx, { id }) => {
-    await requireExercise(ctx, id, 'changePlan')
-    await ctx.db.patch('exercises', id, { endedAt: Date.now() })
-    await noteExercise(ctx, id, 'removed')
+    const exercise = await requireExercise(ctx, id, 'changePlan')
+    const training = (await ctx.db.get('trainings', exercise.trainingId))!
+    if (training.clientId === undefined) await ctx.db.patch('exercises', id, { endedAt: Date.now() })
+    // Nobody has done anything of one that was never saved.
+    else if (exercise.endedAt === UNSAVED) {
+      await ctx.db.delete('exercises', id)
+      const order = training.unsaved?.exerciseOrder
+      if (order) await planOrder(ctx, training, order)
+    }
+    else await ctx.db.patch('exercises', id, { unsaved: { kind: 'removed' } })
+    await noteExercises(ctx, training)
     return null
   },
 })

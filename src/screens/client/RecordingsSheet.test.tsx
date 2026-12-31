@@ -32,7 +32,7 @@ const setPage = (recordings: object[], places: object | null = {}, elsewhere: ob
   const used = recordings.length + elsewhere.length
   backend.queries['recordings:ofExercise'] = {
     clientName: 'Marek', recordings, elsewhere, isGone, isInPlan,
-    places: places && { used, limit: 5, isFull: used >= 5, canUpgrade: false, ...places },
+    places: places && { used, limit: 5, isFull: used >= 5, canUpgrade: false, isStorageFull: false, ...places },
   }
 }
 const sheet = () => <RecordingsSheet exerciseId={ID} name="Przysiad" onClose={onClose} />
@@ -224,6 +224,7 @@ describe('sending', () => {
 
   it.each([
     ['PLACES_USED', () => setPage([1, 2, 3, 4, 5].map((ago) => recording(`r${ago}`, ago)))],
+    ['STORAGE_FULL', () => setPage([], { isStorageFull: true })],
     ['EXERCISE_GONE', () => setPage([], {}, [], true)],
   ] as const)('refused after the sheet is closed (%s), can be opened to see why and to give the video up', async (problem, meanwhile) => {
     const { unmount } = render(sheet())
@@ -237,14 +238,51 @@ describe('sending', () => {
     expect(screen.getByRole('status')).toHaveTextContent(label)
     expect(button(label)).toHaveClass('bg-signal')
     await userEvent.click(button(label))
-    expect(
-      screen.getByText(problem === 'PLACES_USED' ? t('recordings.full', { used: 5, limit: 5 }) : t('recordings.problems.EXERCISE_GONE')),
-    ).toBeInTheDocument()
+    const why = {
+      PLACES_USED: t('recordings.full', { used: 5, limit: 5 }),
+      STORAGE_FULL: t('recordings.storageFull'),
+      EXERCISE_GONE: t('recordings.problems.EXERCISE_GONE'),
+    }
+    expect(screen.getByText(why[problem])).toBeInTheDocument()
     expect(button(t('client.save'))).toHaveAttribute('aria-disabled', 'true')
     await userEvent.click(button(t('client.cancel')))
     expect(maybe(t('recordings.choose'))).not.toBeInTheDocument()
     await userEvent.click(button(t('sheet.close')))
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('waits with the video and the question until there is room for everyone’s recordings again', async () => {
+    const { rerender } = render(sheet())
+    choose(fileOf(17))
+    await userEvent.type(screen.getByLabelText(t('recordings.question')), 'Prosto?')
+    // It ran out just now, so only the server knows.
+    backend.mutate.mockRejectedValue(new ConvexError({ code: 'STORAGE_FULL' }))
+    await userEvent.click(button(t('client.save')))
+    setPage([recording('r1', 1)], { isStorageFull: true })
+    rerender(sheet())
+    expect(screen.getByText(t('recordings.storageFull'))).toBeInTheDocument()
+    expect(screen.queryByText(t('recordings.failed'))).not.toBeInTheDocument()
+    expect(button(t('client.save'))).toHaveAttribute('aria-disabled', 'true')
+    backend.mutate.mockClear()
+    await userEvent.click(button(t('client.save')))
+    expect(backend.mutate).not.toHaveBeenCalled()
+    setPage([recording('r1', 1)])
+    rerender(sheet())
+    expect(screen.queryByText(t('recordings.storageFull'))).not.toBeInTheDocument()
+    expect(screen.getByLabelText(t('recordings.question'))).toHaveValue('Prosto?')
+    expect(button(t('client.save'))).toHaveAttribute('aria-disabled', 'false')
+  })
+
+  it('has no way to start one without room for everyone’s, and says the client’s own places first', () => {
+    setPage([recording('r1', 1)], { isStorageFull: true })
+    const { rerender } = render(sheet())
+    expect(screen.getByText(t('recordings.storageFull'))).toBeInTheDocument()
+    expect(maybe(t('recordings.choose'))).not.toBeInTheDocument()
+    expect(button(t('recordings.remove'))).toBeInTheDocument()
+    setPage([1, 2, 3, 4, 5].map((ago) => recording(`r${ago}`, ago)), { isStorageFull: true })
+    rerender(sheet())
+    expect(screen.queryByText(t('recordings.storageFull'))).not.toBeInTheDocument()
+    expect(screen.getByText(t('recordings.full', { used: 5, limit: 5 }))).toBeInTheDocument()
   })
 
   it('says so when the exercise leaves the plan before the video is sent, also with the sheet closed', () => {

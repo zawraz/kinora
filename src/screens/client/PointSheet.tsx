@@ -6,8 +6,9 @@ import { MAX_POINT_NOTE } from '../../../convex/model/bodyPoints'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
 import { INPUT } from '../../components/classes'
+import { Moving } from '../../components/Moving'
 import { PointFigure, SideChoice } from '../../components/PointFigure'
-import { Remove } from '../../components/Remove'
+import { RemoveInSheet } from '../../components/RemoveInSheet'
 import { Said } from '../../components/Said'
 import { SaveButtons } from '../../components/SaveButtons'
 import { Sheet } from '../../components/Sheet'
@@ -157,7 +158,8 @@ export function PointSheet({
         }
       >
         <div className="flex min-w-0 flex-col gap-6">
-          <form
+          <Moving
+            as="form"
             onSubmit={(event) => {
               event.preventDefault()
               // `required` lets spaces through.
@@ -198,10 +200,10 @@ export function PointSheet({
               </Alert>
             )}
             {failure && <Alert>{failure}</Alert>}
-            <SaveButtons state={state} onCancel={onClose} />
-          </form>
+            <SaveButtons state={state} />
+          </Moving>
           {onRemove && (
-            <Remove
+            <RemoveInSheet
               label={t('points.remove')}
               warning={t('points.removeWarning')}
               onRemove={async () => {
@@ -252,7 +254,7 @@ export function EarlierPointSheet({
           </>
         }
       >
-        <div className="flex min-w-0 flex-col gap-4">
+        <Moving className="flex min-w-0 flex-col gap-4">
           <p className="text-lg whitespace-pre-wrap wrap-anywhere md:text-xl">{note}</p>
           <p>{dates}</p>
           <Button className="lg:self-start" onClick={onAgain}>
@@ -262,9 +264,9 @@ export function EarlierPointSheet({
           {isGone ? (
             <Alert>{t('points.gone')}</Alert>
           ) : (
-            <Remove label={t('points.remove')} warning={t('points.removeEarlierWarning')} onRemove={onRemove} />
+            <RemoveInSheet label={t('points.remove')} warning={t('points.removeEarlierWarning')} onRemove={onRemove} />
           )}
-        </div>
+        </Moving>
       </FigureAndText>
     </Sheet>
   )

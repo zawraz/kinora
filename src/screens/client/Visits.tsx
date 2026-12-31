@@ -7,23 +7,23 @@ import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { VISIT_KINDS, type VisitFields } from '../../../convex/model/visits'
 import { Alert } from '../../components/Alert'
+import { AreaHeader } from '../../components/Area'
 import { Badge } from '../../components/Badge'
-import { Block } from '../../components/Block'
 import { Button } from '../../components/Button'
 import { ICON_BUTTON } from '../../components/classes'
-import { Message } from '../../components/Message'
-import { Page, PageHeader } from '../../components/Page'
+import { Moving } from '../../components/Moving'
+import { Page } from '../../components/Page'
 import { Said } from '../../components/Said'
 import { ShowMore } from '../../components/ShowMore'
 import { currentLanguage } from '../../i18n'
 import { formatPastDay, today } from '../../lib/dates'
-import { clientPath, goBack, goTo, VISITS } from '../../lib/path'
+import { goBack } from '../../lib/path'
 import { useFailure, type Failures } from '../../lib/useFailure'
 import { useFocusAfterLeaving } from '../../lib/useFocusAfterLeaving'
 import { useOpenItem, withOpen } from '../../lib/useOpenItem'
 import { useToday } from '../../lib/useToday'
 import { visitProblem } from '../../lib/visits'
-import { ClientHeader } from './ClientHeader'
+import { ClientConnecting, ClientHeader } from './ClientHeader'
 import { ClientNotFound } from './ClientNotFound'
 import { DoneHeadline, VisitSheet } from './VisitSheet'
 
@@ -45,7 +45,7 @@ export function ClientVisits({ clientId }: { clientId: string }) {
   const [isAdding, setIsAdding] = useState(false)
   const [saved, setSaved] = useState<Saved | null>(null)
   const failures = useFailure(visitProblem)
-  if (about === undefined) return <Message>{t('backend.connecting')}</Message>
+  if (about === undefined) return <ClientConnecting clientId={clientId} page="visits" />
   if (about === null) return <ClientNotFound onBack={goBack} />
   const { id, name, firstName } = about
   const openNew = () => {
@@ -54,12 +54,7 @@ export function ClientVisits({ clientId }: { clientId: string }) {
   }
   return (
     <Page>
-      <ClientHeader
-        name={t('visits.title')}
-        text={name ?? t('home.noName')}
-        action={<Button onClick={openNew}>{t('visits.add')}</Button>}
-        onBack={goBack}
-      />
+      <ClientHeader clientId={id} page="visits" name={name} action={<Button onClick={openNew}>{t('visits.add')}</Button>} />
       <VisitsToChange clientId={id} firstName={firstName} saved={saved} onSaved={setSaved} {...failures} />
       {isAdding && (
         <NewVisit
@@ -81,10 +76,10 @@ export function Visits() {
   const { results, status, loadMore } = usePaginatedQuery(api.visits.mine, {}, { initialNumItems: AT_ONCE })
   return (
     <Page>
-      <PageHeader title={t('visits.yours')} />
+      <AreaHeader page="visits" />
       {results.length === 0 && status === 'Exhausted' && <p className="text-lg">{t('visits.none')}</p>}
       {results.length > 0 && (
-        <ul ref={list} className={LIST}>
+        <Moving as="ul" ref={list} className={LIST}>
           {results.map((visit, index) => (
             <li key={visit.id} data-id={visit.id} tabIndex={-1} className="min-w-0 outline-none">
               <VisitCard visit={visit} isLatest={index === 0}>
@@ -92,41 +87,10 @@ export function Visits() {
               </VisitCard>
             </li>
           ))}
-        </ul>
+        </Moving>
       )}
       <ShowMore list={list} status={status} onMore={() => loadMore(AT_ONCE)} />
     </Page>
-  )
-}
-
-/** The last visit in About, private or public. It stays without any, as the way to write the first one. */
-export function ClientLastVisit({ clientId }: { clientId: Id<'users'> }) {
-  const visit = useQuery(api.visits.last, { clientId })
-  return visit === undefined ? null : <LastVisitBlock visit={visit} path={clientPath(clientId, 'visits')} />
-}
-
-/** The last public visit on the client's main screen, if there is one. */
-export function LastVisit() {
-  const visit = useQuery(api.visits.myLast, {})
-  return visit ? <LastVisitBlock visit={visit} path={VISITS} /> : null
-}
-
-function LastVisitBlock({ visit, path }: { visit: Omit<PublicVisit, 'id'> | null; path: string }) {
-  const { t } = useTranslation()
-  const now = useToday()
-  return (
-    <Block title={t('visits.last')} aside={visit && <Badge word={t(`visits.kinds.${visit.kind}`)} />} look="bg-card-b">
-      {visit ? (
-        <p className="line-clamp-5 text-lg whitespace-pre-wrap wrap-anywhere">
-          <strong>{formatPastDay(visit.date, now, currentLanguage())}.</strong> {visit.done}
-        </p>
-      ) : (
-        <p className="text-lg">{t('visits.none')}</p>
-      )}
-      <Button look="quiet" className="min-h-12! self-start py-2" onClick={() => goTo(path)}>
-        {t('visits.all')}
-      </Button>
-    </Block>
   )
 }
 
@@ -193,7 +157,7 @@ function VisitsToChange({
   }
 
   return (
-    <div ref={rest} tabIndex={-1} className="flex flex-col gap-6 outline-none">
+    <Moving isStill={status === 'LoadingFirstPage'} ref={rest} tabIndex={-1} className="flex flex-col gap-6 outline-none">
       <Said text={said} />
       <p
         role="status"
@@ -205,7 +169,7 @@ function VisitsToChange({
       </p>
       {shown.length === 0 && status === 'Exhausted' && <p className="text-lg">{t('visits.none')}</p>}
       {shown.length > 0 && (
-        <ul ref={list} className={LIST}>
+        <Moving as="ul" ref={list} className={LIST}>
           {shown.map((visit, index) => (
             <li key={visit.id} data-id={visit.id} tabIndex={-1} className="min-w-0 outline-none">
               <VisitToChange
@@ -218,7 +182,7 @@ function VisitsToChange({
               />
             </li>
           ))}
-        </ul>
+        </Moving>
       )}
       <ShowMore list={list} status={status} onMore={() => loadMore(AT_ONCE)} />
       {open && (
@@ -245,7 +209,7 @@ function VisitsToChange({
           }}
         />
       )}
-    </div>
+    </Moving>
   )
 }
 
@@ -292,7 +256,7 @@ function VisitToChange({
         </button>
       }
     >
-      <div className="flex flex-col gap-2">
+      <Moving className="flex flex-col gap-2">
         <DoneHeadline
           name={name}
           isPublic={visit.isPublic}
@@ -305,7 +269,7 @@ function VisitToChange({
         </DoneHeadline>
         {failure && <Alert>{failure}</Alert>}
         <Done text={visit.done} />
-      </div>
+      </Moving>
       {visit.next && (
         <p className="mt-auto flex items-start gap-2 border-2 border-ink bg-white/60 px-3 py-2 text-lg">
           <Lock role="img" aria-label={t('visits.onlyYou')} className="mt-1 size-5 flex-none" />

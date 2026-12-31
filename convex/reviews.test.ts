@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { api } from './_generated/api'
 import type { Id } from './_generated/dataModel'
 import type { ExerciseFields } from './model/trainings'
-import { setupTest, signInAs } from './test.setup'
+import { savingAtOnce, setupTest, signInAs } from './test.setup'
 
 const RDL: ExerciseFields = { name: 'RDL', sets: 3, measure: 'reps', target: '6–8', note: '', bodyParts: ['glutes'] }
 
 /** A client with a plan of one training, A, of one exercise, repeated a number of times. */
 async function setup(repeats = 2) {
   const t = setupTest()
-  const coach = await signInAs(t, { name: 'Ola', role: 'coach' })
+  const coach = savingAtOnce(t, await signInAs(t, { name: 'Ola', role: 'coach' }))
   const client = await signInAs(t, { name: 'Marek', role: 'client' })
   const clientId = client.userId
   await t.run((ctx) => ctx.db.insert('coachings', { coachId: coach.userId, clientId }))
@@ -56,24 +56,32 @@ describe('a review', () => {
     expect(await coach.as.query(api.comments.fresh, { clientId })).toEqual([])
   })
 
-  it('tells the client what was changed since they began, once', async () => {
-    const { coach, a, clientId, exerciseId, complete, finish, mine } = await setup(3)
-    // Still writing the plan: no news to the client.
-    await coach.as.mutation(api.exercises.update, { id: exerciseId, fields: { ...RDL, sets: 4 } })
+  it('can show what was done in the reviewed cycle only, or in the one the client is at', async () => {
+    const { coach, client, clientId, exerciseId, complete, lift, pending, finish } = await setup(3)
+    await lift(exerciseId, '2026-12-01', 50)
+    await complete('1', '2026-12-01')
+    // The next cycle begins the same day.
+    await lift(exerciseId, '2026-12-01', 60)
+    await lift(exerciseId, '2026-12-20', 70)
+    const { kind, steps } = await pending()
+    expect(kind).toBe('simple')
+    const progress = (step: Id<'finishedSteps'> | null) => coach.as.query(api.reviews.progress, { clientId, from: '', step })
+    const kgIn = async (step: Id<'finishedSteps'> | null) =>
+      (await progress(step))!.exercises.flatMap(({ results }) => results.map(({ sets }) => sets[0]!.kg))
+    expect(await progress(steps[0]!.id)).toMatchObject({ completed: 1, sets: 1 })
+    expect(await kgIn(steps[0]!.id)).toEqual([50])
+    await finish()
+    expect(await progress(null)).toMatchObject({ completed: 0, sets: 2 })
+    expect(await kgIn(null)).toEqual([60, 70])
+    expect(await client.as.query(api.reviews.progress, { clientId, from: '', step: null })).toBeNull()
+  })
+
+  it('says nothing of what the client was told when the plan was saved', async () => {
+    const { coach, exerciseId, complete, finish, mine } = await setup(3)
     await complete('1', '2026-12-01')
     await coach.as.mutation(api.exercises.update, { id: exerciseId, fields: { ...RDL, sets: 5 } })
-    await coach.as.mutation(api.exercises.update, { id: exerciseId, fields: { ...RDL, sets: 6 } })
-    const added = await coach.as.mutation(api.exercises.create, { trainingId: a, fields: { ...RDL, name: 'Dipy' } })
-    await coach.as.mutation(api.exercises.remove, { id: added })
-    const b = await coach.as.mutation(api.trainings.create, { plan: { clientId }, name: 'B' })
-    await coach.as.mutation(api.trainings.rename, { id: b, name: 'Góra' })
     await finish()
-    expect((await mine())[0]!.changes).toEqual([
-      { kind: 'changed', what: 'exercise', name: 'RDL' },
-      { kind: 'added', what: 'training', name: 'Góra' },
-    ])
-    await finish('Jeszcze słowo')
-    expect((await mine())[0]).toMatchObject({ text: 'Jeszcze słowo', place: null, changes: [] })
+    expect((await mine())[0]!.changes).toEqual([])
   })
 
   it('is next in line behind older ones of every current client', async () => {
@@ -98,7 +106,7 @@ describe('a review', () => {
     const { t, client, clientId, complete, pending } = await setup()
     await complete('1', '2026-12-01')
     const stepId = (await pending()).steps[0]!.id
-    const other = await signInAs(t, { role: 'coach' })
+    const other = savingAtOnce(t, await signInAs(t, { role: 'coach' }))
     for (const who of [client.as, other.as, t]) {
       expect(await who.query(api.reviews.pending, { clientId })).toBeNull()
       expect(await who.query(api.reviews.progress, { clientId, from: '' })).toBeNull()

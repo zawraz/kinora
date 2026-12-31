@@ -4,15 +4,20 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
 import type { EffortScale } from '../../convex/model/effort'
+import { Back } from '../components/Back'
 import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
+import { Moving } from '../components/Moving'
 import { Title } from '../components/Title'
+import { Warning } from '../components/Warning'
 import { currentLanguage, LANGUAGES, setLanguage, type Language } from '../i18n'
 import { leaveDeleted } from '../lib/accountDeleted'
 import { SCALE_NAMES, useEffortScale } from '../lib/effort'
+import { useNotifications } from '../lib/notifications'
 import { goBack, goTo, HOME } from '../lib/path'
 import { forgetDrafts } from '../lib/unsaved'
 import { useSaving } from '../lib/useSaving'
+import { VERSION } from '../lib/version'
 import { DeleteAccount } from './DeleteAccount'
 
 /** Each language in its own words, so people find theirs whatever the app is showing. */
@@ -39,13 +44,56 @@ export function Settings({ online }: { online: boolean }) {
             </Choice>
           ))}
         </Setting>
+        {online && <NotificationSetting />}
         {online && <EffortSetting />}
         {online && <AccountSetting />}
       </div>
-      <Button look="quiet" className="self-start" onClick={goBack}>
-        {t('settings.back')}
-      </Button>
+      <Back className="self-start" onBack={goBack} />
+      <p className="mt-auto text-sm">
+        {t('settings.version', { version: VERSION })}
+      </p>
     </main>
+  )
+}
+
+/** Notifications on this device: a client's, or a coach's about their notes. */
+function NotificationSetting() {
+  const { t } = useTranslation()
+  const notifications = useNotifications()
+  const isCoach = useQuery(api.users.me)?.role === 'coach'
+  const isOn = notifications?.state === 'on'
+  const { save, state } = useSaving(async () => await (isOn ? notifications.turnOff() : notifications?.turnOn()))
+  if (!notifications) return null
+  const isOff = notifications.state === 'off'
+  const isPossible = isOn || isOff
+  return (
+    <Setting
+      name={t('notifications.title')}
+      hint={
+        <>
+          {t(isCoach ? 'notifications.whenCoach' : 'notifications.when')}
+          {isOn && ` ${t('notifications.onlyHere')}`}
+          {!isPossible && (
+            <span className="mt-2 flex items-start gap-2 font-semibold">
+              <Warning className="mt-0.5 size-5" />
+              <span>{t(`notifications.${notifications.state as 'blocked' | 'onHomeScreen'}`)}</span>
+            </span>
+          )}
+        </>
+      }
+      hasFailed={state === 'failed'}
+    >
+      {([false, true] as const).map((each) => (
+        <Choice
+          key={String(each)}
+          isChosen={isOn === each}
+          isDisabled={!isPossible}
+          onChoose={() => each !== isOn && state !== 'saving' && void save()}
+        >
+          {t(each ? 'notifications.on' : 'notifications.off')}
+        </Choice>
+      ))}
+    </Setting>
   )
 }
 
@@ -95,7 +143,7 @@ function AccountSetting() {
 
   if (!me) return null
   return (
-    <div className="flex flex-col gap-2.5 p-4 md:px-6 md:py-5">
+    <Moving className="flex flex-col gap-2.5 p-4 md:px-6 md:py-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-sans! text-lg font-bold! md:text-xl">{t('account.title')}</h2>
         <Button
@@ -123,16 +171,16 @@ function AccountSetting() {
           }}
         />
       )}
-    </div>
+    </Moving>
   )
 }
 
 /** A row of the panel: the setting's name, and its choices beside it. */
-function Setting({ name, hint, hasFailed, children }: { name: string; hint?: string; hasFailed?: boolean; children: ReactNode }) {
+function Setting({ name, hint, hasFailed, children }: { name: string; hint?: ReactNode; hasFailed?: boolean; children: ReactNode }) {
   const { t } = useTranslation()
   const id = useId()
   return (
-    <div className="flex flex-col gap-2.5 p-4 md:px-6 md:py-5">
+    <Moving className="flex flex-col gap-2.5 p-4 md:px-6 md:py-5">
       <div className="grid items-center gap-x-3 gap-y-2.5 min-[22rem]:grid-cols-[minmax(0,1fr)_auto] md:gap-x-8 md:gap-y-1">
         <h2 id={id} className={`font-sans! text-lg font-bold! md:text-xl ${hint ? 'md:self-end' : ''}`}>
           {name}
@@ -145,25 +193,27 @@ function Setting({ name, hint, hasFailed, children }: { name: string; hint?: str
         <div
           role="group"
           aria-labelledby={id}
-          aria-describedby={hint && `${id}-hint`}
+          aria-describedby={hint ? `${id}-hint` : undefined}
           className={`flex w-46 min-[22rem]:col-start-2 min-[22rem]:row-start-1 gap-1 bg-quiet p-1 md:w-60 ${hint ? 'md:row-span-2' : ''}`}
         >
           {children}
         </div>
       </div>
       {hasFailed && <Alert>{t('client.failed')}</Alert>}
-    </div>
+    </Moving>
   )
 }
 
 function Choice({
   lang,
   isChosen,
+  isDisabled = false,
   onChoose,
   children,
 }: {
   lang?: string
   isChosen: boolean
+  isDisabled?: boolean
   onChoose: () => void
   children: string
 }) {
@@ -172,8 +222,9 @@ function Choice({
       type="button"
       lang={lang}
       aria-pressed={isChosen}
+      disabled={isDisabled}
       onClick={onChoose}
-      className="min-h-11 min-w-0 flex-1 cursor-pointer px-2 font-semibold focus-visible:outline-3 focus-visible:outline-action aria-pressed:bg-ink aria-pressed:text-white md:text-lg"
+      className="min-h-11 min-w-0 flex-1 cursor-pointer px-2 font-semibold focus-visible:outline-3 focus-visible:outline-action aria-pressed:bg-ink aria-pressed:text-white disabled:cursor-default disabled:opacity-50 md:text-lg"
     >
       {children}
     </button>

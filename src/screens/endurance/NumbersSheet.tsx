@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { effortsOf, MAX_METERS, type Done, type EffortDone, type Paces } from '../../../convex/model/endurance'
 import type { LevelTests } from '../../../convex/model/tests'
 import { Alert } from '../../components/Alert'
+import { Moving } from '../../components/Moving'
 import { SaveButtons } from '../../components/SaveButtons'
 import { Sheet } from '../../components/Sheet'
 import { effortName, isTooFar, sameEffort, type EnduranceDone } from '../../lib/endurance'
@@ -49,7 +50,8 @@ export function NumbersSheet({
   }
   return (
     <Sheet title={effort ? effortName(effort, t) : t('endurance.howItWent')} keepOpen onClose={onClose}>
-      <form
+      <Moving
+        as="form"
         className="flex flex-col gap-6"
         onSubmit={(event) => {
           event.preventDefault()
@@ -65,8 +67,8 @@ export function NumbersSheet({
           )}
         </div>
         {problem && <Alert>{problem}</Alert>}
-        <SaveButtons state={state} onCancel={onClose} />
-      </form>
+        <SaveButtons state={state} />
+      </Moving>
     </Sheet>
   )
 }

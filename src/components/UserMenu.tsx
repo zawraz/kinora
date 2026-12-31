@@ -1,11 +1,13 @@
 import { useAuthActions } from '@convex-dev/auth/react'
-import { ChevronDown, LogOut, Settings, UserRound } from 'lucide-react'
+import { ChevronDown, LogOut, Settings, UserPlus, UserRound } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { goTo, HOME, SETTINGS, usePath } from '../lib/path'
+import { goTo, HOME, INVITE, SETTINGS, usePath } from '../lib/path'
+import { endNotifications } from '../lib/notifications'
 import { forgetDrafts } from '../lib/unsaved'
 import { discardUploads, useUploads } from '../lib/uploads'
 import { ARMED_TO_READ, useArmed } from '../lib/armed'
+import { Moving } from './Moving'
 import { TimeLeft } from './TimeLeft'
 import { YourPlan } from './YourPlan'
 
@@ -13,8 +15,8 @@ const ITEM =
   'flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-xl px-4 text-left text-lg font-semibold hover:bg-quiet focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-action md:min-h-14 md:text-xl'
 const ICON = 'size-5 flex-none md:size-6'
 
-/** The signed-in user in the header, by their first name. It opens a menu with their billing plan, the settings and signing out. */
-export function UserMenu({ firstName, picture }: { firstName: string | null; picture: string | null }) {
+/** The signed-in user in the header, by their first name. It opens a menu with their billing plan, a coach's invitation, the settings and signing out. */
+export function UserMenu({ firstName, picture, isCoach }: { firstName: string | null; picture: string | null; isCoach: boolean }) {
   const { t } = useTranslation()
   const { signOut } = useAuthActions()
   const path = usePath()
@@ -40,6 +42,11 @@ export function UserMenu({ firstName, picture }: { firstName: string | null; pic
     setOpen(false)
   }
 
+  const choose = (path: string) => {
+    close()
+    goTo(path)
+  }
+
   const onKeyDown = (event: KeyboardEvent) => {
     // Tab goes on from the button, as if the menu had not been there.
     if (event.key === 'Tab') return close()
@@ -58,7 +65,7 @@ export function UserMenu({ firstName, picture }: { firstName: string | null; pic
   }
 
   return (
-    <div ref={root} className="relative min-w-0">
+    <Moving ref={root} className="relative min-w-0">
       <button
         ref={button}
         type="button"
@@ -70,7 +77,7 @@ export function UserMenu({ firstName, picture }: { firstName: string | null; pic
         className="flex h-11 max-w-full cursor-pointer items-center gap-2 rounded-2xl bg-quiet px-1 text-lg font-semibold focus-visible:outline-3 focus-visible:outline-offset-1 focus-visible:outline-action"
       >
         <Avatar name={firstName} picture={picture} />
-        {firstName && <span className="max-w-64 truncate">{firstName}</span>}
+        {firstName && <span className="max-w-64 truncate max-[23rem]:hidden">{firstName}</span>}
         <ChevronDown aria-hidden className="mr-1 size-5 flex-none" />
       </button>
       {open && (
@@ -84,15 +91,25 @@ export function UserMenu({ firstName, picture }: { firstName: string | null; pic
           className="absolute top-full right-0 z-40 mt-2 w-max max-w-[calc(100vw-3rem)] min-w-full slab rounded-2xl bg-white p-2"
         >
           <YourPlan id={planId} />
+          {isCoach && (
+            <button
+              type="button"
+              role="menuitem"
+              tabIndex={-1}
+              aria-current={path === INVITE ? 'page' : undefined}
+              onClick={() => choose(INVITE)}
+              className={ITEM}
+            >
+              <UserPlus aria-hidden className={ICON} />
+              {t('home.invite')}
+            </button>
+          )}
           <button
             type="button"
             role="menuitem"
             tabIndex={-1}
             aria-current={path === SETTINGS ? 'page' : undefined}
-            onClick={() => {
-              close()
-              goTo(SETTINGS)
-            }}
+            onClick={() => choose(SETTINGS)}
             className={ITEM}
           >
             <Settings aria-hidden className={ICON} />
@@ -103,6 +120,8 @@ export function UserMenu({ firstName, picture }: { firstName: string | null; pic
             onSignOut={() => {
               close()
               discardUploads()
+              // While the server still knows who this is.
+              endNotifications({ isSigningOut: true })
               // Only then are the screens gone that they are for.
               void Promise.resolve(signOut()).then(forgetDrafts)
               // The settings are open to everyone; without this, nothing there would seem to change.
@@ -111,7 +130,7 @@ export function UserMenu({ firstName, picture }: { firstName: string | null; pic
           />
         </div>
       )}
-    </div>
+    </Moving>
   )
 }
 
@@ -138,9 +157,13 @@ function SignOut({ onSignOut }: { onSignOut: () => void }) {
         {isWarning && <TimeLeft time={time} />}
       </button>
       {/* Below the button, which stays where it is, and no wider than the menu. */}
-      <p id={warningId} aria-live="polite" className={isWarning ? 'w-0 min-w-full px-4 pt-2 pb-1' : 'sr-only'}>
-        {isWarning && t(uploads.some(({ state }) => state === 'sending') ? 'recordings.lost.sending' : 'recordings.lost.unsent')}
-      </p>
+      <Moving id={warningId} aria-live="polite" className="w-0 min-w-full">
+        {isWarning && (
+          <p className="px-4 pt-2 pb-1">
+            {t(uploads.some(({ state }) => state === 'sending') ? 'recordings.lost.sending' : 'recordings.lost.unsent')}
+          </p>
+        )}
+      </Moving>
     </>
   )
 }

@@ -2,18 +2,17 @@ import { useLayoutEffect, useRef } from 'react'
 
 /**
  * What a workout card can do to fit, in the order it is tried. The words are what the classes go by:
- * `brief` leaves out the hint, `short` and `tight` in src/index.css are smaller parts, `near` shows
+ * `short` and `tight` in src/index.css are smaller parts, `near` shows
  * only the next card behind it and `alone` none. Rather fewer cards behind than the smallest parts;
  * but where those are needed anyway, they may leave room for all the cards again.
  */
 const STEPS = [
   '',
-  'brief',
-  'brief short',
-  'brief short near',
-  'brief short tight',
-  'brief short near tight',
-  'brief short near tight alone',
+  'short',
+  'short near',
+  'short tight',
+  'short near tight',
+  'short near tight alone',
 ]
 
 /**

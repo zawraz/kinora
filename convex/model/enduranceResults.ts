@@ -17,6 +17,8 @@ export const vShownEndurance = v.object({
   done: v.union(vShownDone, v.null()),
   /** What they did the time before that, in an earlier plan too. */
   last: v.union(vShownDone, v.null()),
+  /** Whether the client left it out in the step shown, among the exercises of a strength training. */
+  isSkipped: v.boolean(),
 })
 
 export const showDone = ({ _id, date, planned, meters, seconds, pulse, parts }: Doc<'enduranceResults'>) => ({
@@ -68,12 +70,12 @@ async function lastOf(ctx: QueryCtx, clientId: Id<'users'>, training: Doc<'train
 export async function showEndurance(
   ctx: QueryCtx,
   training: Doc<'trainings'>,
-  { clientId, step }: { clientId?: Id<'users'>; step?: string },
+  { clientId, step, isSkipped }: { clientId?: Id<'users'>; step?: string; isSkipped: boolean },
 ) {
   if (!training.parts) return undefined
   const done = step === undefined ? null : await doneInStep(ctx, training._id, step)
   const last = clientId ? await lastOf(ctx, clientId, training, done) : null
-  return { parts: training.parts, done: done && showDone(done), last: last ? showDone(last) : null }
+  return { parts: training.parts, done: done && showDone(done), last: last ? showDone(last) : null, isSkipped }
 }
 
 /** The client's latest pace at each level, in any training. */

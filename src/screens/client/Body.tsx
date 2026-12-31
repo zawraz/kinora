@@ -6,20 +6,20 @@ import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
 import type { BodyPart } from '../../../convex/model/bodyParts'
 import type { Role } from '../../../convex/model/roles'
+import { AreaConnecting, AreaHeader } from '../../components/Area'
 import { Block } from '../../components/Block'
 import { BodyMap, BodyMapLegend } from '../../components/BodyMap'
 import { Choice } from '../../components/Choice'
 import { MapLayout } from '../../components/MapLayout'
-import { Message } from '../../components/Message'
-import { Page, PageHeader } from '../../components/Page'
+import { Page } from '../../components/Page'
 import { Said } from '../../components/Said'
 import { levelOf, setsInWords } from '../../lib/bodyMap'
-import { weekStart } from '../../lib/dates'
-import { BODY, clientPath, goBack, goTo, POINTS, showsPoints, usePath } from '../../lib/path'
+import { BODY, BODY_VIEWS, bodyPath, bodyShown, clientPath, goBack, goTo, usePath } from '../../lib/path'
 import { useKept } from '../../lib/useKept'
-import { useToday } from '../../lib/useToday'
+import { BodyLayers } from './BodyLayers'
+import { BodyPlanes } from './BodyPlanes'
 import { BodyPoints } from './BodyPoints'
-import { ClientHeader } from './ClientHeader'
+import { ClientConnecting, ClientHeader } from './ClientHeader'
 import { ClientNotFound } from './ClientNotFound'
 
 type Sets = NonNullable<FunctionReturnType<typeof api.body.sets>>
@@ -28,13 +28,12 @@ type PartSets = NonNullable<Sets['bodyParts']>[number]
 
 /** A client's body map for their coach, with what is behind its colours, and the points marked on it. */
 export function ClientBody({ clientId }: { clientId: string }) {
-  const { t } = useTranslation()
   const { about, content } = useBody(clientId, 'coach', clientPath(clientId, 'body'))
-  if (about === undefined) return <Message>{t('backend.connecting')}</Message>
+  if (about === undefined) return <ClientConnecting clientId={clientId} page="body" />
   if (about === null) return <ClientNotFound onBack={goBack} />
   return (
     <Page>
-      <ClientHeader name={t('body.title')} text={about.name ?? t('home.noName')} onBack={goBack} />
+      <ClientHeader clientId={clientId} page="body" name={about.name} />
       {content}
     </Page>
   )
@@ -42,41 +41,42 @@ export function ClientBody({ clientId }: { clientId: string }) {
 
 /** The client's own. */
 export function Body({ clientId }: { clientId: Id<'users'> }) {
-  const { t } = useTranslation()
   const { about, content } = useBody(clientId, 'client', BODY)
-  if (!about) return <Message>{t('backend.connecting')}</Message>
+  if (!about) return <AreaConnecting page="body" />
   return (
     <Page>
-      <PageHeader title={t('body.title')} />
+      <AreaHeader page="body" />
       {content}
     </Page>
   )
 }
 
-const VIEWS = ['sets', 'points'] as const
-
 /**
- * What is below the header: the switch, and the sets or the points, whichever the address says, so
- * that going back and reloading return to it. `about` is whose they are; null for no client of the viewer.
+ * What is below the header: the switch, and what the address says, so that
+ * going back and reloading return to it. `about` is whose they are; null for no client of the viewer.
  */
 function useBody(clientId: string, viewer: Role, address: string) {
   const { t } = useTranslation()
-  const shown = showsPoints(usePath()) ? 'points' : 'sets'
-  const { sets, setTime } = useSets(clientId, shown === 'sets')
+  const shown = bodyShown(usePath())
+  // The layers and planes are the same for everyone; there the sets only tell whose page it is.
+  const { sets, setTime } = useSets(clientId, shown !== 'points')
   const points = useKept(useQuery(api.bodyPoints.ofClient, shown === 'points' ? { clientId } : 'skip'))
   const answer = shown === 'points' ? points : sets
   const content = (
     <>
       <Choice
+        isTight
         label={t('points.shown')}
-        options={VIEWS.map((value) => ({ value, label: t(`points.views.${value}`) }))}
+        options={BODY_VIEWS.map((value) => ({ value, label: t(`points.views.${value}`) }))}
         value={shown}
         // Not a step of its own for "Back", which leaves the page.
-        onChange={(view) => goTo(view === 'points' ? address + POINTS : address, { replace: true })}
+        onChange={(view) => goTo(bodyPath(address, view), { replace: true })}
       />
-      {!answer && <p role="status">{t('backend.connecting')}</p>}
+      {!answer && (shown === 'sets' || shown === 'points') && <p role="status">{t('backend.connecting')}</p>}
       {shown === 'sets' && sets && <BodySets sets={sets} onTime={setTime} />}
       {shown === 'points' && points && <BodyPoints points={points} viewer={viewer} />}
+      {shown === 'layers' && <BodyLayers />}
+      {shown === 'planes' && <BodyPlanes />}
     </>
   )
   // The header stays while what was switched to loads.
@@ -85,17 +85,17 @@ function useBody(clientId: string, viewer: Role, address: string) {
 
 /** The sets over the time chosen last. Until they come, those shown stay, with their own time marked. */
 function useSets(clientId: string, isShown: boolean) {
-  const week = weekStart(useToday())
   const [time, setTime] = useState<Time>('week')
-  const args = { clientId, weekStart: week, time }
+  const args = { clientId, time }
   return { sets: useKept(useQuery(api.body.sets, isShown ? args : 'skip')), setTime }
 }
 
 /** The map, the part chosen on it, and every part as buttons, which is also the keyboard's way to them. */
-function BodySets({ sets: { time, hasCycle, bodyParts }, onTime }: { sets: Sets; onTime: (time: Time) => void }) {
+function BodySets({ sets: { time, kind, hasLast, hasCycle, bodyParts }, onTime }: { sets: Sets; onTime: (time: Time) => void }) {
   const { t } = useTranslation()
   const [chosen, setChosen] = useState<BodyPart | null>(null)
-  const times: Time[] = hasCycle ? ['week', 'lastWeek', 'cycle'] : ['week', 'lastWeek']
+  const times: Time[] = ['week', ...(hasLast ? (['lastWeek'] as const) : []), ...(hasCycle ? (['cycle'] as const) : [])]
+  const named = (time: Time) => (time === 'cycle' ? t('body.wholePlan') : t(`${time === 'week' ? 'cycle.this' : 'cycle.last'}.${kind}`))
   const sorted = bodyParts?.toSorted((a, b) => b.sets - a.sets) ?? []
   // The part shown first stays when the time or the numbers change, as one that was tapped does.
   const most = sorted[0]
@@ -114,7 +114,7 @@ function BodySets({ sets: { time, hasCycle, bodyParts }, onTime }: { sets: Sets;
     setHeardTime(time)
     const first = most && most.sets > 0 ? most : undefined
     const now = shown ?? first
-    setSaid(`${t(`body.times.${time}`)}. ${now ? inWords(now) : t(bodyParts ? 'body.noneText' : 'body.tooMuch')}`)
+    setSaid(`${named(time)}. ${now ? inWords(now) : t(bodyParts ? 'body.noneText' : 'body.tooMuch')}`)
   }
 
   return (
@@ -125,13 +125,13 @@ function BodySets({ sets: { time, hasCycle, bodyParts }, onTime }: { sets: Sets;
           <>
             <Choice
               label={t('body.time')}
-              options={times.map((value) => ({ value, label: t(`body.times.${value}`) }))}
+              options={times.map((value) => ({ value, label: named(value) }))}
               value={time}
               onChange={onTime}
             />
             {bodyParts ? (
               <>
-                <SetsMap time={time} bodyParts={bodyParts} chosen={chosen} onChoose={choose} />
+                <SetsMap time={time} kind={kind} bodyParts={bodyParts} chosen={chosen} onChoose={choose} />
                 <BodyMapLegend title={t('client.legend')} />
                 <p className="text-center">{t('body.hint')}</p>
               </>
@@ -144,7 +144,7 @@ function BodySets({ sets: { time, hasCycle, bodyParts }, onTime }: { sets: Sets;
         {bodyParts && (
           <>
             {shown ? (
-              <PartCard of={shown} />
+              <PartCard of={shown} kind={kind} />
             ) : (
               <Block title={t('body.none')}>
                 <p>{t('body.noneText')}</p>
@@ -176,11 +176,13 @@ function BodySets({ sets: { time, hasCycle, bodyParts }, onTime }: { sets: Sets;
 /** The body map with the chosen part in black. Its label says the numbers in words. */
 function SetsMap({
   time,
+  kind,
   bodyParts,
   chosen,
   onChoose,
 }: {
   time: Time
+  kind: Sets['kind']
   bodyParts: PartSets[]
   chosen: BodyPart | null
   onChoose: (part: BodyPart) => void
@@ -188,10 +190,10 @@ function SetsMap({
   const { t } = useTranslation()
   const setsOf = new Map(bodyParts.map(({ part, sets }) => [part, sets]))
   const parts = setsInWords(bodyParts, t)
-  const isThisWeek = time === 'week'
+  const isNow = time === 'week'
   const label = parts
-    ? t(isThisWeek ? 'client.mapLabel' : 'review.mapLabel', { parts })
-    : t(isThisWeek ? 'client.mapEmpty' : 'body.noneText')
+    ? t(isNow ? `client.mapLabel.${kind}` : 'review.mapLabel', { parts })
+    : t(isNow ? `client.mapEmpty.${kind}` : 'body.noneText')
   return (
     <div className="flex justify-center py-2">
       <BodyMap
@@ -204,8 +206,8 @@ function SetsMap({
   )
 }
 
-/** One part: its number of sets, the exercises they are of, and how it was the week before. */
-function PartCard({ of: { part, sets, before, exercises } }: { of: PartSets }) {
+/** One part: its number of sets, the exercises they are of, and how it was the cycle or week before. */
+function PartCard({ of: { part, sets, before, exercises }, kind }: { of: PartSets; kind: Sets['kind'] }) {
   const { t } = useTranslation()
   return (
     <Block
@@ -231,8 +233,8 @@ function PartCard({ of: { part, sets, before, exercises } }: { of: PartSets }) {
       {before !== null && (
         <p>
           {sets === before
-            ? t('body.asMany')
-            : t(sets > before ? 'body.more' : 'body.fewer', { number: Math.abs(sets - before) })}
+            ? t(`body.asMany.${kind}`)
+            : t(`body.${sets > before ? 'more' : 'fewer'}.${kind}`, { number: Math.abs(sets - before) })}
         </p>
       )}
     </Block>

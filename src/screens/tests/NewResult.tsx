@@ -8,6 +8,7 @@ import type { Id } from '../../../convex/_generated/dataModel'
 import type { Numbers } from '../../../convex/model/tests'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
+import { Moving } from '../../components/Moving'
 import { SaveButtons } from '../../components/SaveButtons'
 import { Sheet } from '../../components/Sheet'
 import { currentLanguage } from '../../i18n'
@@ -81,7 +82,8 @@ export function NewResult({
 
   return (
     <Sheet title={test.name} keepOpen onClose={onClose}>
-      <form
+      <Moving
+        as="form"
         onSubmit={(event) => {
           event.preventDefault()
           // The browser has said by now what is missing.
@@ -150,8 +152,8 @@ export function NewResult({
           </div>
         </div>
         {problem && <Alert>{problem}</Alert>}
-        <SaveButtons state={state} onCancel={onClose} />
-      </form>
+        <SaveButtons state={state} />
+      </Moving>
     </Sheet>
   )
 }

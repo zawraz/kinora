@@ -23,7 +23,8 @@ import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
 import { INPUT } from '../../components/classes'
 import { Field } from '../../components/Field'
-import { Message } from '../../components/Message'
+import { Connecting } from '../../components/Connecting'
+import { Moving } from '../../components/Moving'
 import { Page, PageHeader } from '../../components/Page'
 import { ProgressBar } from '../../components/ProgressBar'
 import { ChoiceQuestion, RulerQuestion } from '../../components/Question'
@@ -31,7 +32,8 @@ import { QuestionCard } from '../../components/QuestionCard'
 import type { Scale } from '../../components/Ruler'
 import { currentLanguage } from '../../i18n'
 import { formatWeek, utcOffset } from '../../lib/dates'
-import { EARLIER_REPORTS, goTo, HOME } from '../../lib/path'
+import { MOVES } from '../../lib/moves'
+import { EARLIER_REPORTS, goBackOr, goTo } from '../../lib/path'
 import { REPORT_ICONS } from '../../lib/reportIcons'
 import { reportDrafts as drafts, reportKey, type Entered, type ReportDraft as Draft } from '../../lib/reportDrafts'
 import { useSaving } from '../../lib/useSaving'
@@ -53,7 +55,7 @@ export function Report({ clientId }: { clientId: Id<'users'> }) {
       </ReportPage>
     )
   }
-  if (!mine) return <Message>{t('backend.connecting')}</Message>
+  if (!mine) return <Connecting />
   return <Filling key={week} id={reportKey(clientId, week)} week={week} mine={mine} />
 }
 
@@ -62,13 +64,13 @@ function ReportPage({ week, progress, children }: { week?: string; progress?: Re
   const { t } = useTranslation()
   return (
     <Page isCompact>
-      <PageHeader isCompact title={t('report.title')} text={week && formatWeek(week, currentLanguage())} />
+      <PageHeader isCompact title={t('report.title')} text={week && formatWeek(week, currentLanguage())} backTo={EARLIER_REPORTS} />
       <div className="flex items-center justify-between gap-4 md:-mt-6">
         {progress}
         <button
           type="button"
           onClick={() => goTo(EARLIER_REPORTS)}
-          className={`min-h-11 cursor-pointer font-semibold underline underline-offset-4 ${FOCUS}`}
+          className={`min-h-11 flex-none cursor-pointer font-semibold whitespace-nowrap underline underline-offset-4 ${FOCUS}`}
         >
           {t('report.earlier')}
         </button>
@@ -158,7 +160,7 @@ function Filling({ id, week, mine }: { id: string; week: string; mine: Mine }) {
     }
     if (drafts.get(id) === draft) drafts.delete(id)
     // Whoever left while it was being sent stays where they went.
-    if (isHere.current) goTo(HOME)
+    if (isHere.current) goBackOr(EARLIER_REPORTS)
   })
   const isSending = state === 'saving'
   // A newer version came from another device. One's own comes too, just before the page closes.
@@ -202,7 +204,7 @@ function Filling({ id, week, mine }: { id: string; week: string; mine: Mine }) {
             </button>
           ))}
         </nav>
-        <div className="flex min-w-0 flex-1 flex-col gap-3 md:gap-4">
+        <Moving only={MOVES} className="flex min-w-0 flex-1 flex-col gap-3 md:gap-4">
           <QuestionCard key={step} card={card} under={cards.slice(step + 1)} isNext={hasMoved}>
             {topic?.answers.map((name) => {
               const label = t(`report.questions.${name}`)
@@ -238,6 +240,7 @@ function Filling({ id, week, mine }: { id: string; week: string; mine: Mine }) {
             })}
             {topic?.topic === 'diet' && answers.digestion !== undefined && answers.digestion !== 'fine' && (
               <Field
+                data-moves
                 label={t('report.details')}
                 maxLength={MAX_DETAILS}
                 value={digestionDetails}
@@ -245,7 +248,7 @@ function Filling({ id, week, mine }: { id: string; week: string; mine: Mine }) {
               />
             )}
             {topic && !card.isDone && (
-              <p className="mt-auto text-sm md:text-lg">
+              <p data-moves className="mt-auto text-sm md:text-lg">
                 {t(topic.answers.length === 2 ? 'report.answerBoth' : 'report.answerAll')}
               </p>
             )}
@@ -290,7 +293,7 @@ function Filling({ id, week, mine }: { id: string; week: string; mine: Mine }) {
               </Button>
             )}
           </div>
-        </div>
+        </Moving>
       </div>
     </ReportPage>
   )

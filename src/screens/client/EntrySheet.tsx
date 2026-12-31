@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Alert } from '../../components/Alert'
-import { Remove } from '../../components/Remove'
+import { Moving } from '../../components/Moving'
+import { RemoveInSheet } from '../../components/RemoveInSheet'
 import { SaveButtons } from '../../components/SaveButtons'
 import { Sheet } from '../../components/Sheet'
 import { useSaving } from '../../lib/useSaving'
@@ -67,7 +68,8 @@ export function EntrySheet({
 
   return (
     <Sheet title={title} keepOpen onClose={onClose}>
-      <form
+      <Moving
+        as="form"
         onSubmit={(event) => {
           event.preventDefault()
           const canSave = takenNote === null && refusal === null
@@ -94,26 +96,24 @@ export function EntrySheet({
         {/* While it is being saved, the change is the one made here. */}
         {changedNote !== null && state !== 'saving' && !isGoneElsewhere && <Alert>{changedNote}</Alert>}
         {failure && <Alert>{failure}</Alert>}
-        <SaveButtons state={state} onCancel={onClose} />
-      </form>
+        <SaveButtons state={state} />
+      </Moving>
       {!isGoneElsewhere && (
-        <div className="flex flex-col border-t-2 border-ink pt-6">
-          <Remove
-            label={t('measurements.remove')}
-            warning={t('measurements.removeWarning')}
-            onRemove={async () => {
-              setIsRemoving(true)
-              try {
-                if (await onRemove()) return close()
-              } catch (error) {
-                setIsRemoving(false)
-                throw error
-              }
-              // It was gone already, which is then said.
+        <RemoveInSheet
+          label={t('measurements.remove')}
+          warning={t('measurements.removeWarning')}
+          onRemove={async () => {
+            setIsRemoving(true)
+            try {
+              if (await onRemove()) return close()
+            } catch (error) {
               setIsRemoving(false)
-            }}
-          />
-        </div>
+              throw error
+            }
+            // It was gone already, which is then said.
+            setIsRemoving(false)
+          }}
+        />
       )}
     </Sheet>
   )

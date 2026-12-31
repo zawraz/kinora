@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import type { Role } from '../../convex/model/roles'
 import { Alert } from '../components/Alert'
+import { Moving } from '../components/Moving'
 import { Title } from '../components/Title'
 import { useChooseRole } from '../lib/useChooseRole'
 
@@ -15,7 +16,7 @@ export function ChooseRole({ isAdmin }: { isAdmin: boolean }) {
   const { choose, state } = useChooseRole()
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-6 md:max-w-5xl md:gap-8 p-6">
+    <Moving as="main" className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-6 md:max-w-5xl md:gap-8 p-6">
       <Title>{t('chooseRole.title')}</Title>
       <div className="grid gap-4 md:grid-cols-2">
         {CARDS.map(({ role, color }) => (
@@ -33,6 +34,6 @@ export function ChooseRole({ isAdmin }: { isAdmin: boolean }) {
       </div>
       {!isAdmin && <p className="md:text-xl">{t('chooseRole.permanent')}</p>}
       {state === 'failed' && <Alert>{t('chooseRole.failed')}</Alert>}
-    </main>
+    </Moving>
   )
 }

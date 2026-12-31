@@ -3,7 +3,7 @@ import type { Doc, Id } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
 import { checkText } from './trainings'
 
-/** The newest comments on one exercise or training that a screen shows, and the oldest new ones of a client. */
+/** The newest comments on one exercise or training that a screen shows, the oldest new ones of a client, and how far the navigation counts those. */
 export const MAX_COMMENTS_SHOWN = 50
 /**
  * How far a client's current remarks, new remarks, settled remarks and earlier comments are counted,
@@ -19,9 +19,10 @@ export const MAX_COMMENT = 1000
 
 /*
  * A remark is anything a client wrote: about an exercise, a training or nothing in particular. It is
- * - settled, with `settledAt`, only once the coach or the client has marked it so;
+ * - settled, with `settledAt`, only once the coach or the client has marked it so, until either makes it current again;
  * - current until then, whether or not it was answered or read;
- * - new, with `newFrom`, until the coach replies, marks it as read or either of them settles it.
+ * - new, with `newFrom`, until the coach replies, marks it as read or either of them settles it. One settled
+ *   while new keeps that in `wasNew`, for when it is made current again.
  */
 
 export const isNew = ({ newFrom }: Doc<'comments'>) => newFrom !== undefined

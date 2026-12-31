@@ -42,6 +42,11 @@
   status = 200
 
 [[redirects]]
+  from = "/notes"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
   from = "/plans"
   to = "/index.html"
   status = 200
@@ -63,6 +68,11 @@
 
 [[redirects]]
   from = "/report/*"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/comments/*"
   to = "/index.html"
   status = 200
 

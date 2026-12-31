@@ -8,6 +8,7 @@ import { vEffortScale } from './model/effort'
 import { vDone, vPart } from './model/endurance'
 import { vLibraryFields } from './model/library'
 import { vLift, vMax } from './model/maxes'
+import { vLanguage } from './model/notifications'
 import { vOwnFields } from './model/ownExercises'
 import { vReportAnswers } from './model/reports'
 import { vRole } from './model/roles'
@@ -15,12 +16,15 @@ import { vPlanChange } from './model/planChanges'
 import { vSizes } from './model/sizes'
 import { vTestFields } from './model/ownTests'
 import { vNumbers, vTestId } from './model/tests'
-import { vExerciseFields, vOwnInPlan, vSet, vTrainingColor } from './model/trainings'
+import { vUnsavedExercise, vUnsavedProgram, vUnsavedTraining } from './model/unsaved'
+import { vEndedAt, vExerciseFields, vExerciseOrder, vOwnInPlan, vSet, vTrainingColor } from './model/trainings'
 import { vVisitKind } from './model/visits'
 
 const inTraining = {
   trainingId: v.id('trainings'),
-  endedAt: v.optional(v.number()),
+  /** `UNSAVED` on one that waits for the coach to save the plan; see convex/model/unsaved.ts. */
+  endedAt: v.optional(vEndedAt),
+  unsaved: v.optional(vUnsavedExercise),
   /** The exercise this one goes on from, in an earlier plan of the same client: they share their results. */
   lineId: v.optional(v.id('exercises')),
 }
@@ -71,6 +75,8 @@ export default defineSchema({
     position: v.optional(v.number()),
     /** The coach's own name for the client, which only the coach sees; missing until they give one. */
     name: v.optional(v.string()),
+    /** When the client finished a plan with unsaved changes, in milliseconds, until the coach has read that. */
+    lostChangesAt: v.optional(v.number()),
   })
     .index('by_coachId_and_endedAt', ['coachId', 'endedAt'])
     .index('by_clientId_and_endedAt', ['clientId', 'endedAt']),
@@ -103,6 +109,13 @@ export default defineSchema({
     continues: v.optional(v.id('programs')),
     /** The day the first of these cycles became active. */
     seriesStartedOn: v.optional(v.string()),
+    /**
+     * The order of its trainings, when the coach moved them; missing ones (added later) follow by when
+     * they were added. Each step of a periodized plan has its own trainings, all of them in one list.
+     */
+    trainingOrder: v.optional(v.array(v.id('trainings'))),
+    /** On an active one, as long as the coach has changes to save; see convex/model/unsaved.ts. */
+    unsaved: v.optional(vUnsavedProgram),
   })
     .index('by_clientId_and_state', ['clientId', 'state'])
     .index('by_coachId_and_state', ['coachId', 'state']),
@@ -143,6 +156,13 @@ export default defineSchema({
     reviewId: v.optional(v.id('reviews')),
   }).index('by_clientId_and_reviewId', ['clientId', 'reviewId']),
 
+  // What a coach changed in the plan a client follows, one for each time they saved it.
+  savedPlans: defineTable({
+    clientId: v.id('users'),
+    coachId: v.id('users'),
+    changes: v.array(vPlanChange),
+  }).index('by_clientId', ['clientId']),
+
   // The trainings of a plan (A, B, C…), each with its exercises. Ended ones are no longer in the
   // plan; they stay, because results point at them. Without `programId` they are from before there
   // were programs; see convex/model/programs.ts.
@@ -154,15 +174,17 @@ export default defineSchema({
     color: vTrainingColor,
     /** The step of a periodized plan it is for. In a simple cycle every step has all the trainings. */
     microcycle: v.optional(v.string()),
-    endedAt: v.optional(v.number()),
+    /** `UNSAVED` on one that waits for the coach to save the plan; see convex/model/unsaved.ts. */
+    endedAt: v.optional(vEndedAt),
+    unsaved: v.optional(vUnsavedTraining),
     /**
      * The order of its exercises, when someone moved them; missing ones (added later) follow by when
-     * they were added. The client may change it too.
+     * they were added. The client may change it too. It has `ENDURANCE` only where that isn't last.
      */
-    exerciseOrder: v.optional(v.array(v.id('exercises'))),
+    exerciseOrder: v.optional(vExerciseOrder),
     /** An endurance training has no exercises; missing on strength trainings. */
     kind: v.optional(v.literal('endurance')),
-    /** The endurance in it: all of an endurance training, or a section after a strength training's exercises. */
+    /** The endurance in it: all of an endurance training, or a section among a strength training's exercises, the last unless it was moved. */
     parts: v.optional(v.array(vPart)),
     /** The training this one goes on from, of the same client: they share their endurance results. */
     lineId: v.optional(v.id('trainings')),
@@ -248,6 +270,19 @@ export default defineSchema({
     .index('by_programId_and_step', ['programId', 'step'])
     .index('by_clientId_and_date', ['clientId', 'date']),
 
+  // What a client left out of one training in a step of their plan: exercises, or the endurance among
+  // them. One row for a training in a step, and none before the first skip. Doing a set of a skipped
+  // exercise takes it off.
+  skippedItems: defineTable({
+    clientId: v.id('users'),
+    trainingId: v.id('trainings'),
+    step: v.string(),
+    /** Each once, so there are never many more than a training has exercises. */
+    items: vExerciseOrder,
+  })
+    .index('by_trainingId_and_step', ['trainingId', 'step'])
+    .index('by_clientId', ['clientId']),
+
   // What a client writes about an exercise, about the whole training when there is no `exerciseId`,
   // or about nothing in particular when there is no `trainingId` either. The coach's answers have
   // `replyTo`, the comment they are about. `convex/model/comments.ts` says which are new, current
@@ -264,6 +299,8 @@ export default defineSchema({
     newFrom: v.optional(v.id('users')),
     /** When the coach or the client marked a client's comment as settled, in milliseconds; missing until then. */
     settledAt: v.optional(v.number()),
+    /** Only on a settled one that was new until then and that the coach hasn't answered since: it is new again once current. */
+    wasNew: v.optional(v.literal(true)),
   })
     .index('by_trainingId_and_exerciseId_and_replyTo', ['trainingId', 'exerciseId', 'replyTo'])
     .index('by_clientId', ['clientId'])
@@ -271,6 +308,22 @@ export default defineSchema({
     .index('by_newFrom_and_clientId', ['newFrom', 'clientId'])
     .index('by_authorId_and_replyTo_and_newFrom_and_clientId', ['authorId', 'replyTo', 'newFrom', 'clientId'])
     .index('by_authorId_and_replyTo_and_settledAt', ['authorId', 'replyTo', 'settledAt']),
+
+  // The phones and computers where someone turned notifications on. The browser there gave the address
+  // to send them to and the keys to encrypt them with.
+  pushDevices: defineTable({
+    userId: v.id('users'),
+    endpoint: v.string(),
+    p256dh: v.string(),
+    auth: v.string(),
+    /** The language of the app there. */
+    language: vLanguage,
+    /** How many minutes the clock there is ahead of UTC, as of the last time the app was open. */
+    utcOffset: v.number(),
+  })
+    .index('by_userId', ['userId'])
+    .index('by_endpoint', ['endpoint'])
+    .index('by_utcOffset', ['utcOffset']),
 
   // What a client said about their week, one for each. `weekStart` is its Monday, `YYYY-MM-DD`.
   reports: defineTable({
@@ -413,6 +466,8 @@ export default defineSchema({
     /** The first exercise of the line that one is in, itself when there is no other: all of them show it. */
     lineId: v.id('exercises'),
     storageId: v.id('_storage'),
+    /** The file's size in bytes; missing on those from before it was saved here. */
+    size: v.optional(v.number()),
     /** How long it is, as the client's browser says; missing when it couldn't tell. */
     seconds: v.optional(v.number()),
     /** What the client asks their coach; missing when they ask nothing. */
@@ -426,12 +481,22 @@ export default defineSchema({
     .index('by_clientId_and_watchedAt', ['clientId', 'watchedAt'])
     .index('by_storageId', ['storageId']),
 
+  // How many bytes all recordings take together: one row, or none before the first change. It changes only
+  // together with the recordings, by `countRecording` in convex/model/recordings.ts.
+  recordingsSize: defineTable({ bytes: v.number() }),
+
   // A coach's notebook: things to do, about nobody in particular. Only the coach who wrote them ever
   // gets them. `tickedAt` is when it was ticked off, which sorts those; missing on open ones.
   notebookItems: defineTable({
     coachId: v.id('users'),
     text: v.string(),
     tickedAt: v.optional(v.number()),
+    /** When it has to be done by, in milliseconds. Missing without a deadline. */
+    dueAt: v.optional(v.number()),
+    /** Whether the coach chose the hour of `dueAt`; otherwise it is noon. */
+    hasHour: v.optional(v.boolean()),
+    /** The moment of the last notification about it, so that none comes twice. */
+    toldAt: v.optional(v.number()),
   }).index('by_coachId_and_tickedAt', ['coachId', 'tickedAt']),
 
   // Whose data is still to be deleted, after they deleted their account: `convex/model/deletions.ts`. The

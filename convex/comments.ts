@@ -17,6 +17,7 @@ import {
   repliesTo,
   settledRemarks,
 } from './model/comments'
+import { notify } from './model/notifications'
 import { whatIs } from './model/ownExercises'
 import {
   canSeeTraining,
@@ -30,7 +31,7 @@ import {
   type ClientAccess,
   type TrainingAction,
 } from './model/trainings'
-import { authorOf, firstNameOf, requireUser, vAuthorGone } from './model/users'
+import { authorOf, currentUser, firstNameOf, requireUser, vAuthorGone } from './model/users'
 
 const vMessage = v.object({
   id: v.id('comments'),
@@ -152,14 +153,14 @@ export const fresh = query({
   },
 })
 
-/** How many of those there are, for the navigation: up to one past the `MAX_COMMENTS_SHOWN` that `fresh` gives. */
+/** How many of a client's messages are new to their coach, the general ones too, for the navigation: up to one past `MAX_COMMENTS_SHOWN`. */
 export const freshCount = query({
   args: { clientId: v.string() },
   returns: v.number(),
   handler: async (ctx, { clientId }) => {
     const access = await clientOfCoach(ctx, clientId)
     if (!access) return 0
-    return await countRemarks(newComments(ctx, access.client._id), MAX_COMMENTS_SHOWN)
+    return await countRemarks(newRemarks(ctx, access.client._id), MAX_COMMENTS_SHOWN)
   },
 })
 
@@ -303,6 +304,32 @@ export const currentCount = query({
   },
 })
 
+/**
+ * Where the signed-in client has their comment on the screen, for a notification about an answer to it.
+ * Null when that is only among all of their remarks: it is a general one, or what it is about has left
+ * the plan. `step` is the week of the training, when each has its own.
+ */
+export const placeOf = query({
+  args: { id: v.string() },
+  returns: v.union(
+    v.null(),
+    v.object({
+      trainingId: v.id('trainings'),
+      exerciseId: v.union(v.id('exercises'), v.null()),
+      step: v.union(v.string(), v.null()),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    const id = ctx.db.normalizeId('comments', args.id)
+    const comment = id && (await ctx.db.get('comments', id))
+    const user = await currentUser(ctx)
+    if (!comment?.trainingId || !user || comment.authorId !== user._id) return null
+    const training = await ctx.db.get('trainings', comment.trainingId)
+    if (!training || !(await subjectOf(ctx, comment, undefined)).isInPlan) return null
+    return { trainingId: training._id, exerciseId: comment.exerciseId ?? null, step: training.microcycle ?? null }
+  },
+})
+
 /** The coach has read a client's comment, and has nothing to add. */
 export const markRead = mutation({
   args: { id: v.id('comments') },
@@ -325,7 +352,30 @@ export const settle = mutation({
     if (comment.replyTo) throw new ConvexError({ code: 'NOT_A_COMMENT' })
     // Only clients write comments, and only their own.
     await requireTrainingClient(ctx, comment.authorId, 'settle')
-    if (comment.settledAt === undefined) await ctx.db.patch('comments', id, { settledAt: Date.now(), newFrom: undefined })
+    if (comment.settledAt !== undefined) return null
+    await ctx.db.patch('comments', id, {
+      settledAt: Date.now(),
+      newFrom: undefined,
+      wasNew: isNew(comment) ? true : undefined,
+    })
+    return null
+  },
+})
+
+/** Takes the settling back, whoever settled it. The remark is new to the coach again if it was then. */
+export const makeCurrent = mutation({
+  args: { id: v.id('comments') },
+  returns: v.null(),
+  handler: async (ctx, { id }) => {
+    const comment = await getComment(ctx, id)
+    if (comment.replyTo) throw new ConvexError({ code: 'NOT_A_COMMENT' })
+    await requireTrainingClient(ctx, comment.authorId, 'settle')
+    if (comment.settledAt === undefined) return null
+    await ctx.db.patch('comments', id, {
+      settledAt: undefined,
+      newFrom: comment.wasNew ? comment.authorId : undefined,
+      wasNew: undefined,
+    })
     return null
   },
 })
@@ -398,8 +448,8 @@ export const reply = mutation({
     if ((await repliesTo(ctx, comment)).length >= MAX_REPLIES) throw new ConvexError({ code: 'TOO_MANY_REPLIES' })
     const { trainingId, exerciseId, clientId } = comment
     const { _id: authorId } = await requireUser(ctx)
-    if (isNew(comment)) await ctx.db.patch('comments', to, { newFrom: undefined })
-    return await ctx.db.insert('comments', {
+    if (isNew(comment) || comment.wasNew) await ctx.db.patch('comments', to, { newFrom: undefined, wasNew: undefined })
+    const id = await ctx.db.insert('comments', {
       trainingId,
       exerciseId,
       clientId,
@@ -407,6 +457,9 @@ export const reply = mutation({
       replyTo: to,
       text: checkComment(text),
     })
+    // Only clients write comments. The app finds the place of this one with `placeOf`.
+    await notify(ctx, comment.authorId, 'reply', `/comments/${to}`)
+    return id
   },
 })
 

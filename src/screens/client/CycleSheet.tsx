@@ -1,6 +1,6 @@
 import { useMutation } from 'convex/react'
 import type { TFunction } from 'i18next'
-import { useState } from 'react'
+import { useState, type ComponentProps } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import { MAX_GOAL, MAX_STEPS, type Cycle, type Mesocycle } from '../../../convex/model/cycles'
@@ -8,20 +8,36 @@ import { MAX_NAME } from '../../../convex/model/trainings'
 import { Button } from '../../components/Button'
 import { Choice } from '../../components/Choice'
 import { Field } from '../../components/Field'
+import { Moving } from '../../components/Moving'
+import { RemoveInSheet } from '../../components/RemoveInSheet'
 import { SaveButtons } from '../../components/SaveButtons'
 import { Sheet } from '../../components/Sheet'
-import { hasTrainings, type PlanView } from '../../lib/plan'
+import { hasTrainings, isPrepared, type PlanView } from '../../lib/plan'
 import { useSaving } from '../../lib/useSaving'
 import { useWhileHere } from '../../lib/useWhileHere'
 
-/** How the plan is spread over time. The kind can change only until the client has begun. */
-export function CycleSheet({ plan, onClose }: { plan: PlanView; onClose: () => void }) {
+/**
+ * How the plan is spread over time. The kind can change only until the client has begun. A plan that is
+ * being prepared is also deleted here, and named if it is a template.
+ */
+export function CycleSheet({
+  plan,
+  naming,
+  remove,
+  onClose,
+}: {
+  plan: PlanView
+  naming?: { name: string; onRename: (name: string) => Promise<unknown> }
+  remove?: ComponentProps<typeof RemoveInSheet>
+  onClose: () => void
+}) {
   const { t } = useTranslation()
   const { cycle, steps, current, shown, trainings } = plan
   // What the client has begun can't be taken away.
   const isCurrentBegun = shown === current && trainings.some(({ decision }) => decision)
   const begun = steps.filter(({ key, finishedOn }) => finishedOn || (key === current && isCurrentBegun)).map(({ key }) => key)
 
+  const [name, setName] = useState(naming?.name ?? '')
   const [kind, setKind] = useState(cycle.kind)
   const [repeats, setRepeats] = useState(String(cycle.kind === 'simple' ? cycle.repeats : steps.length))
   const [blocks, setBlocks] = useState(() =>
@@ -32,13 +48,15 @@ export function CycleSheet({ plan, onClose }: { plan: PlanView; onClose: () => v
   const { save, state } = useSaving(async () => {
     const next: Cycle =
       kind === 'simple' ? { kind, repeats: Number(repeats) } : { kind, mesocycles: toMesocycles(blocks) }
+    if (naming && name !== naming.name) await naming.onRename(name)
     await setCycle({ plan: plan.of, cycle: next })
     close()
   })
 
   return (
-    <Sheet title={t('cycle.title')} keepOpen onClose={onClose}>
-      <form
+    <Sheet title={t(isPrepared(plan) ? 'client.editPlan' : 'cycle.title')} keepOpen onClose={onClose}>
+      <Moving
+        as="form"
         className="flex flex-col gap-6"
         onSubmit={(event) => {
           event.preventDefault()
@@ -46,7 +64,17 @@ export function CycleSheet({ plan, onClose }: { plan: PlanView; onClose: () => v
         }}
       >
         {/* What would be changed while it is being saved would be lost once it is. */}
-        <div inert={state === 'saving'} className="flex min-w-0 flex-col gap-6">
+        <Moving inert={state === 'saving'} className="flex min-w-0 flex-col gap-6">
+          {naming && (
+            <Field
+              label={t('plans.name')}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              required
+              pattern=".*\S.*"
+              maxLength={MAX_NAME}
+            />
+          )}
           {begun.length === 0 ? (
             <Choice
               label={t('cycle.kind')}
@@ -57,7 +85,7 @@ export function CycleSheet({ plan, onClose }: { plan: PlanView; onClose: () => v
           ) : (
             <p className="max-w-3xl rounded-2xl bg-quiet p-4 text-lg">{t('cycle.kindIsSet')}</p>
           )}
-          <p className="max-w-3xl text-lg md:text-xl">
+          <p key={kind} className="max-w-3xl text-lg md:text-xl">
             {t(kind === 'simple' ? 'cycle.simpleText' : 'cycle.periodizedText')}
           </p>
           {kind === 'simple' ? (
@@ -84,9 +112,10 @@ export function CycleSheet({ plan, onClose }: { plan: PlanView; onClose: () => v
           {hasTrainings(plan) && kind === 'simple' && cycle.kind === 'periodized' && (
             <p className="max-w-3xl text-lg">{t('cycle.toSimple')}</p>
           )}
-        </div>
-        <SaveButtons state={state} onCancel={onClose} />
-      </form>
+        </Moving>
+        <SaveButtons state={state} />
+      </Moving>
+      {remove && <RemoveInSheet {...remove} />}
     </Sheet>
   )
 }
@@ -157,8 +186,8 @@ function Mesocycles({
     onChange(blocks.map((block) => (block.id === id ? { ...block, ...fields } : block)))
 
   return (
-    <div className="flex flex-col gap-4">
-      <ol className="grid gap-4 lg:grid-cols-2">
+    <Moving className="flex flex-col gap-4">
+      <Moving as="ol" className="grid gap-4 lg:grid-cols-2">
         {blocks.map((block, index) => {
           const weeks = weeksIn(block)
           // Nothing new can come before what the client has already begun.
@@ -166,7 +195,7 @@ function Mesocycles({
           const least = isPast ? block.keys.length : Math.max(1, begunIn(block))
           return (
             <li key={block.id}>
-              <fieldset className="flex h-full min-w-0 flex-col gap-4 slab bg-panel p-4 md:p-5">
+              <Moving as="fieldset" className="flex h-full min-w-0 flex-col gap-4 slab bg-panel p-4 md:p-5">
                 <legend className="float-left text-xl font-bold md:text-2xl">
                   {t('cycle.mesocycle', { number: index + 1 })}
                 </legend>
@@ -210,12 +239,12 @@ function Mesocycles({
                     {t('cycle.removeMesocycle', { number: index + 1 })}
                   </button>
                 )}
-              </fieldset>
+              </Moving>
             </li>
           )
         })}
-      </ol>
-      <div className="flex flex-wrap items-center gap-4">
+      </Moving>
+      <Moving className="flex flex-wrap items-center gap-4">
         {all < MAX_STEPS && (
           <Button
             look="quiet"
@@ -227,8 +256,8 @@ function Mesocycles({
         <p aria-live="polite" className="text-lg font-semibold">
           {t('cycle.weeks', { number: all })}
         </p>
-      </div>
-    </div>
+      </Moving>
+    </Moving>
   )
 }
 
@@ -252,7 +281,7 @@ function LighterWeeks({
       <span aria-hidden className="text-lg font-semibold">
         {t('cycle.lighterWeeks')}
       </span>
-      <div className="flex flex-wrap gap-2">
+      <Moving className="flex flex-wrap gap-2">
         {Array.from({ length: weeks }, (_, week) => (
           <button
             key={week}
@@ -265,7 +294,7 @@ function LighterWeeks({
             {week + 1}
           </button>
         ))}
-      </div>
+      </Moving>
     </div>
   )
 }

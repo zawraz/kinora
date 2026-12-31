@@ -1,6 +1,8 @@
+import { CircleX } from 'lucide-react'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent, type PointerEvent } from 'react'
+import { useTranslation } from 'react-i18next'
+import { marksBetween, numberAt, placeOf, stepFrom, stretchAt, stretchesOf, type Stretch } from '../lib/rulerSteps'
 import { isOutside, type Range } from '../lib/targets'
-import { Leaving } from './Leaving'
 import { Warning } from './Warning'
 
 const FOCUS = 'focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action'
@@ -17,6 +19,8 @@ export type Scale = {
   midEvery?: number
   min: number
   max: number
+  /** Where the marks change further on, from the nearest: the bigger the number, the bigger the steps. */
+  further?: Stretch[]
   /** How far Page Up and Page Down go, when not to the next number. */
   pageBy?: number
   /** When the steps are what counts, not whole units: every mark is as long as those, and dragging and keys stop only at steps, also at the ends. */
@@ -42,7 +46,10 @@ export type Written = {
   /** The same about a number outside the scale. */
   outOfReach: (min: number, max: number) => string
 }
-/** Places to start from, offered as buttons while nothing is set. They only move the ruler. */
+/**
+ * Usual numbers, as small buttons under a long ruler: they move it there, to go on from. An empty field stays
+ * empty until the ruler is moved by hand.
+ */
 export type Starts = {
   values: number[]
   /** What the buttons are called together. */
@@ -58,8 +65,9 @@ const round = (value: number, { step, min, max }: Scale) =>
   Math.min(max, Math.max(min, Number((Math.round(value / step) * step).toFixed(step < 0.01 ? 3 : 2))))
 /** The same where dragging and keys stop. */
 const toStep = (value: number, scale: Scale) => {
-  const { step, min, max } = scale
-  if (!scale.isOnlySteps) return round(value, scale)
+  const { min, max } = scale
+  const { step } = stretchAt(scale, value)
+  if (!scale.isOnlySteps) return round(value, { ...scale, step })
   const steps = Math.min(Math.floor(max / step + 1e-9), Math.max(Math.ceil(min / step - 1e-9), Math.round(value / step)))
   return Number((steps * step).toFixed(2))
 }
@@ -67,9 +75,19 @@ const isEvery = (value: number, every: number | undefined) =>
   !!every && Math.abs(value / every - Math.round(value / every)) < 1e-9
 
 /**
+ * Room for all of a long number: a digit takes two thirds of the font's size, a point or a colon
+ * half of that. In `em`, as `ch` comes out wrong while the font's files are loading. Past 8 digits
+ * the field stops growing.
+ */
+function roomFor(text: string) {
+  const digits = text.replace(/\D/g, '').length
+  return `${(Math.min(digits + (text.length - digits) / 2, 8) * 0.69).toFixed(2)}em`
+}
+
+/**
  * A number set by dragging a ruler under a fixed needle, like a scale; the number above it can be
  * typed in too. Without a `start` it begins empty and has to be set. The field is a form field by
- * `name`; `onChange` follows every change, typed or dragged.
+ * `name`; `onChange` follows every change, typed, dragged or cleared with the button beside it.
  */
 export function Ruler({
   name,
@@ -131,13 +149,13 @@ export function Ruler({
   precision?: number
   /** For numbers that aren't typed as plain ones, such as 7:34. */
   written?: Written
-  /** Leave it out where it starts somewhere useful, such as at the last time. */
   starts?: Starts
   /** The number after a change, and at the start; null while there is none that will do. */
   onChange?: (value: number | null) => void
   /** Whenever the person sets or types anything, also what isn't a number that will do yet. */
   onTouch?: () => void
 }) {
+  const { t } = useTranslation()
   const id = useId()
   const field = useRef<HTMLInputElement>(null)
   const slider = useRef<HTMLDivElement>(null)
@@ -149,11 +167,6 @@ export function Ruler({
   // Where one of the `starts` moved the empty ruler, and where it glides there from.
   const [at, setAt] = useState<number | null>(null)
   const [glidesFrom, setGlidesFrom] = useState<number | null>(null)
-  // Once they have left they don't come back.
-  const [isStarted, setIsStarted] = useState(startText !== '')
-  const [offered, setOffered] = useState(starts)
-  if (starts && starts.values !== offered?.values) setOffered(starts)
-  const isOffering = !!starts && !isStarted
   if (givenRound !== shownRound) {
     setAt(null)
     setGlidesFrom(null)
@@ -166,7 +179,6 @@ export function Ruler({
   const value = Number.isFinite(near) ? round(near, { ...scale, step: Math.min(0.01, precision ?? 0.01) }) : (at ?? rest)
   const here = written?.exact(value) ?? value
   const isWarning = Number.isFinite(typed) && isOutside(range, typed)
-  const buttons = useRef<HTMLDivElement>(null)
   const drag = useRef<{ x: number; from: number; hasMoved: boolean } | null>(null)
 
   useEffect(() => {
@@ -187,7 +199,6 @@ export function Ruler({
   const enter = (next: string) => {
     setText(next)
     setGlidesFrom(null)
-    if (next !== '') setIsStarted(true)
     onTouch?.()
   }
   const set = (next: number) => enter(textOf(toStep(next, scale)))
@@ -197,26 +208,30 @@ export function Ruler({
     if (glidesFrom !== null) {
       // It stops under the finger, wherever it got to.
       const moved = /^matrix\((?:[^,]+,){4}([^,]+)/.exec(getComputedStyle(strip.current!).transform)?.[1]
-      if (moved !== undefined) from = round((-Number(moved) / scale.gap) * scale.step, { ...scale, step: 0.01 })
+      if (moved !== undefined) from = round(numberAt(scale, -Number(moved)), { ...scale, step: 0.01 })
       setGlidesFrom(null)
       setAt(from)
     }
     drag.current = { x: event.clientX, from, hasMoved: false }
   }
   const startAt = (next: number) => {
-    setGlidesFrom(here)
+    if (text !== '') enter(textOf(next))
+    // Where it stands already there is nowhere to glide.
+    setGlidesFrom(next === here ? null : here)
     setAt(next)
-    setIsStarted(true)
   }
-  // The buttons take the focus with them. Not to the field, which would open a phone's keyboard.
-  useLayoutEffect(() => {
-    if (!isOffering && buttons.current?.contains(document.activeElement)) slider.current!.focus({ preventScroll: true })
-  }, [isOffering])
   const move = (event: PointerEvent<HTMLDivElement>) => {
     if (!drag.current) return
     drag.current.hasMoved = true
     // The ruler follows the finger, so moving it left brings bigger numbers under the needle.
-    set(drag.current.from + ((drag.current.x - event.clientX) / scale.gap) * scale.step)
+    set(numberAt(scale, placeOf(scale, drag.current.from) + drag.current.x - event.clientX))
+  }
+  /** Empties the field and leaves the ruler where it is. */
+  const clear = () => {
+    setAt(value)
+    enter('')
+    // The button goes. Not to the field, which would open a phone's keyboard.
+    slider.current!.focus({ preventScroll: true })
   }
   const canSetHere = isSetInPlace && text === ''
   const stop = () => {
@@ -232,29 +247,26 @@ export function Ruler({
       event.preventDefault()
       return set(value)
     }
-    const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[event.key]
+    const by = ({ ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 } as const)[event.key]
     const far = { PageUp: 1, PageDown: -1 }[event.key]
     if (by === undefined && far === undefined) return
     event.preventDefault()
-    set(value + (by !== undefined ? by * scale.step : far! * (scale.pageBy ?? scale.labelEvery)))
+    set(by !== undefined ? stepFrom(scale, value, by) : value + far! * (scale.pageBy ?? stretchAt(scale, value, far! < 0).labelEvery))
   }
 
-  /** How far along the ruler a value is, in pixels. */
-  const placeOf = (value: number) => (value / scale.step) * scale.gap
   /** For what moves with the ruler. */
   const moving = {
     className: `absolute inset-y-0 left-1/2 w-0 ${
       glidesFrom === null ? '' : 'motion-safe:transition-transform motion-safe:duration-(--time-glide) motion-safe:ease-glide'
     }`,
-    style: { transform: `translateX(${-placeOf(here)}px)` },
+    style: { transform: `translateX(${-placeOf(scale, here)}px)` },
   }
   // While it glides, also all there is on the way.
-  const ends = [here, glidesFrom ?? here].map((value) => value / scale.step)
-  const first = Math.ceil(Math.min(...ends)) - AROUND
-  const marks = Array.from({ length: Math.floor(Math.max(...ends)) + AROUND - first + 1 }, (_, index) => {
-    const steps = first + index
-    return { steps, mark: Number((steps * scale.step).toFixed(2)) }
-  }).filter(({ mark }) => mark >= scale.min && mark <= scale.max)
+  const ends = [here, glidesFrom ?? here].map((value) => placeOf(scale, value))
+  const around = AROUND * Math.max(...stretchesOf(scale).map(({ gap }) => gap))
+  const marks = marksBetween(scale, Math.min(...ends) - around, Math.max(...ends) + around).filter(
+    ({ mark }) => mark >= scale.min && mark <= scale.max,
+  )
 
   return (
     <div className="flex flex-col gap-1.5 tight:max-md:gap-0.5">
@@ -264,7 +276,7 @@ export function Ruler({
         </label>
       )}
       {/* The sides are equally wide, so the number stays over the needle. */}
-      <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-x-1.5">
+      <div className="relative grid grid-cols-[1fr_auto_1fr] items-end gap-x-1">
         <span className="flex items-center gap-0.5 pb-2 md:pb-3 short:pb-2 tiny:pb-1 tight:pb-0.5">
           {isLabelShown ? (
             Icon && <Icon className="size-6 flex-none" />
@@ -304,30 +316,26 @@ export function Ruler({
             }
             enter(tidy)
           }}
-          className={`h-11 w-24 in-data-fit:max-md:h-10 border-0 border-b-3 border-dashed border-ink bg-transparent px-0 text-center text-2xl font-extrabold md:h-13 md:w-22 md:text-[1.75rem] short:h-10 short:text-2xl tiny:h-8 tiny:text-xl tight:h-7.5 tight:text-xl [appearance:textfield] placeholder:text-ink/50 [&::-webkit-inner-spin-button]:appearance-none ${FOCUS}`}
+          style={{ minWidth: roomFor(text) }}
+          className={`h-11 w-24 ${isWhole ? 'md:w-16' : 'md:w-22'} in-data-fit:max-md:h-10 border-0 border-b-3 border-dashed border-ink bg-transparent px-0 text-center text-2xl font-extrabold md:h-13 md:text-[1.75rem] short:h-10 short:text-2xl tiny:h-8 tiny:text-xl tight:h-7.5 tight:text-xl [appearance:textfield] placeholder:text-ink/50 [&::-webkit-inner-spin-button]:appearance-none ${FOCUS}`}
         />
-        <span aria-hidden className="pb-1.5 text-lg leading-7 font-semibold md:pb-2.5 short:pb-1.5 tiny:pb-0.5 tight:pb-0 tight:max-md:text-base">
+        <span aria-hidden className="pb-1.5 text-lg leading-7 font-semibold md:pb-2.5 md:text-base short:pb-1.5 tiny:pb-0.5 tight:pb-0 tight:max-md:text-base">
           {unit}
         </span>
+        {/* Over the row, so that nothing moves when it comes and goes. */}
+        {text !== '' && (
+          <button
+            type="button"
+            aria-label={t('ruler.clear', { what: label })}
+            title={t('ruler.clearShort')}
+            onClick={clear}
+            className={`absolute -top-1 right-0 -bottom-0.5 flex min-w-11 cursor-pointer items-center justify-end motion-safe:animate-fade ${FOCUS}`}
+          >
+            <CircleX aria-hidden className="size-6 tight:max-md:size-5.5" />
+          </button>
+        )}
       </div>
       <div>
-        {offered && (
-          <Leaving isGone={!isOffering}>
-            <div ref={buttons} role="group" aria-label={offered.label} className="grid grid-cols-3 gap-2 pt-1.5 pb-3">
-              {offered.values.map((each) => (
-                <button
-                  key={each}
-                  type="button"
-                  aria-label={say(each)}
-                  onClick={() => startAt(each)}
-                  className="min-h-11 min-w-0 cursor-pointer bg-quiet font-semibold focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-action"
-                >
-                  {textOf(each)}
-                </button>
-              ))}
-            </div>
-          </Leaving>
-        )}
         <div
           ref={slider}
           role="slider"
@@ -336,7 +344,7 @@ export function Ruler({
           aria-valuemin={scale.min}
           aria-valuemax={scale.max}
           aria-valuenow={value}
-          aria-valuetext={`${text !== '' ? say(value) : at !== null && offered ? offered.atText(say(at)) : '–'}${last === undefined ? '' : `, ${lastLabel}: ${say(last)}`}`}
+          aria-valuetext={`${text !== '' ? say(value) : at !== null && starts ? starts.atText(say(at)) : '–'}${last === undefined ? '' : `, ${lastLabel}: ${say(last)}`}`}
           onPointerDown={down}
           onPointerMove={move}
           onPointerUp={up}
@@ -345,17 +353,17 @@ export function Ruler({
           className={`relative h-16 cursor-ew-resize tiny:h-15 tight:max-md:h-12.5 alone:max-md:h-12 touch-none overflow-hidden border-3 border-ink bg-white select-none ${FOCUS}`}
         >
           <div ref={strip} data-strip aria-hidden onTransitionEnd={() => setGlidesFrom(null)} {...moving}>
-            {marks.map(({ steps, mark }) => {
-              const isLabel = isEvery(steps * scale.step, scale.labelEvery)
-              const height = isEvery(steps * scale.step, scale.longEvery)
+            {marks.map(({ at, mark, stretch }) => {
+              const isLabel = isEvery(at, stretch.labelEvery)
+              const height = isEvery(at, stretch.longEvery)
                 ? 'h-5 tight:max-md:h-3.5'
-                : isEvery(steps * scale.step, scale.midEvery)
+                : isEvery(at, stretch.midEvery)
                   ? 'h-4 tight:max-md:h-3'
                   : scale.isOnlySteps || isEvery(mark, 1)
                     ? 'h-3.5 tight:max-md:h-2.5'
                     : 'h-2'
               return (
-                <span key={steps} data-mark className="absolute top-0 left-0" style={{ transform: `translateX(${steps * scale.gap}px)` }}>
+                <span key={mark} data-mark className="absolute top-0 left-0" style={{ transform: `translateX(${placeOf(scale, at)}px)` }}>
                   <span className={`absolute top-0 -ml-px block w-0.5 bg-ink ${height}`} />
                   {isLabel && (
                     <span className="absolute top-5 -translate-x-1/2 text-sm whitespace-nowrap font-bold tight:max-md:top-3.5 tight:max-md:text-xs">
@@ -374,10 +382,10 @@ export function Ruler({
           {/* Over the needle, which would cut its words. */}
           {last !== undefined && (
             <div data-strip-over aria-hidden {...moving}>
-              {ends.some((end) => Math.abs(last / scale.step - end) <= AROUND) && (
+              {ends.some((end) => Math.abs(placeOf(scale, last) - end) <= around) && (
                 <span
                   className="absolute bottom-0.5 left-0 flex flex-col items-center"
-                  style={{ transform: `translateX(calc(-50% + ${placeOf(written?.exact(last) ?? last)}px))` }}
+                  style={{ transform: `translateX(calc(-50% + ${placeOf(scale, written?.exact(last) ?? last)}px))` }}
                 >
                   <span className="size-0 border-x-5 border-b-5 border-x-transparent border-b-ink" />
                   <span className="bg-ink px-1.5 text-[0.6875rem] leading-4 font-bold whitespace-nowrap text-white tight:max-md:leading-3.5">{lastLabel}</span>
@@ -386,6 +394,21 @@ export function Ruler({
             </div>
           )}
         </div>
+        {starts && (
+          <div role="group" aria-label={starts.label} className="flex gap-2 pt-2">
+            {starts.values.map((each) => (
+              <button
+                key={each}
+                type="button"
+                aria-label={say(each)}
+                onClick={() => startAt(each)}
+                className="h-8 min-w-0 flex-1 cursor-pointer bg-quiet text-sm font-semibold focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-action"
+              >
+                {textOf(each)}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   )

@@ -5,6 +5,7 @@ import type { Id } from '../../convex/_generated/dataModel'
 import { api } from '../../convex/_generated/api'
 import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
+import { Moving } from '../components/Moving'
 import { Sheet } from '../components/Sheet'
 import { currentLanguage } from '../i18n'
 import { formatFullDay, today, weekStart } from '../lib/dates'
@@ -21,7 +22,7 @@ export function NewPlan({ clientId, hasPlan }: { clientId: Id<'users'>; hasPlan:
   const [isChoosing, setIsChoosing] = useState(false)
 
   return (
-    <div className="flex flex-col gap-3">
+    <Moving className="flex flex-col gap-3">
       {state === 'failed' && !isChoosing && <Alert>{t('client.failed')}</Alert>}
       <div className="flex flex-wrap gap-3 *:flex-auto md:*:flex-none">
         {hasPlan && (
@@ -38,7 +39,7 @@ export function NewPlan({ clientId, hasPlan }: { clientId: Id<'users'>; hasPlan:
         </Button>
       </div>
       {isChoosing && <SourceSheet clientId={clientId} onClose={() => setIsChoosing(false)} />}
-    </div>
+    </Moving>
   )
 }
 

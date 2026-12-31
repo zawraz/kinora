@@ -7,7 +7,8 @@ import { EARLIEST_DATE } from '../../../convex/model/dates'
 import { MAX_AMOUNT, MAX_KG, MAX_SETS } from '../../../convex/model/trainings'
 import { Button } from '../../components/Button'
 import { Field, WithUnit } from '../../components/Field'
-import { Remove } from '../../components/Remove'
+import { Moving } from '../../components/Moving'
+import { RemoveInSheet } from '../../components/RemoveInSheet'
 import { SaveButtons } from '../../components/SaveButtons'
 import { currentLanguage } from '../../i18n'
 import { today } from '../../lib/dates'
@@ -18,8 +19,8 @@ import { useSaving } from '../../lib/useSaving'
 import { useWhileHere } from '../../lib/useWhileHere'
 import { INPUT } from '../../components/classes'
 
-/** On a narrow phone the numbers need the room, such as for "102.5" next to "kg". */
-const NUMBER = `${INPUT} px-2! sm:px-4!`
+/** On a phone the numbers need the room, such as for "102.5" next to "kg", so there are no arrows in them. */
+const NUMBER = `${INPUT} px-2! max-[24rem]:px-1.5! max-[22rem]:px-1! sm:px-4! max-sm:[appearance:textfield] max-sm:[&::-webkit-inner-spin-button]:appearance-none`
 
 /** A set as typed. */
 type Row = { key: number; amount: string; kg: string; rir?: number }
@@ -68,7 +69,8 @@ export function ResultForm({ exercise, result, onDone }: { exercise: Exercise; r
 
   return (
     <>
-      <form
+      <Moving
+        as="form"
         className="flex flex-col gap-6"
         onSubmit={(event) => {
           event.preventDefault()
@@ -77,7 +79,7 @@ export function ResultForm({ exercise, result, onDone }: { exercise: Exercise; r
       >
         <h3 className="text-xl font-bold md:text-2xl">{t(result ? 'client.changeResult' : 'client.newResult')}</h3>
         {/* What would be changed while it is being saved would be lost once it is. */}
-        <div inert={state === 'saving'} className="flex min-w-0 flex-col gap-6">
+        <Moving inert={state === 'saving'} className="flex min-w-0 flex-col gap-6">
           <Field
             label={t('client.date')}
             type="date"
@@ -88,11 +90,15 @@ export function ResultForm({ exercise, result, onDone }: { exercise: Exercise; r
             required
             className="md:max-w-xs"
           />
-          <div className={`grid max-w-2xl grid-cols-[auto_minmax(0,1fr)_minmax(0,1.5fr)_auto] gap-x-2 gap-y-2 sm:gap-x-3 ${isRated ? 'sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]' : 'sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_auto]'}`}>
+          <Moving className={`grid max-w-xl gap-x-2 gap-y-2 max-[22rem]:gap-x-1.5 sm:gap-x-3 ${isRated ? 'grid-cols-[auto_minmax(0,1fr)_minmax(0,2fr)_3.75rem_auto] max-[21rem]:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.4fr)_3.75rem_auto] sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.4fr)_5.5rem_auto]' : 'grid-cols-[auto_minmax(0,1fr)_minmax(0,1.5fr)_auto]'}`}>
             <div aria-hidden className="col-span-full grid grid-cols-subgrid items-end">
               <Amount className="col-start-2 size-5 md:size-6" />
-              <Weight className="size-5 md:size-6" />
-              {isRated && <span className="font-semibold max-sm:hidden md:text-lg">{SCALE_NAMES[scale]}</span>}
+              <span className="flex items-center gap-1">
+                <Weight className="size-5 md:size-6" />
+                {/* On the narrowest phones here instead of beside each number. */}
+                <span className="hidden leading-5 font-semibold max-[21rem]:inline">kg</span>
+              </span>
+              {isRated && <span className="leading-5 font-semibold md:text-lg md:leading-6">{SCALE_NAMES[scale]}</span>}
             </div>
             {rows.map(({ key, amount, kg, rir }, index) => (
               <div
@@ -117,7 +123,7 @@ export function ResultForm({ exercise, result, onDone }: { exercise: Exercise; r
                   className={NUMBER}
                 />
                 {/* No inputMode: phone keyboards for decimals have no minus, which assisted sets need. */}
-                <WithUnit unit="kg">
+                <WithUnit unit="kg" unitClass="max-[21rem]:hidden">
                   <input
                     aria-label={t('client.weight')}
                     type="number"
@@ -131,52 +137,46 @@ export function ResultForm({ exercise, result, onDone }: { exercise: Exercise; r
                   />
                 </WithUnit>
                 {isRated && (
-                  // On a phone under the numbers, which need the width.
-                  <div className="flex items-center gap-2 max-sm:order-last max-sm:col-span-2 max-sm:col-start-2 max-sm:pt-2 max-sm:pb-3">
-                    <span aria-hidden className="font-semibold sm:hidden">
-                      {SCALE_NAMES[scale]}
-                    </span>
-                    <select
-                      aria-label={t(`effort.names.${scale}`)}
-                      value={rir ?? ''}
-                      onChange={(event) => change(key, { rir: event.target.value === '' ? undefined : Number(event.target.value) })}
-                      className={`${INPUT} px-2! sm:px-4!`}
-                    >
-                      <option value="">–</option>
-                      {/* One given in the other scale can be in between. */}
-                      {[...new Set(rir === undefined ? RATINGS[scale] : [...RATINGS[scale], rir])]
-                        .sort((a, b) => (scale === 'rir' ? a - b : b - a))
-                        .map((each) => (
-                          <option key={each} value={each}>
-                            {formatRating(each, scale, currentLanguage())}
-                          </option>
-                        ))}
-                    </select>
-                  </div>
+                  <select
+                    aria-label={t(`effort.names.${scale}`)}
+                    value={rir ?? ''}
+                    onChange={(event) => change(key, { rir: event.target.value === '' ? undefined : Number(event.target.value) })}
+                    className={`${INPUT} px-1.5! sm:px-3!`}
+                  >
+                    <option value="">–</option>
+                    {/* One given in the other scale can be in between. */}
+                    {[...new Set(rir === undefined ? RATINGS[scale] : [...RATINGS[scale], rir])]
+                      .sort((a, b) => (scale === 'rir' ? a - b : b - a))
+                      .map((each) => (
+                        <option key={each} value={each}>
+                          {formatRating(each, scale, currentLanguage())}
+                        </option>
+                      ))}
+                  </select>
                 )}
                 <button
                   type="button"
                   aria-label={t('client.removeSet', { number: index + 1 })}
                   disabled={rows.length === 1}
                   onClick={() => setRows(rows.filter((row) => row.key !== key))}
-                  className="flex h-12 w-10 cursor-pointer items-center justify-center rounded-2xl focus-visible:outline-3 focus-visible:outline-action disabled:invisible"
+                  className="flex h-12 w-8 cursor-pointer items-center justify-center rounded-2xl focus-visible:outline-3 focus-visible:outline-action disabled:invisible"
                 >
                   <X aria-hidden className="size-5" />
                 </button>
               </div>
             ))}
-          </div>
+          </Moving>
           <p>{t('client.weightHint')}</p>
           {rows.length < MAX_SETS && (
             <Button look="quiet" className="self-start" onClick={addRow}>
               {t('client.addSet')}
             </Button>
           )}
-        </div>
-        <SaveButtons state={state} onCancel={onDone} />
-      </form>
+        </Moving>
+        <SaveButtons state={state} onBack={onDone} />
+      </Moving>
       {result && (
-        <Remove
+        <RemoveInSheet
           label={t('client.removeResult')}
           warning={t('client.removeResultWarning')}
           onRemove={async () => {

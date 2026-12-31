@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { Button } from '../../components/Button'
+import { Moving } from '../../components/Moving'
 import { goTo, planPath } from '../../lib/path'
 import type { ClientPage } from '../../lib/progress'
 
@@ -8,7 +9,7 @@ export function PreparedNotice({ client: { draft, next } }: { client: ClientPage
   const { t } = useTranslation()
   if (!draft && !next) return null
   return (
-    <ul className="flex flex-col gap-3">
+    <Moving as="ul" data-moves className="flex flex-col gap-3">
       {[
         { id: next, text: t('plans.nextReady'), action: t('plans.open') },
         { id: draft, text: t('plans.draftOpen'), action: t('plans.finishDraft') },
@@ -23,6 +24,6 @@ export function PreparedNotice({ client: { draft, next } }: { client: ClientPage
             </li>
           ),
       )}
-    </ul>
+    </Moving>
   )
 }

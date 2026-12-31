@@ -3,7 +3,7 @@ import { api } from './_generated/api'
 import type { Id } from './_generated/dataModel'
 import type { Cycle } from './model/cycles'
 import type { ExerciseFields } from './model/trainings'
-import { setupTest, signInAs } from './test.setup'
+import { savingAtOnce, setupTest, signInAs } from './test.setup'
 
 const RDL: ExerciseFields = { name: 'RDL', sets: 3, measure: 'reps', target: '6–8', note: '', bodyParts: [] }
 
@@ -20,7 +20,7 @@ const periodized = (...blocks: string[][]): Cycle => ({
 /** A client whose plan is one training, A, in the first of three weeks in two mesocycles. */
 async function setup() {
   const t = setupTest()
-  const coach = await signInAs(t, { name: 'Ola', role: 'coach' })
+  const coach = savingAtOnce(t, await signInAs(t, { name: 'Ola', role: 'coach' }))
   const client = await signInAs(t, { name: 'Marek', role: 'client' })
   const clientId = client.userId
   await t.run((ctx) => ctx.db.insert('coachings', { coachId: coach.userId, clientId }))
@@ -144,16 +144,5 @@ describe('a periodized plan', () => {
       await coach.as.mutation(api.reviews.finish, { clientId, stepId: id, text: '' })
     }
     expect(await pending()).toMatchObject({ cycleFrom: '2026-12-09', programFrom: '', steps: [] })
-  })
-
-  it('tells the client only of changes to the week they are at', async () => {
-    const { coach, client, clientId, plan, a, page, complete, copyPrevious } = await setup()
-    await copyPrevious('2')
-    await complete(a, '1', '2026-12-01')
-    await coach.as.mutation(api.trainings.create, { plan, name: 'Now', step: '2' })
-    await coach.as.mutation(api.trainings.create, { plan, name: 'Later', step: '3' })
-    await coach.as.mutation(api.reviews.finish, { clientId, text: '' })
-    expect((await client.as.query(api.reviews.mine, {}))[0]!.changes).toMatchObject([{ name: 'Now' }])
-    expect((await page()).trainings).toHaveLength(2)
   })
 })

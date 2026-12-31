@@ -11,6 +11,7 @@ import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
 import { ICON_BUTTON } from '../../components/classes'
 import { MapLayout } from '../../components/MapLayout'
+import { Moving } from '../../components/Moving'
 import { DotMark, PointFigure, SideChoice, type Dot } from '../../components/PointFigure'
 import { Said } from '../../components/Said'
 import { Sheet } from '../../components/Sheet'
@@ -152,13 +153,14 @@ export function BodyPoints({ points, viewer }: { points: Points; viewer: 'coach'
           </>
         }
       >
-        <div ref={marked} tabIndex={-1} className="flex min-w-0 flex-col gap-6 outline-none">
+        <Moving ref={marked} tabIndex={-1} className="flex min-w-0 flex-col gap-6 outline-none">
           {open && !isPhone && (
             <PointCard key={open.id} name={placeName(open.place, t)} number={numberOf(open.id)} onClose={() => closePoint(open.id)}>
               {details}
             </PointCard>
           )}
-          <section
+          <Moving
+            as="section"
             ref={rest}
             tabIndex={-1}
             hidden={!isListShown}
@@ -167,12 +169,13 @@ export function BodyPoints({ points, viewer }: { points: Points; viewer: 'coach'
             <h2 className="text-xl font-extrabold md:text-2xl">{t('points.now')}</h2>
             {shown.length === 0 && <p className="text-lg">{t('points.none')}</p>}
             {shown.length > 0 && (
-              <ul ref={list} className="flex flex-col gap-2">
+              <Moving as="ul" ref={list} className="flex flex-col gap-2">
                 {shown.map((point, index) => {
                   const failure = failureAt(point.id)
                   return (
                     // On a computer the open one is in its card above instead.
-                    <li
+                    <Moving
+                      as="li"
                       key={point.id}
                       data-id={point.id}
                       tabIndex={-1}
@@ -183,13 +186,13 @@ export function BodyPoints({ points, viewer }: { points: Points; viewer: 'coach'
                         <PointDate point={point} />
                       </PointRow>
                       {failure && point.id !== open?.id && <Alert>{failure}</Alert>}
-                    </li>
+                    </Moving>
                   )
                 })}
-              </ul>
+              </Moving>
             )}
-          </section>
-        </div>
+          </Moving>
+        </Moving>
         <EarlierPoints clientId={clientId} hasAny={hasEarlier} elsewhere={marked} onSaid={setSaid} onAgain={openNew} />
       </MapLayout>
 
@@ -340,7 +343,7 @@ function PointDetails({
   const { t } = useTranslation()
   const button = 'min-h-12! flex-auto px-3! py-2 text-lg!'
   return (
-    <div className="flex flex-col gap-4">
+    <Moving className="flex flex-col gap-4">
       <p className="text-lg whitespace-pre-wrap wrap-anywhere">{point.note}</p>
       <p>
         <PointDate point={point} />
@@ -360,7 +363,7 @@ function PointDetails({
           </div>
         </>
       )}
-    </div>
+    </Moving>
   )
 }
 
@@ -457,9 +460,9 @@ function EarlierPoints({
 
   if (!hasAny && !open) return null
   return (
-    <section className="flex flex-col gap-3">
+    <Moving as="section" isStill={status === 'LoadingFirstPage'} className="flex flex-col gap-3">
       <h2 className="text-xl font-extrabold md:text-2xl">{t('points.earlier')}</h2>
-      <ul ref={list} className="flex flex-col gap-2">
+      <Moving as="ul" isStill={status === 'LoadingFirstPage'} ref={list} className="flex flex-col gap-2">
         {shown.map((point) => (
           <li key={point.id} data-id={point.id} tabIndex={-1} className="outline-none">
             <PointRow point={point} onOpen={() => setOpenId(point.id)}>
@@ -467,7 +470,7 @@ function EarlierPoints({
             </PointRow>
           </li>
         ))}
-      </ul>
+      </Moving>
       <ShowMore list={list} status={status} onMore={() => loadMore(EARLIER_AT_ONCE)} />
       {open && (
         <EarlierPointSheet
@@ -496,6 +499,6 @@ function EarlierPoints({
           }}
         />
       )}
-    </section>
+    </Moving>
   )
 }

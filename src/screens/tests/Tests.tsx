@@ -7,19 +7,22 @@ import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
 import type { Role } from '../../../convex/model/roles'
 import { changeSince } from '../../../convex/model/tests'
+import { AreaHeader } from '../../components/Area'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
 import { ChangeBadge } from '../../components/ChangeBadge'
 import { ICON_BUTTON } from '../../components/classes'
 import { LevelMark } from '../../components/EnduranceFacts'
 import { Message } from '../../components/Message'
+import { Moving } from '../../components/Moving'
 import { NumberRow, NumberRows } from '../../components/NumberRows'
-import { Page, PageHeader } from '../../components/Page'
+import { Page } from '../../components/Page'
 import { Fact } from '../../components/Quantity'
 import { Said } from '../../components/Said'
 import { currentLanguage } from '../../i18n'
 import { formatPastDay } from '../../lib/dates'
 import { leftOf, settle, type Run } from '../../lib/enduranceTimer'
+import { itemsOf } from '../../lib/itemsOf'
 import { canEnter, type Maxes } from '../../lib/maxes'
 import { clientPath, goBack, goTo, newMaxesPath, newTestPath, openedOwnTest, ownTestPath, TESTS, testTimerPath, timedTest, usePath } from '../../lib/path'
 import { TEST_ICONS } from '../../lib/quantityIcons'
@@ -29,7 +32,7 @@ import { useUnsaved } from '../../lib/unsaved'
 import { useRun, useRuns } from '../../lib/useRun'
 import { useIsNarrow } from '../../lib/useIsPhone'
 import { useToday } from '../../lib/useToday'
-import { ClientHeader } from '../client/ClientHeader'
+import { ClientConnecting, ClientHeader } from '../client/ClientHeader'
 import { ClientNotFound } from '../client/ClientNotFound'
 import { AddTest } from './AddTest'
 import { AdjustTest } from './AdjustTest'
@@ -66,7 +69,7 @@ export function ClientTests({ clientId, userId }: { clientId: string; userId: Id
   const path = usePath()
   const ownId = openedOwnTest(path)
   const choose = (chosenId: Adding['chosenId']) => setAdding({ changes: {}, ...adding, chosenId })
-  if (about === undefined) return <Message>{t('backend.connecting')}</Message>
+  if (about === undefined) return path === home ? <ClientConnecting clientId={clientId} page="tests" /> : <Message>{t('backend.connecting')}</Message>
   if (about === null) return <ClientNotFound onBack={goBack} />
   if (path === newTestPath(home)) return <OwnTestForm home={home} onSaved={choose} />
   if (ownId !== null) return <ChangeOwnTest key={ownId} home={home} id={ownId} onSaved={choose} onRemoved={() => choose(undefined)} />
@@ -78,10 +81,10 @@ export function ClientTests({ clientId, userId }: { clientId: string; userId: Id
       home={home}
       header={
         <ClientHeader
-          name={t('tests.title')}
-          text={about.name ?? t('home.noName')}
+          clientId={about.id}
+          page="tests"
+          name={about.name}
           action={<Button onClick={() => setAdding({ changes: {} })}>{t('tests.add')}</Button>}
-          onBack={goBack}
         />
       }
       coaching={{ name: about.name, firstName: about.firstName, adding, onAdding: setAdding }}
@@ -91,10 +94,7 @@ export function ClientTests({ clientId, userId }: { clientId: string; userId: Id
 
 /** The client's own. */
 export function Tests({ clientId }: { clientId: Id<'users'> }) {
-  const { t } = useTranslation()
-  return (
-    <TestsPage clientId={clientId} userId={clientId} viewer="client" home={TESTS} header={<PageHeader title={t('tests.title')} />} />
-  )
+  return <TestsPage clientId={clientId} userId={clientId} viewer="client" home={TESTS} header={<AreaHeader page="tests" />} />
 }
 
 type PageProps = {
@@ -174,10 +174,10 @@ function TestCards({
   // Nothing opened the form that a timer's end did, so the focus goes to the card of its test.
   const [timerClosed, setTimerClosed] = useState<{ place: number } | null>(null)
   useEffect(() => {
-    const card = timerClosed && cards.current?.children[timerClosed.place]
+    const card = timerClosed && itemsOf(cards.current)[timerClosed.place]
     if (!card || document.activeElement !== document.body) return
     // On a phone, its header.
-    ;(card.querySelector<HTMLElement>('h2 button') ?? (card as HTMLElement)).focus({ preventScroll: true })
+    ;(card.querySelector<HTMLElement>('h2 button') ?? card).focus({ preventScroll: true })
   }, [timerClosed])
   const builtIn = builtInTests(t)
   const tests: Test[] = [...builtIn, ...ownTestsOf(latest ?? [])]
@@ -227,7 +227,7 @@ function TestCards({
   return (
     <Page>
       {header}
-      <div ref={cards} tabIndex={-1} className="grid gap-4 outline-none max-md:[overflow-anchor:none] md:grid-cols-2">
+      <Moving ref={cards} tabIndex={-1} className="grid gap-4 outline-none max-md:[overflow-anchor:none] md:grid-cols-2">
         {tests.map((test) => (
           <TestCard
             key={test.id}
@@ -241,7 +241,7 @@ function TestCards({
           />
         ))}
         {maxes && <MaxLiftsCard clientId={clientId} maxes={maxes} coaching={coaching} home={home} fold={foldOf('max')} onSaid={setSaid} />}
-      </div>
+      </Moving>
       <Levels tests={builtIn} latest={latest} viewer={viewer} />
       {open && opened?.sheet === 'new' && (
         <NewResult

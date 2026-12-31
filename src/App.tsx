@@ -1,24 +1,30 @@
 import { useConvexAuth, useQuery } from 'convex/react'
+import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../convex/_generated/api'
+import { ClientFooter } from './components/ClientNav'
 import { CoachNav } from './components/CoachNav'
 import { Header } from './components/Header'
+import { Connecting } from './components/Connecting'
 import { Message } from './components/Message'
 import { RoleSwitch } from './components/RoleSwitch'
 import { useDeletedElsewhere } from './lib/accountDeleted'
+import { useNotificationsInStep } from './lib/notifications'
 import { useDraftsEnd } from './lib/useDraftsEnd'
 import {
-  BODY,
   EARLIER_REPORTS,
   GOALS,
+  goTo,
+  HOME,
   INVITE,
   MEASURE,
   MEASUREMENTS,
+  NOTES,
   invitationCode,
   openedClient,
+  openedComment,
   planId,
   PLANS,
-  POINTS,
   REMARKS,
   REPORT,
   REVIEWS,
@@ -28,6 +34,7 @@ import {
   trainingId,
   usePath,
   VISITS,
+  isOwnBody,
 } from './lib/path'
 import { Body, ClientBody } from './screens/client/Body'
 import { Client } from './screens/client/Client'
@@ -40,24 +47,29 @@ import { ClientHome } from './screens/ClientHome'
 import { Home } from './screens/Home'
 import { Invite } from './screens/Invite'
 import { Join } from './screens/Join'
+import { Notebook } from './screens/Notebook'
 import { Plans } from './screens/Plans'
 import { PreparedPlan } from './screens/PreparedPlan'
 import { ClientReport } from './screens/report/ClientReport'
 import { EarlierReports } from './screens/report/EarlierReports'
 import { Report } from './screens/report/Report'
 import { Review } from './screens/Review'
-import { Reviews } from './screens/Reviews'
 import { Settings } from './screens/Settings'
 import { SignIn } from './screens/SignIn'
 import { ClientTests, Tests } from './screens/tests/Tests'
 import { Workout } from './screens/Workout'
 
+/** At the address of a screen that is gone: opens the one that has what it had. */
+function Moved({ to }: { to: string }) {
+  useEffect(() => goTo(to, { replace: true }), [to])
+  return null
+}
+
 function SignedIn() {
-  const { t } = useTranslation()
   const path = usePath()
   const me = useQuery(api.users.me)
   useDraftsEnd(me)
-  if (me === undefined) return <Message>{t('backend.connecting')}</Message>
+  if (me === undefined) return <Connecting />
   if (me === null) return <SignIn />
   if (me.role === null) return <ChooseRole isAdmin={me.isAdmin} />
   if (path === INVITE && me.role === 'coach') return <Invite />
@@ -72,12 +84,13 @@ function SignedIn() {
     if (page === 'body') return <ClientBody key={id} clientId={id} />
     if (page === 'measurements') return <ClientMeasurements key={id} clientId={id} />
     if (page === 'tests') return <ClientTests key={id} clientId={id} userId={me.id} />
-    return <Client key={id} id={id} part={page} />
+    return <Client key={id} id={id} />
   }
   const plan = planId(path)
   if (plan && me.role === 'coach') return <PreparedPlan key={plan} id={plan} />
   if (path === PLANS && me.role === 'coach') return <Plans />
-  if (path === REVIEWS && me.role === 'coach') return <Reviews />
+  if (path === NOTES && me.role === 'coach') return <Notebook />
+  if (path === REVIEWS && me.role === 'coach') return <Moved to={HOME} />
   if (me.role === 'coach') return <Home />
   const training = trainingId(path)
   if (training) return <Workout key={training} id={training} clientId={me.id} />
@@ -86,27 +99,27 @@ function SignedIn() {
   if (path === REMARKS) return <Remarks clientId={me.id} />
   if (path === GOALS) return <Goals clientId={me.id} />
   if (path === VISITS) return <Visits />
-  if (path === BODY || path === BODY + POINTS) return <Body clientId={me.id} />
+  if (isOwnBody(path)) return <Body clientId={me.id} />
   if (path === MEASUREMENTS || path === MEASUREMENTS + SIZES || path === MEASUREMENTS + MEASURE) return <Measurements clientId={me.id} />
   if (path === TESTS || path.startsWith(`${TESTS}/`)) return <Tests clientId={me.id} />
-  return <ClientHome id={me.id} firstName={me.firstName} />
+  return <ClientHome id={me.id} firstName={me.firstName} comment={openedComment(path)} />
 }
 
 function Online() {
-  const { t } = useTranslation()
   const { isLoading, isAuthenticated } = useConvexAuth()
   const code = invitationCode(usePath())
-  if (isLoading) return <Message>{t('backend.connecting')}</Message>
+  if (isLoading) return <Connecting />
   if (code) return <Join code={code} />
   return isAuthenticated ? <SignedIn /> : <SignIn />
 }
 
-/** Beside every screen, for coaches only. Someone opening an invitation is about to be a client. */
+/** Beside every screen. Someone opening an invitation is about to be a client. */
 function Navigation() {
   const { isAuthenticated } = useConvexAuth()
   const me = useQuery(api.users.me)
   const isJoining = invitationCode(usePath()) !== null
-  return isAuthenticated && me?.role === 'coach' && !isJoining ? <CoachNav /> : null
+  if (!isAuthenticated || isJoining || !me?.role) return null
+  return me.role === 'coach' ? <CoachNav /> : <ClientFooter />
 }
 
 /** On top of every screen, for admins only. */
@@ -121,6 +134,12 @@ function DeletedElsewhere() {
   return null
 }
 
+/** On every screen, also the settings, where the language is chosen. */
+function NotificationLanguage() {
+  useNotificationsInStep()
+  return null
+}
+
 export default function App({ online }: { online: boolean }) {
   const { t } = useTranslation()
   const path = usePath()
@@ -132,6 +151,7 @@ export default function App({ online }: { online: boolean }) {
       {online && <Navigation />}
       {online && <AdminTools />}
       {online && <DeletedElsewhere />}
+      {online && <NotificationLanguage />}
     </div>
   )
 }

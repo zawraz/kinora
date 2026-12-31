@@ -157,6 +157,20 @@ export function changeText(test: TestShape, { is, by }: NonNullable<ReturnType<t
   return `${(is === 'better') === isLessBetter ? '−' : '+'}${numberText(test, what, by, t, language)}`
 }
 
+/** The time of a test that is kept in seconds. The limits come from the test. */
+export const WHOLE_SECONDS: Scale = {
+  step: 1,
+  gap: 12,
+  labelEvery: 5,
+  longEvery: 5,
+  further: [
+    { from: 120, step: 5, gap: 12, labelEvery: 30, longEvery: 30, midEvery: 15 },
+    { from: 600, step: 30, gap: 12, labelEvery: 120, longEvery: 120, midEvery: 60 },
+  ],
+  min: 1,
+  max: 3600,
+}
+
 /**
  * How a quantity is set: the ruler's marks and unit, how many base units one of its units has, and the
  * finest that can be typed. In a bigger unit that is fine enough for every whole metre and second, so
@@ -166,7 +180,7 @@ type RulerLook = { scale: Scale; unit: string; base: number; precision: number }
 const RULERS: Record<Exclude<Quantity, 'distance' | 'time'> | 'm' | 'km' | 's' | 'min', RulerLook> = {
   m: { scale: METERS, unit: 'm', base: 1, precision: 1 },
   km: { scale: KM, unit: 'km', base: 1000, precision: 0.001 },
-  s: { scale: { ...PULSE, min: 1 }, unit: 's', base: 1, precision: 1 },
+  s: { scale: WHOLE_SECONDS, unit: 's', base: 1, precision: 1 },
   min: { scale: TOTAL_MINUTES, unit: 'min', base: 60, precision: 0.01 },
   weight: { scale: KG, unit: 'kg', base: 10, precision: 0.1 },
   reps: { scale: REPS, unit: '', base: 1, precision: 1 },

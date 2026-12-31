@@ -1,8 +1,9 @@
-import { Check, History, Pencil } from 'lucide-react'
+import { Check, History } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { paceOfDone, plannedSeconds, type Part } from '../../../convex/model/endurance'
 import { EffortBlocks } from '../../components/EffortBlocks'
 import { EnduranceFact, LevelName } from '../../components/EnduranceFacts'
+import { Skipped } from '../../components/ItemMarks'
 import { Fact } from '../../components/Quantity'
 import { Runner } from '../../components/Runner'
 import { currentLanguage } from '../../i18n'
@@ -21,16 +22,16 @@ import {
 const SMALL_BUTTON =
   'flex cursor-pointer items-center justify-center border-2 border-ink bg-white font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action'
 
-/** The endurance on a training's card: all of an endurance training, or the section at the end of a strength one. */
+/** The endurance on a training's card: all of an endurance training, or the section of a strength one, in a row of its list. */
 export function EnduranceBox({
-  endurance: { parts, done, last },
+  endurance: { parts, done, last, isSkipped },
   isSection,
   onChange,
   onDone,
 }: {
   endurance: Endurance
   isSection: boolean
-  /** Changes a section; an endurance training is changed from the card's own button. */
+  /** Opens a section to change it; an endurance training is changed from the card's own button. */
   onChange?: () => void
   /** Shows how it went. */
   onDone?: () => void
@@ -42,30 +43,40 @@ export function EnduranceBox({
       {!done && last && <LastTime last={last} />}
     </span>
   )
-  return (
-    <section
-      aria-label={isSection ? t('endurance.short') : undefined}
-      className={`flex flex-none flex-col gap-3 border-ink bg-white ${isSection ? 'border-3 p-4' : 'border-2 p-3 md:p-4'}`}
-    >
+  const plan = (
+    <>
       {isSection ? (
-        <div className="flex min-h-12 items-center justify-between gap-3">
-          <h4 className="flex min-w-0 items-center gap-2.5 text-xl font-bold">
-            <Runner className="size-6 flex-none" />
-            {t('endurance.short')}
-          </h4>
-          {onChange && (
-            <button type="button" aria-label={t('endurance.changeSection')} onClick={onChange} className={`size-12 flex-none ${SMALL_BUTTON}`}>
-              <Pencil aria-hidden className="size-5" />
-            </button>
-          )}
-        </div>
+        <span className="flex min-w-0 items-center gap-2.5 text-lg leading-snug font-bold md:text-xl">
+          <Runner className="size-6 flex-none" />
+          {t('endurance.short')}
+          {isSkipped && !done && <Skipped />}
+        </span>
       ) : (
-        <p className="font-bold md:text-lg">{headlineOf(parts, t)}</p>
+        <span className="font-bold md:text-lg">{headlineOf(parts, t)}</span>
       )}
       <EffortBlocks parts={parts} className={isSection ? 'h-10' : 'h-24'} />
       {facts}
+    </>
+  )
+  const inside = isSection ? 'px-4 py-3' : 'p-3 md:p-4'
+  return (
+    <section
+      aria-label={isSection ? t('endurance.short') : undefined}
+      className={`flex flex-col ${isSection ? 'min-w-0 flex-1' : 'flex-none border-2 border-ink bg-white'}`}
+    >
+      {onChange ? (
+        <button
+          type="button"
+          onClick={onChange}
+          className={`flex min-w-0 cursor-pointer flex-col gap-2.5 text-left focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action ${inside}`}
+        >
+          {plan}
+        </button>
+      ) : (
+        <div className={`flex min-w-0 flex-col gap-2.5 ${inside}`}>{plan}</div>
+      )}
       {done && (
-        <>
+        <div className={`flex flex-col gap-3 pt-0! ${inside}`}>
           <span className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t-2 border-ink pt-3 font-semibold md:text-lg">
             <Check role="img" aria-label={t('client.done')} strokeWidth={4} className="size-5 flex-none" />
             <DoneFacts done={done} />
@@ -75,7 +86,7 @@ export function EnduranceBox({
               {t('endurance.howItWent')}
             </button>
           )}
-        </>
+        </div>
       )}
     </section>
   )

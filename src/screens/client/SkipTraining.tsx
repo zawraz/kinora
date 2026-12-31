@@ -6,23 +6,33 @@ import { api } from '../../../convex/_generated/api'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
 import { today } from '../../lib/dates'
+import { useMoves } from '../../lib/moves'
 import { forgetDoneDraft } from '../../lib/useDoneDraft'
 import { useSaving } from '../../lib/useSaving'
 
-/** Leaves a training out of the current step, after a second press: the last one finishes the step. */
-export function SkipTraining({ id, step }: { id: Id<'trainings'>; step: string }) {
+/**
+ * Leaves a training out of the current step, after a second press: the last one finishes the step.
+ * With `onCancel`, the first press was elsewhere.
+ */
+export function SkipTraining({ id, step, onCancel }: { id: Id<'trainings'>; step: string; onCancel?: () => void }) {
   const { t } = useTranslation()
-  const [isAsking, setIsAsking] = useState(false)
+  const [isAsking, setIsAsking] = useState(!!onCancel)
   const skip = useMutation(api.trainings.skip)
   const { save, state } = useSaving(async () => {
     await skip({ id, step, date: today() })
     forgetDoneDraft(id, step)
-    setIsAsking(false)
+    stop()
   })
+  const move = useMoves()
+  const ask = (isAsking: boolean) => {
+    move()
+    setIsAsking(isAsking)
+  }
+  const stop = () => (onCancel ? onCancel() : ask(false))
 
   if (!isAsking) {
     return (
-      <Button look="quiet" className="flex-1 bg-white/70!" onClick={() => setIsAsking(true)}>
+      <Button look="quiet" className="flex-1 bg-white/70!" onClick={() => ask(true)}>
         {t('cycle.skip')}
       </Button>
     )
@@ -34,7 +44,7 @@ export function SkipTraining({ id, step }: { id: Id<'trainings'>; step: string }
         <Button disabled={state === 'saving'} onClick={() => void save()}>
           {t('cycle.skip')}
         </Button>
-        <Button look="quiet" onClick={() => setIsAsking(false)}>
+        <Button look="quiet" onClick={stop}>
           {t('client.cancel')}
         </Button>
       </div>

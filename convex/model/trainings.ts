@@ -7,6 +7,10 @@ import { isRir, isRirTarget, vRirTarget } from './effort'
 import type { Role } from './roles'
 import { currentUser } from './users'
 
+/** Instead of when it ended, on what a coach has added to a client's plan and not saved: it is in no plan yet. */
+export const UNSAVED = 'unsaved'
+export const vEndedAt = v.union(v.number(), v.literal(UNSAVED))
+
 /** The card colours a training can have; see src/lib/trainingColors.ts. */
 export const vTrainingColor = v.union(v.literal('a'), v.literal('b'), v.literal('c'))
 export type TrainingColor = Infer<typeof vTrainingColor>
@@ -136,20 +140,42 @@ export async function requireTrainingClient(ctx: QueryCtx, clientId: Id<'users'>
   if (!may(access.viewer, action)) throw new ConvexError({ code: 'NOT_ALLOWED' })
 }
 
-/** A training's exercises, oldest first. */
-/** The exercises still in a training, in its order. */
+/** Stands for the endurance section in the order of a training's exercises. */
+export const ENDURANCE = 'endurance'
+export const vExerciseOrder = v.array(v.union(v.id('exercises'), v.literal(ENDURANCE)))
+export type ExerciseOrder = Infer<typeof vExerciseOrder>
+
+/** The exercises still in a training, in its order, as the client has them. */
 export async function activeExercises(ctx: QueryCtx, trainingId: Id<'trainings'>): Promise<Doc<'exercises'>[]> {
   const exercises = await ctx.db
     .query('exercises')
     .withIndex('by_trainingId_and_endedAt', (q) => q.eq('trainingId', trainingId).eq('endedAt', undefined))
     .take(MAX_EXERCISES)
-  const order = (await ctx.db.get('trainings', trainingId))?.exerciseOrder ?? []
-  const place = (id: Id<'exercises'>) => {
+  return inOrder(exercises, (await ctx.db.get('trainings', trainingId))?.exerciseOrder)
+}
+
+/** The exercises of a training, or the trainings of a plan, in its order. */
+export function inOrder<Row extends Doc<'exercises'> | Doc<'trainings'>>(rows: Row[], order: (Row['_id'] | typeof ENDURANCE)[] = []): Row[] {
+  const place = (id: Row['_id']) => {
     const at = order.indexOf(id)
     return at === -1 ? order.length : at
   }
   // A stable sort: those not in the order keep theirs, by when they were added.
-  return exercises.toSorted((a, b) => place(a._id) - place(b._id))
+  return rows.toSorted((a, b) => place(a._id) - place(b._id))
+}
+
+/** How many of a training's exercises come before its endurance; undefined when it is the last, as it is until it is moved. */
+export function placeOfEndurance(exercises: Pick<Doc<'exercises'>, '_id'>[], order: ExerciseOrder = []): number | undefined {
+  const at = order.indexOf(ENDURANCE)
+  if (at === -1) return undefined
+  const before = new Set<string>(order.slice(0, at))
+  const place = exercises.filter(({ _id }) => before.has(_id)).length
+  return place === exercises.length ? undefined : place
+}
+
+/** The whole order of exercises that are in it already, with the endurance only where it isn't last. */
+export function orderWith(ids: Id<'exercises'>[], place: number | undefined): ExerciseOrder {
+  return place === undefined || place >= ids.length ? ids : [...ids.slice(0, place), ENDURANCE, ...ids.slice(place)]
 }
 
 /**
@@ -177,6 +203,18 @@ export async function canSeeTraining(ctx: QueryCtx, { clientId, programId }: Doc
   return clientId === undefined ? !!programId && (await preparedProgram(ctx, programId)) !== null : (await trainingClient(ctx, clientId)) !== null
 }
 
+/**
+ * Whether a training or an exercise is still there for the signed-in user to do this to. For a coach who
+ * changes the plan it is what the plan will be, with what is new and without what is removed; anything
+ * else is about what the client has.
+ */
+async function isInUse(ctx: QueryCtx, row: Doc<'trainings'> | Doc<'exercises'>, action: TrainingAction): Promise<boolean> {
+  const isPlanning = (action === 'changePlan' || action === 'reorder') && (await currentUser(ctx))?.role === 'coach'
+  if (!isPlanning) return row.endedAt === undefined
+  const isRemoved = row.unsaved && ('kind' in row.unsaved ? row.unsaved.kind === 'removed' : row.unsaved.isRemoved || row.unsaved.isOutOfCycle)
+  return (row.endedAt === undefined || row.endedAt === UNSAVED) && !isRemoved
+}
+
 /** The training, when it is still in use and the signed-in user may do this to it. Someone else's is like none at all. */
 export async function requireTraining(
   ctx: QueryCtx,
@@ -184,7 +222,7 @@ export async function requireTraining(
   action: TrainingAction,
 ): Promise<Doc<'trainings'>> {
   const training = await ctx.db.get('trainings', id)
-  if (!training || training.endedAt !== undefined || !(await canSeeTraining(ctx, training))) throw new ConvexError({ code: 'TRAINING_NOT_FOUND' })
+  if (!training || !(await isInUse(ctx, training, action)) || !(await canSeeTraining(ctx, training))) throw new ConvexError({ code: 'TRAINING_NOT_FOUND' })
   if (training.clientId === undefined) {
     // Of a plan being prepared, where there is nothing to do but write it.
     if (action !== 'changePlan' && action !== 'reorder') throw new ConvexError({ code: 'NOT_ALLOWED' })
@@ -214,7 +252,7 @@ export async function requireExercise(
 ): Promise<Doc<'exercises'>> {
   const exercise = await ctx.db.get('exercises', id)
   const training = exercise && (await ctx.db.get('trainings', exercise.trainingId))
-  if (!exercise || exercise.endedAt !== undefined || !training || !(await canSeeTraining(ctx, training))) throw new ConvexError({ code: 'EXERCISE_NOT_FOUND' })
+  if (!exercise || !(await isInUse(ctx, exercise, action)) || !training || !(await canSeeTraining(ctx, training))) throw new ConvexError({ code: 'EXERCISE_NOT_FOUND' })
   await requireTraining(ctx, exercise.trainingId, action)
   return exercise
 }

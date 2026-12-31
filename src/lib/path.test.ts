@@ -1,22 +1,52 @@
 import { describe, expect, it } from 'vitest'
-import { BODY, clientPath, endurancePath, enduranceStart, MEASURE, MEASUREMENTS, measurementsShown, openedClient, openedEndurance, openedRecordings, planId, planPath, POINTS, recordingsPath, showsPoints, SIZES, TESTS, testTimerPath, timedTest, timerPath } from './path'
+import {
+  BODY,
+  clientPath,
+  EARLIER_REPORTS,
+  endurancePath,
+  enduranceStart,
+  isMainScreen,
+  MEASURE,
+  MEASUREMENTS,
+  measurementsShown,
+  needsAllRoom,
+  newMaxesPath,
+  openedClient,
+  openedComment,
+  openedEndurance,
+  openedRecordings,
+  ownPlaceOf,
+  planId,
+  planPath,
+  recordingsPath,
+  REPORT,
+  bodyPath,
+  bodyShown,
+  BODY_VIEWS,
+  SIZES,
+  TESTS,
+  testTimerPath,
+  timedTest,
+  timerPath,
+} from './path'
 
 describe('the addresses of a client', () => {
-  it('open About without a page, and each page by its own', () => {
-    expect(clientPath('u2')).toBe('/clients/u2')
-    expect(openedClient('/clients/u2')).toEqual({ id: 'u2', page: 'about' })
-    for (const page of ['plan', 'comments', 'review', 'report', 'remarks', 'goals', 'visits', 'body', 'measurements', 'tests'] as const) {
+  it('open the plan without a page, and each page by its own', () => {
+    expect(clientPath('u2')).toBe('/clients/u2/plan')
+    expect(openedClient('/clients/u2')).toEqual({ id: 'u2', page: 'plan' })
+    for (const page of ['plan', 'review', 'report', 'remarks', 'goals', 'visits', 'body', 'measurements', 'tests'] as const) {
       expect(clientPath('u2', page)).toBe(`/clients/u2/${page}`)
       expect(openedClient(`/clients/u2/${page}`)).toEqual({ id: 'u2', page })
     }
   })
 
-  it('of the body map also say whether it shows the points', () => {
-    for (const path of [BODY, clientPath('u2', 'body')]) {
-      expect(showsPoints(path)).toBe(false)
-      expect(showsPoints(path + POINTS)).toBe(true)
+  it('of the body map also say what it shows', () => {
+    for (const view of BODY_VIEWS) {
+      for (const path of [BODY, clientPath('u2', 'body')]) expect(bodyShown(bodyPath(path, view))).toBe(view)
+      expect(openedClient(bodyPath(clientPath('u2', 'body'), view))).toEqual({ id: 'u2', page: 'body' })
+      expect(isMainScreen(bodyPath(BODY, view))).toBe(true)
+      expect(ownPlaceOf(bodyPath(BODY, view))).toBe('progress')
     }
-    expect(openedClient(clientPath('u2', 'body') + POINTS)).toEqual({ id: 'u2', page: 'body' })
   })
 
   it('of the measurements also say which of them it shows', () => {
@@ -36,7 +66,7 @@ describe('the addresses of a client', () => {
       expect(openedRecordings(path)).toEqual(opened)
       expect(openedClient(path)).toEqual({ id: 'u2', page: 'plan' })
     }
-    for (const path of ['/', clientPath('u2'), clientPath('u2', 'plan'), clientPath('u2', 'body') + POINTS]) {
+    for (const path of ['/', clientPath('u2'), clientPath('u2', 'plan'), bodyPath(clientPath('u2', 'body'), 'points')]) {
       expect(openedRecordings(path)).toBeNull()
     }
   })
@@ -55,11 +85,20 @@ describe('the addresses of a client', () => {
     for (const path of ['/', clientPath('u2', 'plan'), planPath('p1'), '/trainings/t1']) expect(openedEndurance(path)).toBeNull()
   })
 
-  it('open About when the page is unknown, and nothing without a client', () => {
-    expect(openedClient('/clients/u2/')).toEqual({ id: 'u2', page: 'about' })
-    expect(openedClient('/clients/u2/toString')).toEqual({ id: 'u2', page: 'about' })
+  it('open the plan when the page is unknown, the messages for the old comments, and nothing without a client', () => {
+    expect(openedClient('/clients/u2/')).toEqual({ id: 'u2', page: 'plan' })
+    expect(openedClient('/clients/u2/toString')).toEqual({ id: 'u2', page: 'plan' })
+    // Not taken for the recordings of an exercise.
+    expect(openedRecordings('/clients/u2/toString/e1')).toBeNull()
+    expect(openedClient('/clients/u2/comments')).toEqual({ id: 'u2', page: 'remarks' })
     for (const path of ['/', '/clients/', '/clients', '/plans/p1']) expect(openedClient(path)).toBeNull()
   })
+})
+
+it('knows the comment that a notification opens, on the home screen', () => {
+  expect(openedComment('/comments/c1')).toBe('c1')
+  expect(isMainScreen('/comments/c1')).toBe(true)
+  for (const path of ['/', '/comments/', '/remarks', '/clients/u2/comments']) expect(openedComment(path)).toBeNull()
 })
 
 it('knows the timer of a test, a client’s own and at the coach’s', () => {
@@ -67,4 +106,15 @@ it('knows the timer of a test, a client’s own and at the coach’s', () => {
   expect(timedTest(testTimerPath(clientPath('u2', 'tests'), 'threshold'))).toBe('threshold')
   expect(openedClient(testTimerPath(clientPath('u2', 'tests'), 'mas'))).toEqual({ id: 'u2', page: 'tests' })
   for (const path of [TESTS, clientPath('u2', 'tests'), timerPath('t1')]) expect(timedTest(path)).toBeNull()
+})
+
+it('each address of a client is in one of their three places, or in none', () => {
+  const places = { training: ['/', '/trainings/t1', '/comments/c1'], progress: [MEASUREMENTS + SIZES, bodyPath(BODY, 'points'), TESTS, '/goals'], contact: ['/remarks', REPORT, EARLIER_REPORTS, '/visits'] }
+  for (const [place, paths] of Object.entries(places)) for (const path of paths) expect(ownPlaceOf(path)).toBe(place)
+  for (const path of ['/settings', '/join/x', '/bodybuilding']) expect(ownPlaceOf(path)).toBeNull()
+})
+
+it('a phone gives all its room to a training, a form of its own screen and a timer', () => {
+  for (const path of ['/trainings/t1', REPORT, MEASUREMENTS + MEASURE, newMaxesPath(TESTS), testTimerPath(TESTS, 'mas')]) expect(needsAllRoom(path)).toBe(true)
+  for (const path of ['/', EARLIER_REPORTS, MEASUREMENTS, TESTS, '/remarks']) expect(needsAllRoom(path)).toBe(false)
 })

@@ -4,9 +4,9 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
 import type { Id } from '../../convex/_generated/dataModel'
 import { MAX_NAME } from '../../convex/model/trainings'
-import { Alert } from '../components/Alert'
-import { ArmedButton } from '../components/ArmedButton'
 import { Field } from '../components/Field'
+import { Moving } from '../components/Moving'
+import { RemoveInSheet } from '../components/RemoveInSheet'
 import { SaveButtons } from '../components/SaveButtons'
 import { Sheet } from '../components/Sheet'
 import { useSaving } from '../lib/useSaving'
@@ -31,14 +31,11 @@ export function ClientSettings({
     await rename({ clientId, name })
     close()
   })
-  const { save: remove, state: removing } = useSaving(async () => {
-    await end({ clientId })
-    close()
-  })
 
   return (
     <Sheet title={t('home.settingsTitle')} keepOpen onClose={onClose}>
-      <form
+      <Moving
+        as="form"
         className="flex flex-col gap-6"
         onSubmit={(event) => {
           event.preventDefault()
@@ -58,19 +55,16 @@ export function ClientSettings({
           />
           <p>{t('home.clientNameHint')}</p>
         </div>
-        <SaveButtons state={state} onCancel={onClose} />
-      </form>
-      <div className="flex flex-col gap-3 border-t-3 border-ink pt-6">
-        {removing === 'failed' && <Alert>{t('client.failed')}</Alert>}
-        <ArmedButton
-          label={t('home.deleteClient')}
-          armedLabel={t('home.deleteArmed')}
-          hint={t('home.deleteHint')}
-          className="self-start"
-          disabled={removing === 'saving'}
-          onFire={() => void remove()}
-        />
-      </div>
+        <SaveButtons state={state} />
+      </Moving>
+      <RemoveInSheet
+        label={t('home.deleteClient')}
+        warning={`${t('home.deleteArmed')}. ${t('home.deleteHint')}`}
+        onRemove={async () => {
+          await end({ clientId })
+          close()
+        }}
+      />
     </Sheet>
   )
 }

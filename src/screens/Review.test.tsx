@@ -2,10 +2,9 @@ import { act, cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { getFunctionName, type FunctionReference } from 'convex/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { today, weekStart } from '../lib/dates'
 import { t } from '../test/t'
 import { Review } from './Review'
-import { ReviewToast } from './ReviewToast'
+import { CoachToast } from './CoachToast'
 
 const backend = vi.hoisted(() => ({ queries: {} as Record<string, unknown>, asked: {} as Record<string, unknown>, mutate: vi.fn() }))
 vi.mock('convex/react', () => ({
@@ -29,14 +28,13 @@ const STEP = {
 }
 /** Shows what has changed in the backend since. */
 let refresh: () => void
-const show = (pending: object = {}, client: object = {}, onDone = vi.fn()) => {
+const show = (pending: object = {}, client: object = {}) => {
   backend.queries['reviews:pending'] = {
-    id: 'u2', name: 'Marek', steps: [STEP], endurance: [], changes: [], cycleFrom: '2026-01-01', programFrom: '', ...pending,
+    id: 'u2', name: 'Marek', kind: 'simple', steps: [STEP], endurance: [], changes: [], cycleFrom: '2026-01-01', programFrom: '', ...pending,
   }
   backend.queries['trainings:ofClient'] = { id: 'u2', steps: [{ key: '1', trainings: 1 }], trainings: [{ id: 't1' }], current: '2', draft: null, next: null, ...client }
-  const { rerender } = render(<Review clientId="u2" onDone={onDone} />)
-  refresh = () => rerender(<Review clientId="u2" onDone={onDone} />)
-  return onDone
+  const { rerender } = render(<Review clientId="u2" />)
+  refresh = () => rerender(<Review clientId="u2" />)
 }
 const button = (name: string) => screen.getByRole('button', { name })
 
@@ -65,15 +63,23 @@ beforeEach(() => {
 
 it('shows the round and the progress over a chosen time', async () => {
   show()
-  expect(screen.getByText('Runda 1 z 4, ukończona 5 stycznia 2026')).toBeInTheDocument()
+  expect(screen.getByText('Cykl 1 z 4, ukończony 5 stycznia 2026')).toBeInTheDocument()
   expect(screen.getByText('Trening B').closest('li')).toHaveTextContent('pominięty 5 sty')
   expect(screen.getByText('z 50 na 60 kg')).toBeInTheDocument()
-  const from = () => (backend.asked['reviews:progress'] as { from: string }).from
+  const asked = () => backend.asked['reviews:progress']
+  const from = () => (asked() as { from: string }).from
   expect(from()).toBe('2026-01-01')
-  await userEvent.click(button(t('review.spans.week')))
-  expect(from()).toBe(weekStart(today()))
+  await userEvent.click(button(t('cycle.this.simple')))
+  expect(asked()).toMatchObject({ step: 's1' })
   await userEvent.click(button(t('review.spans.ever')))
-  expect(from()).toBe('')
+  expect(asked()).toEqual({ clientId: 'u2', from: '' })
+})
+
+it('shows the step the client is at when none waits, a week in a periodized plan', async () => {
+  show({ steps: [], kind: 'periodized' })
+  expect(screen.queryByRole('button', { name: t('cycle.this.simple') })).not.toBeInTheDocument()
+  await userEvent.click(button(t('cycle.this.periodized')))
+  expect(backend.asked['reviews:progress']).toMatchObject({ step: null })
 })
 
 describe('the endurance of a review', () => {
@@ -157,10 +163,10 @@ it('names the mesocycle a week belongs to', () => {
 })
 
 it('finishes with nothing to add, or with remarks', async () => {
-  const onDone = show()
+  show()
   await userEvent.click(button(t('review.finishWell')))
   expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('reviews:finish', { clientId: 'u2', stepId: 's1', text: '' })
-  expect(onDone).toHaveBeenCalledOnce()
+  expect(window.location.pathname).toBe('/')
   await userEvent.type(screen.getByLabelText(t('review.remarks')), 'Więcej snu')
   await userEvent.click(button(t('review.finish')))
   expect(backend.mutate).toHaveBeenLastCalledWith('reviews:finish', { clientId: 'u2', stepId: 's1', text: 'Więcej snu' })
@@ -183,13 +189,13 @@ it('keeps a half-typed reply to a comment that the client settles meanwhile', as
 
 it('stays for the next round of the same client, and keeps the remarks when saving fails', async () => {
   backend.mutate.mockRejectedValueOnce(new Error('offline'))
-  const onDone = show({ steps: [STEP, { ...STEP, id: 's2' }] })
+  show({ steps: [STEP, { ...STEP, id: 's2' }] })
   await userEvent.type(screen.getByLabelText(t('review.remarks')), 'Super')
   await userEvent.click(button(t('review.finish')))
   expect(screen.getByRole('alert')).toHaveTextContent(t('client.failed'))
   expect(screen.getByLabelText(t('review.remarks'))).toHaveValue('Super')
   await userEvent.click(button(t('review.finish')))
-  expect(onDone).not.toHaveBeenCalled()
+  expect(window.location.pathname).toBe('/clients/u2/review')
 })
 
 it('leaves whoever went elsewhere while it was being finished where they are, and takes no typing meanwhile', async () => {
@@ -197,7 +203,6 @@ it('leaves whoever went elsewhere while it was being finished where they are, an
   backend.mutate.mockReturnValueOnce(new Promise<null>((resolve) => (answer = () => resolve(null))))
   show()
   cleanup()
-  // On its own, not among those waiting.
   render(<Review clientId="u2" />)
   await userEvent.type(screen.getByLabelText(t('review.remarks')), 'Super')
   await userEvent.click(button(t('review.finish')))
@@ -210,12 +215,12 @@ it('leaves whoever went elsewhere while it was being finished where they are, an
 it('is done also when the finished round is gone before the answer comes', async () => {
   let answer = () => {}
   backend.mutate.mockReturnValueOnce(new Promise<null>((resolve) => (answer = () => resolve(null))))
-  const onDone = show()
+  show()
   await userEvent.click(button(t('review.finishWell')))
   backend.queries['reviews:pending'] = { ...(backend.queries['reviews:pending'] as object), steps: [] }
   refresh()
   await act(async () => answer())
-  expect(onDone).toHaveBeenCalledOnce()
+  expect(window.location.pathname).toBe('/')
 })
 
 it('starts the next cycle as a copy, or another plan', async () => {
@@ -254,7 +259,7 @@ it('tells the client the newest remarks and what was changed, until they close i
     { ...REVIEW, text: 'Świetnie', changes: [{ kind: 'removed', what: 'exercise', name: 'Dipy' }, { kind: 'added', what: 'plan', name: '' }] },
     { ...REVIEW, id: 'v0', text: 'Starsze' },
   ]
-  const { unmount } = render(<ReviewToast />)
+  const { unmount } = render(<CoachToast />)
   expect(screen.getByRole('status')).toHaveTextContent(t('review.fromCoach'))
   expect(screen.getByText('Świetnie')).toBeInTheDocument()
   expect(screen.getByText('Usunięte ćwiczenie: Dipy')).toBeInTheDocument()
@@ -265,16 +270,32 @@ it('tells the client the newest remarks and what was changed, until they close i
   expect(screen.queryByRole('status')).not.toBeInTheDocument()
   unmount()
   // Closed stays closed, until the coach writes again.
-  render(<ReviewToast />)
+  render(<CoachToast />)
   expect(screen.queryByRole('status')).not.toBeInTheDocument()
   backend.queries['reviews:mine'] = [{ ...REVIEW, id: 'v2' }]
-  render(<ReviewToast />)
+  render(<CoachToast />)
   expect(screen.getByText(t('review.allWell'))).toBeInTheDocument()
 })
 
 it('says that a review is by a former coach once they have deleted their account', () => {
   localStorage.clear()
   backend.queries['reviews:mine'] = [{ id: 'v3', coachName: null, isAuthorGone: true, at: 0, text: 'Świetnie', place: null, changes: [] }]
-  render(<ReviewToast />)
+  render(<CoachToast />)
   expect(screen.getByText('Były trener')).toBeInTheDocument()
+})
+
+it('tells the client what was changed once the plan is saved, one notice at a time with the newest first', async () => {
+  localStorage.clear()
+  backend.queries['reviews:mine'] = [{ id: 'v4', coachName: 'Ola', isAuthorGone: false, at: 1, text: 'Świetnie', place: null, changes: [] }]
+  backend.queries['savedPlans:newest'] = { id: 's1', coachName: 'Ola', isAuthorGone: false, at: 2, changes: [{ kind: 'changed', what: 'exercise', name: 'Dipy' }] }
+  const { unmount } = render(<CoachToast />)
+  expect(screen.getByRole('status')).toHaveTextContent(t('unsaved.changed'))
+  expect(screen.getByText('Zmienione ćwiczenie: Dipy')).toBeInTheDocument()
+  await userEvent.click(button(t('sheet.close')))
+  expect(screen.getByRole('status')).toHaveTextContent('Świetnie')
+  await userEvent.click(button(t('sheet.close')))
+  unmount()
+  render(<CoachToast />)
+  expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  delete backend.queries['savedPlans:newest']
 })

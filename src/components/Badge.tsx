@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { FADE } from './classes'
 
 /**
  * The three kinds of badges: only an icon, an icon with a count, and a word with or without an icon.
@@ -40,7 +41,7 @@ export function TipBadge({
   ...look
 }: Look & { id: string; label: string; tip: string; isOpen: boolean; onToggle: () => void }) {
   const tipId = `tip-${id}`
-  const shown = `group-hover/badge:block group-has-[:focus-visible]/badge:block ${isOpen ? 'block' : 'hidden'}`
+  const shown = `${FADE} group-hover/badge:block group-hover/badge:opacity-100 group-has-[:focus-visible]/badge:block group-has-[:focus-visible]/badge:opacity-100 ${isOpen ? 'block' : 'hidden opacity-0'}`
   return (
     <li className="group/badge pointer-events-auto flex">
       <span className="relative flex">
@@ -71,9 +72,12 @@ export function TipBadge({
   )
 }
 
-/** The badges' own line, a list of `TipBadge`s. Only they take clicks, so that the rest of it stays what is behind it. */
+/**
+ * The badges' own line, a list of `TipBadge`s. Only they take clicks, so that the rest of it stays what is behind it.
+ * Beside something else it takes all the room that is left, which the tooltips need.
+ */
 export function BadgeLine({ children }: { children: ReactNode }) {
-  return <ul className="pointer-events-none relative flex flex-wrap gap-1.5 px-1">{children}</ul>
+  return <ul className="pointer-events-none relative flex min-w-0 grow flex-wrap gap-1.5 px-1">{children}</ul>
 }
 
 const lookOf = ({ count, word, isDark }: { count?: Count; word?: string; isDark?: boolean }) =>

@@ -2,6 +2,7 @@ import type { PaginationStatus } from 'convex/react'
 import { Pencil } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Moving } from '../../components/Moving'
 import { Said } from '../../components/Said'
 import { ShowMore } from '../../components/ShowMore'
 import { useFocusAfterLeaving } from '../../lib/useFocusAfterLeaving'
@@ -58,12 +59,12 @@ export function EntryList<Entry extends { id: string; date: string; at: number }
   }, [isUsedUp, loadMore])
 
   return (
-    <section ref={rest} tabIndex={-1} className="flex flex-col gap-3 outline-none">
+    <Moving as="section" isStill={status === 'LoadingFirstPage'} ref={rest} tabIndex={-1} className="flex flex-col gap-3 outline-none">
       <Said text={said} />
       <Heading className="text-xl font-extrabold md:text-2xl">{title ?? t('measurements.entries')}</Heading>
       {shown.length === 0 && status === 'Exhausted' && <p className="text-lg">{none ?? t('measurements.none')}</p>}
       {shown.length > 0 && (
-        <ul ref={list} className={isWide ? 'grid gap-2 md:grid-cols-2' : 'flex flex-col gap-2'}>
+        <Moving as="ul" ref={list} className={isWide ? 'grid gap-2 md:grid-cols-2' : 'flex flex-col gap-2'}>
           {shown.map((entry) => {
             const { title, about } = textOf(entry)
             return (
@@ -82,7 +83,7 @@ export function EntryList<Entry extends { id: string; date: string; at: number }
               </li>
             )
           })}
-        </ul>
+        </Moving>
       )}
       <ShowMore list={list} status={status} onMore={() => loadMore(MORE)} />
       {open &&
@@ -103,6 +104,6 @@ export function EntryList<Entry extends { id: string; date: string; at: number }
             setOpenId(null)
           },
         })}
-    </section>
+    </Moving>
   )
 }

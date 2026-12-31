@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { api, internal } from './_generated/api'
 import type { OwnFields } from './model/ownExercises'
 import { videoOf } from './model/videos'
-import { setupTest, signInAs } from './test.setup'
+import { savingAtOnce, setupTest, signInAs } from './test.setup'
 
 const WEEK = '2026-12-14'
 const PRESS: OwnFields = {
@@ -37,7 +37,7 @@ const DATASET = {
 async function setup() {
   const t = setupTest()
   const pair = async () => {
-    const coach = await signInAs(t, { role: 'coach' })
+    const coach = savingAtOnce(t, await signInAs(t, { role: 'coach' }))
     const client = await signInAs(t, { role: 'client' })
     await t.run((ctx) => ctx.db.insert('coachings', { coachId: coach.userId, clientId: client.userId }))
     const trainingId = await coach.as.mutation(api.trainings.create, { plan: { clientId: client.userId }, name: 'A' })

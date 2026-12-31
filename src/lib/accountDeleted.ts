@@ -2,7 +2,9 @@ import { useQuery } from 'convex/react'
 import { useEffect, useSyncExternalStore } from 'react'
 import { api } from '../../convex/_generated/api'
 import { goTo, HOME, onScreenChange } from './path'
-import { forgetDismissedReview } from './reviewToast'
+import { forgetDismissedNews } from './dismissedNews'
+import { forgetOffers } from './notificationOffers'
+import { endNotifications } from './notifications'
 import { forgetDrafts } from './unsaved'
 import { discardUploads } from './uploads'
 import { forgetRuns } from './useRun'
@@ -20,7 +22,9 @@ function set(userId: string | null) {
 function forgetPerson(userId: string) {
   discardUploads()
   forgetRuns(userId)
-  forgetDismissedReview()
+  forgetDismissedNews()
+  forgetOffers()
+  endNotifications()
 }
 
 /**

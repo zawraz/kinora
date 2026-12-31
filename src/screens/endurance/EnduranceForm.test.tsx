@@ -1,10 +1,11 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { getFunctionName, type FunctionReference } from 'convex/server'
 import { ConvexError } from 'convex/values'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Part } from '../../../convex/model/endurance'
-import { openedClient, usePath } from '../../lib/path'
+import { keptDraft, usePath } from '../../lib/path'
+import { waitUntilArmed } from '../../test/armed'
 import { t } from '../../test/t'
 import { Client } from '../client/Client'
 import { TestHint } from './TestHint'
@@ -33,10 +34,10 @@ const STRENGTH = {
 }
 const RUN = { id: 't2', name: 'Bieg', color: 'a', decision: null, hasComments: false, exercises: [], kind: 'endurance', endurance: { parts: PARTS, done: null, last: null } }
 
-/** The coach's screens of a client, as the address says. */
+/** The coach's screens of a client, drawn again when the address changes. */
 function Screen() {
-  const page = openedClient(usePath())?.page
-  return <Client id="u2" part={page === 'endurance' ? 'endurance' : 'plan'} />
+  usePath()
+  return <Client id="u2" />
 }
 const open = (trainings: unknown[] = [STRENGTH], path = '/clients/u2/plan') => {
   backend.queries['trainings:ofClient'] = {
@@ -57,6 +58,7 @@ const open = (trainings: unknown[] = [STRENGTH], path = '/clients/u2/plan') => {
   return render(<Screen />)
 }
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
+const sheet = () => screen.queryByRole('dialog')
 const ruler = (name: string) => screen.getByRole('slider', { name: t('workout.ruler', { what: name }) })
 const time = () => t('endurance.quantities.time')
 const count = () => t('endurance.quantities.count')
@@ -82,7 +84,7 @@ describe('a new endurance training', () => {
     await userEvent.click(button(t('endurance.next')))
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(t('endurance.title'))
-    expect(screen.getByText('Marek Zieliński, runda 1 z 2')).toBeInTheDocument()
+    expect(screen.getByText('Marek Zieliński, cykl 1 z 2')).toBeInTheDocument()
     expect(screen.getByLabelText(t('client.trainingName'))).toHaveValue('Bieg progowy')
     // One part is open; the others say what is in them.
     expect(screen.getAllByRole('slider', { name: t('workout.ruler', { what: time() }) })).toHaveLength(1)
@@ -125,7 +127,7 @@ describe('a new endurance training', () => {
       name: 'Rower',
       step: '1',
       from: undefined,
-      parts: [{ role: 'main', level: 'easy', seconds: 31 * 60 }],
+      parts: [{ role: 'main', level: 'easy', seconds: 35 * 60 }],
     })
   })
 
@@ -154,7 +156,7 @@ describe('a new endurance training', () => {
     render(<Screen />)
     expect(screen.getByLabelText(t('client.trainingName'))).toHaveValue('Próg')
     await save()
-    expect(backend.mutate).toHaveBeenCalledWith('endurance:create', expect.objectContaining({ name: 'Próg', parts: [{ role: 'main', level: 'threshold', seconds: 31 * 60 }] }))
+    expect(backend.mutate).toHaveBeenCalledWith('endurance:create', expect.objectContaining({ name: 'Próg', parts: [{ role: 'main', level: 'threshold', seconds: 35 * 60 }] }))
     // Kept for that one time only.
     expect(window.history.state?.draft ?? null).toBeNull()
   })
@@ -193,8 +195,9 @@ describe('a new endurance training', () => {
       expectThreshold()
     })
 
-    it('in a section too', () => {
-      openTested([{ ...STRENGTH, endurance: { parts: [{ role: 'main', level: 'threshold', seconds: 1200 }], done: null, last: null } }], '/clients/u2/endurance/t1?step=1')
+    it('in a section too', async () => {
+      openTested([{ ...STRENGTH, endurance: { parts: [{ role: 'main', level: 'threshold', seconds: 1200 }], done: null, last: null } }], '/clients/u2/plan')
+      await userEvent.click(within(screen.getByRole('region', { name: t('endurance.short') })).getByRole('button'))
       fireEvent.keyDown(ruler(pulse('pulseFrom')), { key: 'ArrowRight' })
       expectThreshold()
     })
@@ -218,7 +221,7 @@ describe('a new endurance training', () => {
     expect(backend.mutate).not.toHaveBeenCalled()
     await userEvent.click(button(t('endurance.removePart', { name: t('endurance.roles.warmUp') })))
     await save()
-    expect(backend.mutate.mock.lastCall![1]).toMatchObject({ parts: [{ role: 'main', seconds: 1860 }] })
+    expect(backend.mutate.mock.lastCall![1]).toMatchObject({ parts: [{ role: 'main', seconds: 2100 }] })
   })
 
   it('takes a pulse range only whole and the right way round, and can lose it again', async () => {
@@ -229,7 +232,7 @@ describe('a new endurance training', () => {
     await userEvent.click(button(t('client.save')))
     expect(screen.getByText(t('endurance.pulseOrder'))).toBeInTheDocument()
     expect(backend.mutate).not.toHaveBeenCalled()
-    await userEvent.click(button(`${t('endurance.removePulse')}: ${t('endurance.quantities.pulse')}`))
+    for (const which of ['pulseFrom', 'pulseTo'] as const) await userEvent.click(button(t('ruler.clear', { what: pulse(which) })))
     await userEvent.click(button(t('client.save')))
     const { pulse: _, ...withoutPulse } = INTERVALS
     expect(backend.mutate).toHaveBeenLastCalledWith('endurance:update', { id: 't2', name: 'Bieg', parts: [PARTS[0], withoutPulse, PARTS[2]] })
@@ -248,6 +251,7 @@ describe('a new endurance training', () => {
 describe('endurance in the plan', () => {
   it('has a card with its numbers, without exercises to add', async () => {
     open([STRENGTH, { ...RUN, endurance: { ...RUN.endurance, last: { id: 'x', date: '2026-01-06', planned: PARTS, meters: 9000, seconds: 2880 } } }])
+    await userEvent.click(button('Bieg'))
     const card = within(screen.getByRole('heading', { name: 'Bieg' }).closest('article')!)
     expect(card.getByText('5 × 6 min na progu')).toBeInTheDocument()
     expect(card.getByText('56 min')).toBeInTheDocument()
@@ -269,28 +273,60 @@ describe('endurance in the plan', () => {
   it('is added to a strength training as a section, and taken out', async () => {
     const { unmount } = open()
     await userEvent.click(button(t('endurance.addSection')))
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Trening A')
+    expect(within(sheet()!).getByRole('heading', { level: 2 })).toHaveTextContent(t('endurance.short'))
+    // There is nothing to remove yet.
+    expect(screen.queryByRole('button', { name: t('endurance.removeSection') })).not.toBeInTheDocument()
     fireEvent.keyDown(ruler(time()), { key: 'ArrowLeft' })
-    // The card beside the form follows it.
-    expect(within(screen.getByRole('article')).getByText('29 min')).toBeInTheDocument()
     await userEvent.click(button(t('client.save')))
+    expect(sheet()).toBeNull()
+    expect(window.location.pathname).toBe('/clients/u2/plan')
     expect(backend.mutate).toHaveBeenLastCalledWith('endurance:update', { id: 't1', parts: [{ role: 'main', level: 'easy', seconds: 1740 }] })
     unmount()
 
     open([{ ...STRENGTH, endurance: { parts: [{ role: 'main', level: 'easy', seconds: 1200 }], done: null, last: null } }])
-    await userEvent.click(button(t('endurance.changeSection')))
+    // The card is the button, as an exercise's is.
+    await userEvent.click(within(screen.getByRole('region', { name: t('endurance.short') })).getByRole('button'))
     expect(ruler(time())).toHaveAttribute('aria-valuenow', '20')
     await userEvent.click(button(t('endurance.removeSection')))
+    waitUntilArmed()
     await userEvent.click(button(t('endurance.removeSection')))
     expect(backend.mutate).toHaveBeenLastCalledWith('endurance:update', { id: 't1', parts: null })
+    expect(sheet()).toBeNull()
+  })
+
+  it('in a section leads to the client’s tests, and is there again on the way back, in the same week', async () => {
+    const page = open([{ ...STRENGTH, endurance: { parts: [{ role: 'main', level: 'easy', seconds: 1200 }], done: null, last: null } }])
+    await userEvent.click(within(screen.getByRole('region', { name: t('endurance.short') })).getByRole('button'))
+    fireEvent.keyDown(ruler(time()), { key: 'ArrowRight' })
+    await userEvent.click(button('Testy'))
+    expect(window.location.pathname).toBe('/clients/u2/tests')
+    page.unmount()
+    await act(async () => {
+      window.history.back()
+      await new Promise((done) => window.addEventListener('popstate', done, { once: true }))
+    })
+    expect(keptDraft()).toMatchObject({ step: '1' })
+    render(<Screen />)
+    expect(ruler(time())).toHaveAttribute('aria-valuenow', '21')
+    // Kept for that one time only.
+    expect(keptDraft()).toBeNull()
+    await userEvent.click(button(t('client.save')))
+    expect(backend.mutate).toHaveBeenLastCalledWith('endurance:update', { id: 't1', parts: [{ role: 'main', level: 'easy', seconds: 1260 }] })
+  })
+
+  it('in a section has no screen of its own any more: an old address of it leads to the plan', async () => {
+    open([STRENGTH], '/clients/u2/endurance/t1?step=1')
+    await waitFor(() => expect(window.location.pathname).toBe('/clients/u2/plan'))
   })
 
   it.each([
     ['a training', RUN, 'client.changeTraining', 'Bieg', 'endurance.tooLong'],
-    ['a section', { ...STRENGTH, endurance: { parts: [{ role: 'main', level: 'easy', seconds: 1200 }], done: null, last: null } }, 'endurance.changeSection', undefined, 'client.failed'],
+    ['a section', { ...STRENGTH, endurance: { parts: [{ role: 'main', level: 'easy', seconds: 1200 }], done: null, last: null } }, undefined, undefined, 'client.failed'],
   ] as const)('of %s can’t be changed while it is saved, and forgets what was wrong with it once it is changed', async (_, training, opener, name, problem) => {
     open([training])
-    await userEvent.click(button(t(opener, { name })))
+    await userEvent.click(
+      opener ? button(t(opener, { name })) : within(screen.getByRole('region', { name: t('endurance.short') })).getByRole('button'),
+    )
     let refuse = () => {}
     backend.mutate.mockReturnValueOnce(new Promise((_, reject) => (refuse = () => reject(new ConvexError({ code: 'INVALID_PARTS' })))))
     await userEvent.click(button(t('client.save')))

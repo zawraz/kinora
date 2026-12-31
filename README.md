@@ -33,6 +33,8 @@ A production build on Netlify deploys `convex/` first, then builds the app again
 - **Production** (a push to `main`): the Convex production deployment.
 - **Deploy previews** (a pull request into `main`): the Convex development deployment. All previews and `pnpm dev` share it, so the last one to push replaces the others' functions and schema.
 
+The version at the bottom of Settings is the one in `package.json`, and changes only with a release (see `CLAUDE.md`). Outside production it has the commit in brackets.
+
 ## Sign-in
 
 People sign in with Google through [Convex Auth](https://docs.convex.dev/auth/convex-auth), then choose once whether they are a coach or a client. Each Convex deployment needs its own environment variables (`pnpm exec convex env set NAME value`, with `--prod` for production); a deploy fails without the first two:
@@ -77,15 +79,21 @@ A coach's **invitation** is a link (`/join/<code>`) shown as text and as a QR co
 
 ## Training
 
-Coaches move around with a pane beside the page, which folds to icons, or a footer on a phone (`src/components/CoachNav.tsx`). `.app-frame` in `src/index.css` leaves room for it. While a client is open, their three parts are in it too; on a phone they replace the usual items.
+Coaches have two places, **Clients** and **Plans**, and move around with a pane beside the page, which folds to icons, or a footer on a phone (`src/components/CoachNav.tsx`). `.app-frame` in `src/index.css` leaves room for it. While a client is open, their three parts are in it too; on a phone they replace the usual items. Inviting clients is in the menu under the coach's name.
 
-A coach opens a client from their list, one part at a time:
+The cards on the home screen are in groups (`src/screens/ClientCards.tsx`): clients with nothing to train, those with a round to review, those who wrote, and below a line everyone else. Within a group they keep the coach's own order. A card's button is for what brought it to the top. On a phone the cards are folded at first.
 
-- **About**, at `/clients/<id>`: the ways in to what the client tells the coach besides the trainings. Now they are the weekly report, at `/clients/<id>/report`, and the remarks, at `/clients/<id>/remarks`. The way in to the body map is there too, at `/clients/<id>/body`, with the number of points marked on it, the one to the weight and sizes, at `/clients/<id>/measurements`, with the newest weight, and the one to the tests, at `/clients/<id>/tests`, with the day of the latest result. Below them are the client's current goals, with all of them at `/clients/<id>/goals`, and the last visit, with all of them at `/clients/<id>/visits`.
-- **Current plan**, at `/clients/<id>/plan`: the client's trainings with the progress in every exercise, and the week on a body map. The coach changes the plan and enters results there.
-- **Comments**, at `/clients/<id>/comments`: the new ones about trainings and exercises, then the earlier ones with the coach's replies.
+Answers in the weekly report that need a look are marked on the cards: those that got worse than the week before, and those that are the worst there is, except for hours of sleep and water, where only a change counts (`problemsOf` in `convex/model/reports.ts`).
 
-A page opened from About gets an address below the client's too: add it to `CLIENT_PAGES` in `src/lib/path.ts` and to `src/App.tsx`, and the navigation stays with About marked.
+A coach opens a client from their list at the plan. The client has three parts:
+
+- **Plan**, at `/clients/<id>/plan`: the client's trainings with the progress in every exercise, and the week on a body map. The coach changes the plan and enters results there. A round that waits for a review is counted on it, and the button beside the name opens the review.
+- **Progress**, in tabs: weight and sizes at `/clients/<id>/measurements`, the body map at `/clients/<id>/body`, the tests at `/clients/<id>/tests` and the goals at `/clients/<id>/goals`.
+- **Contact**, in tabs: everything the client wrote at `/clients/<id>/remarks`, the weekly reports at `/clients/<id>/report` and the visits at `/clients/<id>/visits`.
+
+A client has the same three: **Training** is their start screen, **Progress** starts at `/measurements` and **Contact** at `/remarks`. They are in the header, or in a footer on a phone (`src/components/ClientNav.tsx`), which is gone while something is filled in.
+
+Another page of Progress or Contact goes into `AREA_PAGES` in `src/lib/area.ts`, `CLIENT_PAGES` in `src/lib/path.ts` and `src/App.tsx`. The tabs and the navigation then work by themselves.
 
 A client sees the same trainings on their start screen, without the buttons that change the plan. Starting one opens it card by card, at `/trainings/<id>`: every set is saved as soon as it is entered, so a training can be left and picked up again the same day.
 
@@ -95,17 +103,17 @@ The timer (`src/lib/enduranceTimer.ts`) keeps only the moments when something ha
 
 A client can send their coach **recordings** of an exercise: videos of any length, up to 50 MB each, with a question. The camera button on the exercise's card opens them, with the coach's answers; so does "Recordings" in the exercise's details. The upload goes on when that is closed (`src/lib/uploads.ts`), and a button in the header leads back to it. The app doesn't reload to a newer version until it is done, nor while anything else is unsaved: `src/lib/reload.ts` waits for a quiet moment, and a form that isn't in a sheet says with `useUnsaved` that it has something to lose. What is kept after leaving a form (`draftsBy`) counts too, until it is saved or nobody can get back to it any more (`src/lib/useDraftsEnd.ts`). Each recording is deleted 30 days after it was sent. Both sides see that date. The coach plays and answers them in the exercise's details, where the client's card and the exercise in the plan lead while there are new ones, at `/clients/<id>/plan/<exercise>`.
 
-Clients also fill in a **weekly report**, at `/report`: how they felt, recovered, slept and ate. A week goes from Monday to Sunday, and its report is open from that Sunday to the end of Wednesday, where the client is. Their earlier reports are at `/report/earlier`.
+Clients also fill in a **weekly report**, at `/report`: how they felt, recovered, slept and ate. A week goes from Monday to Sunday, and its report is open from that Sunday to the end of Wednesday, where the client is. The report of the week and the earlier ones are at `/report/earlier`, and a number on Contact says when one is due.
 
-Everything a client writes to their coach, about an exercise, a training or nothing in particular, is a **remark**. The client has them all at `/remarks`, where they can write a new one. A remark is current until the client or the coach marks it as settled; a reply doesn't settle it.
+Everything a client writes to their coach, about an exercise, a training or nothing in particular, is a **remark**, called a message in the app. The client has them all at `/remarks`, where they can write a new one. A remark is current until the client or the coach marks it as settled; a reply doesn't settle it.
 
-A client's **goals** are what matters now, in the coach's words. The coach keeps them; the client reads them on their start screen and at `/goals`. One that is reached is ticked off and kept with its date, and one that no longer matters is deleted.
+A client's **goals** are what matters now, in the coach's words. The coach keeps them; the client reads them at `/goals`. One that is reached is ticked off and kept with its date, and one that no longer matters is deleted.
 
-A coach also has a **notebook** on their home screen, below the client cards: things to do, about nobody in particular. Items are ticked off, which moves them to the bottom, and the ticked ones are cleared together, for good. Only the coach who wrote them ever gets them (`convex/notebook.ts`, table `notebookItems`).
+A coach also has **notes** on a screen of their own, `/notes`: things to do, about nobody in particular. One can have a deadline, a day with or without an hour; without one it is noon. Those due soonest are first, and the navigation counts the ones that are due. Items are ticked off, which moves them to the bottom, and the ticked ones are cleared together, for good. Only the coach who wrote them ever gets them (`convex/notebook.ts`, table `notebookItems`).
 
 A **visit** is what a coach did with a client at one consultation or massage: its day, its kind, what was done and, for themselves, what to do next time. It is private until the coach makes it public. The client has the last public one on their start screen and all of them at `/visits`, to read.
 
-The **body map** has a page of its own, for the client at `/body`: tapping a part shows its sets this week, last week or in the whole cycle, and the exercises they are of. The switch above it shows **points** instead, at `/points` after the same address: places on the front or the back of the body, each with a note, such as where something hurts. The client and the coach both add, change, close and delete them, also each other's. One that is no longer current leaves the map and stays in the list of earlier points, from which it can be marked again or deleted.
+The **body map** has a page of its own, for the client at `/body`: tapping a part shows its sets this week, last week or in the whole cycle, and the exercises they are of. The switch above it shows **points** instead, at `/points` after the same address: places on the front or the back of the body, each with a note, such as where something hurts. The client and the coach both add, change, close and delete them, also each other's. One that is no longer current leaves the map and stays in the list of earlier points, from which it can be marked again or deleted. Two more views are pictures that count nothing: **layers**, at `/layers`, name the muscles on the surface and under it and say what each one does, and **planes**, at `/planes`, show chains of muscles that work together in one plane of movement. Their shapes, places and lists are in `src/lib/muscles.ts` and `src/lib/chains.ts`.
 
 **Body weight** is on the page "Weight and sizes", for the client at `/measurements`: a graph for a month, three months, a year or everything, and the entries under a form. There is one entry a day; saving for a day that has one replaces it, and the form says so first. The client and the coach both enter, change and delete it, also each other's, and the coach's entries are marked as theirs. The line of the graph never breaks: a day without an entry has no dot, and the line goes straight on to the next one.
 
@@ -151,6 +159,7 @@ Everyone changes and deletes only their own `comments`. Deleting a comment delet
 - `maxTests` has the exercises for a client's max lifts, one row for each client, and `maxResults` what they lifted, one entry a day like the `sizes`. Both name the exercise of the library or the coach's own (`libraryId` and `ownId` of a plan's exercises), never a row of a plan, so results go on from plan to plan; one typed in for a single training can't be chosen. A skipped exercise is missing from the entry, and an exercise taken off the list stays in the entries it is in. `convex/model/maxes.ts` has the rules.
 - `recordings` belong to an exercise and, like results, are shown at every copy of it (`lineId`). `convex/model/recordings.ts` has the rules. The browser gets an upload address from `start`, sends the file to Convex's storage and calls `attach`, which checks everything again: the exercise, the places left, and the size and type of the stored file. It deletes a file it refuses, and never touches one that is in a recording. A file can be `MAX_RECORDING_SIZE` at most (50 MB); its length isn't limited. A recording is new to the coach until one plays it (`watchedAt`).
 - A recording is deleted with its file 30 days after it was sent, also when its exercise has left the plan. It also goes with the client's account. Two jobs in `convex/crons.ts` do the cleaning: one deletes those recordings, every hour, and the other the files that never became one, such as those of cancelled uploads. **Before another table gets files, add it to `isFileUsed`**, or that job deletes them; a test reminds of it.
+- All recordings together can take `MAX_ALL_RECORDINGS_SIZE` (800 MB) of the 1 GB that the free Convex plan stores; the rest is for files on their way. A new one can't be started with less than the largest file left, and `attach` checks the real size again. `recordingsSize` has one row with the bytes they take, changed only with the recordings (`addRecording`, `deleteRecording`). After changing recordings by hand in the dashboard, delete that row: the next recording added or deleted counts them all again.
 - `trainings` (A, B, C…) have `exercises`, which have `results`: the sets done on one day. Removed trainings and exercises stay in the database, because results point at them; a deleted result is gone.
 - A training with `kind: 'endurance'` has `parts` instead of exercises; a strength training with `parts` has an endurance section after its exercises. `convex/model/endurance.ts` has the rules: a part is a steady effort or intervals, at one of three levels, and everything is in whole seconds, metres and heartbeats a minute. The pace is always worked out, never stored.
 - `enduranceResults` has what a client did of it, one row for a training, a step and a day, with the parts as they were planned then. It has only totals, or with the live timer every part too. It is saved whatever the coach has changed or removed meanwhile (`save` in `convex/endurance.ts`), and can be corrected but not deleted. In a copy for the same client a training keeps a link to the one it comes from (`lineId`), so that "last time" goes on.
@@ -164,7 +173,7 @@ Everyone changes and deletes only their own `comments`. Deleting a comment delet
 - A `periodized` cycle has mesocycles made of microcycles (weeks). Each week is a step with trainings of its own (`trainings.microcycle`), which the coach can copy from the week before. A week keeps its key when others are added or removed, and nothing can change before what the client has begun. The default template is a suggestion for coaches to change, and the app doesn't claim it works better than the simple one.
 - A client's comment is new to the coach (`newFrom`) until they reply, mark it as read or either of them settles it. It is settled only with `settledAt`, so all comments from before there were remarks are current. A general one has the client's id instead of a training's. `convex/model/comments.ts` has these rules. `coachings.board` has what the client cards show: the number of new and of current remarks, each read only up to one past `MAX_CARD_REMARKS`, as it reads every client at once, and shown with a plus above that limit, and the start of the newest new one.
 - A coach reviews each finished round at `/clients/<id>/review`, or how things are going without one. `reviews` has their remarks. `planChanges` notes what they change in a plan the client has begun, and the next review tells the client. The client goes on without waiting.
-- `/reviews` leads the coach through every round waiting for a review, oldest first.
+- `/reviews`, where the coach went through all of them, now leads to the clients.
 - A review shows progress over this week, this cycle (since the plan's `startedOn`), the whole program (this plan and the ones it `continues`) or everything ever. It puts exercises of the same name together, whichever plan they were in.
 - Plans from before `programs` have no row there. They are read as one round, and get their row with the first change (`ensureProgram`).
 - The body map counts the sets done from Monday to Sunday, and on its own page also in the whole plan followed now: everything entered in that plan, whatever day it is for. Exercises without body parts don't count towards it. `convex/model/bodySets.ts` has the rule, the same for every map. A cycle with more results than one query can read gets no numbers at all rather than wrong ones.
@@ -205,6 +214,27 @@ To try it with a made-up client on the development deployment:
 pnpm exec convex run samples:addClient '{"coachId":"<your id in users>","today":"2026-01-31"}'
 pnpm exec convex run samples:removeClients '{"coachId":"<your id in users>"}'
 ```
+
+## Notifications
+
+A client can get a notification when their coach finishes a review, answers their comment, saves changes to their plan or gives them a new one that starts now, and on Sunday at 18:00 when they haven't sent their weekly report. It is off until they turn it on, at `/settings` or when the app offers it, and each phone or computer is turned on by itself. Signing out turns it off there. On an iPhone it needs the app on the home screen.
+
+A coach can get one a day before a note's deadline and one when it is due.
+
+- `convex/model/notifications.ts` has the kinds and their texts. They can be on a locked screen, so they say no names, results or anything that was written. A new kind needs its texts there and a call of `notify` where it happens.
+- `reports.tellDue` tells about the report. It runs at every full hour and finds the devices whose own clock is then between 18:00 and 19:00 on a Sunday, by the `utcOffset` in `pushDevices`, which the app keeps right whenever it is open.
+- `notebook.remind` tells about a note's deadline. Both moments are scheduled when the deadline is saved (`arrangeReminders`), and the note is looked at again when they come.
+- `convex/push.ts` sends them, and `public/push.js`, a part of the service worker, shows them and opens what they are about. There is no service worker in `pnpm dev`: to try them, use `pnpm build` and `pnpm preview`.
+
+### Setting them up
+
+Each Convex deployment needs a pair of keys. Without them nobody is offered notifications.
+
+1. Make a pair with `pnpm exec web-push generate-vapid-keys`. It prints both keys; keep the private one to yourself. Production must not have the pair of the development deployment.
+2. Save them as `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` in the Convex dashboard, under the deployment's environment variables, or with `pnpm exec convex env set`, with `--prod` for production.
+3. Open the app as a client, turn notifications on in the settings, and finish a review for that client as their coach.
+
+Keep the pair: with another one, everybody has to turn notifications on again.
 
 ## Billing plans
 

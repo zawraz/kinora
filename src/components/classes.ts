@@ -14,3 +14,14 @@ export const ADD_BUTTON =
 /** A small button with only an icon, on a card. */
 export const ICON_BUTTON =
   'flex w-12 flex-none cursor-pointer items-center justify-center border-2 border-ink bg-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action'
+
+/** How many things wait somewhere, beside its name or on its icon. */
+export const COUNT =
+  'flex h-6 min-w-6 flex-none items-center justify-center rounded-full bg-signal px-1.5 text-sm font-bold text-ink ring-2 ring-ink'
+
+/** The top of a plan; on a phone a line separates it from the tabs of the trainings. */
+export const PLAN_HEADER = 'flex items-center justify-between gap-4 max-md:border-b-2 max-md:border-ink max-md:pb-3 md:items-start'
+
+/** What comes and goes by its classes alone, `hidden opacity-0`, fades both ways. */
+export const FADE =
+  'motion-safe:transition-[opacity,display] motion-safe:transition-discrete motion-safe:duration-(--time-fade) motion-safe:ease-fade motion-safe:starting:opacity-0'

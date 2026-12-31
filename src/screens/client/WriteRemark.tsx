@@ -8,8 +8,12 @@ import { MAX_COMMENT } from '../../../convex/model/comments'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
 import { INPUT } from '../../components/classes'
+import { Moving } from '../../components/Moving'
+import { InlineOffer, NotificationOffer } from '../../components/NotificationOffer'
 import { ChoiceQuestion } from '../../components/Question'
 import { today, weekStart } from '../../lib/dates'
+import { useCommentOffer } from '../../lib/notificationOffers'
+import { keepInSight } from '../../lib/keepInSight'
 import { nameOf } from '../../lib/progress'
 import { useUnsaved } from '../../lib/unsaved'
 import { useIsPhone } from '../../lib/useIsPhone'
@@ -40,6 +44,7 @@ export function WriteRemark({ clientId, onSent }: { clientId: Id<'users'>; onSen
   const exercise = training?.exercises.find(({ id }) => id === draft.exerciseId)
   const isReady = text.trim() !== '' && (kind === 'general' || (kind === 'training' ? training : exercise) !== undefined)
 
+  const offer = useCommentOffer()
   const create = useMutation(api.comments.create)
   const fold = () => {
     setDraft(EMPTY)
@@ -55,6 +60,7 @@ export function WriteRemark({ clientId, onSent }: { clientId: Id<'users'>; onSen
     })
     fold()
     setIsSent(true)
+    offer.onWritten()
     onSent()
   })
   const isSending = state === 'saving'
@@ -62,18 +68,19 @@ export function WriteRemark({ clientId, onSent }: { clientId: Id<'users'>; onSen
   const hasNoChoice = kind !== 'general' && !plan?.trainings.length
 
   return (
-    <div>
+    <Moving>
       <p role="status" className="sr-only">
         {isSent && t('remarks.sent')}
       </p>
       {/* Turning a tablet doesn't hide what is written already. */}
       {isPhone && !isOpen && !text ? (
-        <Button autoFocus={wasOpen} className="flex w-full items-center justify-center gap-2" onClick={() => setIsOpen(true)}>
+        <Button ref={wasOpen ? focusFolded : undefined} className="flex w-full scroll-mt-[calc(var(--spacing-header)+0.5rem)] items-center justify-center gap-2" onClick={() => setIsOpen(true)}>
           <Pencil aria-hidden className="size-5" />
           {t('comments.add')}
         </Button>
       ) : (
-        <form
+        <Moving
+          as="form"
           className="flex flex-col gap-4 slab bg-card-a p-4 md:p-5"
           onSubmit={(event) => {
             event.preventDefault()
@@ -128,10 +135,24 @@ export function WriteRemark({ clientId, onSent }: { clientId: Id<'users'>; onSen
               {t('client.cancel')}
             </Button>
           )}
-        </form>
+        </Moving>
       )}
-    </div>
+      <InlineOffer isOpen={offer.isOpen}>
+        <div className="pt-4">
+          <div className="border-3 border-ink bg-panel p-4">
+            <NotificationOffer onAnswered={offer.onAnswered} />
+          </div>
+        </div>
+      </InlineOffer>
+    </Moving>
   )
+}
+
+/** For the button once the form has folded back: it comes back into sight along with that, instead of at once. */
+const focusFolded = (button: HTMLElement | null) => {
+  if (!button) return
+  button.focus({ preventScroll: true })
+  keepInSight(button, { bringBack: true })
 }
 
 /** For a form that has just opened. Out here it stays the same function, so typing doesn't call it again. */

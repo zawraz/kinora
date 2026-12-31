@@ -1,16 +1,20 @@
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useMutation } from 'convex/react'
-import { Check, CircleCheck, CircleSlash, GripVertical, History, MessageCircle, Pencil, Video } from 'lucide-react'
+import { Check, CircleCheck, CircleSlash, GripVertical, History, MessageCircle, Pencil, Play, SkipForward, Video } from 'lucide-react'
 import { useEffect, useState, type ReactNode, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import type { Role } from '../../../convex/model/roles'
-import { MAX_EXERCISES } from '../../../convex/model/trainings'
+import { ENDURANCE, MAX_EXERCISES } from '../../../convex/model/trainings'
 import { Alert } from '../../components/Alert'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
+import { InProgress, Skipped } from '../../components/ItemMarks'
+import { Leaving } from '../../components/Leaving'
+import { Mark } from '../../components/Mark'
 import { MovableList } from '../../components/MovableList'
+import { Moving } from '../../components/Moving'
 import { ProgressChart } from '../../components/ProgressChart'
 import { Fact, QuantityName, SetsDone } from '../../components/Quantity'
 import { Runner } from '../../components/Runner'
@@ -18,6 +22,7 @@ import { ADD_BUTTON } from '../../components/classes'
 import { currentLanguage } from '../../i18n'
 import { forgetFailed, useAdding } from '../../lib/adding'
 import { formatDay, today } from '../../lib/dates'
+import { MOVES } from '../../lib/moves'
 import { goTo, trainingPath } from '../../lib/path'
 import { QUANTITY_ICONS } from '../../lib/quantityIcons'
 import { useSaving } from '../../lib/useSaving'
@@ -27,6 +32,7 @@ import {
   formatSets,
   hasWork,
   isStartedOn,
+  itemsOf,
   nameOf,
   pointsOf,
   quantitiesOf,
@@ -41,6 +47,8 @@ import { SkipTraining } from './SkipTraining'
 
 const FOCUS = 'focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action'
 const ICON_BUTTON = `flex size-12 cursor-pointer items-center justify-center rounded-2xl border-2 border-ink bg-white ${FOCUS}`
+/** Holds a row of the list to move it. */
+const GRIP = `-ml-2 flex w-11 flex-none cursor-grab touch-none items-center justify-center rounded-2xl hover:bg-ink/10 active:cursor-grabbing ${FOCUS}`
 
 /**
  * One training: its exercises, each with the latest result and how far the client has come. The coach
@@ -61,27 +69,43 @@ export function TrainingCard({
   step: string | null
   /** Whether nobody follows the plan yet, so that there may be no results to miss. */
   isPrepared: boolean
-  /** In the deck on a phone: as tall as the deck, and the start and skip buttons are in its footer. */
+  /** In the deck on a phone: as tall as the deck, and the client starts and skips it with icons beside its name. */
   inDeck?: boolean
   onOpen: (open: Open) => void
-  /** Opens the training's endurance to change it, or, with `isDone`, to see how it went. None where it is open already. */
-  onEndurance?: (isDone: boolean) => void
+  /** Opens the screen of an endurance training to change it, or, with `isDone`, of how any endurance went. */
+  onEndurance: (isDone: boolean) => void
 }) {
   const { t } = useTranslation()
-  const { id, name, color, exercises, hasComments, decision, endurance } = training
+  const { id, name, color, exercises, hasComments, decision, endurance, mark } = training
+  // It leaves the plan once that is saved: until then it only shows.
+  const isRemoved = mark === 'removed'
   const isEndurance = training.kind === 'endurance'
   const isCoach = viewer === 'coach'
   const adding = useAdding(id)
   const isStarted = isStartedOn(training, today())
+  // In the deck these are icons beside the name, so that the exercises get all the room.
+  const canStart = inDeck && !isCoach && step !== null && hasWork(training) && (!decision || decision.isSkipped)
+  const canSkip = canStart && !decision
+  const [isSkipping, setIsSkipping] = useState(false)
+  // Asking again starts over, without what went wrong the last time.
+  const [asked, setAsked] = useState(0)
+  const askToSkip = () => {
+    if (!isSkipping) setAsked(asked + 1)
+    setIsSkipping(!isSkipping)
+  }
 
   return (
-    <article className={`flex min-w-0 flex-col gap-3 slab p-4 md:p-5 ${inDeck ? 'h-full min-h-0' : ''} ${TRAINING_COLORS[color]}`}>
-      <header className="flex items-center justify-between gap-3 pl-2">
-        <h3 className="flex min-w-0 items-center gap-2.5 text-2xl font-extrabold wrap-anywhere md:text-3xl">
+    <Moving as="article" only={MOVES} className={`flex min-w-0 flex-col gap-3 slab p-4 md:p-5 ${inDeck ? 'h-full min-h-0' : ''} ${TRAINING_COLORS[color]}`}>
+      {/* The icons go below a name whose words don't fit beside them. */}
+      <header className={`flex items-center justify-between gap-3 pl-2 ${canStart ? 'flex-wrap gap-y-2' : ''}`}>
+        <h3 className={`flex min-w-0 items-center gap-2.5 text-2xl font-extrabold md:text-3xl ${canStart ? 'flex-[1_1_min-content] wrap-break-word' : 'wrap-anywhere'}`}>
           {isEndurance && <Runner className="size-7 flex-none md:size-8" />}
-          <span className="min-w-0">{name}</span>
+          <span className={`${canStart ? 'min-w-[min(8rem,100%)]' : 'min-w-0'} ${isRemoved ? 'opacity-65' : ''}`}>
+            {name}
+            {mark && <Mark kind={mark} />}
+          </span>
         </h3>
-        <div className="flex flex-none gap-2">
+        <div className={`flex flex-none ${canStart ? 'gap-1.5 *:size-11' : 'gap-2'}`}>
           {/* The coach only answers comments, so there is nothing to open without any. */}
           {(!isCoach || hasComments) && (
             <button
@@ -93,11 +117,32 @@ export function TrainingCard({
               <MessageCircle aria-hidden className={`size-5 ${hasComments ? 'fill-action text-action' : ''}`} />
             </button>
           )}
-          {isCoach && (
+          {canSkip && (
+            <button
+              type="button"
+              aria-label={t('cycle.skip')}
+              aria-expanded={isSkipping}
+              onClick={askToSkip}
+              className={ICON_BUTTON}
+            >
+              <SkipForward aria-hidden className="size-5" />
+            </button>
+          )}
+          {canStart && (
+            <button
+              type="button"
+              aria-label={t(isStarted ? 'workout.resume' : 'workout.start')}
+              onClick={() => goTo(trainingPath(id))}
+              className={`${ICON_BUTTON} bg-action! text-white`}
+            >
+              <Play aria-hidden className="size-5 fill-current" />
+            </button>
+          )}
+          {isCoach && !isRemoved && (
             <button
               type="button"
               aria-label={t('client.changeTraining', { name })}
-              onClick={() => (isEndurance ? onEndurance?.(false) : onOpen({ kind: 'training', id }))}
+              onClick={() => (isEndurance ? onEndurance(false) : onOpen({ kind: 'training', id }))}
               className={ICON_BUTTON}
             >
               <Pencil aria-hidden className="size-5" />
@@ -105,6 +150,16 @@ export function TrainingCard({
           )}
         </div>
       </header>
+      {canSkip && (
+        // The gap above belongs to what folds.
+        <div className="-mt-3">
+          <Leaving isGone={!isSkipping}>
+            <div className="pt-3">
+              <SkipTraining key={asked} id={id} step={step} onCancel={() => setIsSkipping(false)} />
+            </div>
+          </Leaving>
+        </div>
+      )}
       {decision && (
         <p className="flex items-center gap-2 pl-2 font-semibold">
           {decision.isSkipped ? (
@@ -118,8 +173,8 @@ export function TrainingCard({
         </p>
       )}
       {hasWork(training) && (
-        <div className={`flex flex-col gap-3 ${inDeck ? 'min-h-0 flex-1 overflow-y-auto' : ''}`}>
-          {exercises.length > 0 && (
+        <div className={`flex flex-col gap-3 ${inDeck ? 'min-h-0 flex-1 overflow-y-auto' : ''} ${isRemoved ? 'opacity-65' : ''}`}>
+          {!isEndurance && (
             <Exercises
               training={training}
               row={(exercise, canMove) => (
@@ -127,37 +182,46 @@ export function TrainingCard({
                   key={exercise.id}
                   exercise={exercise}
                   isPrepared={isPrepared}
+                  isBrief={inDeck}
                   isCompleted={!!decision && !decision.isSkipped}
-                  canMove={canMove}
+                  isOver={!!decision}
+                  canMove={canMove && !isRemoved}
+                  // Of a new or removed training it goes without saying.
+                  mark={mark === 'added' || isRemoved ? undefined : exercise.mark}
                   onOpen={() => onOpen({ kind: 'exercise', id: exercise.id })}
                 />
               )}
+              section={(canMove) =>
+                endurance && (
+                  <SectionRow key={ENDURANCE} canMove={canMove && !isRemoved}>
+                    <EnduranceBox
+                      endurance={endurance}
+                      isSection
+                      onChange={isCoach && !isRemoved ? () => onOpen({ kind: 'endurance', id }) : undefined}
+                      onDone={() => onEndurance(true)}
+                    />
+                  </SectionRow>
+                )
+              }
             />
           )}
-          {endurance && (
-            <EnduranceBox
-              endurance={endurance}
-              isSection={!isEndurance}
-              onChange={onEndurance && isCoach && !isEndurance ? () => onEndurance(false) : undefined}
-              onDone={onEndurance && (() => onEndurance(true))}
-            />
-          )}
+          {isEndurance && endurance && <EnduranceBox endurance={endurance} isSection={false} onDone={() => onEndurance(true)} />}
         </div>
       )}
       {!inDeck && !isCoach && step !== null && (!decision || decision.isSkipped) && (
-        <div className="flex flex-wrap gap-3">
+        <Moving className="flex flex-wrap gap-3">
           {hasWork(training) && (
             <Button look="action" className="flex-[2_1_auto]" onClick={() => goTo(trainingPath(id))}>
               {t(isStarted ? 'workout.resume' : 'workout.start')}
             </Button>
           )}
           {!decision && <SkipTraining id={id} step={step} />}
-        </div>
+        </Moving>
       )}
       {isCoach && adding?.state === 'failed' && <Alert>{t('client.notAdded', { name: adding.name })}</Alert>}
-      {isCoach && !isEndurance && (
+      {isCoach && !isEndurance && !isRemoved && (
         <div className="flex gap-2 empty:hidden max-md:*:px-1 max-md:*:text-base max-[24rem]:*:text-sm">
-          {exercises.length < MAX_EXERCISES && (
+          {exercises.filter(({ mark }) => mark !== 'removed').length < MAX_EXERCISES && (
             <button
               type="button"
               // One at a time, so that the same one isn't added again while it is on its way. Not
@@ -173,36 +237,39 @@ export function TrainingCard({
               {adding?.state === 'saving' ? t('client.adding', { name: adding.name }) : t('client.addExercise')}
             </button>
           )}
-          {!endurance && onEndurance && (
-            <button type="button" onClick={() => onEndurance(false)} className={`flex-1 ${ADD_BUTTON}`}>
+          {!endurance && (
+            <button type="button" onClick={() => onOpen({ kind: 'endurance', id })} className={`flex-1 ${ADD_BUTTON}`}>
               {t('endurance.addSection')}
             </button>
           )}
         </div>
       )}
-    </article>
+    </Moving>
   )
 }
 
-/** Opens the exercise. Until then, the mouse or the keyboard on it shows a preview of its graph. */
-type ExerciseId = Exercise['id']
+type ItemId = Exercise['id'] | typeof ENDURANCE
+const idOf = (item: Exercise | typeof ENDURANCE): ItemId => (item === ENDURANCE ? item : item.id)
 
 /**
- * The exercises, which the client and the coach can put in another order by their grips: with a
- * mouse, a finger, or space and the arrows. The order is the training's, so both see it.
+ * The exercises and the endurance among them, which the client and the coach can put in another order by
+ * their grips: with a mouse, a finger, or space and the arrows. The order is the training's, so both see it.
  */
 function Exercises({
-  training: { id, exercises },
+  training,
   row,
+  section,
 }: {
   training: Training
   row: (exercise: Exercise, canMove: boolean) => ReactNode
+  section: (canMove: boolean) => ReactNode
 }) {
   const { t } = useTranslation()
+  const { id, exercises } = training
   const reorder = useMutation(api.trainings.reorder)
   // Shown at once, until the server's order arrives.
-  const [moved, setMoved] = useState<ExerciseId[] | null>(null)
-  const { save, state } = useSaving(async (order: ExerciseId[]) => {
+  const [moved, setMoved] = useState<ItemId[] | null>(null)
+  const { save, state } = useSaving(async (order: ItemId[]) => {
     try {
       await reorder({ id, order })
     } catch (error) {
@@ -210,18 +277,20 @@ function Exercises({
       throw error
     }
   })
-  const serverOrder = exercises.map((exercise) => exercise.id).join()
+  const items = itemsOf(training)
+  const serverOrder = items.map(idOf).join()
   useEffect(() => setMoved(null), [serverOrder])
-  const ids = moved ?? exercises.map((exercise) => exercise.id)
-  const shown = ids.flatMap((each) => exercises.find((exercise) => exercise.id === each) ?? [])
+  const ids = moved ?? items.map(idOf)
+  const shown = ids.flatMap((each) => items.find((item) => idOf(item) === each) ?? [])
 
-  const nameOfId = (each: ExerciseId) => {
+  const nameOfId = (each: ItemId) => {
+    if (each === ENDURANCE) return t('endurance.short')
     const exercise = exercises.find((one) => one.id === each)
     return exercise ? nameOf(exercise, t) : ''
   }
 
   return (
-    <>
+    <Moving className="flex flex-col gap-3">
       {state === 'failed' && <Alert>{t('client.failed')}</Alert>}
       <MovableList
         ids={ids}
@@ -231,24 +300,62 @@ function Exercises({
           void save(next)
         }}
       >
-        <ul className="flex flex-col gap-2">{shown.map((exercise) => row(exercise, shown.length > 1))}</ul>
+        <Moving as="ul" isByHand className="flex flex-col gap-2">
+          {shown.map((item) => (item === ENDURANCE ? section(shown.length > 1) : row(item, shown.length > 1 && item.mark !== 'removed')))}
+        </Moving>
       </MovableList>
-    </>
+    </Moving>
   )
 }
 
+/** The endurance as one more row, with a grip like the exercises'. */
+function SectionRow({ canMove, children }: { canMove: boolean; children: ReactNode }) {
+  const { t } = useTranslation()
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: ENDURANCE })
+  return (
+    <li
+      ref={setNodeRef}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      className={`relative flex border-2 border-ink bg-white ${isDragging ? 'z-20 shadow-xl' : ''}`}
+    >
+      {children}
+      {canMove && (
+        <button
+          ref={setActivatorNodeRef}
+          type="button"
+          {...attributes}
+          {...listeners}
+          aria-label={t('client.moveExercise', { name: t('endurance.short') })}
+          className={GRIP}
+        >
+          <GripVertical aria-hidden className="size-6" />
+        </button>
+      )}
+    </li>
+  )
+}
+
+/** Opens the exercise. Until then, the mouse or the keyboard on it shows a preview of its graph. */
 function ExerciseRow({
   exercise,
+  mark,
   isPrepared,
+  isBrief,
   isCompleted,
+  isOver,
   canMove,
   onOpen,
 }: {
   exercise: Exercise
   isPrepared: boolean
+  /** For the coach on a phone: without how far the client has come. */
+  isBrief: boolean
   /** The training is completed: nothing in it is still to do. */
   isCompleted: boolean
+  /** The training is completed or skipped: nothing in it is in progress. */
+  isOver: boolean
   canMove: boolean
+  mark: Exercise['mark']
   onOpen: () => void
 }) {
   const { t } = useTranslation()
@@ -265,6 +372,7 @@ function ExerciseRow({
   const latest = results.at(-1)
   // Done with a result in the step shown, whatever the week.
   const done = isPrepared ? null : exercise.done
+  const isAll = !!done && done.sets.length >= sets
   const aim = aimOf(exercise, t(`client.measures.${measure}`))
   const weight = weightOf(exercise)
 
@@ -291,12 +399,15 @@ function ExerciseRow({
           setPreview(null)
           onOpen()
         }}
-        className={`flex min-w-0 flex-1 cursor-pointer flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-2xl px-4 py-3 text-left ${FOCUS}`}
+        className={`flex min-w-0 flex-1 cursor-pointer flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-2xl px-4 py-3 text-left ${mark === 'removed' ? 'opacity-65' : ''} ${FOCUS}`}
       >
         <span className="min-w-0 flex-[1_1_12rem]">
           <span className="block text-lg leading-snug font-bold wrap-anywhere md:text-xl">
             {nameOf(exercise, t)}
-            {done && (
+            {mark && <Mark kind={mark} />}
+            {exercise.isSkipped && !isAll && <Skipped className="ml-2 align-[-0.2em]" />}
+            {done && !isAll && !missing && !exercise.isSkipped && !isOver && <InProgress className="ml-2.5 align-[-0.05em]" />}
+            {isAll && (
               <Check
                 role="img"
                 aria-label={t('client.done')}
@@ -321,7 +432,15 @@ function ExerciseRow({
           {!missing && (
             <span className="block font-semibold wrap-anywhere">
               {done ? (
-                <SetsDone sets={done.sets} measure={measure} />
+                <span className="flex flex-wrap items-center gap-x-3">
+                  {!isAll && (
+                    <span>
+                      <span className="sr-only">{t('client.sets')}: </span>
+                      {t('client.ofAll', { done: done.sets.length, all: sets })}
+                    </span>
+                  )}
+                  <SetsDone sets={done.sets} measure={measure} />
+                </span>
               ) : (
                 <>
                   <span className="flex flex-wrap items-center gap-x-3">
@@ -344,7 +463,7 @@ function ExerciseRow({
             </span>
           )}
         </span>
-        <span className="font-semibold">{progress ?? (isPrepared ? '' : t('client.noResults'))}</span>
+        {!isBrief && <span className="font-semibold">{progress ?? (isPrepared ? '' : t('client.noResults'))}</span>}
       </button>
       {canMove && (
         <button
@@ -353,11 +472,13 @@ function ExerciseRow({
           {...attributes}
           {...listeners}
           aria-label={t('client.moveExercise', { name: nameOf(exercise, t) })}
-          className={`-ml-2 flex w-11 flex-none cursor-grab touch-none items-center justify-center rounded-2xl hover:bg-ink/10 active:cursor-grabbing ${FOCUS}`}
+          className={GRIP}
         >
           <GripVertical aria-hidden className="size-6" />
         </button>
       )}
+      {/* It stays in line with the rows that have a grip. */}
+      {mark === 'removed' && <span aria-hidden className="-ml-2 w-11 flex-none" />}
       {preview && progress && (
         <div
           aria-hidden

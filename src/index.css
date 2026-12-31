@@ -55,6 +55,19 @@
       transform: translateY(100%);
     }
   }
+  /* The ring around the dot of what is in progress: the one motion that goes on. */
+  --animate-pending: pending 1.6s ease-out infinite;
+  @keyframes pending {
+    from {
+      transform: scale(1);
+      opacity: 0.8;
+    }
+    70%,
+    to {
+      transform: scale(2.1);
+      opacity: 0;
+    }
+  }
   --animate-fade: fade var(--time-fade) var(--ease-fade);
   @keyframes fade {
     from {
@@ -104,7 +117,7 @@
 /* And the very last of them, without another card behind it. */
 @custom-variant alone (&:where([data-fit~='alone'] *));
 
-/* The room a coach's navigation takes, where there is one: a pane, or a footer on a phone. */
+/* The room the navigation takes, where there is one: a coach's pane, or a footer on a phone. */
 .app-frame {
   --pane: 0rem;
   --footer: 0rem;
@@ -116,10 +129,31 @@
       --pane: 5rem;
     }
   }
+  &:has([data-own-nav]) {
+    @variant max-md {
+      --footer: calc(4rem + env(safe-area-inset-bottom));
+    }
+  }
   &:has([data-pane='open']) {
     @variant md {
       --pane: 18rem;
     }
+  }
+}
+
+/* What `Moving` puts back to fade out is as it was: nothing in it starts over. */
+[data-leaving],
+[data-leaving] * {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* What comes in above slides the rest down (`Moving`); the browser would scroll by as much at once. */
+@media (prefers-reduced-motion: no-preference) {
+  :root,
+  body,
+  dialog {
+    overflow-anchor: none;
   }
 }
 

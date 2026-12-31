@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { itemsOf } from './itemsOf'
 
 /** The item the focus was on, and its place in the list. */
 type Watched = { id: string; place: number; isLeaving: boolean; on: string; isDone?: boolean }
@@ -25,7 +26,7 @@ export function useFocusAfterLeaving<Rest extends HTMLElement>(elsewhere?: RefOb
   const itemOf = (id: string) => list.current?.querySelector<HTMLElement>(`:scope > [data-id="${id}"]`)
   const watch = (id: string, isLeaving: boolean, on = '[data-opener]') => {
     const item = itemOf(id)
-    watched.current = { id, place: item ? [...list.current!.children].indexOf(item) : 0, isLeaving, on }
+    watched.current = { id, place: item ? itemsOf(list.current).indexOf(item) : 0, isLeaving, on }
   }
 
   /**
@@ -61,10 +62,10 @@ export function useFocusAfterLeaving<Rest extends HTMLElement>(elsewhere?: RefOb
     if (item && isLeaving && !isDone) return
     if (!item || isDone) watched.current = null
     if (document.activeElement !== document.body) return
-    const items = list.current?.children
+    const items = itemsOf(list.current)
     const near = item
       ? (item.querySelector(on) ?? item)
-      : (items?.[place] ?? items?.[items.length - 1] ?? rest.current ?? elsewhere?.current)
+      : (items[place] ?? items.at(-1) ?? rest.current ?? elsewhere?.current)
     ;(near as HTMLElement | null)?.focus({ preventScroll: true })
   })
 

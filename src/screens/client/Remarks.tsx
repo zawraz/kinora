@@ -1,6 +1,6 @@
 import { useMutation, usePaginatedQuery, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
-import { Check, MessageCircle } from 'lucide-react'
+import { Check, MessageCircle, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
@@ -9,11 +9,12 @@ import type { Id } from '../../../convex/_generated/dataModel'
 import { MAX_REMARKS_COUNTED, MAX_REPLIES } from '../../../convex/model/comments'
 import type { Role } from '../../../convex/model/roles'
 import { Alert } from '../../components/Alert'
+import { AreaConnecting, AreaHeader } from '../../components/Area'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
 import { Choice } from '../../components/Choice'
-import { Message } from '../../components/Message'
-import { Page, PageHeader } from '../../components/Page'
+import { Moving } from '../../components/Moving'
+import { Page } from '../../components/Page'
 import { goBack } from '../../lib/path'
 import { remarkCount } from '../../lib/remarks'
 import { useFocusAfterLeaving } from '../../lib/useFocusAfterLeaving'
@@ -21,7 +22,7 @@ import { useFocusOnMore } from '../../lib/useFocusOnMore'
 import { useIsPhone } from '../../lib/useIsPhone'
 import { useOpenItem, withOpen } from '../../lib/useOpenItem'
 import { useSaving } from '../../lib/useSaving'
-import { ClientHeader } from './ClientHeader'
+import { ClientConnecting, ClientHeader } from './ClientHeader'
 import { ClientNotFound } from './ClientNotFound'
 import { ChangeForm, CommentForm, MessageText, Subject, TextButton } from './Comments'
 import { WriteRemark } from './WriteRemark'
@@ -31,16 +32,15 @@ type Remark = FunctionReturnType<typeof api.comments.current>['page'][number]
 const LISTS = ['current', 'settled'] as const
 type Shown = (typeof LISTS)[number]
 
-/** A client's remarks for their coach, who answers and settles them. */
+/** Everything a client wrote, for their coach, who answers and settles them, or takes that back. */
 export function ClientRemarks({ clientId }: { clientId: string }) {
-  const { t } = useTranslation()
   const [shown, setShown] = useState<Shown>('current')
   const about = useQuery(api.comments.remarksOf, { clientId })
-  if (about === undefined) return <Message>{t('backend.connecting')}</Message>
+  if (about === undefined) return <ClientConnecting clientId={clientId} page="remarks" />
   if (about === null) return <ClientNotFound onBack={goBack} />
   return (
     <Page>
-      <ClientHeader name={t('remarks.title')} text={about.name ?? t('home.noName')} onBack={goBack} />
+      <ClientHeader clientId={clientId} page="remarks" name={about.name} />
       <div className="flex flex-col gap-6">
         <CurrentOrSettled about={about} shown={shown} onShow={setShown} />
         {LISTS.map((each) => (
@@ -51,22 +51,23 @@ export function ClientRemarks({ clientId }: { clientId: string }) {
   )
 }
 
-/** A client's own remarks, which they write, change and settle here. */
+/** A client's own messages, which they write, change and settle here. */
 export function Remarks({ clientId }: { clientId: Id<'users'> }) {
-  const { t } = useTranslation()
   const [shown, setShown] = useState<Shown>('current')
   const about = useQuery(api.comments.remarksOf, { clientId })
-  if (!about) return <Message>{t('backend.connecting')}</Message>
+  const hasCoach = useQuery(api.coachings.coach) !== null
+  if (!about) return <AreaConnecting page="remarks" />
   return (
     <Page>
-      <PageHeader title={t('remarks.title')} text={t('remarks.text')} />
+      <AreaHeader page="remarks" />
       {/* The form is above the remarks on a phone, and beside them on a computer. */}
       <div className="grid gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr] lg:items-start">
         <div className="flex">
           <CurrentOrSettled about={about} shown={shown} onShow={setShown} />
         </div>
         <div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-          <WriteRemark clientId={clientId} onSent={() => setShown('current')} />
+          {/* Without a coach there is no one to write to. */}
+          {hasCoach && <WriteRemark clientId={clientId} onSent={() => setShown('current')} />}
         </div>
         {LISTS.map((each) => (
           <RemarkList key={each} clientId={clientId} about={about} list={each} isShown={each === shown} viewer="client" />
@@ -127,15 +128,16 @@ function RemarkList({
     { initialNumItems: AT_ONCE[list] },
   )
   const [isUnfolded, setIsUnfolded] = useState(false)
-  const [isSettled, setIsSettled] = useState(false)
+  const [isMoved, setIsMoved] = useState(false)
   const { list: items, rest: box, itemOf, leave } = useFocusAfterLeaving<HTMLDivElement>()
   const focusOnMore = useFocusOnMore(items, status === 'Exhausted')
-  const settle = useMutation(api.comments.settle)
+  // Settles a current one, or makes a settled one current again; either way it leaves this list.
+  const move = useMutation(isCurrent ? api.comments.settle : api.comments.makeCurrent)
   const markRead = useMutation(api.comments.markRead)
-  const { save: settleOne, state: settling } = useSaving(async (id: Id<'comments'>) => {
-    setIsSettled(false)
-    await leave(id, () => settle({ id }))
-    setIsSettled(true)
+  const { save: moveOne, state: moving } = useSaving(async (id: Id<'comments'>) => {
+    setIsMoved(false)
+    await leave(id, () => move({ id }))
+    setIsMoved(true)
   })
   const { save: read, state: reading } = useSaving(async (id: Id<'comments'>, button: HTMLElement) => {
     await markRead({ id })
@@ -164,19 +166,19 @@ function RemarkList({
   }
 
   return (
-    <div ref={box} hidden={!isShown} tabIndex={-1} className="flex min-w-0 flex-col gap-6 outline-none">
+    <Moving ref={box} hidden={!isShown} tabIndex={-1} className="flex min-w-0 flex-col gap-6 outline-none">
       <p role="status" className="sr-only">
-        {isSettled && t('remarks.wasSettled')}
+        {isMoved && t(isCurrent ? 'remarks.wasSettled' : 'remarks.isCurrentAgain')}
       </p>
-      {(settling === 'failed' || reading === 'failed') && <Alert>{t('client.failed')}</Alert>}
+      {(moving === 'failed' || reading === 'failed') && <Alert>{t('client.failed')}</Alert>}
       {/* Those shown may all be gone while there are older ones to load. */}
       {remarks.length === 0 && status === 'Exhausted' && (
         <p className="text-lg">{t(isCurrent ? 'remarks.noCurrent' : 'remarks.noSettled')}</p>
       )}
       {remarks.length > 0 && (
-        <ul ref={items} className="flex max-w-3xl flex-col gap-5">
+        <Moving as="ul" ref={items} className="flex max-w-3xl flex-col gap-5">
           {remarks.map((remark) => (
-            <li key={remark.id} data-id={remark.id} tabIndex={-1} className="flex flex-col gap-2 outline-none">
+            <Moving as="li" key={remark.id} data-id={remark.id} tabIndex={-1} className="flex flex-col gap-2 outline-none">
               <RemarkThread
                 remark={remark}
                 viewer={viewer}
@@ -184,11 +186,12 @@ function RemarkList({
                 onWrite={setWriting}
                 onClose={(id) => setWriting((now) => (now?.id === id ? null : now))}
                 onRead={(button) => void read(remark.id, button)}
-                onSettle={isCurrent && writing?.remark !== remark.id ? () => void settleOne(remark.id) : undefined}
+                isCurrent={isCurrent}
+                onMove={writing?.remark !== remark.id ? () => void moveOne(remark.id) : undefined}
               />
-            </li>
+            </Moving>
           ))}
-        </ul>
+        </Moving>
       )}
       {(hidden.length > 0 || status !== 'Exhausted') && (
         <Button look="quiet" className="md:self-start" disabled={status === 'LoadingMore' && hidden.length === 0} onClick={(event) => showMore(event.currentTarget)}>
@@ -204,7 +207,7 @@ function RemarkList({
               : t('remarks.noteNoName')}
         </p>
       )}
-    </div>
+    </Moving>
   )
 }
 
@@ -216,7 +219,8 @@ function RemarkThread({
   onWrite,
   onClose,
   onRead,
-  onSettle,
+  isCurrent,
+  onMove,
 }: {
   remark: Remark
   viewer: Role
@@ -225,8 +229,9 @@ function RemarkThread({
   /** Closes the form about a message, unless another one is open by then. */
   onClose: (id: Id<'comments'>) => void
   onRead: (button: HTMLElement) => void
-  /** Left out when it is settled already, or being written in. */
-  onSettle?: () => void
+  isCurrent: boolean
+  /** Settles a current one, or makes a settled one current. Left out while it is being written in. */
+  onMove?: () => void
 }) {
   const { t } = useTranslation()
   const reply = useMutation(api.comments.reply)
@@ -259,17 +264,17 @@ function RemarkThread({
           {isUrgent && (
             <TextButton onClick={(event) => onRead(event.currentTarget)}>{t('remarks.markRead')}</TextButton>
           )}
-          {onSettle && (
-            <TextButton icon={Check} onClick={onSettle}>
-              {t('remarks.settle')}
+          {onMove && (
+            <TextButton icon={isCurrent ? Check : Undo2} onClick={onMove}>
+              {t(isCurrent ? 'remarks.settle' : 'remarks.makeCurrent')}
             </TextButton>
           )}
         </MessageText>
       )}
       {replies.length > 0 && (
-        <ul aria-label={t('comments.replies')} className="flex flex-col gap-2 pl-6 md:pl-10">
+        <Moving as="ul" aria-label={t('comments.replies')} className="flex flex-col gap-2 pl-6 md:pl-10">
           {replies.map((each) => (
-            <li key={each.id}>
+            <Moving as="li" key={each.id}>
               {isOpen('change', each.id) ? (
                 <ChangeForm
                   message={each}
@@ -280,9 +285,9 @@ function RemarkThread({
               ) : (
                 <MessageText message={each} onChange={canWrite ? () => onWrite({ kind: 'change', id: each.id, remark: id }) : undefined} />
               )}
-            </li>
+            </Moving>
           ))}
-        </ul>
+        </Moving>
       )}
       {isOpen('reply', id) && (
         <div className="pl-6 md:pl-10">

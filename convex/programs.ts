@@ -16,16 +16,17 @@ import {
   fitTrainings,
   programFor,
   requirePlan,
-  startNextWhenOver,
   trainingsIn,
   trainingsInStep,
   trainingsOf,
   vPlanOf,
 } from './model/programs'
-import { addChange, forgetChange, noteChange } from './model/planChanges'
+import { notify } from './model/notifications'
+import { addChange, forgetChange } from './model/planChanges'
 import { showTrainings, vShownTraining, vStep } from './model/shownTrainings'
 import { currentStep, finishedSteps } from './model/steps'
 import { levelTestsOf, vLevelTests } from './model/tests'
+import { isSame, planCycle, planned, touch } from './model/unsaved'
 import { checkName, preparedProgram, requirePrepared, requireTrainingClient, trainingClient } from './model/trainings'
 import { currentUser, requireCoach } from './model/users'
 
@@ -145,17 +146,19 @@ export const setCycle = mutation({
   args: { plan: vPlanOf, cycle: vCycle },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const program = await requirePlan(ctx, args.plan)
+    const { _id: programId, cycle: before } = await requirePlan(ctx, args.plan)
+    // What the client has begun is in the cycle they have.
+    const program = (await ctx.db.get('programs', programId))!
     const cycle = checkCycle(args.cycle)
     await checkNewCycle(ctx, program, cycle)
-    await fitTrainings(ctx, program, cycle)
-    await ctx.db.patch('programs', program._id, { cycle })
-    const { clientId, _id: programId } = program
-    // A shorter cycle may be over now.
-    if (program.state === 'active' && clientId) {
-      await noteChange(ctx, { programId, clientId }, { kind: 'changed', what: 'cycle', name: '', subject: programId })
-      await startNextWhenOver(ctx, clientId, { ...program, cycle })
+    if (program.state === 'active') {
+      if (isSame(cycle, before)) return null
+      await planCycle(ctx, program, cycle)
+      await touch(ctx, programId, (await requireCoach(ctx))._id)
+      return null
     }
+    await fitTrainings(ctx, program, cycle)
+    await ctx.db.patch('programs', programId, { cycle })
     return null
   },
 })
@@ -244,7 +247,7 @@ export const prepare = mutation({
       coachId,
       state: 'draft',
       name: source?.name,
-      cycle: source?.cycle ?? DEFAULT_CYCLE,
+      cycle: source ? planned(source).cycle : DEFAULT_CYCLE,
       continues: isSameClient ? source._id : undefined,
     })
     if (source) await copyTrainings(ctx, { from: source._id, to: id, coachId, isSameClient })
@@ -268,6 +271,8 @@ export const confirm = mutation({
     const isOver = !old || currentStep(old.cycle, await finishedSteps(ctx, old._id)) === null
     if (start === 'now' || isOver) {
       await activate(ctx, clientId, program, checkDate(today))
+      // One for `after` is no news yet: the client doesn't see it before it starts.
+      await notify(ctx, clientId, 'plan', '/')
       return null
     }
     const waiting = await programFor(ctx, clientId, 'next')

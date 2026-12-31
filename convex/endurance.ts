@@ -3,11 +3,14 @@ import { mutation, query } from './_generated/server'
 import { checkPastDate } from './model/dates'
 import { checkDone, checkParts, vDone, vPart } from './model/endurance'
 import { lastEndurance, lineOfTraining } from './model/enduranceResults'
-import { noteTraining } from './model/planChanges'
+import { changeTraining } from './model/planEdits'
+import { touch } from './model/unsaved'
+import { requireCoach } from './model/users'
 import { stepsOf } from './model/cycles'
 import { completionsIn, decide, ensureProgram, insertTraining, microcycleAt, requirePlan, vPlanOf } from './model/programs'
+import { unskipItem } from './model/skips'
 import { currentStep, finishedSteps } from './model/steps'
-import { canSeeTraining, checkName, preparedProgram, requireTraining, requireTrainingClient, trainingClient } from './model/trainings'
+import { canSeeTraining, checkName, ENDURANCE, preparedProgram, requireTraining, requireTrainingClient, trainingClient } from './model/trainings'
 
 /**
  * The client's last endurance training, for a new one in this plan to start from. Null when there is
@@ -54,7 +57,7 @@ export const create = mutation({
       parts: checkParts(parts),
       lineId: isTheirs ? lineOfTraining(source) : undefined,
     })
-    await noteTraining(ctx, id, 'added')
+    if (program.state === 'active') await touch(ctx, program._id, (await requireCoach(ctx))._id)
     return id
   },
 })
@@ -69,11 +72,10 @@ export const update = mutation({
   handler: async (ctx, { id, name, parts }) => {
     const training = await requireTraining(ctx, id, 'changePlan')
     if (parts === null && training.kind === 'endurance') throw new ConvexError({ code: 'INVALID_PARTS' })
-    await ctx.db.patch('trainings', id, {
-      parts: parts === null ? undefined : checkParts(parts),
+    await changeTraining(ctx, training, {
+      parts: parts && checkParts(parts),
       ...(name !== undefined && { name: checkName(name) }),
     })
-    await noteTraining(ctx, id, 'changed')
     return null
   },
 })
@@ -121,6 +123,7 @@ export const save = mutation({
     }
     if (saved) await ctx.db.replace('enduranceResults', saved._id, row)
     else await ctx.db.insert('enduranceResults', row)
+    if (known !== undefined) await unskipItem(ctx, id, known, ENDURANCE)
 
     const isOpen =
       isStep &&

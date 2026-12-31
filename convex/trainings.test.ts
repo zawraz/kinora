@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { api } from './_generated/api'
 import type { ExerciseFields } from './model/trainings'
-import { setupTest, signInAs } from './test.setup'
+import { savingAtOnce, setupTest, signInAs } from './test.setup'
 
 type Backend = ReturnType<typeof setupTest>
 
@@ -17,11 +17,10 @@ const WEEK = '2026-12-14'
 
 /** A coach with one client, and a way to read that client's page. */
 async function setupClient(t: Backend) {
-  const coach = await signInAs(t, { name: 'Ola', role: 'coach' })
+  const coach = savingAtOnce(t, await signInAs(t, { name: 'Ola', role: 'coach' }))
   const client = await signInAs(t, { name: 'Marek', role: 'client' })
   await t.run((ctx) => ctx.db.insert('coachings', { coachId: coach.userId, clientId: client.userId }))
-  const page = (weekStart = WEEK) =>
-    coach.as.query(api.trainings.ofClient, { clientId: client.userId, weekStart })
+  const page = () => coach.as.query(api.trainings.ofClient, { clientId: client.userId })
   return { coach, client, clientId: client.userId, page }
 }
 
@@ -59,24 +58,23 @@ describe('a client’s page', () => {
     ])
   })
 
-  it('counts the sets of that week only, Monday to Sunday, for each body part', async () => {
+  it('counts the sets of the whole cycle, however many weeks it takes, for each body part', async () => {
     const t = setupTest()
     const { coach, exerciseId, page } = await setupExercise(t)
     const set = { amount: 8, kg: null }
     for (const [date, count] of [['2026-12-13', 1], ['2026-12-14', 3], ['2026-12-20', 2], ['2026-12-21', 4]] as const) {
       await coach.as.mutation(api.results.create, { exerciseId, date, sets: Array(count).fill(set) })
     }
-    const partsOf = async (weekStart: string) =>
-      (await page(weekStart))!.week.bodyParts.filter(({ sets }) => sets > 0)
-    expect((await page())!.week.sets).toBe(5)
-    expect(await partsOf(WEEK)).toEqual([
-      { part: 'glutes', sets: 5 },
-      { part: 'hamstrings', sets: 5 },
+    const parts = async () => (await page())!.week.bodyParts.filter(({ sets }) => sets > 0)
+    expect((await page())!.week.sets).toBe(10)
+    expect(await parts()).toEqual([
+      { part: 'glutes', sets: 10 },
+      { part: 'hamstrings', sets: 10 },
     ])
     // Work done stays on the map after the exercise leaves the plan.
     await coach.as.mutation(api.exercises.remove, { id: exerciseId })
     expect((await page())!.trainings[0]!.exercises).toEqual([])
-    expect(await partsOf(WEEK)).toHaveLength(2)
+    expect(await parts()).toHaveLength(2)
   })
 
   it('shows exercises saved with the old muscle groups under the new ones', async () => {
@@ -96,7 +94,7 @@ describe('a client’s page', () => {
   it('opens for the client and their current coach only', async () => {
     const t = setupTest()
     const { client, clientId, page } = await setupClient(t)
-    const other = await signInAs(t, { role: 'coach' })
+    const other = savingAtOnce(t, await signInAs(t, { role: 'coach' }))
     const args = { clientId, weekStart: WEEK }
     expect(await other.as.query(api.trainings.ofClient, args)).toBeNull()
     expect(await client.as.query(api.trainings.ofClient, args)).toMatchObject({ id: clientId, viewer: 'client' })
@@ -115,6 +113,21 @@ describe('a client’s page', () => {
 })
 
 describe('what is done in a round', () => {
+  it('has the sets of the cycle shown on the map, not of the calendar week', async () => {
+    const { client, clientId, trainingId, exerciseId, coach } = await setupExercise(setupTest())
+    await coach.as.mutation(api.programs.setCycle, { plan: { clientId }, cycle: { kind: 'simple', repeats: 3 } })
+    const setsIn = async (step?: string) => (await coach.as.query(api.trainings.ofClient, { clientId, step }))!.week.sets
+    const did = (date: string, count: number) =>
+      client.as.mutation(api.results.create, { exerciseId, date, sets: Array(count).fill({ amount: 8, kg: 60 }) })
+    await did('2026-12-07', 2)
+    await did('2026-12-15', 3)
+    await client.as.mutation(api.trainings.complete, { id: trainingId, step: '1', date: '2026-12-15' })
+    expect(await setsIn()).toBe(0)
+    // Two cycles in one week, on one day even.
+    await did('2026-12-15', 4)
+    expect([await setsIn(), await setsIn('1'), await setsIn('2'), await setsIn('3')]).toEqual([4, 5, 4, 0])
+  })
+
   it('counts only results of the round shown, also when the next round starts the same day', async () => {
     const t = setupTest()
     const { client, clientId, trainingId, exerciseId, coach } = await setupExercise(t)
@@ -183,7 +196,7 @@ describe('changing the plan', () => {
     const { coach, clientId, trainingId, exerciseId, page } = await setupExercise(t)
     const resultId = await coach.as.mutation(api.results.create, { exerciseId, date: WEEK, sets: [{ amount: 8, kg: 80 }] })
     const before = await page()
-    const other = await signInAs(t, { role: 'coach' })
+    const other = savingAtOnce(t, await signInAs(t, { role: 'coach' }))
     const stranger = await signInAs(t, { role: 'client' })
     const sets = [{ amount: 1, kg: null }]
     for (const who of [other.as, stranger.as, t]) {

@@ -7,6 +7,7 @@ import { MAX_WEIGHT, MIN_WEIGHT } from '../../../convex/model/weights'
 import { Alert } from '../../components/Alert'
 import { Block } from '../../components/Block'
 import { Button } from '../../components/Button'
+import { Moving } from '../../components/Moving'
 import { Ruler } from '../../components/Ruler'
 import { currentLanguage } from '../../i18n'
 import { formatPastDay } from '../../lib/dates'
@@ -130,7 +131,8 @@ export function WeightForm({
 
   return (
     <Block title={title}>
-      <form
+      <Moving
+        as="form"
         onSubmit={(event) => {
           event.preventDefault()
           // The button is not disabled meanwhile, which would lose the keyboard focus.
@@ -169,7 +171,7 @@ export function WeightForm({
           {isSaved &&
             t('weights.saved', { weight: weightText(saved.kg, language), date: formatPastDay(saved.date, now, language) })}
         </p>
-      </form>
+      </Moving>
     </Block>
   )
 }

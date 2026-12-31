@@ -8,8 +8,10 @@ import type { TestFields } from '../../../convex/model/ownTests'
 import { Alert } from '../../components/Alert'
 import { ICON_BUTTON } from '../../components/classes'
 import { Button } from '../../components/Button'
+import { Moving } from '../../components/Moving'
 import { SaveButtons } from '../../components/SaveButtons'
 import { Sheet } from '../../components/Sheet'
+import { MOVES } from '../../lib/moves'
 import { fieldsOf, measuresText, missingIn, testProblem, withChanges, type Adding } from '../../lib/tests'
 import { useOnce } from '../../lib/useOnce'
 import { useSaving } from '../../lib/useSaving'
@@ -76,7 +78,9 @@ export function AddTest({
 
   return (
     <Sheet title={firstName ? t('tests.addFor', { name: firstName }) : t('tests.addForNoName')} keepOpen onClose={onClose}>
-      <form
+      <Moving
+        as="form"
+        only={MOVES}
         onSubmit={(event) => {
           event.preventDefault()
           if (!fields) return
@@ -133,7 +137,7 @@ export function AddTest({
           </div>
         )}
         {chosen && fields && (
-          <div className="flex min-w-0 flex-col gap-6">
+          <Moving className="flex min-w-0 flex-col gap-6">
             <div inert={state === 'saving'} className="flex min-w-0 flex-col gap-6">
               <ForClient
                 key={chosen.id}
@@ -146,10 +150,10 @@ export function AddTest({
               />
             </div>
             {failure && <Alert>{failure}</Alert>}
-            <SaveButtons state={state} onCancel={onClose} />
-          </div>
+            <SaveButtons state={state} />
+          </Moving>
         )}
-      </form>
+      </Moving>
     </Sheet>
   )
 }

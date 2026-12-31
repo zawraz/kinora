@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { itemsOf } from './itemsOf'
 
 const idOf = (item: Element) => item.getAttribute('data-id')!
 
@@ -12,7 +13,7 @@ export function useFocusOnMore(list: RefObject<HTMLUListElement | null>, isAll: 
   useLayoutEffect(() => {
     if (!waiting.current) return
     const { button, known } = waiting.current
-    const items = [...(list.current?.children ?? [])]
+    const items = itemsOf(list.current)
     // Not one that has just come to the top: the older ones follow those that were here.
     const first = items.findIndex((item) => known.has(idOf(item)))
     const next = items.slice(first + 1).find((item) => !known.has(idOf(item)))
@@ -20,9 +21,9 @@ export function useFocusOnMore(list: RefObject<HTMLUListElement | null>, isAll: 
     waiting.current = null
     const { activeElement } = document
     if (activeElement !== button && activeElement !== document.body) return
-    ;((next ?? items.at(-1)) as HTMLElement | undefined)?.focus({ preventScroll: true })
+    ;(next ?? items.at(-1))?.focus({ preventScroll: true })
   })
   return (button: HTMLElement) => {
-    waiting.current = { button, known: new Set([...(list.current?.children ?? [])].map(idOf)) }
+    waiting.current = { button, known: new Set(itemsOf(list.current).map(idOf)) }
   }
 }

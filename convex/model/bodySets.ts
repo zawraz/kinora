@@ -1,12 +1,8 @@
 import type { Doc, Id } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
 import { BODY_PARTS, type BodyPart } from './bodyParts'
-import { addDays, checkDate } from './dates'
 import { bodyPartsOf, ownFinder, whatIs } from './ownExercises'
 import { activeProgram, trainingsIn } from './programs'
-
-/** Far more results than one person has in a week. */
-const MAX_WEEK_RESULTS = 500
 
 /** The sets done of one exercise in a plan, and the parts it works. */
 export type Work = { exercise: Doc<'exercises'>; parts: BodyPart[]; sets: number }
@@ -52,15 +48,6 @@ export function countSets(work: Pick<Work, 'parts' | 'sets'>[]): { part: BodyPar
   const setsOf = new Map<BodyPart, number>()
   for (const { parts, sets } of work) for (const part of parts) setsOf.set(part, (setsOf.get(part) ?? 0) + sets)
   return BODY_PARTS.map((part) => ({ part, sets: setsOf.get(part) ?? 0 }))
-}
-
-/** What a client did in the seven days from this one, oldest first. */
-export async function weekResults(ctx: QueryCtx, clientId: Id<'users'>, weekStart: string): Promise<Doc<'results'>[]> {
-  const from = checkDate(weekStart)
-  return await ctx.db
-    .query('results')
-    .withIndex('by_clientId_and_date', (q) => q.eq('clientId', clientId).gte('date', from).lt('date', addDays(from, 7)))
-    .take(MAX_WEEK_RESULTS)
 }
 
 /** Whether a client follows a plan, also one from before there were programs. */

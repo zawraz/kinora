@@ -86,11 +86,17 @@ export function changesOf(now: ReportAnswers, before: ReportAnswers): AnswerChan
 export const worseOf = (changes: AnswerChanges) => ANSWER_NAMES.filter((name) => changes[name] === 'worse')
 
 /**
- * The two answers a client's card shows: those that got worse first, in the order of the report, and
- * what is left goes to fitness.
+ * The answers a coach should look at: those that got worse, then those that are still the worst
+ * there is to choose. A number has no worst, so it is here only when it got worse.
  */
-export function cardAnswers(changes: AnswerChanges): AnswerName[] {
-  return [...new Set([...worseOf(changes), ...REPORT_TOPICS[0].answers])].slice(0, 2)
+export function problemsOf(answers: ReportAnswers, changes: AnswerChanges): AnswerName[] {
+  const stillBad = ANSWER_NAMES.filter((name) => !isMeasured(name) && !changes[name] && scoreOf(name, answers) === 0)
+  return [...worseOf(changes), ...stillBad]
+}
+
+/** The two answers a client's card shows: the problems first, and what is left goes to fitness. */
+export function cardAnswers(answers: ReportAnswers, changes: AnswerChanges): AnswerName[] {
+  return [...new Set([...problemsOf(answers, changes), ...REPORT_TOPICS[0].answers])].slice(0, 2)
 }
 
 /**
@@ -106,12 +112,35 @@ export function openWeek(day: string): string | null {
 /** The furthest that clocks are from UTC, in minutes. */
 const MAX_UTC_OFFSET = { behind: -12 * 60, ahead: 14 * 60 }
 
-/** The day it is at a moment for someone whose clock is so many minutes ahead of UTC. */
-export function dayAt(time: number, utcOffset: number): string {
+/** How many minutes someone's clock is ahead of UTC, as their browser says. */
+export function checkUtcOffset(utcOffset: number): number {
   if (!Number.isInteger(utcOffset) || utcOffset < MAX_UTC_OFFSET.behind || utcOffset > MAX_UTC_OFFSET.ahead) {
     throw new ConvexError({ code: 'INVALID_UTC_OFFSET' })
   }
-  return new Date(time + utcOffset * 60_000).toISOString().slice(0, 10)
+  return utcOffset
+}
+
+/** The day it is at a moment for someone whose clock is so many minutes ahead of UTC. */
+export function dayAt(time: number, utcOffset: number): string {
+  return new Date(time + checkUtcOffset(utcOffset) * 60_000).toISOString().slice(0, 10)
+}
+
+/** When clients are told that the report is due: on Sunday, by their own clock. */
+const TOLD_AT_HOUR = 18
+
+/**
+ * Whose clocks are at that hour of a Sunday, from its first minute to its last, at a moment: those from
+ * `from` up to, but not with, `to` minutes ahead of UTC. `weekStart` is the week to report. Null while
+ * it is that hour nowhere.
+ */
+export function toldAt(time: number): { weekStart: string; from: number; to: number } | null {
+  const monday = weekStart(dayAt(time, 0))
+  // Where it is still Sunday, or already is, UTC may be a day away.
+  for (const week of [addDays(monday, -7), monday]) {
+    const from = (Date.parse(`${addDays(week, 6)}T${TOLD_AT_HOUR}:00:00Z`) - time) / 60_000
+    if (from + 60 > MAX_UTC_OFFSET.behind && from <= MAX_UTC_OFFSET.ahead) return { weekStart: week, from, to: from + 60 }
+  }
+  return null
 }
 
 /** The client's report of a week, by its Monday. */

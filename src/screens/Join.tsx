@@ -6,7 +6,8 @@ import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
 import { CardFan } from '../components/CardFan'
 import { GoogleButton } from '../components/GoogleButton'
-import { Message } from '../components/Message'
+import { Connecting } from '../components/Connecting'
+import { Moving } from '../components/Moving'
 import { SplitScreen } from '../components/SplitScreen'
 import { Title } from '../components/Title'
 import { goTo, HOME } from '../lib/path'
@@ -27,7 +28,7 @@ export function Join({ code }: { code: string }) {
     if (joined) goTo(HOME, { replace: true })
   }, [joined])
 
-  if (status === undefined || status === 'joined') return <Message>{t('backend.connecting')}</Message>
+  if (status === undefined || status === 'joined') return <Connecting />
 
   const isOpen = status === 'open'
   return (
@@ -40,7 +41,7 @@ export function Join({ code }: { code: string }) {
             : t('join.titleNoName')}
       </Title>
       <p className="text-lg md:text-2xl">{t(isOpen && isAuthenticated ? 'join.ready' : `join.${status}`)}</p>
-      <div className="mt-auto flex flex-col gap-4 md:mt-4">
+      <Moving className="mt-auto flex flex-col gap-4 md:mt-4">
         {state === 'failed' && <Alert>{t('join.failed')}</Alert>}
         {!isOpen ? (
           <Button onClick={() => goTo(HOME)}>{t('join.home')}</Button>
@@ -51,7 +52,7 @@ export function Join({ code }: { code: string }) {
         ) : (
           <GoogleButton />
         )}
-      </div>
+      </Moving>
     </SplitScreen>
   )
 }

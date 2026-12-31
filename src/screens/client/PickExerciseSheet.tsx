@@ -47,7 +47,7 @@ export function PickExerciseSheet({
   return (
     <Sheet title={!done && own?.id ? t('own.change') : title} info={info} keepOpen onClose={onClose}>
       {/* Always the same element, for screen readers to notice its words change. */}
-      <p role="status" className={done ? 'text-lg md:text-xl' : 'sr-only'}>
+      <p role="status" className="sr-only">
         {done ? done.message : pending && t('client.adding', { name: pending.name })}
       </p>
       {done ? (

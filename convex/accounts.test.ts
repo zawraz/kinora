@@ -4,7 +4,7 @@ import type { Doc, Id, TableNames } from './_generated/dataModel'
 import type { MutationCtx } from './_generated/server'
 import { ROWS_AT_ONCE, SESSIONS_KEPT_MS, STALLED_AFTER_MS } from './model/deletions'
 import schema from './schema'
-import { setupTest, signInAs } from './test.setup'
+import { savingAtOnce, setupTest, signInAs } from './test.setup'
 
 type Test = ReturnType<typeof setupTest>
 const DAY = '2026-12-14'
@@ -65,10 +65,13 @@ const DECISIONS: Record<TableNames, { client: Fate; coach: Fate; why?: string }>
   coachings: { client: 'deleted', coach: 'deleted' },
   programs: { client: 'deleted', coach: 'partly', why: 'templates and drafts go; what a client had, has or gets next stays' },
   finishedSteps: { client: 'deleted', coach: 'kept' },
+  skippedItems: { client: 'deleted', coach: 'kept' },
   reviews: { client: 'deleted', coach: 'kept' },
   planChanges: { client: 'deleted', coach: 'kept' },
+  savedPlans: { client: 'deleted', coach: 'kept' },
   trainings: { client: 'deleted', coach: 'partly', why: 'as their plan' },
   exercises: { client: 'deleted', coach: 'partly', why: 'as their plan' },
+  pushDevices: { client: 'deleted', coach: 'nobody’s', why: 'only clients have them' },
   library: { client: 'nobody’s', coach: 'nobody’s' },
   ownExercises: { client: 'nobody’s', coach: 'partly', why: 'of one in a client’s plan only the muscles stay' },
   favorites: { client: 'nobody’s', coach: 'deleted' },
@@ -88,6 +91,7 @@ const DECISIONS: Record<TableNames, { client: Fate; coach: Fate; why?: string }>
   maxTests: { client: 'deleted', coach: 'kept' },
   maxResults: { client: 'deleted', coach: 'kept' },
   recordings: { client: 'deleted', coach: 'kept' },
+  recordingsSize: { client: 'nobody’s', coach: 'nobody’s', why: 'one number for all recordings' },
   notebookItems: { client: 'nobody’s', coach: 'deleted' },
   endedSessions: { client: 'nobody’s', coach: 'nobody’s', why: 'of a deleted account, for its other devices to know; deleted by the hourly job' },
   deletions: { client: 'nobody’s', coach: 'nobody’s', why: 'whose data is still being deleted; gone with the last of it' },
@@ -103,8 +107,8 @@ type Owned = { client?: Id<'users'>; coach?: Id<'users'>; left?: null | Record<s
  */
 async function world() {
   const t = setupTest()
-  const ola = await signInAs(t, { name: 'Ola', role: 'coach' })
-  const jan = await signInAs(t, { name: 'Jan', role: 'coach' })
+  const ola = savingAtOnce(t, await signInAs(t, { name: 'Ola', role: 'coach' }))
+  const jan = savingAtOnce(t, await signInAs(t, { name: 'Jan', role: 'coach' }))
   const marek = await signInAs(t, { name: 'Marek', role: 'client' })
   const ewa = await signInAs(t, { name: 'Ewa', role: 'client' })
   const owners = new Map<string, Owned>()
@@ -118,6 +122,11 @@ async function world() {
   for (const { userId } of [ola, jan, marek, ewa]) {
     owners.set(userId, { client: userId, coach: userId, left: null })
     await link(t, `google-${userId}`, userId)
+  }
+  for (const { userId } of [marek, ewa]) {
+    await t.run((ctx) =>
+      add(ctx, { client: userId }, 'pushDevices', { userId, endpoint: `https://fcm.googleapis.com/fcm/send/${userId}`, p256dh: 'k', auth: 'a', language: 'pl', utcOffset: 60 }),
+    )
   }
   const libraryId = await t.run((ctx) =>
     add(ctx, {}, 'library', { ...TRAITS, name: 'Squat', primary: ['quads'], secondary: [], instructions: [], images: [], sourceId: 'Squat' }),
@@ -186,9 +195,11 @@ async function world() {
           await add(ctx, of, 'results', { clientId: client, exerciseId, date: DAY, sets: [{ amount: 8, kg: 80 }] })
           await add(ctx, of, 'enduranceResults', { clientId: client, trainingId, lineId: trainingId, step: '1', date: DAY, isSection: true, planned: [] })
           await add(ctx, of, 'completions', { clientId: client, trainingId, programId, step: '1', date: DAY })
+          await add(ctx, of, 'skippedItems', { clientId: client, trainingId, step: '1', items: [exerciseId, 'endurance'] })
           const reviewId = await add(ctx, of, 'reviews', { clientId: client, coachId: coach, text: 'Tak dalej' })
           await add(ctx, of, 'finishedSteps', { clientId: client, programId, step: '1', finishedOn: DAY, completed: 1, skipped: 0, reviewId })
           await add(ctx, of, 'planChanges', { clientId: client, kind: 'added', what: 'exercise', name: 'Wyciskanie', subject: exerciseId, reviewId })
+          await add(ctx, of, 'savedPlans', { clientId: client, coachId: coach, changes: [{ kind: 'added', what: 'exercise', name: 'Wyciskanie' }] })
           for (const about of [{ trainingId }, { trainingId, exerciseId }, { clientId: client }]) {
             const comment = await add(ctx, of, 'comments', { ...about, authorId: client, text: 'Boli', newFrom: client })
             await add(ctx, of, 'comments', { ...about, authorId: coach, text: 'Odpocznij', replyTo: comment })
@@ -231,7 +242,7 @@ describe('in a database with something in every table', () => {
   it('all of a client’s rows go, whoever wrote them, and nobody else’s', async () => {
     const { t, marek, owners, files } = await world()
     const before = await rowsOf(t)
-    expect(tables.filter((table) => !Object.values(before).some((each) => each.table === table))).toEqual(['deletions', 'endedSessions'])
+    expect(tables.filter((table) => !Object.values(before).some((each) => each.table === table))).toEqual(['recordingsSize', 'deletions', 'endedSessions'])
     const allFiles = await filesOf(t)
 
     await marek.as.mutation(api.accounts.remove, {})
@@ -244,6 +255,10 @@ describe('in a database with something in every table', () => {
       expect([table, hasTheirs]).toEqual([table, DECISIONS[table].client === 'deleted'])
     }
     const after = await rowsOf(t)
+    const [id, counted] = Object.entries(after).find(([, { table }]) => table === 'recordingsSize')!
+    // One byte each.
+    expect(counted.row).toMatchObject({ bytes: Object.values(after).filter(({ table }) => table === 'recordings').length })
+    delete after[id]
     expect(after).toEqual(Object.fromEntries(Object.entries(before).filter(([id]) => !isTheirs(id))))
     // Nothing that is left mentions them in any way.
     expect(JSON.stringify(after)).not.toContain(marek.userId)
@@ -283,12 +298,12 @@ describe('in a database with something in every table', () => {
     const kept = Object.entries(after).filter(([id]) => isTheirs(id))
     const left = JSON.stringify(kept)
     // But the client's history says what was changed in their plan, by the name it had then.
-    expect([...new Set(kept.filter(([, { row }]) => JSON.stringify(row).includes('Wyciskanie')).map(([, { table }]) => table))]).toEqual(['planChanges'])
+    expect([...new Set(kept.filter(([, { row }]) => JSON.stringify(row).includes('Wyciskanie')).map(([, { table }]) => table))]).toEqual(['savedPlans', 'planChanges'])
     for (const text of ['Pchaj', 'example.com', 'Nogi', 'Barki', 'Rano']) expect(left).not.toContain(text)
     // Only as whoever wrote what the clients keep.
     const mentions = Object.values(after).filter(({ row }) => JSON.stringify(row).includes(ola.userId))
     expect([...new Set(mentions.map(({ table }) => table))].sort()).toEqual([
-      'bodyPoints', 'clientTests', 'comments', 'maxResults', 'programs', 'recordings', 'reviews', 'sizes', 'testResults', 'visits', 'weights',
+      'bodyPoints', 'clientTests', 'comments', 'maxResults', 'programs', 'recordings', 'reviews', 'savedPlans', 'sizes', 'testResults', 'visits', 'weights',
     ])
   })
 
@@ -299,7 +314,8 @@ describe('in a database with something in every table', () => {
       await finish(t)
     }
     const left = Object.values(await rowsOf(t))
-    expect(left.map(({ table }) => table)).toEqual(['library'])
+    expect(left.map(({ table }) => table)).toEqual(['library', 'recordingsSize'])
+    expect(left[1]!.row).toMatchObject({ bytes: 0 })
     expect(await filesOf(t)).toEqual([])
   })
 })
@@ -503,7 +519,7 @@ describe('signing in again', () => {
 
 it('an admin who was both a coach and a client loses both sides, whichever they are now', async () => {
   const t = setupTest()
-  const { userId, as } = await signInAs(t, { name: 'Ada', role: 'coach', isAdmin: true })
+  const { userId, as } = savingAtOnce(t, await signInAs(t, { name: 'Ada', role: 'coach', isAdmin: true }))
   await as.mutation(api.programs.createTemplate, { name: 'X' })
   await as.mutation(api.invitations.create, {})
   // Their own client.
@@ -540,7 +556,7 @@ describe('a large account', () => {
   async function large() {
     // Convex's own limits.
     const t = setupTest(true)
-    const ola = await signInAs(t, { name: 'Ola', role: 'coach' })
+    const ola = savingAtOnce(t, await signInAs(t, { name: 'Ola', role: 'coach' }))
     const marek = await signInAs(t, { name: 'Marek', role: 'client' })
     const clientId = marek.userId
     await t.run((ctx) => ctx.db.insert('coachings', { coachId: ola.userId, clientId }))
@@ -640,7 +656,7 @@ describe('a large account', () => {
 
 it('a coach with a lot of clients and drafts leaves at once', async () => {
   const t = setupTest(true)
-  const ola = await signInAs(t, { name: 'Ola', role: 'coach' })
+  const ola = savingAtOnce(t, await signInAs(t, { name: 'Ola', role: 'coach' }))
   const clients: Id<'users'>[] = []
   for (let part = 0; part < 3; part++) {
     await t.run(async (ctx) => {
