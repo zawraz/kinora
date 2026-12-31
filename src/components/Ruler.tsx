@@ -1,4 +1,6 @@
+import { CircleX } from 'lucide-react'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent, type PointerEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { isOutside, type Range } from '../lib/targets'
 import { Leaving } from './Leaving'
 import { Warning } from './Warning'
@@ -69,7 +71,7 @@ const isEvery = (value: number, every: number | undefined) =>
 /**
  * A number set by dragging a ruler under a fixed needle, like a scale; the number above it can be
  * typed in too. Without a `start` it begins empty and has to be set. The field is a form field by
- * `name`; `onChange` follows every change, typed or dragged.
+ * `name`; `onChange` follows every change, typed, dragged or cleared with the button beside it.
  */
 export function Ruler({
   name,
@@ -138,6 +140,7 @@ export function Ruler({
   /** Whenever the person sets or types anything, also what isn't a number that will do yet. */
   onTouch?: () => void
 }) {
+  const { t } = useTranslation()
   const id = useId()
   const field = useRef<HTMLInputElement>(null)
   const slider = useRef<HTMLDivElement>(null)
@@ -218,6 +221,13 @@ export function Ruler({
     // The ruler follows the finger, so moving it left brings bigger numbers under the needle.
     set(drag.current.from + ((drag.current.x - event.clientX) / scale.gap) * scale.step)
   }
+  /** Empties the field and leaves the ruler where it is. */
+  const clear = () => {
+    setAt(value)
+    enter('')
+    // The button goes. Not to the field, which would open a phone's keyboard.
+    slider.current!.focus({ preventScroll: true })
+  }
   const canSetHere = isSetInPlace && text === ''
   const stop = () => {
     drag.current = null
@@ -264,7 +274,7 @@ export function Ruler({
         </label>
       )}
       {/* The sides are equally wide, so the number stays over the needle. */}
-      <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-x-1.5">
+      <div className="relative grid grid-cols-[1fr_auto_1fr] items-end gap-x-1">
         <span className="flex items-center gap-0.5 pb-2 md:pb-3 short:pb-2 tiny:pb-1 tight:pb-0.5">
           {isLabelShown ? (
             Icon && <Icon className="size-6 flex-none" />
@@ -304,11 +314,23 @@ export function Ruler({
             }
             enter(tidy)
           }}
-          className={`h-11 w-24 in-data-fit:max-md:h-10 border-0 border-b-3 border-dashed border-ink bg-transparent px-0 text-center text-2xl font-extrabold md:h-13 md:w-22 md:text-[1.75rem] short:h-10 short:text-2xl tiny:h-8 tiny:text-xl tight:h-7.5 tight:text-xl [appearance:textfield] placeholder:text-ink/50 [&::-webkit-inner-spin-button]:appearance-none ${FOCUS}`}
+          className={`h-11 w-24 ${isWhole ? 'md:w-16' : 'md:w-22'} in-data-fit:max-md:h-10 border-0 border-b-3 border-dashed border-ink bg-transparent px-0 text-center text-2xl font-extrabold md:h-13 md:text-[1.75rem] short:h-10 short:text-2xl tiny:h-8 tiny:text-xl tight:h-7.5 tight:text-xl [appearance:textfield] placeholder:text-ink/50 [&::-webkit-inner-spin-button]:appearance-none ${FOCUS}`}
         />
-        <span aria-hidden className="pb-1.5 text-lg leading-7 font-semibold md:pb-2.5 short:pb-1.5 tiny:pb-0.5 tight:pb-0 tight:max-md:text-base">
+        <span aria-hidden className="pb-1.5 text-lg leading-7 font-semibold md:pb-2.5 md:text-base short:pb-1.5 tiny:pb-0.5 tight:pb-0 tight:max-md:text-base">
           {unit}
         </span>
+        {/* Over the row, so that nothing moves when it comes and goes. */}
+        {text !== '' && (
+          <button
+            type="button"
+            aria-label={t('ruler.clear', { what: label })}
+            title={t('ruler.clearShort')}
+            onClick={clear}
+            className={`absolute -top-1 right-0 -bottom-0.5 flex min-w-11 cursor-pointer items-center justify-end motion-safe:animate-fade ${FOCUS}`}
+          >
+            <CircleX aria-hidden className="size-6 tight:max-md:size-5.5" />
+          </button>
+        )}
       </div>
       <div>
         {offered && (

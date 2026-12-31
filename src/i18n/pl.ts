@@ -165,6 +165,7 @@ export const pl = {
     invalid: 'Poproś trenera o nowy link albo kod QR.',
     home: 'Przejdź do Kinory',
   },
+  ruler: { clear: 'Wyczyść: {{what}}', clearShort: 'Wyczyść' },
   sheet: {
     close: 'Zamknij',
     back: 'Wróć',
@@ -464,7 +465,6 @@ export const pl = {
     pulse: 'Tętno (opcjonalnie)',
     pulseFrom: 'Od',
     pulseTo: 'Do',
-    removePulse: 'Usuń',
     pulseOrder: 'Drugie tętno nie może być niższe od pierwszego.',
     timesUnit_one: 'raz',
     timesUnit_few: 'razy',
