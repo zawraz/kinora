@@ -243,7 +243,7 @@ export function ChooseLifts({
         {/* While it is being saved, the change is the one made here. */}
         {isChanged && state !== 'saving' && <Alert>{t('tests.changedMeanwhile')}</Alert>}
         {failure && <Alert>{failure}</Alert>}
-        <SaveButtons state={state} onCancel={onClose} />
+        <SaveButtons state={state} />
       </form>
       {isPicking && (
         <PickExerciseSheet

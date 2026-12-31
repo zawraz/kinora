@@ -132,17 +132,12 @@ export function NewTrainingSheet({ plan, onAdded, onClose }: { plan: PlanView; o
           </div>
         )}
         {isEndurance ? (
-          <div className="flex flex-wrap gap-3">
-            {/* Until it is known whether there is one to copy. */}
-            <Button type="submit" disabled={last === undefined}>
-              {t('endurance.next')}
-            </Button>
-            <Button look="quiet" onClick={onClose}>
-              {t('client.cancel')}
-            </Button>
-          </div>
+          // Until it is known whether there is one to copy.
+          <Button type="submit" className="md:self-start" disabled={last === undefined}>
+            {t('endurance.next')}
+          </Button>
         ) : (
-          <SaveButtons state={state} onCancel={onClose} />
+          <SaveButtons state={state} />
         )}
       </form>
     </Sheet>

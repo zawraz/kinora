@@ -7,6 +7,7 @@ import type { Id } from '../../../convex/_generated/dataModel'
 import type { TestFields } from '../../../convex/model/ownTests'
 import type { Numbers } from '../../../convex/model/tests'
 import { setPhone } from '../../test/phone'
+import { waitUntilArmed } from '../../test/armed'
 import { t } from '../../test/t'
 import { ClientTests, Tests } from './Tests'
 import { HEADER } from '../../test/header'
@@ -197,7 +198,7 @@ describe('adding a test', () => {
       if (isPhone) await press(/^Spacer farmera/)
       // It is at the top of its own sheet, under the title.
       await press('Marek, zmień test: Spacer farmera')
-      await userEvent.click(sheet().getByRole('button', { name: t('client.cancel') }))
+      await userEvent.click(sheet().getByRole('button', { name: t('sheet.close') }))
       expect(scroll).not.toHaveBeenCalled()
       await press(t('tests.add'))
       await press(/^Sanki/)
@@ -290,7 +291,7 @@ describe('adjusting a client’s test', () => {
     await open()
     expect(sheet().getByText('Wersja dla: Marek Lis')).toBeInTheDocument()
     expect(sheet().queryByRole('heading', { name: /^Wersja dla/ })).not.toBeInTheDocument()
-    await userEvent.click(sheet().getByRole('button', { name: t('client.cancel') }))
+    await userEvent.click(sheet().getByRole('button', { name: t('sheet.close') }))
     // Where one is added it stays a heading, with the first name.
     await press(t('tests.add'))
     await press(/^Sanki/)
@@ -336,7 +337,7 @@ describe('adjusting a client’s test', () => {
     coachPage()
     await open()
     expect(sheet().queryByText(t('tests.copy', { name: 'Marek' }))).not.toBeInTheDocument()
-    await userEvent.click(sheet().getByRole('button', { name: t('client.cancel') }))
+    await userEvent.click(sheet().getByRole('button', { name: t('sheet.close') }))
     await press(t('tests.add'))
     await press(/^Spacer farmera/)
     expect(sheet().getByText(t('tests.copy', { name: 'Marek' }))).toBeInTheDocument()
@@ -366,13 +367,12 @@ describe('adjusting a client’s test', () => {
     // The card may go away before the answer comes.
     let answer = () => {}
     backend.mutate.mockImplementation(() => new Promise<void>((resolve) => (answer = resolve)))
+    waitUntilArmed()
     await press(t('tests.takeOff'))
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('clientTests:remove', { id: 'k1' })
     backend.test = null
     act(() => rerender(<ClientTests clientId={id} userId={COACH} />))
     expect(sheet().queryByText(t('tests.gone'))).not.toBeInTheDocument()
-    // Still what it said when it was tapped.
-    expect(sheet().getByText(t(warning))).toBeInTheDocument()
     await act(async () => answer())
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.getByText('Zdjęto: Spacer farmera.')).toBeInTheDocument()
@@ -497,7 +497,7 @@ describe('its results', () => {
     act(() => rerender(<Tests clientId={id} />))
     expect(sheet().getByText(t('tests.gone'))).toBeInTheDocument()
     expect(sheet().getByLabelText('Czas')).toHaveValue(73)
-    await userEvent.click(sheet().getByRole('button', { name: t('client.cancel') }))
+    await userEvent.click(sheet().getByRole('button', { name: t('sheet.close') }))
     expect(sheet().getByText(t('tests.gone'))).toBeInTheDocument()
   })
 

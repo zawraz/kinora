@@ -8,7 +8,7 @@ import { MAX_NAME } from '../../../convex/model/trainings'
 import { Button } from '../../components/Button'
 import { Choice } from '../../components/Choice'
 import { Field } from '../../components/Field'
-import { Remove } from '../../components/Remove'
+import { RemoveInSheet } from '../../components/RemoveInSheet'
 import { SaveButtons } from '../../components/SaveButtons'
 import { Sheet } from '../../components/Sheet'
 import { hasTrainings, isPrepared, type PlanView } from '../../lib/plan'
@@ -27,7 +27,7 @@ export function CycleSheet({
 }: {
   plan: PlanView
   naming?: { name: string; onRename: (name: string) => Promise<unknown> }
-  remove?: ComponentProps<typeof Remove>
+  remove?: ComponentProps<typeof RemoveInSheet>
   onClose: () => void
 }) {
   const { t } = useTranslation()
@@ -111,9 +111,9 @@ export function CycleSheet({
             <p className="max-w-3xl text-lg">{t('cycle.toSimple')}</p>
           )}
         </div>
-        <SaveButtons state={state} onCancel={onClose} />
+        <SaveButtons state={state} />
       </form>
-      {remove && <Remove {...remove} />}
+      {remove && <RemoveInSheet {...remove} />}
     </Sheet>
   )
 }

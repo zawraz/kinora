@@ -67,6 +67,7 @@ describe('a client’s settings', () => {
   }
 
   const press = (name: string) => act(async () => fireEvent.click(screen.getByRole('button', { name })))
+  const hint = () => screen.queryByText(`${t('home.deleteArmed')}. ${t('home.deleteHint')}`)
 
   it('deletes nothing on a double press, and stays armed for a press half a second later', async () => {
     vi.useFakeTimers()
@@ -75,12 +76,12 @@ describe('a client’s settings', () => {
       await press(t('home.deleteClient'))
       for (const wait of [0, ARMED_AFTER - 1]) {
         act(() => vi.advanceTimersByTime(wait))
-        await press(t('home.deleteArmed'))
+        await press(t('home.deleteClient'))
         expect(mutate).not.toHaveBeenCalled()
-        expect(screen.getByText(t('home.deleteHint'))).toBeInTheDocument()
+        expect(hint()).toBeInTheDocument()
       }
       act(() => vi.advanceTimersByTime(1))
-      await press(t('home.deleteArmed'))
+      await press(t('home.deleteClient'))
       expect(mutate).toHaveBeenCalledExactlyOnceWith({ clientId: 'u1' })
     } finally {
       vi.useRealTimers()
@@ -93,9 +94,9 @@ describe('a client’s settings', () => {
       open()
       await press(t('home.deleteClient'))
       act(() => vi.advanceTimersByTime(ARMED_AFTER - 1))
-      await press(t('home.deleteArmed'))
+      await press(t('home.deleteClient'))
       act(() => vi.advanceTimersByTime(ARMED_TO_READ - ARMED_AFTER + 1))
-      expect(screen.getByRole('button', { name: t('home.deleteClient') })).toBeInTheDocument()
+      expect(hint()).not.toBeInTheDocument()
     } finally {
       vi.useRealTimers()
     }
@@ -115,13 +116,13 @@ describe('a client’s settings', () => {
     try {
       open()
       await press(t('home.deleteClient'))
-      const armed = screen.getByRole('button', { name: t('home.deleteArmed') })
-      const { animationDuration } = armed.querySelector<HTMLElement>('[aria-hidden]')!.style
+      const armed = screen.getByRole('button', { name: t('home.deleteClient') })
+      const { animationDuration } = armed.querySelector<HTMLElement>('[style]')!.style
       expect(animationDuration).toBe('15000ms')
       act(() => vi.advanceTimersByTime(parseInt(animationDuration) - 1))
-      expect(armed).toHaveTextContent(t('home.deleteArmed'))
+      expect(armed).toHaveTextContent('?')
       act(() => vi.advanceTimersByTime(1))
-      expect(armed).toHaveTextContent(t('home.deleteClient'))
+      expect(armed).not.toHaveTextContent('?')
     } finally {
       vi.useRealTimers()
     }
@@ -158,7 +159,7 @@ describe('a client’s settings', () => {
       fireEvent.click(screen.getByRole('button', { name: t('home.deleteClient') }))
       expect(mutate).not.toHaveBeenCalled()
       act(() => vi.advanceTimersByTime(ARMED_TO_READ - 500))
-      await act(async () => fireEvent.click(screen.getByRole('button', { name: t('home.deleteArmed') })))
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: t('home.deleteClient') })))
       expect(mutate).toHaveBeenCalledWith({ clientId: 'u1' })
     } finally {
       vi.useRealTimers()
@@ -170,13 +171,10 @@ describe('a client’s settings', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
       open()
-      const hint = () => screen.queryByText(t('home.deleteHint'))
       expect(hint()).not.toBeInTheDocument()
 
       await press(t('home.deleteClient'))
-      // Alone, in the one place that is read out, below the button's new label.
-      expect(hint()!.parentElement).toHaveAttribute('aria-live', 'polite')
-      expect(hint()!.parentElement).toHaveTextContent(`${t('home.deleteArmed')} ${t('home.deleteHint')}`)
+      expect(hint()).toHaveAttribute('role', 'status')
       act(() => vi.advanceTimersByTime(ARMED_FOR))
       expect(hint()).toBeInTheDocument()
       act(() => vi.advanceTimersByTime(ARMED_TO_READ - ARMED_FOR))
@@ -186,10 +184,10 @@ describe('a client’s settings', () => {
       await press(t('home.deleteClient'))
       act(() => vi.advanceTimersByTime(ARMED_AFTER))
       mutate.mockRejectedValueOnce(new Error('offline'))
-      await press(t('home.deleteArmed'))
+      await press(t('home.deleteClient'))
       expect(mutate).toHaveBeenCalledOnce()
       expect(hint()).not.toBeInTheDocument()
-      expect(screen.getByRole('alert')).toHaveTextContent(t('client.failed'))
+      expect(screen.getByText(t('client.failed'))).toBeInTheDocument()
       await press(t('home.deleteClient'))
       expect(hint()).toBeInTheDocument()
     } finally {

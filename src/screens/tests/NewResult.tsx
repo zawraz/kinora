@@ -150,7 +150,7 @@ export function NewResult({
           </div>
         </div>
         {problem && <Alert>{problem}</Alert>}
-        <SaveButtons state={state} onCancel={onClose} />
+        <SaveButtons state={state} />
       </form>
     </Sheet>
   )

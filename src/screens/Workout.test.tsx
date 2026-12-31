@@ -310,8 +310,8 @@ describe('a training, card by card', () => {
   describe('asks how hard a set was', () => {
     const inScale = (effortScale: 'rir' | 'rpe') => (backend.queries['users:me'] = { effortScale })
     const ratings = (name: string) => within(screen.getByRole('group', { name }))
-    const RIR = 'Zapas powtórzeń (RIR)'
-    const RPE = 'Wysiłek (RPE)'
+    const RIR = 'RIR'
+    const RPE = 'RPE'
     const TARGET = { rir: { min: 1, max: 2 } }
     const rated = (...rirs: (number | undefined)[]) => ({
       id: 'r2', date: today(), sets: rirs.map((rir) => ({ amount: 8, kg: 60, ...(rir !== undefined && { rir }) })),

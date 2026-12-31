@@ -5,6 +5,7 @@ import { getFunctionName, type FunctionReference } from 'convex/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { BODY_PARTS } from '../../../convex/model/bodyParts'
 import { today } from '../../lib/dates'
+import { waitUntilArmed } from '../../test/armed'
 import { t } from '../../test/t'
 import { Client } from './Client'
 
@@ -277,8 +278,9 @@ describe('changing it', () => {
     await userEvent.click(button(/^RDL/))
     await userEvent.click(button(/5 stycznia 2026/))
     await userEvent.click(button(t('client.removeResult')))
-    expect(screen.getByRole('alert')).toHaveTextContent(t('client.removeResultWarning'))
+    expect(screen.getByText(t('client.removeResultWarning'))).toBeInTheDocument()
     expect(backend.mutate).not.toHaveBeenCalled()
+    waitUntilArmed()
     await userEvent.click(button(t('client.removeResult')))
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('results:remove', { id: 'r1' })
   })
@@ -304,7 +306,7 @@ describe('changing it', () => {
     }
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('exercises:create', { trainingId: 't1', fields })
     expect(sheet().getByRole('heading', { level: 2, name: 'Bench Press' })).toBeInTheDocument()
-    expect(sheet().getByRole('status')).toHaveTextContent(t('client.added'))
+    expect(sheet().getByText(t('client.added'))).toHaveAttribute('role', 'status')
     await userEvent.click(button(t('library.howTo')))
     expect(sheet().getByText('Lie down.')).toBeInTheDocument()
     await userEvent.click(button(t('library.howTo')))
@@ -320,6 +322,7 @@ describe('changing it', () => {
     await userEvent.click(button(t('client.addExercise')))
     await userEvent.click(button(/^Bench Press/))
     await userEvent.click(button(t('client.removeExercise')))
+    waitUntilArmed()
     await userEvent.click(button(t('client.removeExercise')))
     expect(backend.mutate).toHaveBeenLastCalledWith('exercises:remove', { id: 'e9' })
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
@@ -373,9 +376,10 @@ describe('changing it', () => {
     await act(async () => finish('e9'))
     expect(status).toHaveTextContent(t('client.added'))
     expect(status).toBeInTheDocument()
-    // It is in the plan already, so there is nothing to cancel.
+    // It is in the plan already, so there is nothing to cancel or to go back to.
     expect(sheet().queryByRole('button', { name: t('client.cancel') })).not.toBeInTheDocument()
-    await userEvent.click(sheet().getAllByRole('button', { name: t('sheet.close') })[1]!)
+    expect(sheet().queryByRole('button', { name: t('sheet.back') })).not.toBeInTheDocument()
+    await userEvent.click(button(t('sheet.close')))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
@@ -413,9 +417,11 @@ describe('changing it', () => {
     expect(sheet().queryByRole('heading', { name: t('library.howTo') })).not.toBeInTheDocument()
     await userEvent.click(button(t('library.howTo')))
     expect(sheet().getByRole('heading', { name: t('library.howTo') })).toBeInTheDocument()
+    // The body parts it works come first.
+    expect(sheet().getAllByRole('img')[0]).toHaveAccessibleName(`Partie ciała: ${t('bodyParts.quads')}`)
+    expect(sheet().getAllByRole('img')).toHaveLength(3)
+    fireEvent.error(sheet().getAllByRole('img')[1]!)
     expect(sheet().getAllByRole('img')).toHaveLength(2)
-    fireEvent.error(sheet().getAllByRole('img')[0]!)
-    expect(sheet().getAllByRole('img')).toHaveLength(1)
     await userEvent.click(button(t('sheet.close')))
     await userEvent.click(button(/^RDL/))
     expect(sheet().queryByRole('button', { name: t('library.howTo') })).not.toBeInTheDocument()
@@ -454,13 +460,15 @@ describe('changing it', () => {
     expect(target()).toHaveValue('6–8')
   })
 
-  it('has no name or body parts to change in a plan, only a picture of them', async () => {
+  it('has no name or body parts to change in a plan, only a picture of them behind the question mark', async () => {
     showPage()
     await userEvent.click(button(/^Split squat/))
     await userEvent.click(button(t('client.changeExercise')))
     expect(sheet().getByRole('heading', { level: 2, name: 'Split squat' })).toBeInTheDocument()
     expect(sheet().queryByLabelText(t('client.exerciseName'))).not.toBeInTheDocument()
     expect(sheet().queryByRole('button', { name: t('bodyParts.quads') })).not.toBeInTheDocument()
+    expect(sheet().queryByRole('img')).not.toBeInTheDocument()
+    await userEvent.click(button(t('client.bodyParts')))
     expect(sheet().getByRole('img', { name: `Partie ciała: ${t('bodyParts.quads')}` })).toBeInTheDocument()
   })
 
@@ -496,6 +504,7 @@ describe('changing it', () => {
     )
     await userEvent.click(button(t('client.changeExercise')))
     await userEvent.click(button(t('client.removeExercise')))
+    waitUntilArmed()
     await userEvent.click(button(t('client.removeExercise')))
     expect(backend.mutate).toHaveBeenLastCalledWith('exercises:remove', { id: 'e2' })
   })
@@ -544,8 +553,8 @@ describe('effort', () => {
     await userEvent.click(button(/^RDL/))
     await userEvent.click(button(t('client.changeExercise')))
   }
-  const RIR = 'Zapas powtórzeń (RIR)'
-  const RPE = 'Wysiłek (RPE)'
+  const RIR = 'RIR'
+  const RPE = 'RPE'
   const saved = () => (backend.mutate.mock.lastCall![1] as { fields: { rir?: unknown; measure: string } }).fields
 
   it('is shown to the coach with the target and each result, saying where it was missed', async () => {
@@ -758,7 +767,7 @@ describe('the coach’s own exercises', () => {
     await userEvent.click(button(/^Bench Press/))
     expect(await screen.findByRole('alert')).toBeInTheDocument()
     await userEvent.click(button('Zmień: Landmine press'))
-    await userEvent.click(button(t('client.cancel')))
+    await userEvent.click(sheet().getByRole('button', { name: t('sheet.back') }))
     expect(sheet().getByLabelText(t('library.search'))).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
@@ -774,7 +783,7 @@ describe('the coach’s own exercises', () => {
       await userEvent.selectOptions(select, within(select).getAllByRole('option')[1]!)
     }
     await userEvent.click(button(t('client.save')))
-    await userEvent.click(button(t('client.cancel')))
+    await userEvent.click(sheet().getByRole('button', { name: t('sheet.back') }))
     await act(async () => finish('o2'))
     expect(backend.mutate.mock.calls.map(([name]) => name)).toEqual(['ownExercises:create'])
     expect(sheet().getByLabelText(t('library.search'))).toHaveValue('')
@@ -793,7 +802,8 @@ describe('the coach’s own exercises', () => {
     })
     await userEvent.click(button('Zmień: Landmine press'))
     await userEvent.click(button(t('own.remove')))
-    expect(screen.getByRole('alert')).toHaveTextContent(t('own.removeWarning'))
+    expect(screen.getByText(t('own.removeWarning'))).toBeInTheDocument()
+    waitUntilArmed()
     await userEvent.click(button(t('own.remove')))
     expect(backend.mutate).toHaveBeenLastCalledWith('ownExercises:remove', { id: 'o1' })
     expect(sheet().getByLabelText(t('library.search'))).toBeInTheDocument()
@@ -823,6 +833,7 @@ describe('the coach’s own exercises', () => {
     expect(sheet().queryByRole('button', { name: t('client.addResult') })).not.toBeInTheDocument()
     expect(sheet().queryByRole('button', { name: t('client.changeExercise') })).not.toBeInTheDocument()
     await userEvent.click(button(t('client.removeExercise')))
+    waitUntilArmed()
     await userEvent.click(button(t('client.removeExercise')))
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('exercises:remove', { id: 'e1' })
   })
@@ -917,7 +928,7 @@ describe('an answer that comes late', () => {
     await userEvent.click(button(t(action)))
     // What would be entered now would be lost.
     if (action === 'client.save') expect(sheet().getAllByRole('spinbutton', { hidden: true })[0]!.closest('[inert]')).not.toBeNull()
-    await userEvent.click(button(t('client.cancel')))
+    await userEvent.click(sheet().getByRole('button', { name: t('sheet.back') }))
     await userEvent.click(button(t('client.addResult')))
     const reps = () => within(sheet().getByRole('group', { name: 'Seria 1' })).getByLabelText('Powtórzenia')
     await userEvent.clear(reps())
@@ -951,6 +962,7 @@ describe('an answer that comes late', () => {
     await userEvent.click(button(t('client.changeExercise')))
     await userEvent.click(button(t('client.removeExercise')))
     const answer = hold()
+    waitUntilArmed()
     await userEvent.click(button(t('client.removeExercise')))
     const page = backend.page as { trainings: { exercises: { id: string }[] }[] }
     backend.page = { ...page, trainings: page.trainings.map((each) => ({ ...each, exercises: each.exercises.filter(({ id }) => id !== 'e1') })) }
@@ -966,7 +978,7 @@ describe('an answer that comes late', () => {
     await userEvent.click(button(t('client.editPlan')))
     const answer = hold()
     await userEvent.click(button(t('client.save')))
-    await userEvent.click(button(t('client.cancel')))
+    await userEvent.click(button(t('sheet.close')))
     await userEvent.click(button(t('client.editPlan')))
     fireEvent.change(sheet().getByLabelText(t('cycle.repeats')), { target: { value: '7' } })
     await answer()

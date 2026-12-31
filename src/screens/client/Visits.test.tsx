@@ -7,6 +7,7 @@ import type { Id } from '../../../convex/_generated/dataModel'
 import { setLanguage } from '../../i18n'
 import { today } from '../../lib/dates'
 import { HEADER } from '../../test/header'
+import { waitUntilArmed } from '../../test/armed'
 import { t } from '../../test/t'
 import { ClientVisits, Visits } from './Visits'
 
@@ -361,7 +362,7 @@ describe('changing a visit', () => {
     await userEvent.type(done(), '!')
     await userEvent.click(button(t('client.save')))
     expect(done()).toBeDisabled()
-    await userEvent.click(button(t('client.cancel')))
+    await userEvent.click(button(t('sheet.close')))
     await userEvent.click(pencil('2 lutego 2020'))
     await userEvent.type(done(), '?')
     await answer()
@@ -375,12 +376,13 @@ describe('changing a visit', () => {
       await userEvent.click(pencil(day))
       await userEvent.click(button(t('visits.remove')))
       expect(backend.mutate).not.toHaveBeenCalled()
-      expect(screen.getByRole('alert')).toHaveTextContent(t('visits.removeWarning'))
+      expect(screen.getByText(t('visits.removeWarning'))).toBeInTheDocument()
       // The list without it may come before the answer.
       backend.mutate.mockImplementationOnce(async () => {
         backend.visits = (backend.visits as Visit[]).filter((each) => each.id !== id)
         rerender(show())
       })
+      waitUntilArmed()
       await userEvent.click(button(t('visits.remove')))
       expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('visits:remove', { id })
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
@@ -390,8 +392,9 @@ describe('changing a visit', () => {
     backend.mutate.mockRejectedValueOnce(new Error('offline'))
     await userEvent.click(pencil('1 stycznia 2020'))
     await userEvent.click(button(t('visits.remove')))
+    waitUntilArmed()
     await userEvent.click(button(t('visits.remove')))
-    expect(screen.getByRole('alert')).toHaveTextContent(t('client.failed'))
+    expect(screen.getByText(t('client.failed'))).toBeInTheDocument()
   })
 })
 
@@ -444,14 +447,14 @@ describe('the focus after the form of a visit closes', () => {
     await userEvent.click(pencil('3 marca 2020'))
     backend.visits = backend.visits.slice(1)
     rerender(show())
-    await userEvent.click(button(t('client.cancel')))
+    await userEvent.click(button(t('sheet.close')))
     expect(card('Opis 1')).toHaveFocus()
   })
 
   it('isn’t taken back once the person has moved on', async () => {
     const { rerender } = render(show())
     await userEvent.click(pencil('3 marca 2020'))
-    await userEvent.click(button(t('client.cancel')))
+    await userEvent.click(button(t('sheet.close')))
     await userEvent.click(document.body)
     backend.visits = backend.visits.slice(1)
     rerender(show())

@@ -146,7 +146,7 @@ export function AddTest({
               />
             </div>
             {failure && <Alert>{failure}</Alert>}
-            <SaveButtons state={state} onCancel={onClose} />
+            <SaveButtons state={state} />
           </div>
         )}
       </form>

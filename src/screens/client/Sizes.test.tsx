@@ -9,6 +9,7 @@ import type { Id } from '../../../convex/_generated/dataModel'
 import { setLanguage } from '../../i18n'
 import { formatPastDay, today } from '../../lib/dates'
 import { goTo } from '../../lib/path'
+import { waitUntilArmed } from '../../test/armed'
 import { t } from '../../test/t'
 import { ClientMeasurements, Measurements } from './Measurements'
 
@@ -299,6 +300,7 @@ describe('the entries', () => {
     backend.mutate.mockReturnValueOnce(answer.promise)
     await userEvent.click(sheet().getByRole('button', { name: t('measurements.remove') }))
     expect(backend.mutate).not.toHaveBeenCalled()
+    waitUntilArmed()
     await userEvent.click(sheet().getByRole('button', { name: t('measurements.remove') }))
     return answer
   }
