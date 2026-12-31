@@ -75,6 +75,16 @@ const isEvery = (value: number, every: number | undefined) =>
   !!every && Math.abs(value / every - Math.round(value / every)) < 1e-9
 
 /**
+ * Room for all of a long number: a digit takes two thirds of the font's size, a point or a colon
+ * half of that. In `em`, as `ch` comes out wrong while the font's files are loading. Past 8 digits
+ * the field stops growing.
+ */
+function roomFor(text: string) {
+  const digits = text.replace(/\D/g, '').length
+  return `${(Math.min(digits + (text.length - digits) / 2, 8) * 0.69).toFixed(2)}em`
+}
+
+/**
  * A number set by dragging a ruler under a fixed needle, like a scale; the number above it can be
  * typed in too. Without a `start` it begins empty and has to be set. The field is a form field by
  * `name`; `onChange` follows every change, typed, dragged or cleared with the button beside it.
@@ -306,6 +316,7 @@ export function Ruler({
             }
             enter(tidy)
           }}
+          style={{ minWidth: roomFor(text) }}
           className={`h-11 w-24 ${isWhole ? 'md:w-16' : 'md:w-22'} in-data-fit:max-md:h-10 border-0 border-b-3 border-dashed border-ink bg-transparent px-0 text-center text-2xl font-extrabold md:h-13 md:text-[1.75rem] short:h-10 short:text-2xl tiny:h-8 tiny:text-xl tight:h-7.5 tight:text-xl [appearance:textfield] placeholder:text-ink/50 [&::-webkit-inner-spin-button]:appearance-none ${FOCUS}`}
         />
         <span aria-hidden className="pb-1.5 text-lg leading-7 font-semibold md:pb-2.5 md:text-base short:pb-1.5 tiny:pb-0.5 tight:pb-0 tight:max-md:text-base">

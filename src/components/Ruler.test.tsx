@@ -248,3 +248,13 @@ describe('with steps that grow', () => {
     expect(marks).not.toContain('150')
   })
 })
+
+it.each([
+  ['6320', '2.76em'],
+  ['12.5', '2.42em'],
+  ['12345678901', '5.52em'],
+])('has room for all of %s, up to a limit', (value, room) => {
+  show()
+  fireEvent.change(screen.getByLabelText('Sen'), { target: { value } })
+  expect(screen.getByLabelText('Sen').style.minWidth).toBe(room)
+})
