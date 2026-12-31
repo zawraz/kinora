@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { t } from '../test/t'
 import { Sheet } from './Sheet'
 
 afterEach(() => {
@@ -83,4 +84,11 @@ it('is gone at once for someone who wants no motion', async () => {
   rerender(<></>)
   await act(async () => {})
   expect(leaving()).toHaveLength(0)
+})
+
+it('keeps its header, with the cross, above what scrolls', () => {
+  render(sheet('Przysiad'))
+  const header = screen.getByRole('heading', { name: 'Przysiad' }).closest('header')!
+  expect(header).toHaveClass('sticky', 'top-0', 'bg-white')
+  expect(header).toContainElement(screen.getByRole('button', { name: t('sheet.close') }))
 })
