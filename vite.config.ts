@@ -36,6 +36,10 @@ export default defineConfig(({ mode }) => ({
         ],
       },
       workbox: {
+        // The new version takes over at once, and src/main.tsx reloads the page when nothing would be lost.
+        // The plugin sets both only when it registers the service worker itself; without them an open app keeps the old version.
+        skipWaiting: true,
+        clientsClaim: true,
         globPatterns: ['**/*.{js,css,html,svg,woff2}'],
         // Alphabets that neither Polish nor English uses: loaded only if a name needs them.
         globIgnores: ['**/archivo*vietnamese*', 'push.js'],
