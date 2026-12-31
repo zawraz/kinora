@@ -109,7 +109,8 @@ export function Measure({
   ]
   const card = cards[step]!
   const measure = MEASURES[step]
-  const last = measure && graph && historyOf(graph.points)[measure]?.last
+  const history = graph && historyOf(graph.points)
+  const last = measure && history?.[measure]?.last
   const next = (size: number | 'skipped') => {
     set(measure!, size)
     go(step + 1)
@@ -198,11 +199,15 @@ export function Measure({
                       onClick={() => go(index)}
                       className="flex min-h-14 w-full cursor-pointer items-center justify-between gap-3 bg-white px-4 py-2 text-left focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action"
                     >
-                      <span className="min-w-0">
-                        <strong className="block text-lg leading-snug">
-                          {measured[each] === undefined ? t('sizes.skipped') : sizeText(measured[each], language)}
-                        </strong>{' '}
-                        {t(`sizes.names.${each}`)}
+                      <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3">
+                        <span className="min-w-0">
+                          <strong className="block text-lg leading-snug">
+                            {measured[each] === undefined ? t('sizes.skipped') : sizeText(measured[each], language)}
+                          </strong>{' '}
+                          {t(`sizes.names.${each}`)}
+                        </span>{' '}
+                        {/* Going on without touching the ruler takes the last value, which may not have been measured now. */}
+                        {measured[each] !== undefined && measured[each] === history?.[each]?.last.cm && <span>{t('sizes.sameAsLast')}</span>}
                       </span>{' '}
                       <Pencil role="img" aria-hidden={false} aria-label={t('measurements.changeEntry')} className="size-5 flex-none" />
                     </button>

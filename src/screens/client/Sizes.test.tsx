@@ -391,7 +391,7 @@ describe('the cards', () => {
     await goOn()
     for (let card = 3; card < 7; card++) await skip()
     expect(checked()).toEqual([
-      '104,0 cm Klatka',
+      '104,0 cm Klatka tyle co ostatnio',
       'Pominięte Barki',
       '37,1 cm Ramię',
       'Pominięte Talia',
@@ -465,6 +465,17 @@ describe('the cards', () => {
     for (let card = 3; card < 7; card++) await skip()
     await userEvent.click(save())
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('sizes:save', { clientId: id, date: now, sizes: { chest: 104, arm: 37.4 }, seen: null })
+  })
+
+  it('say at the end what is the same as the last time, also when it was typed in, but not what was never measured', async () => {
+    render(asClient())
+    await enter({ 0: '104', 1: '120', 2: '37', 3: '83.9' })
+    const same = () => checked().filter((text) => text.endsWith(t('sizes.sameAsLast')))
+    expect(same()).toEqual(['104,0 cm Klatka tyle co ostatnio', '37,0 cm Ramię tyle co ostatnio'])
+    await act(() => setLanguage('en'))
+    expect(same()).toEqual(['104.0 cm Chest same as last time', '37.0 cm Arm same as last time'])
+    await userEvent.click(save())
+    expect(backend.mutate).toHaveBeenCalledWith('sizes:save', { clientId: id, date: now, sizes: { chest: 104, shoulders: 120, arm: 37, waist: 83.9 }, seen: null })
   })
 
   it('keep what was entered when left, also half way', async () => {

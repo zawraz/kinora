@@ -1228,6 +1228,8 @@ export const pl = {
     by: '{{what}}, wpis dodany przez: {{name}}',
     /** Goes on with the size. */
     lastTime: 'Ostatnio, {{date}}:',
+    /** By a size about to be saved. */
+    sameAsLast: 'tyle co ostatnio',
     setOrSkip: 'Ustaw miarkę albo wpisz liczbę od {{min}} do {{max}} cm. Możesz też pominąć.',
     skip: 'Pomiń',
     skipped: 'Pominięte',
