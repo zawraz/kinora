@@ -20,7 +20,12 @@ const vTime = v.union(v.literal('week'), v.literal('lastWeek'), v.literal('cycle
  * client and their current coach.
  */
 export const sets = query({
-  args: { clientId: v.string(), /** Not used any more: pages opened before #203 still send it. */ weekStart: v.optional(v.string()), time: vTime },
+  args: {
+    clientId: v.string(),
+    /** Not used any more: pages opened before #203 still send it. */
+    weekStart: v.optional(v.string()),
+    time: vTime,
+  },
   returns: v.union(
     v.null(),
     v.object({
