@@ -57,6 +57,8 @@ export const HOME = '/'
 export const INVITE = '/invite'
 export const SETTINGS = '/settings'
 export const PLANS = '/plans'
+/** The coach's own notes. */
+export const NOTES = '/notes'
 /** Where the reviews were, one after another. Each now opens from its client, so this leads to the clients. */
 export const REVIEWS = '/reviews'
 /** The client's own weekly report, and all they have sent. */
@@ -244,7 +246,7 @@ export const needsAllRoom = (path: string) =>
 
 /** The screens the app is entered by, and those one tap from them. They have the logo in the header; any other one has "Back" there on a phone. */
 export const isMainScreen = (path: string) =>
-  [HOME, PLANS, ...PROGRESS_PAGES, MEASUREMENTS + SIZES, REMARKS, EARLIER_REPORTS, VISITS].includes(path) ||
+  [HOME, PLANS, NOTES, ...PROGRESS_PAGES, MEASUREMENTS + SIZES, REMARKS, EARLIER_REPORTS, VISITS].includes(path) ||
   isOwnBody(path) ||
   openedComment(path) !== null ||
   invitationCode(path) !== null

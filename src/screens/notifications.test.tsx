@@ -86,6 +86,38 @@ afterEach(() => {
   Reflect.deleteProperty(navigator, 'serviceWorker')
 })
 
+describe('a coach', () => {
+  const NOTES = { items: [], hasMoreTicked: false, newestTickedAt: null }
+  beforeEach(() => {
+    backend.queries = { ...backend.queries, 'users:me': { id: 'u1', role: 'coach', name: 'Ola', firstName: 'Ola' }, 'coachings:clients': [], 'notebook:mine': NOTES }
+  })
+
+  it('reads in the settings that theirs are about notes', async () => {
+    render(<App online />)
+    expect(await screen.findByText(t('notifications.whenCoach'), { exact: false })).toBeVisible()
+    expect(screen.queryByText(t('notifications.when'), { exact: false })).toBeNull()
+  })
+
+  it('is offered them with a note that has a deadline, not with another, and not again soon', async () => {
+    window.history.replaceState(null, '', '/notes')
+    render(<App online />)
+    const field = await screen.findByLabelText(t('notebook.new'))
+    await userEvent.type(field, 'A{Enter}')
+    expect(isOffered()).toBe(false)
+    const withDeadline = async () => {
+      await userEvent.type(field, 'B')
+      await userEvent.click(button(t('notebook.addDeadline')))
+      await userEvent.click(button(t('notebook.add')))
+    }
+    await withDeadline()
+    await waitFor(() => expect(isOffered()).toBe(true))
+    await userEvent.click(button(t('notifications.notNow')))
+    await waitFor(() => expect(isOffered()).toBe(false))
+    await withDeadline()
+    expect(isOffered()).toBe(false)
+  })
+})
+
 describe('in the settings a client', () => {
   const row = async () => within(await screen.findByRole('group', { name: t('notifications.title') }))
   const isOn = async () => (await row()).getByRole('button', { name: t('notifications.on') }).getAttribute('aria-pressed') === 'true'

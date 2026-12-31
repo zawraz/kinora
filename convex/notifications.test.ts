@@ -199,6 +199,83 @@ describe('a report that is due', () => {
   })
 })
 
+describe('a coach is told of a note', () => {
+  const NOW = Date.parse('2026-12-15T09:00:00Z')
+  const HOUR = 60 * 60 * 1000
+  const DAY_LONG = 24 * HOUR
+  const deadline = (at: number) => ({ at, hasHour: true })
+  beforeEach(() => void vi.setSystemTime(NOW))
+  async function withNotes() {
+    const t = setupTest()
+    const coach = await signInAs(t, { name: 'Ola', role: 'coach' })
+    await coach.as.mutation(api.notifications.turnOn, PHONE)
+    const add = (at?: number) => coach.as.mutation(api.notebook.create, { text: 'Tajna notatka', ...(at !== undefined && { deadline: deadline(at) }) })
+    /** What comes until `time`, each with the moment it came at. */
+    const until = async (time: number) => {
+      const told: [number, string][] = []
+      // The clock of a database goes ahead by a little with each change.
+      vi.advanceTimersByTime(100)
+      while (Date.now() < time) {
+        vi.advanceTimersByTime(HOUR)
+        // Reminders of the same moment run one after another, and each then schedules what it sends.
+        for (let i = 0; i < 8; i++) {
+          await t.finishInProgressScheduledFunctions()
+          vi.advanceTimersByTime(5)
+        }
+        for (const [, text] of service.send.mock.calls) {
+          expect(text).not.toContain('Tajna')
+          expect(JSON.parse(text).path).toBe('/notes')
+          told.push([Math.round((Date.now() - NOW) / HOUR), JSON.parse(text).title])
+        }
+        service.send.mockClear()
+      }
+      return told
+    }
+    return { t, coach, add, until }
+  }
+  const SOON = NOTIFICATIONS.noteSoon.pl.title, DUE = NOTIFICATIONS.noteDue.pl.title
+
+  it('a day before its deadline and when it is due, and of one without a deadline never', async () => {
+    const { add, until } = await withNotes()
+    await add()
+    await add(NOW + 50 * HOUR)
+    expect(await until(NOW + 4 * DAY_LONG)).toEqual([[26, SOON], [50, DUE]])
+  })
+
+  it('only when it is due with less than a day left, and never of the past', async () => {
+    const { add, until } = await withNotes()
+    await add(NOW + 5 * HOUR)
+    await add(NOW - 5 * HOUR)
+    expect(await until(NOW + 2 * DAY_LONG)).toEqual([[5, DUE]])
+  })
+
+  it('by its new deadline once it is changed, and once when it gets the old one back', async () => {
+    const { coach, add, until } = await withNotes()
+    const id = await add(NOW + 50 * HOUR)
+    const move = (at: number | null) => coach.as.mutation(api.notebook.update, { id, text: 'Tajna notatka', deadline: at === null ? null : deadline(at) })
+    await move(NOW + 74 * HOUR)
+    expect(await until(NOW + 48 * HOUR)).toEqual([])
+    await move(null)
+    await move(NOW + 74 * HOUR)
+    expect(await until(NOW + 5 * DAY_LONG)).toEqual([[50, SOON], [74, DUE]])
+  })
+
+  it('not once it is ticked off, deleted or without its deadline, nor when they are no coach any more', async () => {
+    const { t, coach, add, until } = await withNotes()
+    const [ticked, deleted, freed] = [await add(NOW + 30 * HOUR), await add(NOW + 30 * HOUR), await add(NOW + 30 * HOUR)]
+    await coach.as.mutation(api.notebook.setTicked, { id: ticked, isTicked: true })
+    await coach.as.mutation(api.notebook.remove, { id: deleted })
+    await coach.as.mutation(api.notebook.update, { id: freed, text: 'Tajna notatka', deadline: null })
+    expect(await until(NOW + 28 * HOUR)).toEqual([])
+    // Unticked in time, it counts again.
+    await coach.as.mutation(api.notebook.setTicked, { id: ticked, isTicked: false })
+    expect(await until(NOW + 31 * HOUR)).toEqual([[30, DUE]])
+    await add(NOW + 40 * HOUR)
+    await t.run((ctx) => ctx.db.patch('users', coach.userId, { role: 'client' }))
+    expect(await until(NOW + 3 * DAY_LONG)).toEqual([])
+  })
+})
+
 describe('sending', () => {
   it('forgets a device that takes no more, and keeps one that failed for now', async () => {
     const { t, client, coach, clientId, sent } = await setup()
@@ -254,10 +331,18 @@ describe('a device', () => {
     expect(await here()).toMatchObject({ hasWritten: true })
   })
 
-  it('is offered none by a coach, signed out or where they are not set up', async () => {
-    const { t, coach, here } = await setup()
-    expect(await here(undefined, coach)).toBeNull()
-    await expect(coach.as.mutation(api.notifications.turnOn, PHONE)).rejects.toThrow('NOT_A_CLIENT')
+  it('can be a coach’s too', async () => {
+    const { coach, here } = await setup({ isOn: false })
+    expect(await here(undefined, coach)).toMatchObject({ language: null })
+    await coach.as.mutation(api.notifications.turnOn, PHONE)
+    expect(await here(PHONE.endpoint, coach)).toMatchObject({ language: 'pl' })
+  })
+
+  it('is offered none without a role, signed out or where they are not set up', async () => {
+    const { t, here } = await setup()
+    const nobody = await signInAs(t, { name: 'Jan' })
+    expect(await nobody.as.query(api.notifications.here, {})).toBeNull()
+    await expect(nobody.as.mutation(api.notifications.turnOn, PHONE)).rejects.toThrow('NO_ROLE')
     expect(await t.query(api.notifications.here, {})).toBeNull()
     await expect(t.mutation(api.notifications.turnOn, PHONE)).rejects.toThrow('NOT_SIGNED_IN')
     vi.stubEnv('VAPID_PUBLIC_KEY', '')

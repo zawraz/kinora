@@ -51,10 +51,11 @@ export function Settings({ online }: { online: boolean }) {
   )
 }
 
-/** Notifications on this device, for clients only. */
+/** Notifications on this device: a client's, or a coach's about their notes. */
 function NotificationSetting() {
   const { t } = useTranslation()
   const notifications = useNotifications()
+  const isCoach = useQuery(api.users.me)?.role === 'coach'
   const isOn = notifications?.state === 'on'
   const { save, state } = useSaving(async () => await (isOn ? notifications.turnOff() : notifications?.turnOn()))
   if (!notifications) return null
@@ -65,7 +66,7 @@ function NotificationSetting() {
       name={t('notifications.title')}
       hint={
         <>
-          {t('notifications.when')}
+          {t(isCoach ? 'notifications.whenCoach' : 'notifications.when')}
           {isOn && ` ${t('notifications.onlyHere')}`}
           {!isPossible && (
             <span className="mt-2 flex items-start gap-2 font-semibold">

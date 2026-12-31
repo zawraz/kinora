@@ -107,7 +107,7 @@ Everything a client writes to their coach, about an exercise, a training or noth
 
 A client's **goals** are what matters now, in the coach's words. The coach keeps them; the client reads them at `/goals`. One that is reached is ticked off and kept with its date, and one that no longer matters is deleted.
 
-A coach also has a **notebook** on their home screen, below the client cards: things to do, about nobody in particular. Items are ticked off, which moves them to the bottom, and the ticked ones are cleared together, for good. Only the coach who wrote them ever gets them (`convex/notebook.ts`, table `notebookItems`).
+A coach also has **notes** on a screen of their own, `/notes`: things to do, about nobody in particular. One can have a deadline, a day with or without an hour; without one it is noon. Those due soonest are first, and the navigation counts the ones that are due. Items are ticked off, which moves them to the bottom, and the ticked ones are cleared together, for good. Only the coach who wrote them ever gets them (`convex/notebook.ts`, table `notebookItems`).
 
 A **visit** is what a coach did with a client at one consultation or massage: its day, its kind, what was done and, for themselves, what to do next time. It is private until the coach makes it public. The client has the last public one on their start screen and all of them at `/visits`, to read.
 
@@ -217,8 +217,11 @@ pnpm exec convex run samples:removeClients '{"coachId":"<your id in users>"}'
 
 A client can get a notification when their coach finishes a review, answers their comment, saves changes to their plan or gives them a new one that starts now, and on Sunday at 18:00 when they haven't sent their weekly report. It is off until they turn it on, at `/settings` or when the app offers it, and each phone or computer is turned on by itself. Signing out turns it off there. On an iPhone it needs the app on the home screen.
 
+A coach can get one a day before a note's deadline and one when it is due.
+
 - `convex/model/notifications.ts` has the kinds and their texts. They can be on a locked screen, so they say no names, results or anything that was written. A new kind needs its texts there and a call of `notify` where it happens.
 - `reports.tellDue` tells about the report. It runs at every full hour and finds the devices whose own clock is then between 18:00 and 19:00 on a Sunday, by the `utcOffset` in `pushDevices`, which the app keeps right whenever it is open.
+- `notebook.remind` tells about a note's deadline. Both moments are scheduled when the deadline is saved (`arrangeReminders`), and the note is looked at again when they come.
 - `convex/push.ts` sends them, and `public/push.js`, a part of the service worker, shows them and opens what they are about. There is no service worker in `pnpm dev`: to try them, use `pnpm build` and `pnpm preview`.
 
 ### Setting them up

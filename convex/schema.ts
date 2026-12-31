@@ -491,6 +491,12 @@ export default defineSchema({
     coachId: v.id('users'),
     text: v.string(),
     tickedAt: v.optional(v.number()),
+    /** When it has to be done by, in milliseconds. Missing without a deadline. */
+    dueAt: v.optional(v.number()),
+    /** Whether the coach chose the hour of `dueAt`; otherwise it is noon. */
+    hasHour: v.optional(v.boolean()),
+    /** The moment of the last notification about it, so that none comes twice. */
+    toldAt: v.optional(v.number()),
   }).index('by_coachId_and_tickedAt', ['coachId', 'tickedAt']),
 
   // Whose data is still to be deleted, after they deleted their account: `convex/model/deletions.ts`. The

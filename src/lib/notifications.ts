@@ -80,7 +80,7 @@ function addressOf(subscription: PushSubscription) {
 /** - `off` and `on` can be changed here; `blocked` only in the browser, and `onHomeScreen` once the app is there. */
 export type NotificationState = 'off' | 'on' | 'blocked' | 'onHomeScreen'
 
-/** The signed-in client's notifications on this device. Null for anyone else, until that is known, and where there are none. */
+/** The signed-in client's or coach's notifications on this device. Null for anyone else, until that is known, and where there are none. */
 export function useNotifications() {
   const now = useSyncExternalStore(subscribe, () => browser)
   const here = useKept(useQuery(api.notifications.here, now ? { endpoint: now.subscription?.endpoint } : 'skip'))
