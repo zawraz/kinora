@@ -160,7 +160,7 @@ it('has the mark of the last time over the needle, and the other marks under it'
   expect(label.closest<HTMLElement>('[data-strip-over]')!.style.transform).toBe((strip as HTMLElement).style.transform)
 })
 
-describe('with ways to start', () => {
+describe('with buttons that move it', () => {
   const STARTS = { values: [2, 10], label: 'Zacznij od', atText: (value: string) => `puste, miarka na ${value}` }
   const onChange = vi.fn()
   const onTouch = vi.fn()
@@ -177,7 +177,7 @@ describe('with ways to start', () => {
   const strip = () => slider().querySelector('[data-strip]')!
   beforeEach(() => vi.clearAllMocks())
 
-  it('glides to the tapped one, which enters nothing, and gives it the focus', async () => {
+  it('glides to the tapped one, which enters nothing, and keeps them', async () => {
     render(ruler())
     expect(strip().className).not.toContain('transition')
     await userEvent.click(screen.getByRole('button', { name: '10' }))
@@ -186,15 +186,14 @@ describe('with ways to start', () => {
     expect(field()).toHaveValue(null)
     expect(onTouch).not.toHaveBeenCalled()
     expect(onChange).toHaveBeenCalledExactlyOnceWith(null)
-    expect(slider()).toHaveFocus()
-    expect(starts()).not.toBeInTheDocument()
+    expect(starts()).toBeInTheDocument()
     // Only for those who want motion, and with every mark there is on the way.
     expect(strip().className).toContain('motion-safe:transition-transform')
     expect(strip().className).not.toMatch(/(^|\s)transition/)
     const marks = [...slider().querySelectorAll('[data-mark]')].map(({ textContent }) => textContent)
     for (const label of ['7', '8', '9', '10']) expect(marks).toContain(label)
     // The next moves follow at once.
-    await userEvent.keyboard('{ArrowRight}')
+    fireEvent.keyDown(slider(), { key: 'ArrowRight' })
     expect(field()).toHaveValue(10.5)
     expect(strip().className).not.toContain('transition')
   })
@@ -211,29 +210,41 @@ describe('with ways to start', () => {
     expect(field()).toHaveValue(8.5)
   })
 
-  it('loses them for good once something is typed or set', () => {
-    for (const enter of [() => fireEvent.change(field(), { target: { value: '3' } }), () => fireEvent.keyDown(slider(), { key: 'ArrowRight' })]) {
-      const { unmount } = render(ruler())
-      expect(starts()).toBeInTheDocument()
-      enter()
-      expect(starts()).not.toBeInTheDocument()
-      fireEvent.change(field(), { target: { value: '' } })
-      expect(starts()).not.toBeInTheDocument()
-      unmount()
-    }
+  it('takes the tapped one in place of a number that is set, and goes on from there', () => {
+    render(ruler(STARTS, 3))
+    fireEvent.click(screen.getByRole('button', { name: '10' }))
+    expect(field()).toHaveValue(10)
+    expect(onTouch).toHaveBeenCalledOnce()
+    expect(onChange).toHaveBeenLastCalledWith(10)
+    expect(strip().className).toContain('motion-safe:transition-transform')
+    fireEvent.keyDown(slider(), { key: 'ArrowLeft' })
+    expect(field()).toHaveValue(9.5)
+    expect(starts()).toBeInTheDocument()
+  })
+})
+
+describe('with steps that grow', () => {
+  const scale = { step: 5, gap: 12, labelEvery: 30, longEvery: 30, further: [{ from: 120, step: 15, gap: 12, labelEvery: 60, longEvery: 60 }], min: 5, max: 3600 }
+  const show = (start: number) => render(<Ruler name="time" label="Czas" unit="s" rulerLabel="Miarka" scale={scale} start={start} rest={30} isWhole />)
+
+  it('is dragged past where they change, and back', () => {
+    show(110)
+    const slider = screen.getByRole('slider')
+    fireEvent.pointerDown(slider, { clientX: 200 })
+    // Two marks of 5 seconds, then two of 15.
+    fireEvent.pointerMove(slider, { clientX: 200 - 4 * 12 })
+    expect(screen.getByLabelText('Czas')).toHaveValue(150)
+    fireEvent.pointerMove(slider, { clientX: 200 + 12 })
+    expect(screen.getByLabelText('Czas')).toHaveValue(105)
   })
 
-  it('loses them when they no longer apply, without losing the focus', () => {
-    const { rerender } = render(ruler())
-    screen.getByRole('button', { name: '10' }).focus()
-    rerender(
-      <dialog open>
-        <div data-testid="panel">
-          <Ruler name="sleep" label="Sen" unit="h" rulerLabel="Miarka" scale={SCALE} start={undefined} round={0} rest={7} onChange={onChange} onTouch={onTouch} />
-        </div>
-      </dialog>,
-    )
-    expect(starts()).not.toBeInTheDocument()
-    expect(slider()).toHaveFocus()
+  it('shows what is typed between them as it is', () => {
+    show(137)
+    expect(screen.getByLabelText('Czas')).toHaveValue(137)
+    expect(screen.getByLabelText('Czas')).toBeValid()
+    expect(screen.getByRole('slider')).toHaveAttribute('aria-valuenow', '137')
+    const marks = [...screen.getByRole('slider').querySelectorAll('[data-mark]')].map(({ textContent }) => textContent).filter(Boolean)
+    expect(marks).toEqual(expect.arrayContaining(['60', '90', '120', '180', '240']))
+    expect(marks).not.toContain('150')
   })
 })

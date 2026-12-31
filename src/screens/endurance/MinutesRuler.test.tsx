@@ -143,7 +143,7 @@ describe('for a result', () => {
     expect(at).toBeCloseTo((2554 / 5) * 12, 6)
   })
 
-  it('leaves what the coach plans in whole minutes', () => {
+  it('plans in whole minutes', () => {
     show(1200, undefined, MINUTES)
     press('ArrowRight')
     expect(onChange).toHaveBeenLastCalledWith(1260)

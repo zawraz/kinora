@@ -3,7 +3,7 @@ import { effortsOf, plannedSeconds, type Done, type Effort, type EffortDone, typ
 import type { LevelTests } from '../../../convex/model/tests'
 import { Ruler } from '../../components/Ruler'
 import { mainLevel, mainPulse, restingAt } from '../../lib/endurance'
-import { KM, METERS, PULSE, TOTAL_MINUTES } from '../../lib/enduranceScales'
+import { KM, METERS, PULSE, TOTAL_MINUTES, USUAL_MINUTES } from '../../lib/enduranceScales'
 import { ENDURANCE_ICONS } from '../../lib/quantityIcons'
 import type { Numbers } from '../../lib/useDoneDraft'
 import { MinutesRuler } from './MinutesRuler'
@@ -53,6 +53,7 @@ export function DoneRulers({
         last={last?.seconds}
         rest={restingAt({ what: 'seconds', last: last?.seconds, planned: plannedSeconds(planned) })}
         isOptional
+        starts={USUAL_MINUTES}
         onChange={(seconds) => onChange({ seconds: seconds ?? undefined })}
       />
       <PulseRuler

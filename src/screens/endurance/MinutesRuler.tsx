@@ -12,6 +12,7 @@ export function MinutesRuler({
   last,
   rest,
   isOptional,
+  starts,
   onChange,
 }: {
   name: string
@@ -22,6 +23,8 @@ export function MinutesRuler({
   /** Where it rests while it is empty, in seconds too. */
   rest: number
   isOptional?: boolean
+  /** Usual times to move the ruler to, in minutes. */
+  starts?: number[]
   onChange: (seconds: number | null) => void
 }) {
   const { t } = useTranslation()
@@ -40,6 +43,7 @@ export function MinutesRuler({
       lastLabel={t('workout.lastTime')}
       written={minutesAndSeconds(t)}
       isOptional={isOptional}
+      starts={starts && { values: starts, label: t('tests.startNear'), atText: (time) => t('tests.startsAt', { time }) }}
       onChange={(value) => onChange(value === null ? null : Math.round(value * 60))}
     />
   )

@@ -127,7 +127,7 @@ describe('a new endurance training', () => {
       name: 'Rower',
       step: '1',
       from: undefined,
-      parts: [{ role: 'main', level: 'easy', seconds: 31 * 60 }],
+      parts: [{ role: 'main', level: 'easy', seconds: 35 * 60 }],
     })
   })
 
@@ -156,7 +156,7 @@ describe('a new endurance training', () => {
     render(<Screen />)
     expect(screen.getByLabelText(t('client.trainingName'))).toHaveValue('Próg')
     await save()
-    expect(backend.mutate).toHaveBeenCalledWith('endurance:create', expect.objectContaining({ name: 'Próg', parts: [{ role: 'main', level: 'threshold', seconds: 31 * 60 }] }))
+    expect(backend.mutate).toHaveBeenCalledWith('endurance:create', expect.objectContaining({ name: 'Próg', parts: [{ role: 'main', level: 'threshold', seconds: 35 * 60 }] }))
     // Kept for that one time only.
     expect(window.history.state?.draft ?? null).toBeNull()
   })
@@ -221,7 +221,7 @@ describe('a new endurance training', () => {
     expect(backend.mutate).not.toHaveBeenCalled()
     await userEvent.click(button(t('endurance.removePart', { name: t('endurance.roles.warmUp') })))
     await save()
-    expect(backend.mutate.mock.lastCall![1]).toMatchObject({ parts: [{ role: 'main', seconds: 1860 }] })
+    expect(backend.mutate.mock.lastCall![1]).toMatchObject({ parts: [{ role: 'main', seconds: 2100 }] })
   })
 
   it('takes a pulse range only whole and the right way round, and can lose it again', async () => {
