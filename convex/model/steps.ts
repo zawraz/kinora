@@ -46,8 +46,30 @@ async function findFinished(ctx: QueryCtx, programId: Id<'programs'>, step: stri
   return (await finishedSteps(ctx, programId)).find((finished) => finished.step === step) ?? null
 }
 
+/** Far more results than one person has in a cycle or a week of a plan. */
+const MAX_STEP_RESULTS = 1000
+
+/** The first day of a span; empty from the very beginning. */
+export const startOf = ({ from, after }: StepSpan) => (after && after.finishedOn > from ? after.finishedOn : from)
+
+/** What a client did in the span of a step, newest first; nothing for one they haven't reached. */
+export async function stepResults(ctx: QueryCtx, clientId: Id<'users'>, span: StepSpan | null): Promise<Doc<'results'>[]> {
+  if (!span) return []
+  const { until } = span
+  const start = startOf(span)
+  const results = await ctx.db
+    .query('results')
+    .withIndex('by_clientId_and_date', (q) => {
+      const since = q.eq('clientId', clientId).gte('date', start)
+      return until ? since.lte('date', until.finishedOn) : since
+    })
+    .order('desc')
+    .take(MAX_STEP_RESULTS)
+  return results.filter((result) => isInSpan(result, span))
+}
+
 /** Whether a result was done in the span of a step. */
-export function isInSpan({ date, _creationTime }: Doc<'results'>, { from, after, until }: StepSpan): boolean {
+export function isInSpan({ date, _creationTime }: Pick<Doc<'results'>, 'date' | '_creationTime'>, { from, after, until }: StepSpan): boolean {
   if (date < from) return false
   if (after && (date < after.finishedOn || (date === after.finishedOn && _creationTime < after._creationTime))) return false
   if (until && (date > until.finishedOn || (date === until.finishedOn && _creationTime > until._creationTime))) return false

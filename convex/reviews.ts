@@ -5,7 +5,7 @@ import { vBodyPart } from './model/bodyParts'
 import { countSets, type Work } from './model/bodySets'
 import { arrangedClients } from './model/coachings'
 import { MAX_COMMENTS_SHOWN, newComments } from './model/comments'
-import { mesocycleOf, stepsOf } from './model/cycles'
+import { DEFAULT_CYCLE, mesocycleOf, stepsOf } from './model/cycles'
 import { addDays, checkDate } from './model/dates'
 import { doneInStep, showDone, vShownDone } from './model/enduranceResults'
 import { notify } from './model/notifications'
@@ -13,7 +13,7 @@ import { bodyPartsOf, ownFinder, whatIs } from './model/ownExercises'
 import { showChange, untoldChanges, vPlanChange } from './model/planChanges'
 import { activeProgram, unreviewedSteps } from './model/programs'
 import { MAX_REMARKS } from './model/reviews'
-import { currentStep, finishedSteps } from './model/steps'
+import { currentStep, finishedSteps, isInSpan, startOf, stepSpan } from './model/steps'
 import { checkText, clientOfCoach, requireTrainingClient, vMeasure, vSet } from './model/trainings'
 import { authorOf, currentUser, requireCoach, vAuthorGone } from './model/users'
 
@@ -22,6 +22,8 @@ const MAX_REVIEWS_SHOWN = 10
 // Years of training several times a week.
 const MAX_RESULTS = 5000
 const MAX_COMPLETIONS = 2000
+// More than anyone runs in a cycle and the ones after it that wait for their review.
+const MAX_STEP_ENDURANCE = 500
 // Each week of a periodized plan has its own. A query may look up 4096 documents one by one.
 const MAX_EXERCISES = 3000
 
@@ -100,6 +102,8 @@ export const pending = query({
     v.object({
       id: v.id('users'),
       name: v.union(v.string(), v.null()),
+      /** What the steps of the plan are: cycles or weeks. */
+      kind: v.union(v.literal('simple'), v.literal('periodized')),
       steps: v.array(
         v.object({
           id: v.id('finishedSteps'),
@@ -137,6 +141,7 @@ export const pending = query({
     return {
       id: client._id,
       name: client.name ?? null,
+      kind: (program?.cycle ?? DEFAULT_CYCLE).kind,
       steps: await Promise.all(
         steps.map(async (finished) => {
           const completions = await completionsOf(ctx, finished)
@@ -162,12 +167,26 @@ export const pending = query({
   },
 })
 
+/** The step under review, or the one the client is at, the last one after it: its plan and its span. */
+async function reviewedStep(ctx: QueryCtx, clientId: Id<'users'>, reviewed: Doc<'finishedSteps'> | null) {
+  const program = reviewed ? await ctx.db.get('programs', reviewed.programId) : await activeProgram(ctx, clientId)
+  const cycle = program?.cycle ?? DEFAULT_CYCLE
+  const current = currentStep(cycle, program ? await finishedSteps(ctx, program._id) : [])
+  const step = reviewed?.step ?? current ?? stepsOf(cycle).at(-1)!
+  return { programId: program?._id, step, span: (await stepSpan(ctx, clientId, program, step, current))! }
+}
+
 /**
- * What a client has done since a day, or ever when `from` is empty: for each exercise by its name,
+ * What a client has done since a day, or ever when `from` is empty, or only in one step: for each exercise by its name,
  * whichever plan it was in. Null for anyone but their coach.
  */
 export const progress = query({
-  args: { clientId: v.string(), from: v.string() },
+  args: {
+    clientId: v.string(),
+    from: v.string(),
+    /** Only this finished step, or the one the client is at when null, whatever `from` says. */
+    step: v.optional(v.union(v.null(), v.id('finishedSteps'))),
+  },
   returns: v.union(
     v.null(),
     v.object({
@@ -193,22 +212,29 @@ export const progress = query({
     const client = (await clientOfCoach(ctx, args.clientId))?.client
     if (!client) return null
     const { _id: coachId } = await requireCoach(ctx)
-    const from = args.from && checkDate(args.from)
-    const completions = await ctx.db
+    const finished = args.step ? await ctx.db.get('finishedSteps', args.step) : null
+    if (args.step && finished?.clientId !== client._id) return null
+    const only = args.step === undefined ? null : await reviewedStep(ctx, client._id, finished)
+    const from = only ? startOf(only.span) : args.from && checkDate(args.from)
+    const isShown = (done: Pick<Doc<'results'>, 'date' | '_creationTime'>) => !only || isInSpan(done, only.span)
+    const decided = await ctx.db
       .query('completions')
       .withIndex('by_clientId_and_date', (q) => q.eq('clientId', client._id).gte('date', from))
       .order('desc')
       .take(MAX_COMPLETIONS)
-    const newest = await ctx.db
+    const completions = decided.filter(({ programId, step }) => !only || (programId === only.programId && step === only.step))
+    const all = await ctx.db
       .query('results')
       .withIndex('by_clientId_and_date', (q) => q.eq('clientId', client._id).gte('date', from))
       .order('desc')
       .take(MAX_RESULTS)
+    const newest = all.filter(isShown)
 
     const endurance = await ctx.db
       .query('enduranceResults')
       .withIndex('by_clientId_and_date', (q) => q.eq('clientId', client._id).gte('date', from))
-      .first()
+      .order('desc')
+      .take(only ? MAX_STEP_ENDURANCE : 1)
 
     const results = new Map<Id<'exercises'>, Doc<'results'>[]>()
     for (const result of newest.reverse()) {
@@ -237,7 +263,7 @@ export const progress = query({
       completed: completions.length - skipped,
       skipped,
       sets: newest.reduce((sum, result) => sum + result.sets.length, 0),
-      hasEndurance: endurance !== null,
+      hasEndurance: endurance.some(isShown),
       bodyParts: countSets(work),
       exercises: [...exercises.values()].map(({ results, ...exercise }) => ({
         ...exercise,

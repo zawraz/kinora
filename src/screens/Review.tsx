@@ -15,7 +15,7 @@ import { ProgressChart } from '../components/ProgressChart'
 import { QuantityName } from '../components/Quantity'
 import { Runner } from '../components/Runner'
 import { currentLanguage } from '../i18n'
-import { formatDay, formatFullDay, today, weekStart } from '../lib/dates'
+import { formatDay, formatFullDay } from '../lib/dates'
 import { clientPath, endurancePath, goBack, goTo, HOME } from '../lib/path'
 import { hasTrainings } from '../lib/plan'
 import { changeOf, nameOf, pointsOf, quantitiesOf } from '../lib/progress'
@@ -45,7 +45,7 @@ const drafts = draftsByClient<string>((text) => text.trim() !== '')
 export function Review({ clientId }: { clientId: string }) {
   const { t } = useTranslation()
   const pending = useQuery(api.reviews.pending, { clientId })
-  const client = useQuery(api.trainings.ofClient, { clientId, weekStart: weekStart(today()) })
+  const client = useQuery(api.trainings.ofClient, { clientId })
   // Here, as the form for a round goes with the round, which may be before the answer comes.
   const showTop = useWhileHere(() => window.scrollTo(0, 0))
   const leave = useWhileHere(() => goTo(HOME))
@@ -122,15 +122,16 @@ function Decisions({ step: { trainings } }: { step: Pending['steps'][number] }) 
   )
 }
 
-const SPANS = ['week', 'cycle', 'program', 'ever'] as const
+const SPANS = ['step', 'cycle', 'program', 'ever'] as const
 type Span = (typeof SPANS)[number]
 
 /** What the client has done over the chosen time: numbers, body parts and a graph for each exercise. */
 function Progress({ pending }: { pending: Pending }) {
   const { t } = useTranslation()
   const [span, setSpan] = useState<Span>('cycle')
-  const from = { week: weekStart(today()), cycle: pending.cycleFrom, program: pending.programFrom, ever: '' }[span]
-  const progress = useQuery(api.reviews.progress, { clientId: pending.id, from })
+  const from = { step: '', cycle: pending.cycleFrom, program: pending.programFrom, ever: '' }[span]
+  const step = pending.steps[0]?.id ?? null
+  const progress = useQuery(api.reviews.progress, { clientId: pending.id, from, ...(span === 'step' && { step }) })
   // The exercises whose graphs are open, the latest last. A phone has room for that one only.
   const [opened, setOpened] = useState<string[]>([])
   const isPhone = useIsPhone()
@@ -148,7 +149,7 @@ function Progress({ pending }: { pending: Pending }) {
       <h2 className="text-2xl font-bold md:text-3xl">{t('review.progress')}</h2>
       <Choice
         label={t('review.span')}
-        options={SPANS.map((value) => ({ value, label: t(`review.spans.${value}`) }))}
+        options={SPANS.map((value) => ({ value, label: value === 'step' ? t(`cycle.this.${pending.kind}`) : t(`review.spans.${value}`) }))}
         value={span}
         onChange={setSpan}
       />

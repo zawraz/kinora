@@ -3,30 +3,32 @@ import { useTranslation } from 'react-i18next'
 import { BODY_PARTS, type BodyPart } from '../../../convex/model/bodyParts'
 import { BodyMap, BodyMapLegend } from '../../components/BodyMap'
 import { levelOf, setsInWords } from '../../lib/bodyMap'
+import { stepTitle } from '../../lib/plan'
 import { staying, type ClientPage } from '../../lib/progress'
 import { TRAINING_COLORS } from '../../lib/trainingColors'
 import { SeeSummary } from './SeeSummary'
 
-/** The sets of the week, or of the round just finished, for each body part, and the map's label that says them in words. */
-function useWeek({ week, summary }: Pick<ClientPage, 'week' | 'summary'>) {
+/** The sets of the step shown, or of the one just finished, for each body part, and the map's label that says them in words. */
+function useWeek({ week, summary, cycle, shown, current }: ClientPage) {
   const { t } = useTranslation()
   const { bodyParts } = summary ?? week
   const sets = new Map(bodyParts.map((each) => [each.part, each.sets]))
   const setsOf = (part: BodyPart) => sets.get(part) ?? 0
   const worked = BODY_PARTS.filter((part) => setsOf(part) > 0)
   const parts = setsInWords(bodyParts, t)
-  const mapLabel = summary
+  const isNow = !summary && shown === current
+  const mapLabel = !isNow
     ? parts
       ? t('review.mapLabel', { parts })
       : t('body.noneText')
     : parts
-      ? t('client.mapLabel', { parts })
-      : t('client.mapEmpty')
+      ? t(`client.mapLabel.${cycle.kind}`, { parts })
+      : t(`client.mapEmpty.${cycle.kind}`)
   return { setsOf, worked, mapLabel }
 }
 
 /**
- * Which body parts the client has worked this week, and which training still brings the others.
+ * Which body parts the client has worked in this cycle or week of the plan, and which training still brings the others.
  * Brief, at the end of a training: only the map and its legend.
  */
 export function WeekMap({ client, isBrief = false }: { client: ClientPage; isBrief?: boolean }) {
@@ -49,7 +51,7 @@ export function WeekMap({ client, isBrief = false }: { client: ClientPage; isBri
   return (
     <section className="flex flex-col gap-5 lg:w-88 lg:flex-none">
       <h2 className="text-2xl font-bold md:text-3xl">
-        {summary ? t(`summary.title.${summary.kind}`, { number: summary.number, all: summary.all }) : t('client.thisWeek')}
+        {stepTitle(client, t)}
       </h2>
       {summary && (
         <div className="flex flex-col">
@@ -97,15 +99,14 @@ export function WeekMap({ client, isBrief = false }: { client: ClientPage; isBri
   )
 }
 
-/** The week, or the round just finished, as the last card of the deck on a phone. `action` is what to go on with. */
+/** The step shown, or the one just finished, as the last card of the deck on a phone. `action` is what to go on with. */
 export function WeekCard({ client, action }: { client: ClientPage; action: ReactNode }) {
   const { t } = useTranslation()
-  const { summary } = client
   const { setsOf, mapLabel } = useWeek(client)
   return (
     <article className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto slab bg-panel p-4">
       <h3 className="font-display text-2xl wrap-anywhere">
-        {summary ? t(`summary.title.${summary.kind}`, { number: summary.number, all: summary.all }) : t('client.thisWeek')}
+        {stepTitle(client, t)}
       </h3>
       {/* As at the end of a training: the map straight on the card, at most as tall as there. */}
       <div className="flex justify-center py-2">

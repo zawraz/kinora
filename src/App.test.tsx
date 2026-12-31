@@ -659,9 +659,7 @@ describe('an app left open past midnight on Sunday', () => {
   afterEach(() => vi.useRealTimers())
 
   it.each([
-    ['a client’s main screen', 'client', '/', 'trainings:ofClient'],
     ['the coach’s cards', 'coach', '/', 'coachings:board'],
-    ['a client’s page', 'coach', '/clients/u2', 'trainings:ofClient'],
   ] as const)('goes on to the new week on %s', (_, role, path, query) => {
     vi.useFakeTimers({ now: new Date(2027, 0, 10, 23, 59, 50) })
     signedInAs(role)

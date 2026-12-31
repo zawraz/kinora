@@ -7,12 +7,10 @@ import { api } from '../../convex/_generated/api'
 import { Connecting } from '../components/Connecting'
 import { Page } from '../components/Page'
 import { Title } from '../components/Title'
-import { weekStart } from '../lib/dates'
 import { goTo, HOME, REMARKS } from '../lib/path'
 import { hasTrainings, planOfClient } from '../lib/plan'
 import { useDoneDraftsEnd } from '../lib/useDoneDraft'
 import { useKept } from '../lib/useKept'
-import { useToday } from '../lib/useToday'
 import { Plan } from './client/Plan'
 import { Step } from './client/PlanHeader'
 import { CoachToast } from './CoachToast'
@@ -40,9 +38,8 @@ export function ClientHome({ comment = null, ...client }: { id: Id<'users'>; fir
 
 function Trainings({ id, firstName, place }: { id: Id<'users'>; firstName: string | null; place?: Place }) {
   const { t } = useTranslation()
-  const week = weekStart(useToday())
   const [step, setStep] = useState(place?.step ?? undefined)
-  const page = useKept(useQuery(api.trainings.ofClient, { clientId: id, weekStart: week, step }))
+  const page = useKept(useQuery(api.trainings.ofClient, { clientId: id, step }))
   useDoneDraftsEnd(page)
   const coach = useQuery(api.coachings.coach)
   const greeting = <Title>{firstName ? t('home.greeting', { name: firstName }) : t('home.greetingNoName')}</Title>

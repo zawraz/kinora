@@ -127,6 +127,6 @@ it('moves a held tab only sideways', async () => {
 it('ends with the week on a phone', async () => {
   setPhone()
   render(plan())
-  await userEvent.click(tab(t('client.thisWeek')))
-  isHere(t('client.thisWeek'))
+  await userEvent.click(tab(t('cycle.this.simple')))
+  isHere(t('cycle.this.simple'))
 })

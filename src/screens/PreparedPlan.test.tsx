@@ -99,7 +99,7 @@ it('is a deck of only its trainings on a phone', () => {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('max-width') || query.includes('width <'), addEventListener() {}, removeEventListener() {} }))
   const { container, unmount } = open()
   expect(container.querySelectorAll('[data-card]')).toHaveLength(1)
-  expect(screen.queryByRole('button', { name: t('client.thisWeek') })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: t('cycle.this.simple') })).not.toBeInTheDocument()
   unmount()
   open({ steps: [{ key: '1', finishedOn: null, trainings: 0 }], trainings: [] })
   expect(button(t('client.addTraining'))).toBeInTheDocument()

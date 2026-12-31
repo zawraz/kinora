@@ -19,7 +19,7 @@ import { Warning } from '../components/Warning'
 import { Connecting } from '../components/Connecting'
 import { Title } from '../components/Title'
 import { currentLanguage } from '../i18n'
-import { today, weekStart } from '../lib/dates'
+import { today } from '../lib/dates'
 import { startRun } from '../lib/enduranceTimer'
 import { formatRatings, useEffortScale } from '../lib/effort'
 import { KG, REPS, SECONDS } from '../lib/workoutScales'
@@ -70,7 +70,7 @@ export function Workout({ id, clientId }: { id: string; clientId: Id<'users'> })
   const isAboutDone = showsTrainingDone(path)
   // How it went may be asked of a step before, which the address says then.
   const step = isAboutDone ? enduranceStart().step : undefined
-  const page = useQuery(api.trainings.ofClient, { clientId, weekStart: weekStart(today()), step })
+  const page = useQuery(api.trainings.ofClient, { clientId, step })
   useDoneDraftsEnd(page)
   const { run, start, change, discard } = useRun(clientId, id)
   const training = page?.trainings.find((each) => each.id === id)

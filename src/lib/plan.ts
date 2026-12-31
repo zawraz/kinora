@@ -51,3 +51,14 @@ export const hasTrainings = ({ steps }: Pick<PlanView, 'steps'>) => steps.some((
 /** How long a cycle is, in words. */
 export const lengthOf = (cycle: Cycle, t: TFunction) =>
   t(cycle.kind === 'simple' ? 'cycle.rounds' : 'cycle.weeks', { number: stepsOf(cycle).length })
+
+/**
+ * What the summary is of, in words: this cycle or week of the plan, another one looked at, or the one the
+ * client has just finished.
+ */
+export function stepTitle({ cycle, steps, current, shown, summary }: Pick<ClientPage, 'cycle' | 'steps' | 'current' | 'shown' | 'summary'>, t: TFunction) {
+  if (summary) return t(`summary.title.${summary.kind}`, { number: summary.number, all: summary.all })
+  if (shown === current) return t(`cycle.this.${cycle.kind}`)
+  const place = steps.findIndex(({ key }) => key === shown)
+  return t(cycle.kind === 'simple' ? 'cycle.round' : 'cycle.week', { number: place + 1, all: steps.length })
+}

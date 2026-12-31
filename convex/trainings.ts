@@ -2,7 +2,7 @@ import { ConvexError, v } from 'convex/values'
 import type { Id } from './_generated/dataModel'
 import { mutation, query, type QueryCtx } from './_generated/server'
 import { vBodyPart } from './model/bodyParts'
-import { countSets, weekResults, workIn } from './model/bodySets'
+import { countSets, workIn } from './model/bodySets'
 import { activeCoaching } from './model/coachings'
 import { DEFAULT_CYCLE, stepsOf, vCycle } from './model/cycles'
 import {
@@ -28,7 +28,7 @@ import { newRecordings } from './model/recordings'
 import { vRole } from './model/roles'
 import { showTrainings, vShownTraining, vStep } from './model/shownTrainings'
 import { skipItem as leaveOut } from './model/skips'
-import { currentStep, finishedSteps, stepSpan } from './model/steps'
+import { currentStep, finishedSteps, stepResults, stepSpan, type StepSpan } from './model/steps'
 import {
   activeExercises,
   checkName,
@@ -49,14 +49,14 @@ import { deleteAdded, moveTrainings, planned, plannedExercises, plannedTraining,
 import { unseenSummary } from './model/summaries'
 
 /**
- * Everything on a client's page; null unless the signed-in user is that client or their coach. `weekStart` is
- * the first day of the week for the body map. The id comes from the page's address, so it may be
- * anything.
+ * Everything on a client's page; null unless the signed-in user is that client or their coach. The id
+ * comes from the page's address, so it may be anything.
  */
 export const ofClient = query({
   args: {
     clientId: v.string(),
-    weekStart: v.string(),
+    /** Not used any more: pages opened before #203 still send it. */
+    weekStart: v.optional(v.string()),
     /** The step to show; the one the client is at when missing or gone. */
     step: v.optional(v.string()),
   },
@@ -88,6 +88,7 @@ export const ofClient = query({
       paces: v.optional(vPaces),
       /** What the client's latest tests say about each level. */
       tests: vLevelTests,
+      /** The sets of the step shown: a cycle of a simple plan, a week of a periodized one. */
       week: v.object({ sets: v.number(), bodyParts: v.array(v.object({ part: vBodyPart, sets: v.number() })) }),
       /**
        * A step the client finished and hasn't looked back on yet: where it was in its cycle, and
@@ -130,6 +131,7 @@ export const ofClient = query({
       return plan && plan.coachId === coachId ? plan._id : null
     }
     const tests = await levelTestsOf(ctx, client._id)
+    const span = await stepSpan(ctx, client._id, program, shown, current)
     return {
       id: client._id,
       name: client.name ?? null,
@@ -142,7 +144,7 @@ export const ofClient = query({
       })),
       current,
       shown,
-      week: await weekOf(ctx, client._id, args.weekStart),
+      week: await setsIn(ctx, client._id, span),
       summary: viewer === 'client' ? await unseenSummary(ctx, client._id) : null,
       paces: trainings.some(({ parts }) => parts) ? pacesWith(tests, await pacesOf(ctx, client._id)) : undefined,
       tests,
@@ -159,7 +161,7 @@ export const ofClient = query({
         completions,
         step: shown,
         isPlanned,
-        span: await stepSpan(ctx, client._id, program, shown, current),
+        span,
         newRecordings:
           viewer === 'coach' ? new Set((await newRecordings(ctx, client._id)).map(({ lineId }) => lineId)) : undefined,
       }),
@@ -167,9 +169,9 @@ export const ofClient = query({
   },
 })
 
-/** How many sets the client did in the week starting that day, and how many for each body part. */
-async function weekOf(ctx: QueryCtx, clientId: Id<'users'>, weekStart: string) {
-  const results = await weekResults(ctx, clientId, weekStart)
+/** How many sets the client did in a step, and how many for each body part. */
+async function setsIn(ctx: QueryCtx, clientId: Id<'users'>, span: StepSpan | null) {
+  const results = await stepResults(ctx, clientId, span)
   return {
     sets: results.reduce((sum, result) => sum + result.sets.length, 0),
     bodyParts: countSets(await workIn(ctx, results)),
