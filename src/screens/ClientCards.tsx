@@ -23,7 +23,7 @@ import {
   Video,
   type LucideIcon,
 } from 'lucide-react'
-import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
 import { MAX_CARD_REMARKS } from '../../convex/model/comments'
@@ -69,10 +69,23 @@ function groupOf(client: ClientSummary): Group {
   return reason === 'review' ? 'review' : reason === 'remark' ? 'message' : 'noTraining'
 }
 
+/** How long the cards wait, unseen, for the app's font before they are measured. */
+const FONT_WAIT = 500
+
+/** Whether a list ends above the navigation at the bottom, with the page scrolled to its top. */
+function fits(list: HTMLElement) {
+  const last = [...list.querySelectorAll(':scope > [data-id]')].at(-1)
+  if (!last) return true
+  const frame = list.closest('.app-frame')
+  const footer = frame ? parseFloat(getComputedStyle(frame).paddingBottom) || 0 : 0
+  return last.getBoundingClientRect().bottom + window.scrollY <= window.innerHeight - footer
+}
+
 /**
  * A coach's clients as cards, and `last` as one more after them. Those with nothing to train come first,
  * then those with a review waiting, then those who wrote, then the rest, each group in the coach's own
  * order. The grip moves a card within its group: with a mouse, a finger, or space and the arrows.
+ * On a phone they start open when all of them fit on the screen, and folded otherwise.
  */
 export function ClientCards({ clients, last }: { clients: ClientSummary[]; last: ReactNode }) {
   const { t } = useTranslation()
@@ -98,6 +111,24 @@ export function ClientCards({ clients, last }: { clients: ClientSummary[]; last:
   const tips = useOpenTip()
   const list = useRef<HTMLUListElement>(null)
   useSlide(list, ids.join(), moved !== null)
+  // Measured open, before anything is drawn, and only once: nothing folds by itself while the coach is looking.
+  const folds = useIsNarrow()
+  const [startOpen, setStartOpen] = useState<boolean | null>(null)
+  useLayoutEffect(() => {
+    if (!folds || startOpen !== null || !list.current) return
+    const measure = () => list.current && setStartOpen(fits(list.current))
+    // On a first visit the words can still be in another font, which takes less room. Only now does it start to load.
+    list.current.getBoundingClientRect()
+    if (document.fonts?.status !== 'loading') return void measure()
+    let isOver = false
+    const late = setTimeout(measure, FONT_WAIT)
+    void document.fonts.ready.then(() => !isOver && measure())
+    return () => {
+      isOver = true
+      clearTimeout(late)
+    }
+  }, [folds, startOpen])
+  const isMeasuring = folds && startOpen === null
   // While a card is held, only its own group takes it.
   const [held, setHeld] = useState<Group | null>(null)
   const groupWith = (id: unknown) => inGroup(groups.get(id as ClientSummary['id']))
@@ -141,13 +172,16 @@ export function ClientCards({ clients, last }: { clients: ClientSummary[]; last:
         accessibility={{ announcements, screenReaderInstructions: { draggable: t('home.moveHint') } }}
       >
         <SortableContext items={ids} strategy={rectSortingStrategy}>
-          <ul ref={list} className="grid gap-3 md:grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] md:gap-4">
+          <ul ref={list} className={`grid gap-3 md:grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] md:gap-4 ${isMeasuring ? 'invisible' : ''}`}>
             {shown.map((client, index) => (
-              <Fragment key={client.id}>
+              // As new cards when they don't fit, so that they are folded at once instead of closing.
+              <Fragment key={startOpen === false ? `${client.id}:folded` : client.id}>
                 {index > 0 && index === waiting && <li aria-hidden className="col-span-full my-2 border-t-3 border-ink md:my-3" />}
                 <ClientCard
                   client={client}
                   canMove={clients.length > 1}
+                  folds={folds}
+                  startsOpen={startOpen !== false}
                   isOutOfReach={held !== null && held !== groups.get(client.id)}
                   tips={tips}
                 />
@@ -176,17 +210,22 @@ const FOLDED = 'max-md:hidden max-md:opacity-0'
 
 /**
  * How a client is doing. What needs the coach is yellow: that there is nothing to train, the problems in
- * the report and the words of a new message. On a phone a card is folded at first to its badges, the bar
+ * the report and the words of a new message. On a phone a card can be folded to its badges, the bar
  * and the problems as icons. A click anywhere on it opens the client, apart from its badges and buttons.
  */
 function ClientCard({
   client,
   canMove,
+  folds,
+  startsOpen,
   isOutOfReach,
   tips,
 }: {
   client: ClientSummary
   canMove: boolean
+  /** Only a phone folds the cards; a wider screen has room for all of each. */
+  folds: boolean
+  startsOpen: boolean
   /** Whether a card of another group is held, which can't be put here. */
   isOutOfReach: boolean
   tips: ReturnType<typeof useOpenTip>
@@ -199,9 +238,7 @@ function ClientCard({
   })
   const name = client.name ?? t('home.noName')
   const [isSetting, setIsSetting] = useState(false)
-  // Only a phone folds the cards; a wider screen has room for all of each.
-  const folds = useIsNarrow()
-  const [isUnfolded, setIsUnfolded] = useState(false)
+  const [isUnfolded, setIsUnfolded] = useState(startsOpen)
   const isOpen = isUnfolded || !folds
   const rest = useId()
   const isOver = hasPlan && step === null
