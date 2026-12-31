@@ -512,13 +512,19 @@ describe('the order of the cards', () => {
 })
 
 describe('a client’s card on a phone', () => {
-  afterEach(() => void vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+  /** Each open card ends this far down; the window of jsdom is 768 tall. */
+  const endAt = (bottom: number) => vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ bottom } as DOMRect)
   const problems = { weekStart: '2027-01-04', answers: { wellbeing: 'bad', recovery: 'mostly', diet: 'largeDeviations' }, shown: [{ name: 'wellbeing', change: 'worse', isProblem: true }, { name: 'recovery', change: null, isProblem: false }] } as unknown as Client['report']
   const toggle = () => screen.getByRole('button', { name: t('home.details', { name: 'Marek' }) })
   const action = () => screen.queryByRole('button', { name: t('home.actionOf', { action: t('home.actions.review'), name: 'Marek' }) })
 
   it('is folded to the name, the badges, the bar and the problems as icons, until it is opened', async () => {
     setPhone()
+    endAt(900)
     showOne({ toReview: 1, completed: 5, report: problems })
     expect(toggle()).toHaveAttribute('aria-expanded', 'false')
     expect(screen.getByRole('button', { name: t('home.toReview', { number: 1 }) })).toBeInTheDocument()
@@ -535,9 +541,58 @@ describe('a client’s card on a phone', () => {
 
   it('has the grip also while it is folded', () => {
     setPhone()
+    endAt(900)
     const { grip } = show(1)
     expect(grip).toBeInTheDocument()
     expect(toggle()).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('starts open when all the cards fit, and can still be folded', async () => {
+    setPhone()
+    endAt(768)
+    showOne({ toReview: 1 })
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true')
+    expect(action()).toBeInTheDocument()
+    fireEvent.click(toggle())
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false')
+    await waitFor(() => expect(action()).toBeNull())
+  })
+
+  it('leaves room for the navigation at the bottom', () => {
+    setPhone()
+    endAt(768)
+    const clients = [client('u1', 'Marek')] as unknown as ComponentProps<typeof ClientCards>['clients']
+    render(<div className="app-frame" style={{ paddingBottom: '64px' }}><ClientCards clients={clients} last={null} /></div>)
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('waits unseen for the font before it is measured', async () => {
+    setPhone()
+    const measured = endAt(700)
+    let loaded = () => {}
+    const fonts = { status: 'loading', ready: new Promise<void>((resolve) => (loaded = resolve)) }
+    Object.defineProperty(document, 'fonts', { value: fonts, configurable: true })
+    try {
+      showOne({ toReview: 1 })
+      expect(screen.getAllByRole('list', { hidden: true })[0]).toHaveClass('invisible')
+      measured.mockReturnValue({ bottom: 900 } as DOMRect)
+      await act(async () => loaded())
+      expect(screen.getAllByRole('list')[0]).not.toHaveClass('invisible')
+      expect(toggle()).toHaveAttribute('aria-expanded', 'false')
+    } finally {
+      Reflect.deleteProperty(document, 'fonts')
+    }
+  })
+
+  it('stays open when the cards stop fitting while the coach is looking', () => {
+    setPhone()
+    endAt(700)
+    const one = client('u1', 'Marek')
+    const all = (...clients: unknown[]) => <ClientCards clients={clients as ComponentProps<typeof ClientCards>['clients']} last={null} />
+    const { rerender } = render(all(one))
+    endAt(900)
+    rerender(all({ ...one, toReview: 1 }, client('u2', 'Ola')))
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true')
   })
 
   it('is whole and can’t be folded on a wider screen', () => {
