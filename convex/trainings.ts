@@ -12,6 +12,7 @@ import {
   copyPreviousStep,
   countTrainings,
   decide,
+  ensureProgram,
   insertTraining,
   microcycleAt,
   programFor,
@@ -26,6 +27,7 @@ import { levelTestsOf, pacesWith, vLevelTests } from './model/tests'
 import { newRecordings } from './model/recordings'
 import { vRole } from './model/roles'
 import { showTrainings, vShownTraining, vStep } from './model/shownTrainings'
+import { skipItem as leaveOut } from './model/skips'
 import { currentStep, finishedSteps, stepSpan } from './model/steps'
 import {
   activeExercises,
@@ -34,6 +36,8 @@ import {
   ENDURANCE,
   orderWith,
   placeOfEndurance,
+  requireClientTraining,
+  requireExercise,
   requireTraining,
   UNSAVED,
   vExerciseOrder,
@@ -203,6 +207,28 @@ export const skip = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     await decide(ctx, { ...args, isSkipped: true })
+    return null
+  },
+})
+
+/**
+ * The client leaves out an exercise of a training, or what is left of it, or the endurance among them,
+ * in the step they are at. They can still do it: that takes the skip away.
+ */
+export const skipItem = mutation({
+  args: { id: v.id('trainings'), step: v.string(), item: v.union(v.id('exercises'), v.literal(ENDURANCE)) },
+  returns: v.null(),
+  handler: async (ctx, { id, step, item }) => {
+    const training = await requireClientTraining(ctx, id, 'complete')
+    const { clientId, microcycle, parts } = training
+    if (item === ENDURANCE ? !parts : (await requireExercise(ctx, item, 'complete')).trainingId !== id) {
+      throw new ConvexError({ code: 'EXERCISE_NOT_FOUND' })
+    }
+    const { _id, cycle } = await ensureProgram(ctx, clientId)
+    if (microcycle !== microcycleAt(cycle, step) || step !== currentStep(cycle, await finishedSteps(ctx, _id))) {
+      throw new ConvexError({ code: 'NOT_THIS_STEP' })
+    }
+    await leaveOut(ctx, { clientId, trainingId: id, step, item })
     return null
   },
 })

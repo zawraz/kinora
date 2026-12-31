@@ -252,7 +252,7 @@ describe('endurance at the end of a strength training', () => {
   it('can be skipped, and gone back to', async () => {
     section()
     await userEvent.click(button(t('workout.skip')))
-    expect(backend.mutate).not.toHaveBeenCalled()
+    expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('trainings:skipItem', { id: 't1', step: '1', item: 'endurance' })
     await userEvent.click(button(t('workout.previous')))
     expect(screen.getByRole('heading', { level: 2, name: t('endurance.short') })).toBeVisible()
   })

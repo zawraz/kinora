@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { paceOfDone, plannedSeconds, type Part } from '../../../convex/model/endurance'
 import { EffortBlocks } from '../../components/EffortBlocks'
 import { EnduranceFact, LevelName } from '../../components/EnduranceFacts'
+import { Skipped } from '../../components/ItemMarks'
 import { Fact } from '../../components/Quantity'
 import { Runner } from '../../components/Runner'
 import { currentLanguage } from '../../i18n'
@@ -23,7 +24,7 @@ const SMALL_BUTTON =
 
 /** The endurance on a training's card: all of an endurance training, or the section of a strength one, in a row of its list. */
 export function EnduranceBox({
-  endurance: { parts, done, last },
+  endurance: { parts, done, last, isSkipped },
   isSection,
   onChange,
   onDone,
@@ -48,6 +49,7 @@ export function EnduranceBox({
         <span className="flex min-w-0 items-center gap-2.5 text-lg leading-snug font-bold md:text-xl">
           <Runner className="size-6 flex-none" />
           {t('endurance.short')}
+          {isSkipped && !done && <Skipped />}
         </span>
       ) : (
         <span className="font-bold md:text-lg">{headlineOf(parts, t)}</span>

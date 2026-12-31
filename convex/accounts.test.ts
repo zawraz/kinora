@@ -65,6 +65,7 @@ const DECISIONS: Record<TableNames, { client: Fate; coach: Fate; why?: string }>
   coachings: { client: 'deleted', coach: 'deleted' },
   programs: { client: 'deleted', coach: 'partly', why: 'templates and drafts go; what a client had, has or gets next stays' },
   finishedSteps: { client: 'deleted', coach: 'kept' },
+  skippedItems: { client: 'deleted', coach: 'kept' },
   reviews: { client: 'deleted', coach: 'kept' },
   planChanges: { client: 'deleted', coach: 'kept' },
   savedPlans: { client: 'deleted', coach: 'kept' },
@@ -194,6 +195,7 @@ async function world() {
           await add(ctx, of, 'results', { clientId: client, exerciseId, date: DAY, sets: [{ amount: 8, kg: 80 }] })
           await add(ctx, of, 'enduranceResults', { clientId: client, trainingId, lineId: trainingId, step: '1', date: DAY, isSection: true, planned: [] })
           await add(ctx, of, 'completions', { clientId: client, trainingId, programId, step: '1', date: DAY })
+          await add(ctx, of, 'skippedItems', { clientId: client, trainingId, step: '1', items: [exerciseId, 'endurance'] })
           const reviewId = await add(ctx, of, 'reviews', { clientId: client, coachId: coach, text: 'Tak dalej' })
           await add(ctx, of, 'finishedSteps', { clientId: client, programId, step: '1', finishedOn: DAY, completed: 1, skipped: 0, reviewId })
           await add(ctx, of, 'planChanges', { clientId: client, kind: 'added', what: 'exercise', name: 'Wyciskanie', subject: exerciseId, reviewId })

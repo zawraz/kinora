@@ -9,6 +9,7 @@ import { Back } from '../components/Back'
 import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
 import { EffortRating } from '../components/EffortRating'
+import { InProgress, Skipped } from '../components/ItemMarks'
 import { Peek } from '../components/Peek'
 import { ProgressBar } from '../components/ProgressBar'
 import { Ruler } from '../components/Ruler'
@@ -209,6 +210,15 @@ const doneOn = (exercise: Exercise, day: string) => nowOf(exercise, day)?.sets ?
 /** Nothing is left to do of an exercise that is gone. */
 const isDone = (exercise: Exercise, day: string) => !!exercise.missing || doneOn(exercise, day).length >= exercise.sets
 
+/**
+ * Whether a card is still to do: not one that was skipped, nor an exercise whose sets were all done
+ * earlier in this cycle, on another day.
+ */
+const isToDo = ({ endurance }: Training, item: Exercise | typeof ENDURANCE, day: string) =>
+  item === ENDURANCE
+    ? !!endurance && !endurance.done && !endurance.isSkipped
+    : !isDone(item, day) && !item.isSkipped && (item.done?.sets.length ?? 0) < item.sets
+
 type TrainingSet = Result['sets'][number]
 /** A set without a weight counts as 0. */
 const kgOf = ({ kg }: TrainingSet) => kg ?? 0
@@ -256,12 +266,12 @@ function Deck({
   const { endurance, name, color } = training
   const items = itemsOf(training)
   const all = items.length
-  /** The first card not done yet from this one on; the summary without any. */
+  /** The first card still to do from this one on; the summary without any. */
   const toDoFrom = (place: number) => {
-    const next = items.findIndex((item, at) => at >= place && (item === ENDURANCE ? !endurance?.done : !isDone(item, day)))
+    const next = items.findIndex((item, at) => at >= place && isToDo(training, item, day))
     return next === -1 ? all : next
   }
-  // Coming back during a training opens the first card not done yet.
+  // Coming back during a training opens the first card still to do, in the order they have by now.
   const [chosen, setChosen] = useState(() => {
     const after = isAfterEndurance ? toDoFrom(items.indexOf(ENDURANCE) + 1) : all
     return after === all ? toDoFrom(0) : after
@@ -276,6 +286,19 @@ function Deck({
   // The endurance has the whole width, for its rulers.
   const isOnSection = item === ENDURANCE
   const afterSection = toDoFrom(index + 1)
+  const isEnded = isOver(training, page.current)
+  const isInProgress = (each: Exercise) => !isEnded && doneOn(each, day).length > 0 && !isDone(each, day)
+  const skipItem = useMutation(api.trainings.skipItem)
+  const { save: saveSkip, state: skipState } = useSaving(async (step: string, item: Exercise['id'] | typeof ENDURANCE) => {
+    await skipItem({ id: training.id, step, item })
+  })
+  /** Leaves out what is on this card, or the rest of it, and goes on at once. */
+  const skip = (next: number) => {
+    setChosen(next)
+    if (item && page.current !== null && !isEnded && isToDo(training, item, day)) {
+      void saveSkip(page.current, item === ENDURANCE ? item : item.id)
+    }
+  }
 
   return (
     // On an exercise the page is as tall as the window and never scrolls; the end can be longer.
@@ -294,6 +317,7 @@ function Deck({
         </div>
         <Back className="flex-none" onBack={goBack} />
       </div>
+      {skipState === 'failed' && <Alert>{t('client.failed')}</Alert>}
       <div className="flex min-h-0 flex-1 flex-col gap-8 lg:flex-row lg:gap-10">
         <nav aria-label={t('workout.exercises')} className={`hidden w-64 flex-none flex-col gap-2 overflow-y-auto ${isOnSection ? '' : 'lg:flex'}`}>
           {items.map((each, position) =>
@@ -306,6 +330,7 @@ function Deck({
               >
                 <Runner className="size-6 flex-none" />
                 {t('endurance.short')}
+                {endurance?.isSkipped && !endurance.done && <Skipped />}
               </button>
             ) : (
               <button
@@ -313,17 +338,22 @@ function Deck({
                 type="button"
                 aria-current={position === index ? 'step' : undefined}
                 onClick={() => setChosen(position)}
-                className={`min-h-16 cursor-pointer rounded-2xl px-4 py-3 text-left ${FOCUS} ${position === index ? TRAINING_COLORS[color] : isDone(each, day) ? 'bg-panel' : 'bg-quiet'}`}
+                className={`min-h-16 cursor-pointer rounded-2xl px-4 py-3 text-left ${FOCUS} ${position === index ? TRAINING_COLORS[color] : isDone(each, day) || each.isSkipped ? 'bg-panel' : 'bg-quiet'}`}
               >
                 <span className="block text-lg font-semibold wrap-anywhere">{nameOf(each, t)}</span>
-                {!each.missing && t('workout.setsOf', { done: doneOn(each, day).length, all: each.sets })}
+                {!each.missing && (
+                  <span className="flex items-center gap-2">
+                    {t('workout.setsOf', { done: doneOn(each, day).length, all: each.sets })}
+                    {each.isSkipped && !isDone(each, day) ? <Skipped /> : isInProgress(each) && <InProgress />}
+                  </span>
+                )}
               </button>
             ),
           )}
         </nav>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {exercise ? (
-            <Card key={exercise.id} training={training} day={day} index={index} exercise={exercise} onGo={setChosen} />
+            <Card key={exercise.id} training={training} day={day} index={index} exercise={exercise} onGo={setChosen} onSkip={() => skip(index + 1)} />
           ) : isOnSection && endurance ? (
             <SectionCard
               training={training}
@@ -336,6 +366,7 @@ function Deck({
               onBack={index > 0 ? () => setChosen(index - 1) : undefined}
               isLast={afterSection === all}
               onNext={() => setChosen(afterSection)}
+              onSkip={() => skip(afterSection)}
             />
           ) : (
             <Summary training={training} day={day} step={page.current} />
@@ -356,6 +387,7 @@ function Card({
   index,
   exercise,
   onGo,
+  onSkip,
 }: {
   training: Training
   /** The day the sets are for: today, or the day a completed training was done. */
@@ -363,6 +395,8 @@ function Card({
   index: number
   exercise: Exercise
   onGo: (index: number) => void
+  /** Goes on without the rest of it. */
+  onSkip: () => void
 }) {
   const { t } = useTranslation()
   const { id: trainingId, color, exercises } = training
@@ -385,7 +419,7 @@ function Card({
   const isLast = index === cardsOf(training) - 1
   const at = exercises.findIndex((each) => each.id === exercise.id)
   // The exercises still to do lie under this one, in the order they come after it.
-  const pending = [...exercises.slice(at + 1), ...exercises.slice(0, at)].filter((each) => !isDone(each, day))
+  const pending = [...exercises.slice(at + 1), ...exercises.slice(0, at)].filter((each) => isToDo(training, each, day))
   const under = pending.slice(0, 3).reverse()
   // Every set is saved at once, so nothing is lost when the phone goes back into the pocket.
   // A set already saved can be opened again, to correct a mistake; otherwise the fields are for the next one.
@@ -604,7 +638,7 @@ function Card({
           </Button>
         ) : (
           <>
-            <Button look="quiet" className="flex-1 px-3!" onClick={() => onGo(index + 1)}>
+            <Button look="quiet" className="flex-1 px-3!" onClick={onSkip}>
               {t('workout.skip')}
             </Button>
             <Button type="submit" form={formId} look="action" className="flex-2 px-3!" disabled={state === 'saving' || !isFilled}>

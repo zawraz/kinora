@@ -10,6 +10,7 @@ import { ENDURANCE, MAX_EXERCISES } from '../../../convex/model/trainings'
 import { Alert } from '../../components/Alert'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
+import { InProgress, Skipped } from '../../components/ItemMarks'
 import { Leaving } from '../../components/Leaving'
 import { Mark } from '../../components/Mark'
 import { MovableList } from '../../components/MovableList'
@@ -181,6 +182,7 @@ export function TrainingCard({
                   isPrepared={isPrepared}
                   isBrief={inDeck}
                   isCompleted={!!decision && !decision.isSkipped}
+                  isOver={!!decision}
                   canMove={canMove && !isRemoved}
                   // Of a new or removed training it goes without saying.
                   mark={mark === 'added' || isRemoved ? undefined : exercise.mark}
@@ -390,6 +392,7 @@ function ExerciseRow({
   isPrepared,
   isBrief,
   isCompleted,
+  isOver,
   canMove,
   onOpen,
 }: {
@@ -399,6 +402,8 @@ function ExerciseRow({
   isBrief: boolean
   /** The training is completed: nothing in it is still to do. */
   isCompleted: boolean
+  /** The training is completed or skipped: nothing in it is in progress. */
+  isOver: boolean
   canMove: boolean
   mark: Exercise['mark']
   onOpen: () => void
@@ -417,6 +422,7 @@ function ExerciseRow({
   const latest = results.at(-1)
   // Done with a result in the step shown, whatever the week.
   const done = isPrepared ? null : exercise.done
+  const isAll = !!done && done.sets.length >= sets
   const aim = aimOf(exercise, t(`client.measures.${measure}`))
   const weight = weightOf(exercise)
 
@@ -449,7 +455,9 @@ function ExerciseRow({
           <span className="block text-lg leading-snug font-bold wrap-anywhere md:text-xl">
             {nameOf(exercise, t)}
             {mark && <Mark kind={mark} />}
-            {done && (
+            {exercise.isSkipped && !isAll && <Skipped className="ml-2 align-[-0.2em]" />}
+            {done && !isAll && !missing && !exercise.isSkipped && !isOver && <InProgress className="ml-2.5 align-[-0.05em]" />}
+            {isAll && (
               <Check
                 role="img"
                 aria-label={t('client.done')}
@@ -474,7 +482,15 @@ function ExerciseRow({
           {!missing && (
             <span className="block font-semibold wrap-anywhere">
               {done ? (
-                <SetsDone sets={done.sets} measure={measure} />
+                <span className="flex flex-wrap items-center gap-x-3">
+                  {!isAll && (
+                    <span>
+                      <span className="sr-only">{t('client.sets')}: </span>
+                      {t('client.ofAll', { done: done.sets.length, all: sets })}
+                    </span>
+                  )}
+                  <SetsDone sets={done.sets} measure={measure} />
+                </span>
               ) : (
                 <>
                   <span className="flex flex-wrap items-center gap-x-3">

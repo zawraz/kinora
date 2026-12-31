@@ -270,6 +270,19 @@ export default defineSchema({
     .index('by_programId_and_step', ['programId', 'step'])
     .index('by_clientId_and_date', ['clientId', 'date']),
 
+  // What a client left out of one training in a step of their plan: exercises, or the endurance among
+  // them. One row for a training in a step, and none before the first skip. Doing a set of a skipped
+  // exercise takes it off.
+  skippedItems: defineTable({
+    clientId: v.id('users'),
+    trainingId: v.id('trainings'),
+    step: v.string(),
+    /** Each once, so there are never many more than a training has exercises. */
+    items: vExerciseOrder,
+  })
+    .index('by_trainingId_and_step', ['trainingId', 'step'])
+    .index('by_clientId', ['clientId']),
+
   // What a client writes about an exercise, about the whole training when there is no `exerciseId`,
   // or about nothing in particular when there is no `trainingId` either. The coach's answers have
   // `replyTo`, the comment they are about. `convex/model/comments.ts` says which are new, current

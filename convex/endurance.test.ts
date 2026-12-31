@@ -234,7 +234,7 @@ describe('endurance in copies of a plan', () => {
     await t.run((ctx) => ctx.db.insert('coachings', { coachId: coach.userId, clientId: other.userId }))
     const draft = await coach.as.mutation(api.programs.prepare, { clientId: other.userId, from: { kind: 'client', clientId } })
     const [copy] = (await coach.as.query(api.programs.prepared, { id: draft }))!.trainings
-    expect(copy!.endurance).toEqual({ parts: INTERVALS, done: null, last: null })
+    expect(copy!.endurance).toEqual({ parts: INTERVALS, done: null, last: null, isSkipped: false })
     expect((await t.run((ctx) => ctx.db.get('trainings', copy!.id)))!.lineId).toBeUndefined()
   })
 })
