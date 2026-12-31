@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from 'convex/react'
-import { ArrowDown, ArrowRight, ArrowUp, ChevronLeft, Pencil } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronLeft, Pencil } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
@@ -226,17 +226,14 @@ export function Measure({
   )
 }
 
-const TRENDS = { up: ArrowUp, down: ArrowDown, same: ArrowRight }
-
 /**
- * Whether a size is more, less or the same as the last one: going on without touching the ruler takes
- * the last value, which may not have been measured now. Always white, as neither way is better or worse.
+ * Whether a size is more or less than the last one; nothing when it is the same, or the first.
+ * Always white, as neither way is better or worse.
  */
 function SizeTrend({ cm, before }: { cm: number | undefined; before: number | undefined }) {
   const { t } = useTranslation()
-  if (cm === undefined || before === undefined) return null
-  const trend = cm > before ? 'up' : cm < before ? 'down' : 'same'
-  return <Badge icon={TRENDS[trend]} label={t(`sizes.trend.${trend}`)} />
+  if (cm === undefined || before === undefined || cm === before) return null
+  return cm > before ? <Badge icon={ArrowUp} label={t('sizes.trend.up')} /> : <Badge icon={ArrowDown} label={t('sizes.trend.down')} />
 }
 
 /** One measurement: where to take it, and the ruler, which starts at the last one. */

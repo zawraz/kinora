@@ -391,7 +391,7 @@ describe('the cards', () => {
     await goOn()
     for (let card = 3; card < 7; card++) await skip()
     expect(checked()).toEqual([
-      '104,0 cm tyle co ostatnio Klatka',
+      '104,0 cm Klatka',
       'Pominięte Barki',
       '37,1 cm więcej niż ostatnio Ramię',
       'Pominięte Talia',
@@ -467,18 +467,18 @@ describe('the cards', () => {
     expect(backend.mutate).toHaveBeenCalledExactlyOnceWith('sizes:save', { clientId: id, date: now, sizes: { chest: 104, arm: 37.4 }, seen: null })
   })
 
-  it('say at the end whether each is more, less or the same as the last time, but not what was skipped or never measured', async () => {
+  it('say at the end whether each is more or less than the last time, but nothing of what is the same, was skipped or never measured', async () => {
     render(asClient())
     await enter({ 0: '104', 1: '120', 2: '37.1', 3: '83.9' })
     expect(checked().slice(0, 5)).toEqual([
-      '104,0 cm tyle co ostatnio Klatka',
+      '104,0 cm Klatka',
       '120,0 cm Barki',
       '37,1 cm więcej niż ostatnio Ramię',
       '83,9 cm mniej niż ostatnio Talia',
       'Pominięte Biodra',
     ])
     await act(() => setLanguage('en'))
-    expect(checked()[0]).toBe('104.0 cm same as last time Chest')
+    expect(checked()[0]).toBe('104.0 cm Chest')
     expect(checked()[2]).toBe('37.1 cm more than last time Arm')
     expect(checked()[3]).toBe('83.9 cm less than last time Waist')
     await userEvent.click(save())

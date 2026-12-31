@@ -1229,7 +1229,7 @@ export const pl = {
     /** Goes on with the size. */
     lastTime: 'Ostatnio, {{date}}:',
     /** What the arrow by a size about to be saved means. */
-    trend: { up: 'więcej niż ostatnio', down: 'mniej niż ostatnio', same: 'tyle co ostatnio' },
+    trend: { up: 'więcej niż ostatnio', down: 'mniej niż ostatnio' },
     setOrSkip: 'Ustaw miarkę albo wpisz liczbę od {{min}} do {{max}} cm. Możesz też pominąć.',
     skip: 'Pomiń',
     skipped: 'Pominięte',
