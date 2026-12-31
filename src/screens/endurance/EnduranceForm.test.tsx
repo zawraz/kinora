@@ -84,7 +84,7 @@ describe('a new endurance training', () => {
     await userEvent.click(button(t('endurance.next')))
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(t('endurance.title'))
-    expect(screen.getByText('Marek Zieliński, runda 1 z 2')).toBeInTheDocument()
+    expect(screen.getByText('Marek Zieliński, cykl 1 z 2')).toBeInTheDocument()
     expect(screen.getByLabelText(t('client.trainingName'))).toHaveValue('Bieg progowy')
     // One part is open; the others say what is in them.
     expect(screen.getAllByRole('slider', { name: t('workout.ruler', { what: time() }) })).toHaveLength(1)

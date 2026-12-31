@@ -84,7 +84,7 @@ describe('a client’s start', () => {
   it('skips a training only after asking, and has nothing to start once the cycle is over', async () => {
     setPage([exercise('e1', 'RDL')])
     const { unmount } = render(<ClientHome id={ME} firstName="Marek" />)
-    expect(screen.getByText('Runda 1 z 2')).toBeInTheDocument()
+    expect(screen.getByText('Cykl 1 z 2')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: t('client.editPlan') })).not.toBeInTheDocument()
     await userEvent.click(button(t('cycle.skip')))
     expect(backend.mutate).not.toHaveBeenCalled()

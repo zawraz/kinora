@@ -108,7 +108,7 @@ describe('the body page', () => {
     expect(screen.getByRole('img')).toHaveAccessibleName('Serie na każdą partię ciała: Pośladki: 22')
     await userEvent.click(button('Pośladki: 22'))
     expect(card()).toHaveTextContent(/^Pośladki22 seriePrzysiadTrening A22 serieTyle samo co tydzień wcześniej$/)
-    await userEvent.click(button('Cały cykl'))
+    await userEvent.click(button('Cały plan'))
     expect(card()).toHaveTextContent(/^Pośladki0 seriiBrak serii w tym czasie\.$/)
     await userEvent.click(button('Czworogłowe uda: 7'))
     expect(card()).toHaveTextContent(/^Czworogłowe uda7 seriiPrzysiadTrening A7 serii$/)
@@ -118,12 +118,12 @@ describe('the body page', () => {
     const { cycle } = backend.answers
     backend.answers.cycle = undefined
     const { rerender } = render(<Body clientId={id} />)
-    await userEvent.click(button('Cały cykl'))
+    await userEvent.click(button('Cały plan'))
     expect(isOn('Ten tydzień')).toBe(true)
     expect(card()).toHaveTextContent('Czworogłowe uda5 serii')
     backend.answers.cycle = cycle
     rerender(<Body clientId={id} />)
-    expect(isOn('Cały cykl')).toBe(true)
+    expect(isOn('Cały plan')).toBe(true)
     expect(card()).toHaveTextContent('Czworogłowe uda7 serii')
   })
 
@@ -156,7 +156,7 @@ describe('the body page', () => {
     expect(card()).toHaveTextContent(`${t('body.none')}${t('body.noneText')}`)
     expect(card()).not.toHaveClass('bg-signal')
     expect(screen.getByRole('img')).toHaveAccessibleName(t('client.mapEmpty'))
-    expect(screen.queryByRole('button', { name: 'Cały cykl' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Cały plan' })).not.toBeInTheDocument()
     await userEvent.click(button('Łydki: 0'))
     expect(card()).toHaveTextContent('Łydki0 serii')
   })
@@ -164,7 +164,7 @@ describe('the body page', () => {
   it('says so when a cycle is too long to count', async () => {
     backend.answers.cycle = { ...answer('cycle', {}), bodyParts: null }
     render(<Body clientId={id} />)
-    await userEvent.click(button('Cały cykl'))
+    await userEvent.click(button('Cały plan'))
     expect(screen.getByText(t('body.tooMuch'))).toBeInTheDocument()
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
     await userEvent.click(button('Ten tydzień'))
@@ -176,7 +176,7 @@ describe('the body page', () => {
     render(<Body clientId={id} />)
     expect(card()).toHaveTextContent(/^Quadriceps5 sets.*3 more than the week before$/)
     expect(isOn('This week')).toBe(true)
-    expect(button('Whole cycle')).toBeInTheDocument()
+    expect(button('Whole plan')).toBeInTheDocument()
   })
 
   it('switches to the layers and the planes, which wait for nothing but whose page it is', async () => {
