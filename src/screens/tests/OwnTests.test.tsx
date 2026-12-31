@@ -409,19 +409,18 @@ describe('its time in minutes', () => {
   const starts = () => sheet().queryByRole('group', { name: 'Ustaw miarkę, minuty' })
   const slider = () => sheet().getByRole('slider', { name: t('workout.ruler', { what: 'Czas' }) })
 
-  it('starts at 30:00 without a last time, with ways to start elsewhere', async () => {
+  it('starts at 30:00 without a last time, with buttons that move it', async () => {
     inMinutes()
     render(<Tests clientId={id} />)
     await openNew()
     expect(slider()).toHaveAttribute('aria-valuenow', '30')
     expect(sheet().getByRole('slider', { name: t('workout.ruler', { what: 'Średnie tętno' }) })).toHaveAttribute('aria-valuenow', '140')
-    expect(within(starts()!).getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['5 minut', '15 minut', '40 minut'])
+    expect(within(starts()!).getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['15 minut', '30 minut', '45 minut', '60 minut', '90 minut'])
     await press('15 minut')
-    // A start is not a result.
+    // Moving it there is not a result.
     expect(slider()).toHaveAttribute('aria-valuenow', '15')
     expect(sheet().getByLabelText('Czas')).toHaveValue('')
-    expect(starts()).not.toBeInTheDocument()
-    expect(slider()).toHaveFocus()
+    expect(starts()).toBeInTheDocument()
     fireEvent.change(sheet().getByLabelText('Średnie tętno'), { target: { value: '150' } })
     await save()
     expect(backend.mutate).not.toHaveBeenCalled()
@@ -430,24 +429,24 @@ describe('its time in minutes', () => {
     expect(backend.mutate).toHaveBeenCalledWith('tests:save', expect.objectContaining({ numbers: { time: 905, pulse: 150 } }))
   })
 
-  it('starts at the last time, without them', async () => {
+  it('starts at the last time, with them too', async () => {
     inMinutes({ id: 'b', date: '2026-12-20', numbers: { time: 2590, pulse: 146 }, at: 2 })
     render(<Tests clientId={id} />)
     await openNew()
     expect(slider()).toHaveAttribute('aria-valuenow', '43.17')
     expect(sheet().getByLabelText('Czas')).toHaveValue('')
-    expect(starts()).not.toBeInTheDocument()
+    expect(starts()).toBeInTheDocument()
   })
 
   it.each([
     { what: 'one with a time', numbers: { time: 2590, pulse: 146 } },
     { what: 'one from before the time was measured', numbers: { pulse: 146 } },
-  ])('is corrected without them in $what', async ({ numbers }) => {
+  ])('is corrected with them in $what', async ({ numbers }) => {
     inMinutes({ id: 'b', date: '2026-12-20', numbers, at: 2 })
     render(<Tests clientId={id} />)
     await userEvent.click(card().getByRole('button', { name: t('tests.earlier') }))
     await userEvent.click(within(sheet().getByRole('list')).getByRole('button'))
-    expect(starts()).not.toBeInTheDocument()
+    expect(starts()).toBeInTheDocument()
   })
 })
 

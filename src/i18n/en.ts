@@ -1062,7 +1062,7 @@ export const en: Messages = {
     /** The same with the whole name, under the title of a client's test. */
     whose: 'for {{name}}',
     /** Buttons that move the ruler, and what it then says to a screen reader. */
-    startNear: 'Start near, minutes',
+    startNear: 'Move the ruler, minutes',
     startsAt: 'empty, the ruler is at {{time}}',
     copy: '{{name}}’s own copy. Your test stays the same.',
     copyNoName: 'The client’s own copy. Your test stays the same.',
