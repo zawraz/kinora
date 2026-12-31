@@ -4,6 +4,7 @@ import { X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../convex/_generated/api'
+import { Moving } from '../components/Moving'
 import { InlineOffer, NotificationOffer } from '../components/NotificationOffer'
 import { currentLanguage } from '../i18n'
 import { formatMoment } from '../lib/dates'
@@ -31,29 +32,34 @@ export function CoachToast({ hasPlan = false }: { hasPlan?: boolean }) {
 
   const isReview = review && review.id !== dismissed.review
   const isPlan = plan && plan.id !== dismissed.plan
-  if (isPlan && !(isReview && review.at > plan.at)) {
+  // It takes no room, so it only fades out.
+  return <Moving className="contents">{toast()}</Moving>
+
+  function toast() {
+    if (isPlan && !(isReview && review.at > plan.at)) {
+      return (
+        <Toast key={plan.id} title={t('unsaved.changed')} onClose={() => close('plan', plan.id)}>
+          <PlanText plan={plan} />
+        </Toast>
+      )
+    }
+    if (!isReview) return <OfferToast key="offer" isOpen={offers.byItself && reviews !== undefined && plan !== undefined} onAnswered={offers.onAnswered} />
     return (
-      <Toast key={plan.id} title={t('unsaved.changed')} onClose={() => close('plan', plan.id)}>
-        <PlanText plan={plan} />
+      <Toast key={review.id} title={t('review.fromCoach')} onClose={closeReview}>
+        <ReviewText review={review} />
+        {/* The gap above it closes with it. */}
+        <div className="-mt-3 empty:hidden">
+          <InlineOffer isOpen={offers.inReview}>
+            <div className="pt-4">
+              <div className="border-t-2 border-ink pt-4">
+                <NotificationOffer onAnswered={offers.onAnsweredInReview} />
+              </div>
+            </div>
+          </InlineOffer>
+        </div>
       </Toast>
     )
   }
-  if (!isReview) return <OfferToast isOpen={offers.byItself && reviews !== undefined && plan !== undefined} onAnswered={offers.onAnswered} />
-  return (
-    <Toast key={review.id} title={t('review.fromCoach')} onClose={closeReview}>
-      <ReviewText review={review} />
-      {/* The gap above it closes with it. */}
-      <div className="-mt-3 empty:hidden">
-        <InlineOffer isOpen={offers.inReview}>
-          <div className="pt-4">
-            <div className="border-t-2 border-ink pt-4">
-              <NotificationOffer onAnswered={offers.onAnsweredInReview} />
-            </div>
-          </div>
-        </InlineOffer>
-      </div>
-    </Toast>
-  )
 
   function closeReview() {
     if (offers.inReview) offers.onAnsweredInReview()
