@@ -159,7 +159,7 @@ describe('the trainings on a phone', () => {
     expect(inView(t('cycle.skip'))).toEqual([])
     // Its results are corrected from each exercise's sheet.
     expect(screen.queryByRole('button', { name: /correct/i })).not.toBeInTheDocument()
-    await userEvent.click(plates().getByRole('button', { name: t('client.thisWeek') }))
+    await userEvent.click(plates().getByRole('button', { name: t('cycle.this.simple') }))
     expect(button(t('client.startNamed', { name: 'Trening B' }))).toBeInTheDocument()
     expect(inView(t('cycle.skip'))).toEqual([])
   })

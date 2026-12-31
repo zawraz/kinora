@@ -1,5 +1,6 @@
 import type { ComponentProps } from 'react'
-import { planOfClient } from '../../lib/plan'
+import { useTranslation } from 'react-i18next'
+import { planOfClient, stepTitle } from '../../lib/plan'
 import { useIsPhone } from '../../lib/useIsPhone'
 import type { ClientPage } from '../../lib/progress'
 import { TrainingList } from './TrainingList'
@@ -15,6 +16,7 @@ export function Plan({
 }: {
   client: ClientPage
 } & Pick<ComponentProps<typeof TrainingList>, 'first' | 'onFirstClosed'>) {
+  const { t } = useTranslation()
   const isPhone = useIsPhone()
   const isCoach = client.viewer === 'coach'
   const trainings = (
@@ -22,8 +24,12 @@ export function Plan({
       key="trainings"
       plan={planOfClient(client)}
       {...first}
-      // The week is the deck's last card.
-      deck={isPhone ? { week: (action) => <WeekCard client={client} action={action} />, summary: client.summary } : undefined}
+      // The cycle or week is the deck's last card.
+      deck={
+        isPhone
+          ? { week: { name: stepTitle(client, t), card: (action) => <WeekCard client={client} action={action} /> }, summary: client.summary }
+          : undefined
+      }
     />
   )
   const map = !isPhone && <WeekMap key="map" client={client} />

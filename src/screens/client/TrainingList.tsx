@@ -27,8 +27,8 @@ import { TrainingCard } from './TrainingCard'
 import { TrainingTabs, type Tab } from './TrainingTabs'
 import { NewTrainingSheet, TrainingSheet } from './TrainingSheet'
 
-/** The deck's last card: the client's week, or a round they have just finished. A plan nobody follows yet has none. */
-type DeckEnd = { week?: (action: ReactNode) => ReactNode; summary: Summary | null }
+/** The deck's last card: the client's cycle or week, or one they have just finished. A plan nobody follows yet has none. */
+type DeckEnd = { week?: { name: string; card: (action: ReactNode) => ReactNode }; summary: Summary | null }
 
 /** What is open over the page. Ids only: what they name comes from the page's live data. */
 export type Open =
@@ -258,12 +258,12 @@ function TrainingDeck({
   const last: Tab | undefined = week && {
     key: summary ? `summary-${summary.id}` : 'week',
     short: <CalendarDays aria-hidden className="size-5 flex-none" />,
-    name: summary ? t(`summary.title.${summary.kind}`, { number: summary.number, all: summary.all }) : t('client.thisWeek'),
+    name: week.name,
     isDone: false,
   }
   const cards: DeckCard[] = [
     ...trainings.map((training) => ({ key: training.id, name: training.name, content: card(training) })),
-    ...(week && last ? [{ key: last.key, name: last.name, content: week(goOn) }] : []),
+    ...(week && last ? [{ key: last.key, name: last.name, content: week.card(goOn) }] : []),
   ]
   const [wantedId] = useState(first)
   const wantedAt = (id: string | undefined) => (id === undefined ? -1 : trainings.findIndex((training) => isAbout(training, id)))

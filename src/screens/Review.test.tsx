@@ -2,7 +2,6 @@ import { act, cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { getFunctionName, type FunctionReference } from 'convex/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { today, weekStart } from '../lib/dates'
 import { t } from '../test/t'
 import { Review } from './Review'
 import { CoachToast } from './CoachToast'
@@ -31,7 +30,7 @@ const STEP = {
 let refresh: () => void
 const show = (pending: object = {}, client: object = {}) => {
   backend.queries['reviews:pending'] = {
-    id: 'u2', name: 'Marek', steps: [STEP], endurance: [], changes: [], cycleFrom: '2026-01-01', programFrom: '', ...pending,
+    id: 'u2', name: 'Marek', kind: 'simple', steps: [STEP], endurance: [], changes: [], cycleFrom: '2026-01-01', programFrom: '', ...pending,
   }
   backend.queries['trainings:ofClient'] = { id: 'u2', steps: [{ key: '1', trainings: 1 }], trainings: [{ id: 't1' }], current: '2', draft: null, next: null, ...client }
   const { rerender } = render(<Review clientId="u2" />)
@@ -67,12 +66,20 @@ it('shows the round and the progress over a chosen time', async () => {
   expect(screen.getByText('Cykl 1 z 4, ukończony 5 stycznia 2026')).toBeInTheDocument()
   expect(screen.getByText('Trening B').closest('li')).toHaveTextContent('pominięty 5 sty')
   expect(screen.getByText('z 50 na 60 kg')).toBeInTheDocument()
-  const from = () => (backend.asked['reviews:progress'] as { from: string }).from
+  const asked = () => backend.asked['reviews:progress']
+  const from = () => (asked() as { from: string }).from
   expect(from()).toBe('2026-01-01')
-  await userEvent.click(button(t('review.spans.week')))
-  expect(from()).toBe(weekStart(today()))
+  await userEvent.click(button(t('cycle.this.simple')))
+  expect(asked()).toMatchObject({ step: 's1' })
   await userEvent.click(button(t('review.spans.ever')))
-  expect(from()).toBe('')
+  expect(asked()).toEqual({ clientId: 'u2', from: '' })
+})
+
+it('shows the step the client is at when none waits, a week in a periodized plan', async () => {
+  show({ steps: [], kind: 'periodized' })
+  expect(screen.queryByRole('button', { name: t('cycle.this.simple') })).not.toBeInTheDocument()
+  await userEvent.click(button(t('cycle.this.periodized')))
+  expect(backend.asked['reviews:progress']).toMatchObject({ step: null })
 })
 
 describe('the endurance of a review', () => {

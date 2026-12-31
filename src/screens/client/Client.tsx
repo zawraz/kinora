@@ -4,13 +4,11 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import { Connecting } from '../../components/Connecting'
 import { Page } from '../../components/Page'
-import { weekStart } from '../../lib/dates'
 import { clientPath, enduranceStart, goTo, HOME, keptDraft, openedEndurance, openedRecordings, usePath } from '../../lib/path'
 import { hasTrainings, planOfClient, type KeptEndurance } from '../../lib/plan'
 import { usePlanReminder } from '../../lib/planReminder'
 import type { ClientPage } from '../../lib/progress'
 import { useKept } from '../../lib/useKept'
-import { useToday } from '../../lib/useToday'
 import { EnduranceScreen } from '../endurance/EnduranceScreen'
 import { NewPlan } from '../NewPlan'
 import { ClientPicker } from '../PreparedPlan'
@@ -23,13 +21,12 @@ import { PreparedNotice } from './PreparedNotice'
 /** A client's plan as their coach sees it, or the form for endurance in it. */
 export function Client({ id }: { id: string }) {
   const { t } = useTranslation()
-  const week = weekStart(useToday())
   // The week a recording is in, when a client's card led here.
   const path = usePath()
   const opened = openedRecordings(path)
   const endurance = openedEndurance(path)
   const [step, setStep] = useState(() => (endurance ? enduranceStart().step : (keptDraft<KeptEndurance>()?.step ?? opened?.step)))
-  const client = useKept(useQuery(api.trainings.ofClient, { clientId: id, weekStart: week, step }))
+  const client = useKept(useQuery(api.trainings.ofClient, { clientId: id, step }))
 
   const hasReview = !!useQuery(api.reviews.queue)?.some(({ clientId }) => clientId === id)
   const reminder = usePlanReminder(endurance ? 'endurance' : 'plan', client ? client.unsaved !== null : undefined)

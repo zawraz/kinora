@@ -18,8 +18,8 @@ const OWN: OwnFields = {
 }
 const sets = (count: number) => Array(count).fill({ amount: 8, kg: 60 })
 
-/** A client whose plan has two trainings: A with an RDL and dips, and B with an RDL of its own. */
-async function setup(limits: Parameters<typeof setupTest>[0] = false) {
+/** A client whose plan has two trainings, done `repeats` times: A with an RDL and dips, and B with an RDL of its own. */
+async function setup(limits: Parameters<typeof setupTest>[0] = false, repeats = 1) {
   const t = setupTest(limits)
   const coach = savingAtOnce(t, await signInAs(t, { name: 'Ola', role: 'coach' }))
   const client = await signInAs(t, { name: 'Marek', role: 'client' })
@@ -33,24 +33,31 @@ async function setup(limits: Parameters<typeof setupTest>[0] = false) {
   const rdl = await exercise(a, 'RDL', ['hamstrings', 'glutes'])
   const dips = await exercise(a, 'Dipy', ['chest'])
   const rdlB = await exercise(b, 'RDL', ['hamstrings'])
+  if (repeats > 1) await coach.as.mutation(api.programs.setCycle, { plan: { clientId }, cycle: { kind: 'simple', repeats } })
+  const finish = async (step: string, date: string) => {
+    for (const id of [a, b]) await client.as.mutation(api.trainings.complete, { id, step, date })
+  }
   const did = (exerciseId: Id<'exercises'>, date: string, count: number) =>
     client.as.mutation(api.results.create, { exerciseId, date, sets: sets(count) })
-  const ask = async (time: Time, weekStart = WEEK) => (await coach.as.query(api.body.sets, { clientId, weekStart, time }))!
+  const ask = async (time: Time) => (await coach.as.query(api.body.sets, { clientId, time }))!
   const partOf = async (time: Time, part: string) => (await ask(time)).bodyParts!.find((each) => each.part === part)!
   const mapToday = async () =>
-    (await coach.as.query(api.trainings.ofClient, { clientId, weekStart: WEEK }))!.week.bodyParts
-  return { t, coach, client, clientId, a, b, rdl, dips, rdlB, exercise, did, ask, partOf, mapToday }
+    (await coach.as.query(api.trainings.ofClient, { clientId }))!.week.bodyParts
+  return { t, coach, client, clientId, a, b, rdl, dips, rdlB, exercise, did, finish, ask, partOf, mapToday }
 }
 
 describe('the sets of each body part', () => {
-  it('of this week are those of the map, each with its exercises, their trainings and the week before', async () => {
-    const { did, rdl, rdlB, dips, ask, partOf, mapToday } = await setup()
-    for (const [id, date, count] of [
-      [rdl, '2026-12-13', 2], [rdl, '2026-12-14', 3], [rdlB, '2026-12-16', 4], [rdl, '2026-12-20', 2], [dips, '2026-12-21', 5],
-    ] as const) await did(id, date, count)
+  it('of this cycle are those of the map, each with its exercises, their trainings and the cycle before', async () => {
+    const { did, finish, rdl, rdlB, dips, ask, partOf, mapToday } = await setup(false, 3)
+    await did(dips, '2026-12-01', 5)
+    await finish('1', '2026-12-01')
+    await did(rdl, '2026-12-08', 2)
+    await finish('2', '2026-12-13')
+    // More than a week, and still one cycle.
+    for (const [id, date, count] of [[rdl, '2026-12-14', 3], [rdlB, '2026-12-16', 4], [rdl, '2026-12-28', 2]] as const) await did(id, date, count)
 
-    const { name, time, bodyParts } = await ask('week')
-    expect({ name, time }).toEqual({ name: 'Marek', time: 'week' })
+    const { bodyParts, ...about } = await ask('week')
+    expect(about).toEqual({ name: 'Marek', kind: 'simple', hasLast: true, hasCycle: true, time: 'week' })
     expect(bodyParts!.map(({ part, sets }) => ({ part, sets }))).toEqual(await mapToday())
     expect(await partOf('week', 'hamstrings')).toEqual({
       part: 'hamstrings',
@@ -62,6 +69,26 @@ describe('the sets of each body part', () => {
     expect(bodyParts).toHaveLength(17)
     expect(await partOf('week', 'chest')).toEqual({ part: 'chest', sets: 0, before: 0, exercises: [] })
     expect(await partOf('lastWeek', 'hamstrings')).toMatchObject({ sets: 2, before: 0 })
+    expect(await partOf('lastWeek', 'chest')).toMatchObject({ sets: 0, before: 5 })
+  })
+
+  it('have nothing before the first cycle, and stay on the last one when the plan is over', async () => {
+    const { did, finish, rdl, ask, partOf } = await setup(false, 2)
+    await did(rdl, WEEK, 3)
+    expect(await ask('lastWeek')).toMatchObject({ hasLast: false, time: 'week' })
+    expect(await partOf('week', 'glutes')).toMatchObject({ sets: 3, before: null })
+    await finish('1', WEEK)
+    expect(await partOf('lastWeek', 'glutes')).toMatchObject({ sets: 3, before: null })
+    await did(rdl, '2026-12-15', 1)
+    await finish('2', '2026-12-15')
+    expect(await partOf('week', 'glutes')).toMatchObject({ sets: 1, before: 3 })
+  })
+
+  it('are answered to a page that was opened before cycles were counted', async () => {
+    const { coach, clientId, did, rdl } = await setup()
+    await did(rdl, '2026-12-01', 3)
+    const answer = await coach.as.query(api.body.sets, { clientId, weekStart: WEEK, time: 'week' })
+    expect(answer!.bodyParts!.find(({ part }) => part === 'glutes')).toMatchObject({ sets: 3 })
   })
 
   it('have the exercises with the most sets first, and always add up to the number', async () => {
@@ -123,11 +150,12 @@ describe('the whole cycle', () => {
     const page = await coach.as.query(api.trainings.ofClient, { clientId, weekStart: WEEK })
     await did(page!.trainings[0]!.exercises[0]!.id, '2026-12-07', 4)
     expect(await partOf('cycle', 'glutes')).toMatchObject({ sets: 4 })
-    expect((await ask('lastWeek')).bodyParts!.find(({ part }) => part === 'glutes')).toMatchObject({ sets: 6 })
+    // The plan before has no cycle of this one.
+    expect(await ask('lastWeek')).toMatchObject({ hasLast: false, time: 'week' })
   })
 
   it('puts the copies of an exercise in each week of a periodized plan together', async () => {
-    const { coach, clientId, did, partOf } = await setup()
+    const { coach, clientId, did, ask, partOf } = await setup()
     const mesocycle = { name: 'Baza', goal: '', microcycles: ['1', '2'].map((key) => ({ key, isLighter: false })) }
     await coach.as.mutation(api.programs.setCycle, {
       plan: { clientId },
@@ -142,6 +170,7 @@ describe('the whole cycle', () => {
     await did(await rdlIn('1'), '2026-12-07', 3)
     await did(await rdlIn('2'), '2026-12-14', 4)
     expect(await partOf('cycle', 'glutes')).toMatchObject({ sets: 7, exercises: [{ name: 'RDL', training: 'A', sets: 7 }] })
+    expect(await ask('week')).toMatchObject({ kind: 'periodized', hasLast: false })
   })
 
   it('isn’t there without a plan, and is for one from before there were programs', async () => {
@@ -171,7 +200,6 @@ describe('the whole cycle', () => {
     const training = page.trainings[0]!
     await did(training.exercises[0]!.id, '2026-12-15', 4)
     expect(await partOf('cycle', 'glutes')).toMatchObject({ sets: 4, exercises: [{ name: 'RDL', training: 'A', sets: 4 }] })
-    expect(await partOf('week', 'glutes')).toMatchObject({ sets: 9 })
 
     // What has left the plan was still done in it.
     await did(training.exercises[1]!.id, '2026-12-16', 1)
@@ -252,14 +280,13 @@ describe('what one query can read', () => {
 
 it('is open to the client and their current coach only', async () => {
   const { t, coach, client, clientId } = await setup()
-  const args = { clientId: clientId as string, weekStart: WEEK, time: 'week' as const }
+  const args = { clientId: clientId as string, time: 'week' as const }
   expect(await client.as.query(api.body.sets, args)).toMatchObject({ name: 'Marek' })
   expect(await coach.as.query(api.body.sets, args)).toMatchObject({ name: 'Marek' })
   const stranger = savingAtOnce(t, await signInAs(t, { role: 'coach' }))
   const other = await signInAs(t, { role: 'client' })
   for (const who of [stranger.as, other.as, t]) expect(await who.query(api.body.sets, args)).toBeNull()
   expect(await coach.as.query(api.body.sets, { ...args, clientId: 'nope' })).toBeNull()
-  await expect(coach.as.query(api.body.sets, { ...args, weekStart: 'x' })).rejects.toThrow('INVALID_DATE')
   await t.run(async (ctx) => {
     const coaching = await ctx.db.query('coachings').unique()
     await ctx.db.patch('coachings', coaching!._id, { endedAt: 1 })

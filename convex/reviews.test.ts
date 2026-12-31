@@ -56,6 +56,26 @@ describe('a review', () => {
     expect(await coach.as.query(api.comments.fresh, { clientId })).toEqual([])
   })
 
+  it('can show what was done in the reviewed cycle only, or in the one the client is at', async () => {
+    const { coach, client, clientId, exerciseId, complete, lift, pending, finish } = await setup(3)
+    await lift(exerciseId, '2026-12-01', 50)
+    await complete('1', '2026-12-01')
+    // The next cycle begins the same day.
+    await lift(exerciseId, '2026-12-01', 60)
+    await lift(exerciseId, '2026-12-20', 70)
+    const { kind, steps } = await pending()
+    expect(kind).toBe('simple')
+    const progress = (step: Id<'finishedSteps'> | null) => coach.as.query(api.reviews.progress, { clientId, from: '', step })
+    const kgIn = async (step: Id<'finishedSteps'> | null) =>
+      (await progress(step))!.exercises.flatMap(({ results }) => results.map(({ sets }) => sets[0]!.kg))
+    expect(await progress(steps[0]!.id)).toMatchObject({ completed: 1, sets: 1 })
+    expect(await kgIn(steps[0]!.id)).toEqual([50])
+    await finish()
+    expect(await progress(null)).toMatchObject({ completed: 0, sets: 2 })
+    expect(await kgIn(null)).toEqual([60, 70])
+    expect(await client.as.query(api.reviews.progress, { clientId, from: '', step: null })).toBeNull()
+  })
+
   it('says nothing of what the client was told when the plan was saved', async () => {
     const { coach, exerciseId, complete, finish, mine } = await setup(3)
     await complete('1', '2026-12-01')
