@@ -211,7 +211,7 @@ it('notices a component inside that replaces itself, once it is told', async () 
   expect(of(screen.getByText('Sure?'))).toHaveLength(1)
 })
 
-it('keeps the height of a sheet that something leaves', async () => {
+it('leaves no empty space in a sheet that something leaves: it shrinks along', async () => {
   const sheet = (names: string[]) => (
     <dialog open>
       <div data-testid="panel">{list(names)}</div>
@@ -220,8 +220,7 @@ it('keeps the height of a sheet that something leaves', async () => {
   const { rerender } = render(sheet(['a', 'b']))
   rerender(sheet(['a']))
   await started()
-  expect(screen.getByTestId('panel').style.minHeight).toBe('40px')
-  fireEvent(window, new Event('resize'))
+  expect(of(screen.getByTestId('box'))[0]).toMatchObject([{ height: '80px' }, { height: '40px' }])
   expect(screen.getByTestId('panel').style.minHeight).toBe('')
 })
 
