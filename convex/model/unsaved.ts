@@ -6,7 +6,18 @@ import { stepsOf, vCycle, type Cycle } from './cycles'
 import { vPart } from './endurance'
 import { whatIs } from './ownExercises'
 import { MAX_SAVED_CHANGES, type PlanChange } from './planChanges'
-import { inOrder, MAX_EXERCISES, MAX_PLAN_TRAININGS, UNSAVED, vPlanFields, type PlanFields } from './trainings'
+import {
+  inOrder,
+  MAX_EXERCISES,
+  MAX_PLAN_TRAININGS,
+  orderWith,
+  placeOfEndurance,
+  UNSAVED,
+  vExerciseOrder,
+  vPlanFields,
+  type ExerciseOrder,
+  type PlanFields,
+} from './trainings'
 
 /*
  * What a coach has changed in the plan a client follows, and not saved yet. It waits on the plan's own
@@ -27,7 +38,7 @@ export const vUnsavedTraining = v.object({
   parts: v.optional(v.union(v.array(vPart), v.null())),
   /** Null for none, as in a simple cycle. */
   microcycle: v.optional(v.union(v.string(), v.null())),
-  exerciseOrder: v.optional(v.array(v.id('exercises'))),
+  exerciseOrder: v.optional(vExerciseOrder),
   /** Whether something waits on its exercises, so that those of the others needn't be read. */
   hasExercises: v.optional(v.literal(true)),
 })
@@ -69,7 +80,7 @@ export const markOfExercise = ({ endedAt, unsaved }: Doc<'exercises'>): Mark | u
   endedAt === UNSAVED ? 'added' : unsaved?.kind
 
 /** A training as it will be. Its marks can still be told from it. */
-function plannedTraining(training: Doc<'trainings'>): Doc<'trainings'> {
+export function plannedTraining(training: Doc<'trainings'>): Doc<'trainings'> {
   const { unsaved } = training
   if (!unsaved) return training
   const { name, parts, microcycle, exerciseOrder } = unsaved
@@ -199,10 +210,14 @@ export async function planTraining(
 }
 
 /** Gives a training of an active plan the coach's own order, or none when it is the one the client has, with what is new last. */
-export async function planOrder(ctx: MutationCtx, training: Doc<'trainings'>, order: Id<'exercises'>[]): Promise<void> {
+export async function planOrder(ctx: MutationCtx, training: Doc<'trainings'>, order: ExerciseOrder): Promise<void> {
   const rows = await exerciseRows(ctx, training._id)
-  const usual = inOrder(rows, training.exerciseOrder).map(({ _id }) => _id)
-  const next = inOrder(rows, order).map(({ _id }) => _id)
+  const whole = (order: ExerciseOrder | undefined) => {
+    const exercises = inOrder(rows, order)
+    return orderWith(exercises.map(({ _id }) => _id), placeOfEndurance(exercises, order))
+  }
+  const usual = whole(training.exerciseOrder)
+  const next = whole(order)
   await planTraining(ctx, training._id, { exerciseOrder: isSame(next, usual) ? undefined : next })
 }
 

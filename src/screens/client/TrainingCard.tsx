@@ -6,7 +6,7 @@ import { useEffect, useState, type ReactNode, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import type { Role } from '../../../convex/model/roles'
-import { MAX_EXERCISES } from '../../../convex/model/trainings'
+import { ENDURANCE, MAX_EXERCISES } from '../../../convex/model/trainings'
 import { Alert } from '../../components/Alert'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
@@ -29,6 +29,7 @@ import {
   formatSets,
   hasWork,
   isStartedOn,
+  itemsOf,
   nameOf,
   pointsOf,
   quantitiesOf,
@@ -43,6 +44,8 @@ import { SkipTraining } from './SkipTraining'
 
 const FOCUS = 'focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action'
 const ICON_BUTTON = `flex size-12 cursor-pointer items-center justify-center rounded-2xl border-2 border-ink bg-white ${FOCUS}`
+/** Holds a row of the list to move it. */
+const GRIP = `-ml-2 flex w-11 flex-none cursor-grab touch-none items-center justify-center rounded-2xl hover:bg-ink/10 active:cursor-grabbing ${FOCUS}`
 
 /**
  * One training: its exercises, each with the latest result and how far the client has come. The coach
@@ -66,8 +69,8 @@ export function TrainingCard({
   /** In the deck on a phone: as tall as the deck, and the client starts and skips it with icons beside its name. */
   inDeck?: boolean
   onOpen: (open: Open) => void
-  /** Opens the training's endurance to change it, or, with `isDone`, to see how it went. None where it is open already. */
-  onEndurance?: (isDone: boolean) => void
+  /** Opens the screen of an endurance training to change it, or, with `isDone`, of how any endurance went. */
+  onEndurance: (isDone: boolean) => void
 }) {
   const { t } = useTranslation()
   const { id, name, color, exercises, hasComments, decision, endurance, mark } = training
@@ -136,7 +139,7 @@ export function TrainingCard({
             <button
               type="button"
               aria-label={t('client.changeTraining', { name })}
-              onClick={() => (isEndurance ? onEndurance?.(false) : onOpen({ kind: 'training', id }))}
+              onClick={() => (isEndurance ? onEndurance(false) : onOpen({ kind: 'training', id }))}
               className={ICON_BUTTON}
             >
               <Pencil aria-hidden className="size-5" />
@@ -168,7 +171,7 @@ export function TrainingCard({
       )}
       {hasWork(training) && (
         <div className={`flex flex-col gap-3 ${inDeck ? 'min-h-0 flex-1 overflow-y-auto' : ''} ${isRemoved ? 'opacity-65' : ''}`}>
-          {exercises.length > 0 && (
+          {!isEndurance && (
             <Exercises
               training={training}
               row={(exercise, canMove) => (
@@ -184,16 +187,21 @@ export function TrainingCard({
                   onOpen={() => onOpen({ kind: 'exercise', id: exercise.id })}
                 />
               )}
+              section={(canMove) =>
+                endurance && (
+                  <SectionRow key={ENDURANCE} canMove={canMove && !isRemoved}>
+                    <EnduranceBox
+                      endurance={endurance}
+                      isSection
+                      onChange={isCoach && !isRemoved ? () => onOpen({ kind: 'endurance', id }) : undefined}
+                      onDone={() => onEndurance(true)}
+                    />
+                  </SectionRow>
+                )
+              }
             />
           )}
-          {endurance && (
-            <EnduranceBox
-              endurance={endurance}
-              isSection={!isEndurance}
-              onChange={onEndurance && isCoach && !isEndurance && !isRemoved ? () => onEndurance(false) : undefined}
-              onDone={onEndurance && (() => onEndurance(true))}
-            />
-          )}
+          {isEndurance && endurance && <EnduranceBox endurance={endurance} isSection={false} onDone={() => onEndurance(true)} />}
         </div>
       )}
       {!inDeck && !isCoach && step !== null && (!decision || decision.isSkipped) && (
@@ -225,8 +233,8 @@ export function TrainingCard({
               {adding?.state === 'saving' ? t('client.adding', { name: adding.name }) : t('client.addExercise')}
             </button>
           )}
-          {!endurance && onEndurance && (
-            <button type="button" onClick={() => onEndurance(false)} className={`flex-1 ${ADD_BUTTON}`}>
+          {!endurance && (
+            <button type="button" onClick={() => onOpen({ kind: 'endurance', id })} className={`flex-1 ${ADD_BUTTON}`}>
               {t('endurance.addSection')}
             </button>
           )}
@@ -236,25 +244,28 @@ export function TrainingCard({
   )
 }
 
-/** Opens the exercise. Until then, the mouse or the keyboard on it shows a preview of its graph. */
-type ExerciseId = Exercise['id']
+type ItemId = Exercise['id'] | typeof ENDURANCE
+const idOf = (item: Exercise | typeof ENDURANCE): ItemId => (item === ENDURANCE ? item : item.id)
 
 /**
- * The exercises, which the client and the coach can put in another order by their grips: with a
- * mouse, a finger, or space and the arrows. The order is the training's, so both see it.
+ * The exercises and the endurance among them, which the client and the coach can put in another order by
+ * their grips: with a mouse, a finger, or space and the arrows. The order is the training's, so both see it.
  */
 function Exercises({
-  training: { id, exercises },
+  training,
   row,
+  section,
 }: {
   training: Training
   row: (exercise: Exercise, canMove: boolean) => ReactNode
+  section: (canMove: boolean) => ReactNode
 }) {
   const { t } = useTranslation()
+  const { id, exercises } = training
   const reorder = useMutation(api.trainings.reorder)
   // Shown at once, until the server's order arrives.
-  const [moved, setMoved] = useState<ExerciseId[] | null>(null)
-  const { save, state } = useSaving(async (order: ExerciseId[]) => {
+  const [moved, setMoved] = useState<ItemId[] | null>(null)
+  const { save, state } = useSaving(async (order: ItemId[]) => {
     try {
       await reorder({ id, order })
     } catch (error) {
@@ -262,14 +273,20 @@ function Exercises({
       throw error
     }
   })
-  const serverOrder = exercises.map((exercise) => exercise.id).join()
+  const items = itemsOf(training)
+  const serverOrder = items.map(idOf).join()
   useEffect(() => setMoved(null), [serverOrder])
-  const ids = moved ?? exercises.map((exercise) => exercise.id)
-  const shown = ids.flatMap((each) => exercises.find((exercise) => exercise.id === each) ?? [])
+  const ids = moved ?? items.map(idOf)
+  const shown = ids.flatMap((each) => items.find((item) => idOf(item) === each) ?? [])
 
   const left = useLeft(exercises)
+  const leaving = (isThere: (place: number) => boolean) =>
+    left
+      .filter(({ place }) => isThere(place))
+      .map(({ exercise }) => <LeavingRow key={`left-${exercise.id}`}>{row(exercise, false)}</LeavingRow>)
 
-  const nameOfId = (each: ExerciseId) => {
+  const nameOfId = (each: ItemId) => {
+    if (each === ENDURANCE) return t('endurance.short')
     const exercise = exercises.find((one) => one.id === each)
     return exercise ? nameOf(exercise, t) : ''
   }
@@ -286,11 +303,13 @@ function Exercises({
         }}
       >
         <ul className="flex flex-col gap-2">
-          {shown.flatMap((exercise, index) => [
-            ...left.filter(({ place }) => place === index).map(({ exercise }) => <LeavingRow key={`left-${exercise.id}`}>{row(exercise, false)}</LeavingRow>),
-            row(exercise, shown.length > 1 && exercise.mark !== 'removed'),
-          ])}
-          {left.filter(({ place }) => place >= shown.length).map(({ exercise }) => <LeavingRow key={`left-${exercise.id}`}>{row(exercise, false)}</LeavingRow>)}
+          {shown.flatMap((item, index) => {
+            // Those that leave have their places among the exercises.
+            const place = shown.slice(0, index).filter((each) => each !== ENDURANCE).length
+            if (item === ENDURANCE) return [...(place === exercises.length ? leaving((each) => each >= place) : []), section(shown.length > 1)]
+            return [...leaving((each) => each === place), row(item, shown.length > 1 && item.mark !== 'removed')]
+          })}
+          {shown.at(-1) !== ENDURANCE && leaving((place) => place >= exercises.length)}
         </ul>
       </MovableList>
     </>
@@ -337,6 +356,34 @@ function LeavingRow({ children }: { children: ReactNode }) {
   )
 }
 
+/** The endurance as one more row, with a grip like the exercises'. */
+function SectionRow({ canMove, children }: { canMove: boolean; children: ReactNode }) {
+  const { t } = useTranslation()
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: ENDURANCE })
+  return (
+    <li
+      ref={setNodeRef}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      className={`relative flex border-2 border-ink bg-white ${isDragging ? 'z-20 shadow-xl' : ''}`}
+    >
+      {children}
+      {canMove && (
+        <button
+          ref={setActivatorNodeRef}
+          type="button"
+          {...attributes}
+          {...listeners}
+          aria-label={t('client.moveExercise', { name: t('endurance.short') })}
+          className={GRIP}
+        >
+          <GripVertical aria-hidden className="size-6" />
+        </button>
+      )}
+    </li>
+  )
+}
+
+/** Opens the exercise. Until then, the mouse or the keyboard on it shows a preview of its graph. */
 function ExerciseRow({
   exercise,
   mark,
@@ -459,7 +506,7 @@ function ExerciseRow({
           {...attributes}
           {...listeners}
           aria-label={t('client.moveExercise', { name: nameOf(exercise, t) })}
-          className={`-ml-2 flex w-11 flex-none cursor-grab touch-none items-center justify-center rounded-2xl hover:bg-ink/10 active:cursor-grabbing ${FOCUS}`}
+          className={GRIP}
         >
           <GripVertical aria-hidden className="size-6" />
         </button>

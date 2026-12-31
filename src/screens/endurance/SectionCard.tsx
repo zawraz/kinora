@@ -26,7 +26,7 @@ import type { Timer } from './RunScreen'
 
 const TIMER_BUTTON = 'short:min-h-12 tight:max-md:min-h-10 max-md:px-4!'
 
-/** The endurance at the end of a strength training: its last card, after the exercises. */
+/** The endurance in a strength training: a card in its place among the exercises. */
 export function SectionCard({
   training: { id, color },
   endurance: { parts, done, last },
@@ -36,6 +36,7 @@ export function SectionCard({
   tests,
   timer,
   onBack,
+  isLast,
   onNext,
 }: {
   training: Training
@@ -46,6 +47,8 @@ export function SectionCard({
   paces: Paces | undefined
   tests: LevelTests | undefined
   timer: Timer
+  /** Whether nothing is still to do after it. */
+  isLast: boolean
   /** To the exercise before; none without any. */
   onBack?: () => void
   onNext: () => void
@@ -116,7 +119,7 @@ export function SectionCard({
         )}
         {isTimed || step === null ? (
           <Button look="action" className="flex-1" onClick={onNext}>
-            {t('workout.finish')}
+            {t(isLast ? 'workout.finish' : 'workout.next')}
           </Button>
         ) : (
           <>

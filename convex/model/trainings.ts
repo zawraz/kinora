@@ -140,6 +140,11 @@ export async function requireTrainingClient(ctx: QueryCtx, clientId: Id<'users'>
   if (!may(access.viewer, action)) throw new ConvexError({ code: 'NOT_ALLOWED' })
 }
 
+/** Stands for the endurance section in the order of a training's exercises. */
+export const ENDURANCE = 'endurance'
+export const vExerciseOrder = v.array(v.union(v.id('exercises'), v.literal(ENDURANCE)))
+export type ExerciseOrder = Infer<typeof vExerciseOrder>
+
 /** The exercises still in a training, in its order, as the client has them. */
 export async function activeExercises(ctx: QueryCtx, trainingId: Id<'trainings'>): Promise<Doc<'exercises'>[]> {
   const exercises = await ctx.db
@@ -150,13 +155,27 @@ export async function activeExercises(ctx: QueryCtx, trainingId: Id<'trainings'>
 }
 
 /** The exercises of a training, or the trainings of a plan, in its order. */
-export function inOrder<Row extends Doc<'exercises'> | Doc<'trainings'>>(rows: Row[], order: Row['_id'][] = []): Row[] {
+export function inOrder<Row extends Doc<'exercises'> | Doc<'trainings'>>(rows: Row[], order: (Row['_id'] | typeof ENDURANCE)[] = []): Row[] {
   const place = (id: Row['_id']) => {
     const at = order.indexOf(id)
     return at === -1 ? order.length : at
   }
   // A stable sort: those not in the order keep theirs, by when they were added.
   return rows.toSorted((a, b) => place(a._id) - place(b._id))
+}
+
+/** How many of a training's exercises come before its endurance; undefined when it is the last, as it is until it is moved. */
+export function placeOfEndurance(exercises: Pick<Doc<'exercises'>, '_id'>[], order: ExerciseOrder = []): number | undefined {
+  const at = order.indexOf(ENDURANCE)
+  if (at === -1) return undefined
+  const before = new Set<string>(order.slice(0, at))
+  const place = exercises.filter(({ _id }) => before.has(_id)).length
+  return place === exercises.length ? undefined : place
+}
+
+/** The whole order of exercises that are in it already, with the endurance only where it isn't last. */
+export function orderWith(ids: Id<'exercises'>[], place: number | undefined): ExerciseOrder {
+  return place === undefined || place >= ids.length ? ids : [...ids.slice(0, place), ENDURANCE, ...ids.slice(place)]
 }
 
 /**

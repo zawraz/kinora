@@ -1,8 +1,13 @@
 import type { TFunction } from 'i18next'
 import type { FunctionArgs, FunctionReturnType } from 'convex/server'
 import type { api } from '../../convex/_generated/api'
+import type { Id } from '../../convex/_generated/dataModel'
 import { stepsOf, type Cycle } from '../../convex/model/cycles'
+import type { PartDraft } from './partDrafts'
 import type { ClientPage } from './progress'
+
+/** What was filled in for the endurance in a strength training when the client's tests were opened from it. */
+export type KeptEndurance = { trainingId: Id<'trainings'>; step: string; drafts: PartDraft[] }
 
 /** Which plan is on screen: the one a client follows, or one the coach is preparing. */
 export type PlanOf = FunctionArgs<typeof api.trainings.create>['plan']

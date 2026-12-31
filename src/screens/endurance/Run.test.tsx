@@ -12,6 +12,7 @@ import { Workout } from '../Workout'
 const backend = vi.hoisted(() => ({ page: undefined as unknown, asked: [] as unknown[], mutate: vi.fn(), none: [] }))
 vi.mock('convex/react', () => ({
   useQuery: (query: FunctionReference<'query'>, args: unknown) => {
+    if (args === 'skip') return undefined
     if (getFunctionName(query) !== 'trainings:ofClient') return backend.none
     backend.asked.push(args)
     return backend.page
@@ -265,5 +266,51 @@ describe('endurance at the end of a strength training', () => {
     open({ endurance: { parts: EASY, done: null, last: null } })
     expect(screen.getByRole('heading', { level: 2, name: t('endurance.short') })).toBeVisible()
     expect(screen.queryByRole('button', { name: t('workout.previous') })).toBeNull()
+  })
+})
+
+describe('endurance that was moved among the exercises', () => {
+  const NOT_DONE = { ...EXERCISE, id: 'e2', name: 'Plank', done: null }
+  const LAST = { ...EXERCISE, id: 'e3', name: 'RDL', done: null }
+  const moved = (exercises: unknown[], enduranceAt: number, done: object | null = null) =>
+    open({ exercises, enduranceAt, endurance: { parts: EASY, done, last: null } })
+  const card = () => screen.getByRole('heading', { level: 2, name: new RegExp(`^(Dipy|Plank|RDL|${t('endurance.short')})$`) })
+  const DONE = { date: today(), planned: EASY }
+
+  it('has its card in that place, between the one before and the next', async () => {
+    moved([EXERCISE, NOT_DONE, LAST], 1)
+    expect(card()).toHaveTextContent(t('endurance.short'))
+    expect(screen.getByText(t('workout.exercise', { number: 2, all: 4 }))).toBeInTheDocument()
+    await userEvent.click(button(t('workout.previous')))
+    expect(card()).toHaveTextContent('Dipy')
+    await userEvent.click(button(t('workout.next')))
+    await userEvent.click(button(t('workout.skip')))
+    expect(card()).toHaveTextContent('Plank')
+    await userEvent.click(button(t('workout.previous')))
+    expect(card()).toHaveTextContent(t('endurance.short'))
+  })
+
+  it('can be the first', async () => {
+    moved([NOT_DONE, LAST], 0)
+    expect(card()).toHaveTextContent(t('endurance.short'))
+    expect(screen.queryByRole('button', { name: t('workout.previous') })).toBeNull()
+    await userEvent.click(button(t('endurance.done')))
+    expect(card()).toHaveTextContent('Plank')
+  })
+
+  it('goes on to the next exercise still to do', async () => {
+    moved([NOT_DONE, EXERCISE, LAST], 1)
+    await userEvent.click(button(t('workout.skip')))
+    await userEvent.click(button(t('endurance.done')))
+    expect(card()).toHaveTextContent('RDL')
+  })
+
+  it('has its place in the list beside the card', async () => {
+    moved([NOT_DONE, LAST], 1, DONE)
+    const list = screen.getByRole('navigation', { name: t('workout.exercises'), hidden: true })
+    const names = within(list).getAllByRole('button', { hidden: true })
+    expect(names.map((each) => each.textContent)).toEqual([expect.stringContaining('Plank'), t('endurance.short'), expect.stringContaining('RDL')])
+    await userEvent.click(names[1]!)
+    expect(card()).toHaveTextContent(t('endurance.short'))
   })
 })

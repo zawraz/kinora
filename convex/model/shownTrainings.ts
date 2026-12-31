@@ -7,7 +7,7 @@ import { whatIs } from './ownExercises'
 import { lineOf } from './recordings'
 import { isInSpan, type StepSpan } from './steps'
 import { markOfExercise, markOfTraining, plannedExercises, vMark } from './unsaved'
-import { activeExercises, vExerciseFields, vSet, vTrainingColor } from './trainings'
+import { activeExercises, placeOfEndurance, vExerciseFields, vSet, vTrainingColor } from './trainings'
 
 /** A step of a cycle, the day the client finished it, and how many trainings it has. */
 export const vStep = v.object({
@@ -51,8 +51,10 @@ export const vShownTraining = v.object({
   exercises: v.array(vExercise),
   /** Missing on strength trainings. */
   kind: v.optional(v.literal('endurance')),
-  /** Missing without any; in a strength training it comes after the exercises. */
+  /** Missing without any. */
   endurance: v.optional(vShownEndurance),
+  /** How many exercises come before the endurance; missing where it is last. */
+  enduranceAt: v.optional(v.number()),
   /** The same as on an exercise. Those of a new training are all new too. */
   mark: v.optional(vMark),
 })
@@ -83,6 +85,7 @@ export async function showTrainings(
   return await Promise.all(
     trainings.map(async (training) => {
       const { _id, name, color, kind } = training
+      const exercises = await exercisesOf(ctx, _id)
       const decided = completions.find(({ trainingId }) => trainingId === _id)
       return {
         id: _id,
@@ -93,8 +96,9 @@ export async function showTrainings(
         kind,
         mark: isPlanned ? markOfTraining(training) : undefined,
         endurance: await showEndurance(ctx, training, { clientId, step }),
+        enduranceAt: training.parts && placeOfEndurance(exercises, training.exerciseOrder),
         exercises: await Promise.all(
-          (await exercisesOf(ctx, _id)).map(async (exercise) => {
+          exercises.map(async (exercise) => {
             const { sets, measure, target, weight, rir, note } = exercise
             const results = clientId ? await resultsOf(ctx, exercise, clientId) : []
             const done = span ? results.findLast((result) => isInSpan(result, span)) : undefined

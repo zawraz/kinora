@@ -9,10 +9,12 @@ import { lineOfTraining } from './enduranceResults'
 import { checkDate } from './dates'
 import { discardUnsaved, keptExercises, keptTrainings, loseUnsaved, planned } from './unsaved'
 import {
+  ENDURANCE,
   inOrder,
   MAX_PLAN_TRAININGS,
   MAX_TRAININGS,
   nextColor,
+  placeOfEndurance,
   requireClientTraining,
   requirePrepared,
   requireTrainingClient,
@@ -316,7 +318,7 @@ async function copyTraining(
   },
 ): Promise<void> {
   // Whose it is comes from `into` alone.
-  // The copies are added in the training's order, which makes it theirs.
+  // The copies are added in the training's order, which makes it theirs, but for the endurance's place.
   const ownLine = lineOfTraining({ _id, lineId })
   const trainingId = await ctx.db.insert('trainings', {
     ...training,
@@ -326,7 +328,10 @@ async function copyTraining(
     ...into,
   })
   if (!lines.trainings.has(ownLine)) lines.trainings.set(ownLine, trainingId)
-  for (const { _id: id, _creationTime, unsaved: _unsaved, endedAt: _endedAt, ...exercise } of await keptExercises(ctx, _id)) {
+  const exercises = await keptExercises(ctx, _id)
+  const place = training.parts && placeOfEndurance(exercises, training.exerciseOrder)
+  const beforeEndurance: Id<'exercises'>[] = []
+  for (const [index, { _id: id, _creationTime, unsaved: _unsaved, endedAt: _endedAt, ...exercise }] of exercises.entries()) {
     if ('ownId' in exercise) {
       const own = await ctx.db.get('ownExercises', exercise.ownId)
       if (own?.coachId !== coachId || own.endedAt !== undefined) continue
@@ -340,7 +345,9 @@ async function copyTraining(
     })
     // For someone else, the first copy begins a line of its own.
     if (!lines.exercises.has(line)) lines.exercises.set(line, copy)
+    if (place !== undefined && index < place) beforeEndurance.push(copy)
   }
+  if (place !== undefined) await ctx.db.patch('trainings', trainingId, { exerciseOrder: [...beforeEndurance, ENDURANCE] })
 }
 
 /** Fills an empty step of a periodized plan with copies of the trainings of the one before it. */

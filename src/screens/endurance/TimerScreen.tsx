@@ -71,6 +71,7 @@ export function TimerScreen({
   isThere,
   onDiscard,
   onSaved,
+  onSectionSaved,
 }: {
   id: Id<'trainings'>
   /** As it is kept on the device. */
@@ -87,6 +88,8 @@ export function TimerScreen({
   onDiscard?: () => void
   /** Once a training, not a section, is saved. */
   onSaved: (saved: Saved) => void
+  /** Once a section is, before its training is shown again. */
+  onSectionSaved?: () => void
 }) {
   const now = useNow()
   const run = settle(kept, now)
@@ -94,7 +97,7 @@ export function TimerScreen({
   const home = isThere ? trainingPath(id) : HOME
   useWakeLock(phase === 'running' || (phase === 'between' && !!restLeftOf(run, now)))
 
-  if (phase === 'over') return <EndScreen id={id} run={kept} change={change} discard={discard} last={last} paces={paces} tests={tests} home={home} onDiscard={onDiscard} onSaved={onSaved} />
+  if (phase === 'over') return <EndScreen id={id} run={kept} change={change} discard={discard} last={last} paces={paces} tests={tests} home={home} onDiscard={onDiscard} onSaved={onSaved} onSectionSaved={onSectionSaved} />
   return <LiveScreen run={run} now={now} change={change} last={last} paces={paces} tests={tests} home={home} onDiscard={onDiscard} />
 }
 
@@ -304,6 +307,7 @@ function EndScreen({
   home,
   onDiscard,
   onSaved,
+  onSectionSaved,
 }: {
   id: Id<'trainings'>
   run: Run
@@ -315,6 +319,8 @@ function EndScreen({
   home: string
   onDiscard?: () => void
   onSaved: (saved: Saved) => void
+  /** Once a section is, before its training is shown again. */
+  onSectionSaved?: () => void
 }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState<number | null>(null)
@@ -322,7 +328,11 @@ function EndScreen({
   const { step, date, isSection } = run
   const done = doneOf(run)
   const isTooLong = (done.meters ?? 0) > MAX_METERS
-  const leave = useWhileHere((saved: Saved) => (isSection ? goTo(home, { replace: true }) : onSaved(saved)))
+  const leave = useWhileHere((saved: Saved) => {
+    if (!isSection) return onSaved(saved)
+    onSectionSaved?.()
+    goTo(home, { replace: true })
+  })
   const { save, state } = useSaving(async () => {
     const saved = await saveDone({ id, step, date, done, isComplete: !isSection })
     forgetDoneDraft(id, step)

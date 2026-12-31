@@ -1,8 +1,8 @@
 import type { Doc } from '../_generated/dataModel'
 import type { MutationCtx } from '../_generated/server'
 import { ensureProgram } from './programs'
-import { UNSAVED } from './trainings'
-import { isSame, planTraining, touch } from './unsaved'
+import { ENDURANCE, UNSAVED } from './trainings'
+import { isSame, plannedTraining, planOrder, planTraining, touch } from './unsaved'
 import { requireCoach } from './users'
 
 /** Notes that the coach has changed something of a training, when a client follows its plan. */
@@ -20,16 +20,21 @@ export async function changeTraining(
 ): Promise<void> {
   const { _id, clientId, endedAt } = training
   const { name, parts } = change
+  // Endurance that is added comes last, wherever there was some before.
+  const { parts: partsBefore, exerciseOrder = [] } = plannedTraining(training)
+  const orderWithout = parts && !partsBefore && exerciseOrder.includes(ENDURANCE) ? exerciseOrder.filter((each) => each !== ENDURANCE) : undefined
   if (clientId === undefined || endedAt === UNSAVED) {
     await ctx.db.patch('trainings', _id, {
       ...(name !== undefined && { name }),
       ...(parts !== undefined && { parts: parts ?? undefined }),
+      ...(orderWithout && { exerciseOrder: orderWithout }),
     })
   } else {
     await planTraining(ctx, _id, {
       ...(name !== undefined && { name: name === training.name ? undefined : name }),
       ...(parts !== undefined && { parts: isSame(parts ?? undefined, training.parts) ? undefined : parts }),
     })
+    if (orderWithout) await planOrder(ctx, training, orderWithout)
   }
   await touchPlanOf(ctx, training)
 }

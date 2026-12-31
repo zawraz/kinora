@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Id } from '../../../convex/_generated/dataModel'
 import type { Part } from '../../../convex/model/endurance'
 import { startTest } from '../../lib/testRuns'
+import { today } from '../../lib/dates'
 import { t } from '../../test/t'
 import { ClientHome } from '../ClientHome'
 import { Workout } from '../Workout'
@@ -321,6 +322,24 @@ describe('the end of the timer', () => {
     await act(async () => {})
     expect(backend.mutate.mock.calls[0][1]).toMatchObject({ isComplete: false, done: { parts: [{ seconds: 60 }] } })
     expect(window.location.pathname).toBe('/trainings/t1')
+  })
+
+  it('of a section leads to the next exercise still to do, not to one skipped before it', async () => {
+    const exercise = (id: string, name: string) => ({ id, name, sets: 1, measure: 'reps', target: '6–8', note: '', bodyParts: [], hasComments: false, results: [], done: null })
+    const section = { kind: undefined, exercises: [exercise('e1', 'Dipy'), exercise('e2', 'Plank')], enduranceAt: 1, endurance: { parts: EASY, done: null, last: null } }
+    setPage(section)
+    open()
+    press(t('workout.skip'))
+    press(t('endurance.startTimer'))
+    wait(61)
+    press(t('workout.finish'))
+    backend.mutate.mockImplementation(async () => {
+      setPage({ ...section, endurance: { parts: EASY, done: { date: today(), planned: EASY }, last: null } })
+      return { isCompleted: false, isGone: false }
+    })
+    press(t('endurance.done'))
+    await act(async () => {})
+    expect(screen.getByRole('heading', { level: 2, name: 'Plank' })).toBeVisible()
   })
 })
 

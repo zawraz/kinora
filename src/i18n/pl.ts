@@ -440,12 +440,10 @@ export const pl = {
   endurance: {
     title: 'Wytrzymałość',
     short: 'Wytrzymałość',
-    section: 'Część wytrzymałościowa',
     addSection: 'Dodaj wytrzymałość',
-    changeSection: 'Zmień część wytrzymałościową',
     removeTrainingWarning: 'Trening zniknie z planu. Zapisane wyniki zostają.',
     removeSection: 'Usuń tę część',
-    removeSectionWarning: 'Zniknie z treningu. Zapisane wyniki zostają.',
+    removeSectionWarning: 'Naciśnij ponownie, aby usunąć. Zapisane wyniki zostają.',
     kind: 'Rodzaj',
     kinds: { strength: 'Siła', endurance: 'Wytrzymałość' },
     startFrom: 'Zacznij od',
