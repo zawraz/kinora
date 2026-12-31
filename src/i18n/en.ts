@@ -409,6 +409,9 @@ export const en: Messages = {
     changeSet: 'Correct set {{number}}: {{set}}',
     fillSet: 'Fill in both numbers to save the set. For no weight, enter 0.',
     noWeight: '0 kg means no weight. Enter assistance with a minus, such as −20.',
+    /** The same two where the coach gave no weight. */
+    fillAmount: { reps: 'Enter the reps to save the set. The weight is optional.', seconds: 'Enter the time to save the set. The weight is optional.' },
+    weightOptional: 'The weight is optional. Enter assistance with a minus, such as −20.',
     skip: 'Skip',
     next: 'Next exercise',
     previous: 'Previous exercise',

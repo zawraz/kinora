@@ -44,7 +44,7 @@ import { useGuide } from '../lib/useGuide'
 import { useRun } from '../lib/useRun'
 import { useSaving } from '../lib/useSaving'
 import { useWhileHere } from '../lib/useWhileHere'
-import { aimRange, isOutside, startFrom, weightRange } from '../lib/targets'
+import { aimRange, isOutside, startFrom, weightRange, type Range } from '../lib/targets'
 import { Comments } from './client/Comments'
 import { ExerciseSheet } from './client/ExerciseSheet'
 import { Guide } from './client/Guide'
@@ -210,8 +210,10 @@ const doneOn = (exercise: Exercise, day: string) => nowOf(exercise, day)?.sets ?
 const isDone = (exercise: Exercise, day: string) => !!exercise.missing || doneOn(exercise, day).length >= exercise.sets
 
 type TrainingSet = Result['sets'][number]
-/** A set without a weight shows as 0. */
+/** A set without a weight counts as 0. */
 const kgOf = ({ kg }: TrainingSet) => kg ?? 0
+/** The same on the ruler, which stays empty where the coach gave no weight: there it is optional. */
+const kgOnRuler = (set: TrainingSet, weights: Range | undefined) => (weights ? kgOf(set) : (set.kg ?? undefined))
 
 /**
  * The numbers a set's rulers start at: those of the saved set being corrected, or of the one just
@@ -219,14 +221,14 @@ const kgOf = ({ kg }: TrainingSet) => kg ?? 0
  * many rounds ago, when every set was done then. Where the coach gave no numbers, a shorter one will do.
  */
 function startOf(exercise: Exercise, set: TrainingSet | undefined, latest: Result | undefined) {
-  if (set) return { amount: set.amount, kg: kgOf(set) }
-  const aims = aimRange(exercise.target)
   const weights = weightRange(exercise.weight)
+  if (set) return { amount: set.amount, kg: kgOnRuler(set, weights) }
+  const aims = aimRange(exercise.target)
   const last = latest?.sets.at(-1)
   const isFull = !!latest && latest.sets.length >= exercise.sets
   return {
     amount: startFrom(aims, isFull || !aims ? last?.amount : undefined),
-    kg: startFrom(weights, last && (isFull || !weights) ? kgOf(last) : undefined),
+    kg: startFrom(weights, last && (isFull || !weights) ? kgOnRuler(last, weights) : undefined),
   }
 }
 
@@ -391,7 +393,7 @@ function Card({
   const place = editing ?? done.length
   const fixing = editing === null ? undefined : done[editing]
   const { save, state } = useSaving(async (data: FormData) => {
-    // 0 kg is how a set without a weight is entered.
+    // A set without a weight is entered as 0 kg, or left empty where it is optional.
     const kg = Number(data.get('kg'))
     // Empty when the client gave no answer, which is not a 0.
     const rir = data.get('rir')
@@ -407,7 +409,7 @@ function Card({
   const aims = aimRange(exercise.target)
   const weights = weightRange(exercise.weight)
   const isWriting = editing !== null || !isFull
-  // A set is saved only with both numbers; skipping needs neither.
+  // A set is saved only with both numbers, or without the weight where the coach gave none; skipping needs neither.
   const form = useRef<HTMLFormElement>(null)
   const [isFilled, setIsFilled] = useState(false)
   const check = useCallback(() => setIsFilled(form.current?.checkValidity() ?? false), [])
@@ -557,16 +559,20 @@ function Card({
                       rulerLabel={t('workout.ruler', { what: t('client.weight') })}
                       scale={KG}
                       start={startKg}
-                      last={last && kgOf(last)}
+                      last={last && kgOnRuler(last, weights)}
                       lastLabel={t('workout.lastTime')}
                       range={weights}
                       outsideLabel={t('workout.outside')}
                       rest={0}
+                      isOptional={!weights}
                       onChange={check}
                     />
                   </div>
-                  <p aria-live="polite" className={`pt-2 text-sm md:pt-3 md:text-lg ${isFilled ? 'sr-only' : ''} in-data-[fit~=brief]:sr-only`}>
-                    {isFilled ? t('workout.noWeight') : t('workout.fillSet')}
+                  {/* Only for screen readers: the empty field and the button that is off say it on the screen. */}
+                  <p aria-live="polite" className="sr-only">
+                    {isFilled
+                      ? t(weights ? 'workout.noWeight' : 'workout.weightOptional')
+                      : t(weights ? 'workout.fillSet' : `workout.fillAmount.${measure}`)}
                   </p>
                   <EffortRating key={`rating:${place}:${done.length}`} name="rir" exercise={exercise} start={fixing?.rir} />
                 </form>
