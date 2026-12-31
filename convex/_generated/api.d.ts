@@ -60,6 +60,7 @@ import type * as model_roles from "../model/roles.js";
 import type * as model_shownTrainings from "../model/shownTrainings.js";
 import type * as model_signInOrigins from "../model/signInOrigins.js";
 import type * as model_sizes from "../model/sizes.js";
+import type * as model_skips from "../model/skips.js";
 import type * as model_steps from "../model/steps.js";
 import type * as model_summaries from "../model/summaries.js";
 import type * as model_tests from "../model/tests.js";
@@ -148,6 +149,7 @@ declare const fullApi: ApiFromModules<{
   "model/shownTrainings": typeof model_shownTrainings;
   "model/signInOrigins": typeof model_signInOrigins;
   "model/sizes": typeof model_sizes;
+  "model/skips": typeof model_skips;
   "model/steps": typeof model_steps;
   "model/summaries": typeof model_summaries;
   "model/tests": typeof model_tests;

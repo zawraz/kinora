@@ -2,6 +2,7 @@ import { ConvexError, v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
 import { mutation, type QueryCtx } from './_generated/server'
 import { checkEnteredDate } from './model/dates'
+import { unskipDone } from './model/skips'
 import { checkSets, requireClientTraining, requireExercise, requireTrainingClient, trainingClient, vSentSet } from './model/trainings'
 
 /** The result, when the signed-in user may change it. Someone else's is like none at all. */
@@ -20,13 +21,15 @@ export const create = mutation({
   handler: async (ctx, { exerciseId, date, sets }) => {
     const { trainingId, lineId } = await requireExercise(ctx, exerciseId, 'enterResults')
     const { clientId } = await requireClientTraining(ctx, trainingId, 'enterResults')
-    return await ctx.db.insert('results', {
+    const id = await ctx.db.insert('results', {
       clientId,
       exerciseId,
       lineId,
       date: checkEnteredDate(date),
       sets: checkSets(sets),
     })
+    await unskipDone(ctx, id)
+    return id
   },
 })
 
@@ -40,6 +43,8 @@ export const update = mutation({
       date: date === result.date ? date : checkEnteredDate(date),
       sets: checkSets(sets, result.sets),
     })
+    // Correcting a set doesn't go on with the exercise.
+    if (sets.length > result.sets.length) await unskipDone(ctx, id)
     return null
   },
 })

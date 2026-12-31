@@ -179,6 +179,8 @@ export const en: Messages = {
     setsDone: 'Sets done',
     partsWorked: 'Body parts',
     ofAll: '{{done}} of {{all}}',
+    inProgress: 'In progress',
+    skipped: 'Skipped',
     mapLabel: 'Sets this week for each body part: {{parts}}',
     mapEmpty: 'No sets for any body part yet this week',
     legend: 'Sets:',

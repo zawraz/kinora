@@ -113,6 +113,7 @@ async function deleteAsClient(ctx: MutationCtx, step: Step, clientId: Id<'users'
   await each(db.query('results').withIndex('by_clientId', (q) => q.eq('clientId', clientId)), from(ctx, 'results'))
   await each(db.query('enduranceResults').withIndex('by_clientId_and_date', (q) => q.eq('clientId', clientId)), from(ctx, 'enduranceResults'))
   await each(db.query('completions').withIndex('by_clientId_and_date', (q) => q.eq('clientId', clientId)), from(ctx, 'completions'))
+  await each(db.query('skippedItems').withIndex('by_clientId', (q) => q.eq('clientId', clientId)), from(ctx, 'skippedItems'))
   await each(db.query('finishedSteps').withIndex('by_clientId', (q) => q.eq('clientId', clientId)), from(ctx, 'finishedSteps'))
   await each(db.query('reviews').withIndex('by_clientId', (q) => q.eq('clientId', clientId)), from(ctx, 'reviews'))
   await each(db.query('planChanges').withIndex('by_clientId_and_reviewId', (q) => q.eq('clientId', clientId)), from(ctx, 'planChanges'))

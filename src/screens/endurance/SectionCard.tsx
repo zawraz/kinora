@@ -38,6 +38,7 @@ export function SectionCard({
   onBack,
   isLast,
   onNext,
+  onSkip,
 }: {
   training: Training
   endurance: Endurance
@@ -52,6 +53,8 @@ export function SectionCard({
   /** To the exercise before; none without any. */
   onBack?: () => void
   onNext: () => void
+  /** The same, without doing it. */
+  onSkip: () => void
 }) {
   const { t } = useTranslation()
   const { box, card } = useFit<HTMLDivElement, HTMLElement>()
@@ -123,7 +126,7 @@ export function SectionCard({
           </Button>
         ) : (
           <>
-            <Button look="quiet" className="flex-none max-md:px-4!" onClick={onNext}>
+            <Button look="quiet" className="flex-none max-md:px-4!" onClick={onSkip}>
               {t('workout.skip')}
             </Button>
             {!timer.isOn && (

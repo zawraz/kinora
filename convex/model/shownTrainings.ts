@@ -5,9 +5,10 @@ import { hasComments } from './comments'
 import { showEndurance, vShownEndurance } from './enduranceResults'
 import { whatIs } from './ownExercises'
 import { lineOf } from './recordings'
+import { skippedIn } from './skips'
 import { isInSpan, type StepSpan } from './steps'
 import { markOfExercise, markOfTraining, plannedExercises, vMark } from './unsaved'
-import { activeExercises, placeOfEndurance, vExerciseFields, vSet, vTrainingColor } from './trainings'
+import { activeExercises, ENDURANCE, placeOfEndurance, vExerciseFields, vSet, vTrainingColor } from './trainings'
 
 /** A step of a cycle, the day the client finished it, and how many trainings it has. */
 export const vStep = v.object({
@@ -33,6 +34,8 @@ const vExercise = vExerciseFields.extend({
   results: v.array(vResult),
   /** The newest result in the step shown, which makes the exercise done in it; null when there is none. */
   done: v.union(vResult, v.null()),
+  /** Whether the client left the rest of it out in the step shown. */
+  isSkipped: v.boolean(),
   hasComments: v.boolean(),
   /** Whether the client sent a recording that no coach has played yet. Only the coach is told. */
   hasNewRecording: v.boolean(),
@@ -70,7 +73,7 @@ export async function showTrainings(
     clientId?: Id<'users'>
     coachId: Id<'users'> | undefined
     completions?: Doc<'completions'>[]
-    /** The step shown, for what was done of the endurance in it. */
+    /** The step shown, for what was done of the endurance in it, and for what was skipped. */
     step?: string
     /** The span of the step shown; without one, nothing is done. */
     span?: StepSpan | null
@@ -86,6 +89,7 @@ export async function showTrainings(
     trainings.map(async (training) => {
       const { _id, name, color, kind } = training
       const exercises = await exercisesOf(ctx, _id)
+      const skipped = clientId && step !== undefined ? await skippedIn(ctx, _id, step) : null
       const decided = completions.find(({ trainingId }) => trainingId === _id)
       return {
         id: _id,
@@ -95,7 +99,7 @@ export async function showTrainings(
         hasComments: await hasComments(ctx, _id),
         kind,
         mark: isPlanned ? markOfTraining(training) : undefined,
-        endurance: await showEndurance(ctx, training, { clientId, step }),
+        endurance: await showEndurance(ctx, training, { clientId, step, isSkipped: skipped?.has(ENDURANCE) ?? false }),
         enduranceAt: training.parts && placeOfEndurance(exercises, training.exerciseOrder),
         exercises: await Promise.all(
           exercises.map(async (exercise) => {
@@ -113,6 +117,7 @@ export async function showTrainings(
               note,
               results: results.map(shown),
               done: done ? shown(done) : null,
+              isSkipped: skipped?.has(exercise._id) ?? false,
               hasComments: await hasComments(ctx, _id, exercise._id),
               hasNewRecording: newRecordings?.has(lineOf(exercise)) ?? false,
               mark: isPlanned ? markOfExercise(exercise) : undefined,

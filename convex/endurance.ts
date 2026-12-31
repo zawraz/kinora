@@ -8,8 +8,9 @@ import { touch } from './model/unsaved'
 import { requireCoach } from './model/users'
 import { stepsOf } from './model/cycles'
 import { completionsIn, decide, ensureProgram, insertTraining, microcycleAt, requirePlan, vPlanOf } from './model/programs'
+import { unskipItem } from './model/skips'
 import { currentStep, finishedSteps } from './model/steps'
-import { canSeeTraining, checkName, preparedProgram, requireTraining, requireTrainingClient, trainingClient } from './model/trainings'
+import { canSeeTraining, checkName, ENDURANCE, preparedProgram, requireTraining, requireTrainingClient, trainingClient } from './model/trainings'
 
 /**
  * The client's last endurance training, for a new one in this plan to start from. Null when there is
@@ -122,6 +123,7 @@ export const save = mutation({
     }
     if (saved) await ctx.db.replace('enduranceResults', saved._id, row)
     else await ctx.db.insert('enduranceResults', row)
+    if (known !== undefined) await unskipItem(ctx, id, known, ENDURANCE)
 
     const isOpen =
       isStep &&

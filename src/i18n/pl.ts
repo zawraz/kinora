@@ -177,6 +177,8 @@ export const pl = {
     setsDone: 'Zrobione serie',
     partsWorked: 'Partie ciała',
     ofAll: '{{done}} z {{all}}',
+    inProgress: 'W trakcie',
+    skipped: 'Pominięte',
     mapLabel: 'Serie w tym tygodniu na partie ciała: {{parts}}',
     mapEmpty: 'W tym tygodniu nie ma jeszcze serii na żadną partię ciała',
     legend: 'Serie:',
