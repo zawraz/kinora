@@ -407,6 +407,9 @@ export const pl = {
     changeSet: 'Popraw serię {{number}}: {{set}}',
     fillSet: 'Wpisz obie liczby, aby zapisać serię. Bez ciężaru wpisz 0.',
     noWeight: '0 kg to brak ciężaru. Wspomaganie wpisz z minusem, np. −20.',
+    /** The same two where the coach gave no weight. */
+    fillAmount: { reps: 'Wpisz powtórzenia, aby zapisać serię. Ciężar jest opcjonalny.', seconds: 'Wpisz czas, aby zapisać serię. Ciężar jest opcjonalny.' },
+    weightOptional: 'Ciężar jest opcjonalny. Wspomaganie wpisz z minusem, np. −20.',
     skip: 'Pomiń',
     next: 'Następne ćwiczenie',
     previous: 'Poprzednie ćwiczenie',

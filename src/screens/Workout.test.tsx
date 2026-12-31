@@ -258,14 +258,44 @@ describe('a training, card by card', () => {
     expect(card().closest('article')).not.toHaveTextContent('Ostatnio:')
   })
 
-  it('saves a set only with both numbers, 0 kg as no weight, and says when saving fails', async () => {
+  it.each([undefined, '', 'lekko'])('needs no weight where the coach gave none: %s', async (weight) => {
+    const before = { ...LAST_TIME, sets: [{ amount: 8, kg: null }, { amount: 7, kg: null }] }
+    start([exercise('e1', 'Dipy', { weight, results: [before] })])
+    expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(null)
+    expect(screen.getByRole('slider', { name: 'Ciężar, kg: miarka' })).toHaveAttribute('aria-valuetext', '–')
+    expect(screen.getByText(t('workout.weightOptional'))).toBeInTheDocument()
+    await userEvent.clear(screen.getByLabelText('Powtórzenia'))
+    expect(button('Zapisz serię 1')).toBeDisabled()
+    expect(screen.getByText(t('workout.fillAmount.reps'))).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Powtórzenia'), '9')
+    await userEvent.click(button('Zapisz serię 1'))
+    expect(backend.mutate).toHaveBeenCalledWith('results:create', expect.objectContaining({ sets: [{ amount: 9, kg: null, rir: null }] }))
+  })
+
+  it('still saves a weight where the coach gave none, and starts the next set from it', async () => {
+    const now = { id: 'r2', date: today(), sets: [{ amount: 8, kg: 10 }] }
+    start([exercise('e1', 'Dipy', { results: [now] })])
+    expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(10)
+    await userEvent.click(button('Zapisz serię 2'))
+    expect(backend.mutate).toHaveBeenCalledWith('results:update', expect.objectContaining({ sets: [{ amount: 8, kg: 10, rir: null }, { amount: 8, kg: 10, rir: null }] }))
+  })
+
+  it('leaves the weight empty when a set without one is corrected', async () => {
+    const now = { id: 'r2', date: today(), sets: [{ amount: 8, kg: null }] }
+    start([exercise('e1', 'Dipy', { results: [now] })])
+    await userEvent.click(button(/^Popraw serię 1/))
+    expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(null)
+    expect(button(t('workout.saveChange', { number: 1 }))).toBeEnabled()
+  })
+
+  it('saves a set only with both numbers where the coach gave a weight, 0 kg as no weight, and says when saving fails', async () => {
     backend.mutate.mockRejectedValue(new Error('offline'))
-    start([exercise('e1', 'Plank', { measure: 'seconds', target: '45–60' }), exercise('e2', 'Dipy')])
+    start([exercise('e1', 'Plank', { measure: 'seconds', target: '45–60', weight: '5–10' }), exercise('e2', 'Dipy')])
     expect(screen.getByLabelText('Sekundy')).toHaveValue(45)
+    await userEvent.clear(screen.getByLabelText('Ciężar, kg'))
     expect(button('Zapisz serię 1')).toBeDisabled()
     expect(screen.getByText(t('workout.fillSet'))).toBeInTheDocument()
-    await ruler('Ciężar, kg', '{ArrowRight}{ArrowLeft}')
-    expect(screen.getByLabelText('Ciężar, kg')).toHaveValue(0)
+    await userEvent.type(screen.getByLabelText('Ciężar, kg'), '0')
     expect(button('Zapisz serię 1')).toBeEnabled()
     expect(screen.getByText(t('workout.noWeight'))).toBeInTheDocument()
     await userEvent.click(button('Zapisz serię 1'))
