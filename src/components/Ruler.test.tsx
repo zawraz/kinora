@@ -60,6 +60,32 @@ it('tells its first number, and none when it is out of reach or gone', () => {
   expect(onChange).toHaveBeenLastCalledWith(null)
 })
 
+it('is emptied with one button, which is there only while it has a number', async () => {
+  const onChange = show(6.5)
+  await userEvent.click(screen.getByRole('button', { name: 'Wyczyść: Sen' }))
+  expect(screen.getByLabelText('Sen')).toHaveValue(null)
+  expect(onChange).toHaveBeenLastCalledWith(null)
+  expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  // Not to the field, which would open a phone's keyboard.
+  expect(screen.getByRole('slider')).toHaveFocus()
+})
+
+it('stays where it was when it is emptied, and goes on from there', async () => {
+  show(3)
+  await userEvent.click(screen.getByRole('button', { name: 'Wyczyść: Sen' }))
+  expect(screen.getByRole('slider')).toHaveAttribute('aria-valuenow', '3')
+  expect(screen.getByRole('slider')).toHaveAttribute('aria-valuetext', '–')
+  await userEvent.keyboard('{ArrowRight}')
+  expect(screen.getByLabelText('Sen')).toHaveValue(3.5)
+  expect(screen.getByRole('button', { name: 'Wyczyść: Sen' })).toBeInTheDocument()
+})
+
+it('stops a form after it is emptied where a number is needed', async () => {
+  show(3)
+  await userEvent.click(screen.getByRole('button', { name: 'Wyczyść: Sen' }))
+  expect(screen.getByLabelText('Sen')).toBeInvalid()
+})
+
 it('takes nothing finer than its precision, when it has one', () => {
   const scale = { step: 0.1, gap: 14, labelEvery: 1, longEvery: 1, min: 20, max: 500 }
   render(<Ruler name="weight" label="Waga" unit="kg" rulerLabel="Miarka" scale={scale} precision={0.1} start={82.4} rest={70} />)

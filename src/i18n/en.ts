@@ -167,6 +167,7 @@ export const en: Messages = {
     invalid: 'Ask your coach for a new link or QR code.',
     home: 'Go to Kinora',
   },
+  ruler: { clear: 'Clear: {{what}}', clearShort: 'Clear' },
   sheet: {
     close: 'Close',
     back: 'Back',
@@ -467,7 +468,6 @@ export const en: Messages = {
     pulse: 'Pulse (optional)',
     pulseFrom: 'From',
     pulseTo: 'To',
-    removePulse: 'Remove',
     pulseOrder: 'The second pulse can’t be lower than the first.',
     timesUnit_one: 'time',
     timesUnit_few: 'times',

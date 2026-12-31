@@ -229,7 +229,7 @@ describe('a new endurance training', () => {
     await userEvent.click(button(t('client.save')))
     expect(screen.getByText(t('endurance.pulseOrder'))).toBeInTheDocument()
     expect(backend.mutate).not.toHaveBeenCalled()
-    await userEvent.click(button(`${t('endurance.removePulse')}: ${t('endurance.quantities.pulse')}`))
+    for (const which of ['pulseFrom', 'pulseTo'] as const) await userEvent.click(button(t('ruler.clear', { what: pulse(which) })))
     await userEvent.click(button(t('client.save')))
     const { pulse: _, ...withoutPulse } = INTERVALS
     expect(backend.mutate).toHaveBeenLastCalledWith('endurance:update', { id: 't2', name: 'Bieg', parts: [PARTS[0], withoutPulse, PARTS[2]] })

@@ -1,4 +1,3 @@
-import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LEVELS, type Part } from '../../../convex/model/endurance'
 import type { LevelTests } from '../../../convex/model/tests'
@@ -110,18 +109,17 @@ export function PartFields({
         value={level}
         onChange={(level) => onChange({ level })}
       />
-      <Pulse
-        isSet={from !== null || to !== null}
-        onRemove={() => onChange({ from: null, to: null })}
-        problem={isPulseWrong(draft) ? t('endurance.pulseOrder') : null}
-      >
-        {(round) => (
-          <div key={round} className={grid}>
-            {pulseRuler('from')}
-            {pulseRuler('to')}
-          </div>
-        )}
-      </Pulse>
+      {/* It can be left empty. */}
+      <div role="group" aria-label={t('endurance.pulse')} className="flex flex-col gap-3">
+        <div aria-hidden className="flex min-h-11 items-center font-semibold md:text-xl">
+          {t('endurance.pulse')}
+        </div>
+        <div className={grid}>
+          {pulseRuler('from')}
+          {pulseRuler('to')}
+        </div>
+        {isPulseWrong(draft) && <Alert>{t('endurance.pulseOrder')}</Alert>}
+      </div>
       {isIntervals && (
         <div className={`border-t-2 border-ink pt-4 ${grid}`}>
           <div className="flex min-w-0 flex-col gap-1">
@@ -146,47 +144,6 @@ export function PartFields({
           />
         </div>
       )}
-    </div>
-  )
-}
-
-/** The pulse range, which can be left empty or emptied again. */
-function Pulse({
-  isSet,
-  onRemove,
-  problem,
-  children,
-}: {
-  isSet: boolean
-  onRemove: () => void
-  problem: string | null
-  /** Given a number that changes when the rulers have to start again. */
-  children: (round: number) => ReactNode
-}) {
-  const { t } = useTranslation()
-  const [round, setRound] = useState(0)
-  return (
-    <div role="group" aria-label={t('endurance.pulse')} className="flex flex-col gap-3">
-      <div className="flex min-h-11 items-center justify-between gap-3">
-        <span aria-hidden className="font-semibold md:text-xl">
-          {t('endurance.pulse')}
-        </span>
-        {isSet && (
-          <button
-            type="button"
-            aria-label={`${t('endurance.removePulse')}: ${t('endurance.quantities.pulse')}`}
-            onClick={() => {
-              onRemove()
-              setRound(round + 1)
-            }}
-            className="min-h-11 cursor-pointer font-semibold underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action"
-          >
-            {t('endurance.removePulse')}
-          </button>
-        )}
-      </div>
-      {children(round)}
-      {problem && <Alert>{problem}</Alert>}
     </div>
   )
 }

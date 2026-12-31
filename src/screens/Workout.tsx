@@ -490,7 +490,7 @@ function Card({
                   }}
                 >
                   {/* A saved set, or another one opened, brings fresh fields. */}
-                  <div key={`${place}:${done.length}`} className="grid gap-2 md:grid-cols-2 md:gap-6 tight:max-md:gap-1">
+                  <div key={`${place}:${done.length}`} className="grid gap-2 md:grid-cols-2 md:gap-4 tight:max-md:gap-1">
                     <Ruler
                       name="amount"
                       label={t(`client.quantities.${measure}`)}
