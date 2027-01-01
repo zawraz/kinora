@@ -41,8 +41,12 @@ let audio: AudioContext | undefined
 /** Browsers play sound only after a tap: the one that starts the timer calls this. */
 export function unlockSounds() {
   if (!timerSoundsOn() || typeof AudioContext === 'undefined') return
-  audio ??= new AudioContext()
-  audio.resume().catch(() => {})
+  try {
+    audio ??= new AudioContext()
+    audio.resume().catch(() => {})
+  } catch {
+    // Without sound the timer still has to start.
+  }
 }
 
 export function playSound(sound: Sound) {

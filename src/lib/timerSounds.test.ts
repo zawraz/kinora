@@ -65,3 +65,12 @@ it('lets the timers work where the browser has no sound', async () => {
   unlockSounds()
   expect(() => playSound('start')).not.toThrow()
 })
+
+it('lets the timers start where the browser refuses it', async () => {
+  vi.stubGlobal('AudioContext', function () {
+    throw new Error('no device')
+  })
+  const { playSound, unlockSounds } = await import('./timerSounds')
+  expect(unlockSounds).not.toThrow()
+  expect(() => playSound('start')).not.toThrow()
+})
