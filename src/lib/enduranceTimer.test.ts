@@ -5,6 +5,7 @@ import {
   close,
   doneOf,
   end,
+  isRestJustOver,
   leftOf,
   pause,
   phaseOf,
@@ -13,6 +14,7 @@ import {
   restLeftOf,
   resume,
   settle,
+  soundOf,
   startNext,
   startRun,
   type Run,
@@ -127,6 +129,14 @@ describe('between the parts', () => {
     expect(restLeftOf(rested, at(2000))).toBe(0)
   })
 
+  it('is over for the next part to start only when someone is there then', () => {
+    expect(isRestJustOver(rested, at(990 + 119.9))).toBe(false)
+    expect(isRestJustOver(rested, at(990 + 120))).toBe(true)
+    expect(isRestJustOver(rested, at(990 + 125))).toBe(false)
+    expect(isRestJustOver(close(rested), at(990 + 120))).toBe(false)
+    expect(isRestJustOver(settle(begin(), at(600)), at(600))).toBe(false)
+  })
+
   it('has no rest where none is planned', () => {
     expect(restLeftOf(begin(), at(610))).toBeNull()
   })
@@ -221,5 +231,35 @@ describe('what is kept on the device', () => {
       JSON.stringify({ ...run, isClosed: true }),
     ]
     for (const text of broken) expect(readRun(text), String(text)).toBeNull()
+  })
+})
+
+describe('what is heard', () => {
+  /** Each sound once, with the seconds it came at, looking as often as the app does. */
+  const heard = (run: Run, from: number, to: number) => {
+    const sounds: [number, string][] = []
+    let last: string | undefined
+    for (let tick = from * 5; tick <= to * 5; tick++) {
+      const next = soundOf(run, at(tick / 5))
+      if (next && next.at !== last) sounds.push([tick / 5, next.sound])
+      last = next?.at ?? last
+    }
+    return sounds
+  }
+
+  it('is the start of a part, its last three seconds and its end', () => {
+    expect(heard(begin(), 0, 700)).toEqual([[0, 'start'], [597, 'beep'], [598, 'beep'], [599, 'beep'], [600, 'end']])
+  })
+
+  it('is also the last seconds of a rest, and the start after it', () => {
+    const interval = startNext(settle(begin(), at(600)), at(610))
+    expect(heard(settle(interval, at(970)), 970, 1200)).toEqual([[970, 'end'], [1087, 'beep'], [1088, 'beep'], [1089, 'beep'], [1090, 'start']])
+  })
+
+  it('is nothing while it is paused, when it was ended by hand, or long after', () => {
+    expect(heard(pause(begin(), at(598)), 598, 700)).toEqual([])
+    expect(heard(end(begin(), at(300)), 300, 400)).toEqual([])
+    expect(soundOf(begin(), at(3000))).toBeNull()
+    expect(soundOf(close(settle(begin(STEADY), at(1200))), at(1200))).toBeNull()
   })
 })

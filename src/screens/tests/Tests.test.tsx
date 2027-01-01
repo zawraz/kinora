@@ -7,6 +7,7 @@ import type { Id } from '../../../convex/_generated/dataModel'
 import { addDays } from '../../../convex/model/dates'
 import type { Numbers } from '../../../convex/model/tests'
 import { formatPastDay, today } from '../../lib/dates'
+import { fakeAudio } from '../../test/audio'
 import { setPhone } from '../../test/phone'
 import { waitUntilArmed } from '../../test/armed'
 import { t } from '../../test/t'
@@ -368,6 +369,17 @@ describe('the timer of a test', () => {
     press(t('endurance.discardSure'))
     expect(screen.getByRole('button', { name: startMas() })).toHaveFocus()
     expect(localStorage).toHaveLength(0)
+  })
+
+  it('is heard when it starts and when its time is up', () => {
+    const { pitches } = fakeAudio()
+    render(<Tests clientId={id} />)
+    begin()
+    wait(1)
+    expect(pitches.splice(0)).toEqual([880, 1319])
+    for (let second = 0; second < 299; second++) wait(1)
+    expect(pitches).toEqual([740, 740, 740, 988, 988, 659])
+    vi.unstubAllGlobals()
   })
 
   it('says what its result needs', () => {

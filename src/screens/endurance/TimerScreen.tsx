@@ -1,6 +1,6 @@
 import { useMutation } from 'convex/react'
 import { CircleCheck, Pause, Play, Timer } from 'lucide-react'
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { api } from '../../../convex/_generated/api'
@@ -31,6 +31,7 @@ import {
   doneOf,
   end,
   hasMore,
+  isRestJustOver,
   leftOf,
   pause,
   phaseOf,
@@ -45,6 +46,7 @@ import { goBackOr, goTo, HOME, trainingPath } from '../../lib/path'
 import { forgetDoneDraft } from '../../lib/useDoneDraft'
 import { useFit } from '../../lib/useFit'
 import { useNow } from '../../lib/useRun'
+import { useRunSounds } from '../../lib/useRunSounds'
 import { useOnce } from '../../lib/useOnce'
 import { useSaving } from '../../lib/useSaving'
 import { useWakeLock } from '../../lib/useWakeLock'
@@ -95,6 +97,7 @@ export function TimerScreen({
   const run = settle(kept, now)
   const phase = phaseOf(run, now)
   const home = isThere ? trainingPath(id) : HOME
+  useRunSounds(run, now)
   useWakeLock(phase === 'running' || (phase === 'between' && !!restLeftOf(run, now)))
 
   if (phase === 'over') return <EndScreen id={id} run={kept} change={change} discard={discard} last={last} paces={paces} tests={tests} home={home} onDiscard={onDiscard} onSaved={onSaved} onSectionSaved={onSectionSaved} />
@@ -135,6 +138,12 @@ function LiveScreen({
   const next = efforts[run.place + 1]
   const restLeft = restLeftOf(run, now)
   const name = effortName(effort, t)
+
+  // After a rest the next part starts by itself, unless a typed number has to be corrected first.
+  const isNextDue = isRestJustOver(run, now)
+  useEffect(() => {
+    if (isNextDue && (form.current?.checkValidity() ?? true)) change(startNext)
+  })
 
   // The button that was pressed is gone in the next phase: the keyboard goes on from the heading.
   const heading = useRef<HTMLHeadingElement>(null)

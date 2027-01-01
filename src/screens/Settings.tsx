@@ -16,6 +16,7 @@ import { SCALE_NAMES, useEffortScale } from '../lib/effort'
 import { useNotifications } from '../lib/notifications'
 import { goBack, goTo, HOME } from '../lib/path'
 import { forgetDrafts } from '../lib/unsaved'
+import { setTimerSounds, timerSoundsOn } from '../lib/timerSounds'
 import { useSaving } from '../lib/useSaving'
 import { VERSION } from '../lib/version'
 import { DeleteAccount } from './DeleteAccount'
@@ -45,6 +46,7 @@ export function Settings({ online }: { online: boolean }) {
           ))}
         </Setting>
         {online && <NotificationSetting />}
+        {online && <SoundSetting />}
         {online && <EffortSetting />}
         {online && <AccountSetting />}
       </div>
@@ -89,6 +91,28 @@ function NotificationSetting() {
           isChosen={isOn === each}
           isDisabled={!isPossible}
           onChoose={() => each !== isOn && state !== 'saving' && void save()}
+        >
+          {t(each ? 'notifications.on' : 'notifications.off')}
+        </Choice>
+      ))}
+    </Setting>
+  )
+}
+
+/** The sounds of the timers on this device. */
+function SoundSetting() {
+  const { t } = useTranslation()
+  const [isOn, setIsOn] = useState(timerSoundsOn)
+  return (
+    <Setting name={t('settings.sounds')}>
+      {([false, true] as const).map((each) => (
+        <Choice
+          key={String(each)}
+          isChosen={isOn === each}
+          onChoose={() => {
+            setTimerSounds(each)
+            setIsOn(each)
+          }}
         >
           {t(each ? 'notifications.on' : 'notifications.off')}
         </Choice>

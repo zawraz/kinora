@@ -17,6 +17,7 @@ import { formatClock, formatTime } from '../../lib/endurance'
 import { settle } from '../../lib/enduranceTimer'
 import { startTest, testRunId } from '../../lib/testRuns'
 import { numbersIn, resultProblem, resultText, type Test, type Typed } from '../../lib/tests'
+import { unlockSounds } from '../../lib/timerSounds'
 import { useRun } from '../../lib/useRun'
 import { useSaving } from '../../lib/useSaving'
 import { useToday } from '../../lib/useToday'
@@ -119,6 +120,7 @@ export function NewResult({
                   // In the place of the button that discarded the one before.
                   autoFocus={isDiscarded}
                   onClick={() => {
+                    unlockSounds()
                     start(startTest(test, test.seconds!, today(), Date.now()))
                     onTimer()
                   }}

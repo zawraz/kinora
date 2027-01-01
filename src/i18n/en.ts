@@ -9,6 +9,7 @@ export const en: Messages = {
   settings: {
     version: 'Version {{version}}',
     title: 'Settings',
+    sounds: 'Timer sounds',
     language: 'Language',
     effort: 'Effort scale',
     effortHint: 'For the target you set in each exercise. RIR counts the reps left in reserve, RPE rates the effort up to 10.',
@@ -409,6 +410,11 @@ export const en: Messages = {
     done: 'Done',
   },
   workout: {
+    startTimer: 'Start the timer',
+    startTimerShort: 'Start',
+    stopTimer: 'Stop',
+    getReady: 'Get ready',
+    timeOf: 'of {{time}}',
     start: 'Start training',
     resume: 'Back to training',
     notFound: 'There is no such training in your plan.',
