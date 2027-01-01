@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../../convex/_generated/api'
 import { EARLIEST_DATE } from '../../../convex/model/dates'
-import { MAX_AMOUNT, MAX_KG, MAX_SETS } from '../../../convex/model/trainings'
+import { MAX_AMOUNT, MAX_KG, MAX_LEVEL, MAX_SETS, MIN_LEVEL, type Load } from '../../../convex/model/trainings'
 import { Button } from '../../components/Button'
 import { Field, WithUnit } from '../../components/Field'
 import { Moving } from '../../components/Moving'
@@ -23,12 +23,13 @@ import { INPUT } from '../../components/classes'
 const NUMBER = `${INPUT} px-2! max-[24rem]:px-1.5! max-[22rem]:px-1! sm:px-4! max-sm:[appearance:textfield] max-sm:[&::-webkit-inner-spin-button]:appearance-none`
 
 /** A set as typed. */
-type Row = { key: number; amount: string; kg: string; rir?: number }
+type Row = { key: number; amount: string; kg: string; level: string; rir?: number }
 
-const toRow = ({ amount, kg, rir }: Result['sets'][number], key: number): Row => ({
+const toRow = ({ amount, kg, level, rir }: Result['sets'][number], key: number): Row => ({
   key,
   amount: String(amount),
   kg: kg === null ? '' : String(kg),
+  level: level === undefined ? '' : String(level),
   rir,
 })
 
@@ -36,22 +37,30 @@ const toRow = ({ amount, kg, rir }: Result['sets'][number], key: number): Row =>
 export function ResultForm({ exercise, result, onDone }: { exercise: Exercise; result?: Result; onDone: () => void }) {
   const { t } = useTranslation()
   const [date, setDate] = useState(result?.date ?? today())
+  // An earlier result goes by what it was done against, which the coach may have changed since.
+  const [load] = useState<Load>(() => {
+    if (result?.sets.some(({ level }) => level !== undefined)) return 'level'
+    return result?.sets.some(({ kg }) => kg !== null) ? 'kg' : (exercise.load ?? 'kg')
+  })
   const [rows, setRows] = useState<Row[]>(() => {
     const start = result ?? exercise.results.at(-1)
     return start
       ? // How hard those sets were says nothing about the new ones.
-        start.sets.map((set, key) => toRow(result ? set : { ...set, rir: undefined }, key))
-      : Array.from({ length: exercise.sets }, (_, key) => ({ key, amount: '', kg: '' }))
+        start.sets.map((set, key) =>
+          toRow(result ? set : { ...set, rir: undefined, kg: load === 'kg' ? set.kg : null, level: load === 'level' ? set.level : undefined }, key),
+        )
+      : Array.from({ length: exercise.sets }, (_, key) => ({ key, amount: '', kg: '', level: '' }))
   })
   const create = useMutation(api.results.create)
   const update = useMutation(api.results.update)
   const remove = useMutation(api.results.remove)
   const close = useWhileHere(onDone)
   const { save, state } = useSaving(async () => {
-    const sets = rows.map(({ amount, kg, rir }) => ({
+    const sets = rows.map(({ amount, kg, level, rir }) => ({
       amount: Number(amount),
       kg: kg === '' ? null : Number(kg),
       rir: rir ?? null,
+      ...(load === 'level' && { level: level === '' ? null : Number(level) }),
     }))
     await (result ? update({ id: result.id, date, sets }) : create({ exerciseId: exercise.id, date, sets }))
     close()
@@ -62,7 +71,7 @@ export function ResultForm({ exercise, result, onDone }: { exercise: Exercise; r
   /** One more set, like the last one but not rated yet. */
   const addRow = () => setRows([...rows, { ...rows.at(-1)!, rir: undefined, key: Math.max(...rows.map(({ key }) => key)) + 1 }])
   const Amount = QUANTITY_ICONS[exercise.measure]
-  const Weight = QUANTITY_ICONS.kg
+  const LoadIcon = load === 'none' ? null : QUANTITY_ICONS[load]
   const scale = useEffortScale()
   const isRated = hasEffort(exercise.measure, scale)
   const amountLabel = t(`client.quantities.${exercise.measure}`)
@@ -90,17 +99,19 @@ export function ResultForm({ exercise, result, onDone }: { exercise: Exercise; r
             required
             className="md:max-w-xs"
           />
-          <Moving className={`grid max-w-xl gap-x-2 gap-y-2 max-[22rem]:gap-x-1.5 sm:gap-x-3 ${isRated ? 'grid-cols-[auto_minmax(0,1fr)_minmax(0,2fr)_3.75rem_auto] max-[21rem]:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.4fr)_3.75rem_auto] sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.4fr)_5.5rem_auto]' : 'grid-cols-[auto_minmax(0,1fr)_minmax(0,1.5fr)_auto]'}`}>
+          <Moving className={`grid max-w-xl gap-x-2 gap-y-2 max-[22rem]:gap-x-1.5 sm:gap-x-3 ${load === 'none' ? (isRated ? 'grid-cols-[auto_minmax(0,1fr)_3.75rem_auto] sm:grid-cols-[auto_minmax(0,1fr)_5.5rem_auto]' : 'grid-cols-[auto_minmax(0,1fr)_auto]') : isRated ? 'grid-cols-[auto_minmax(0,1fr)_minmax(0,2fr)_3.75rem_auto] max-[21rem]:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.4fr)_3.75rem_auto] sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.4fr)_5.5rem_auto]' : 'grid-cols-[auto_minmax(0,1fr)_minmax(0,1.5fr)_auto]'}`}>
             <div aria-hidden className="col-span-full grid grid-cols-subgrid items-end">
               <Amount className="col-start-2 size-5 md:size-6" />
-              <span className="flex items-center gap-1">
-                <Weight className="size-5 md:size-6" />
-                {/* On the narrowest phones here instead of beside each number. */}
-                <span className="hidden leading-5 font-semibold max-[21rem]:inline">kg</span>
-              </span>
+              {LoadIcon && (
+                <span className="flex items-center gap-1">
+                  <LoadIcon className="size-5 md:size-6" />
+                  {/* On the narrowest phones here instead of beside each number. */}
+                  {load === 'kg' && <span className="hidden leading-5 font-semibold max-[21rem]:inline">kg</span>}
+                </span>
+              )}
               {isRated && <span className="leading-5 font-semibold md:text-lg md:leading-6">{SCALE_NAMES[scale]}</span>}
             </div>
-            {rows.map(({ key, amount, kg, rir }, index) => (
+            {rows.map(({ key, amount, kg, level, rir }, index) => (
               <div
                 key={key}
                 role="group"
@@ -123,19 +134,35 @@ export function ResultForm({ exercise, result, onDone }: { exercise: Exercise; r
                   className={NUMBER}
                 />
                 {/* No inputMode: phone keyboards for decimals have no minus, which assisted sets need. */}
-                <WithUnit unit="kg" unitClass="max-[21rem]:hidden">
+                {load === 'kg' && (
+                  <WithUnit unit="kg" unitClass="max-[21rem]:hidden">
+                    <input
+                      aria-label={t('client.weight')}
+                      type="number"
+                      min={-MAX_KG}
+                      max={MAX_KG}
+                      step="any"
+                      placeholder="–"
+                      value={kg}
+                      onChange={(event) => change(key, { kg: event.target.value })}
+                      className={NUMBER}
+                    />
+                  </WithUnit>
+                )}
+                {load === 'level' && (
                   <input
-                    aria-label={t('client.weight')}
+                    aria-label={t('client.quantities.level')}
                     type="number"
-                    min={-MAX_KG}
-                    max={MAX_KG}
-                    step="any"
+                    inputMode="numeric"
+                    min={MIN_LEVEL}
+                    max={MAX_LEVEL}
+                    step={1}
                     placeholder="–"
-                    value={kg}
-                    onChange={(event) => change(key, { kg: event.target.value })}
+                    value={level}
+                    onChange={(event) => change(key, { level: event.target.value })}
                     className={NUMBER}
                   />
-                </WithUnit>
+                )}
                 {isRated && (
                   <select
                     aria-label={t(`effort.names.${scale}`)}
@@ -166,7 +193,7 @@ export function ResultForm({ exercise, result, onDone }: { exercise: Exercise; r
               </div>
             ))}
           </Moving>
-          <p>{t('client.weightHint')}</p>
+          {load === 'kg' && <p>{t('client.weightHint')}</p>}
           {rows.length < MAX_SETS && (
             <Button look="quiet" className="self-start" onClick={addRow}>
               {t('client.addSet')}

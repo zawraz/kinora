@@ -119,7 +119,7 @@ export async function keptTrainings(ctx: QueryCtx, programId: Id<'programs'>): P
 }
 
 /** Also without what the fields leave out, which would otherwise stay as it was. */
-const whole = (fields: PlanFields): PlanFields => ({ rir: undefined, ...fields })
+const whole = (fields: PlanFields): PlanFields => ({ rir: undefined, load: undefined, level: undefined, rest: undefined, ...fields })
 
 /** A training's exercises as they will be, in their order. One that will be removed is still among them, and marked. */
 export async function plannedExercises(ctx: QueryCtx, trainingId: Id<'trainings'>): Promise<Doc<'exercises'>[]> {

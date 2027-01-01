@@ -177,6 +177,9 @@ export const en: Messages = {
     back: 'Back',
   },
   client: {
+    load: 'Weight or resistance',
+    loads: { none: 'Nothing', kg: 'Kilograms', level: 'Resistance' },
+    levelOf: 'level {{level}}',
     back: 'Back',
     notFound: 'There is no such person among your clients.',
     setsDone: 'Sets done',
@@ -227,7 +230,7 @@ export const en: Messages = {
       private: 'This exercise belongs to another coach. Saved results stay.',
     },
     measures: { reps: 'reps', seconds: 'timed' },
-    quantities: { kg: 'Weight', reps: 'Reps', seconds: 'Seconds' },
+    quantities: { kg: 'Weight', level: 'Resistance', reps: 'Reps', seconds: 'Seconds' },
     completedOn: 'Completed {{day}}',
     skippedOn: 'Skipped {{day}}',
     done: 'Done',
@@ -410,6 +413,13 @@ export const en: Messages = {
     done: 'Done',
   },
   workout: {
+    rest: 'Rest',
+    restLeft: 'Rest left',
+    startSet: 'Start set {{number}}',
+    thenSet: 'Then set {{number}}',
+    thenTimedSet: 'Then set {{number}}: {{time}}',
+    restOf: 'Rest:',
+    resistanceOf: 'Resistance:',
     startTimer: 'Start the timer',
     startTimerShort: 'Start',
     stopTimer: 'Stop',
@@ -431,6 +441,10 @@ export const en: Messages = {
     /** The same two where the coach gave no weight. */
     fillAmount: { reps: 'Enter the reps to save the set. The weight is optional.', seconds: 'Enter the time to save the set. The weight is optional.' },
     weightOptional: 'The weight is optional. Enter assistance with a minus, such as −20.',
+    /** With a resistance, or with nothing but the amount. */
+    fillLevel: 'Fill in both numbers to save the set.',
+    fillOnly: { reps: 'Enter the reps to save the set.', seconds: 'Enter the time to save the set.' },
+    levelOptional: 'The resistance is optional.',
     skip: 'Skip',
     next: 'Next exercise',
     previous: 'Previous exercise',

@@ -53,15 +53,18 @@ export const update = mutation({
     const ownId = 'ownId' in fields ? fields.ownId : undefined
     if (ownId !== ('ownId' in exercise ? exercise.ownId : undefined)) throw new ConvexError({ code: 'OTHER_EXERCISE' })
     if (ownId !== undefined) await requireOwn(ctx, ownId)
-    const { sets, measure, target, weight, rir, note } = checkExercise(fields)
+    const { sets, measure, target, weight, rir, note, load, level, rest } = checkExercise(fields)
     const change = {
       sets,
       measure,
       target,
       note,
-      // What an older version of the app says nothing about stays; the effort's target goes with a null.
+      // What an older version of the app says nothing about stays; the effort's target and the rest go with a null.
       ...(weight !== undefined && { weight }),
+      ...(level !== undefined && { level }),
       ...(fields.rir !== undefined && { rir }),
+      ...(fields.load !== undefined && { load }),
+      ...(fields.rest !== undefined && { rest }),
     }
     const training = (await ctx.db.get('trainings', exercise.trainingId))!
     if (training.clientId === undefined || exercise.endedAt === UNSAVED) await ctx.db.patch('exercises', id, change)
@@ -75,9 +78,19 @@ export const update = mutation({
   },
 })
 
-/** Only what the coach asks for. A weight left empty is the same as none. */
-function planOf({ sets, measure, target, weight, rir, note }: PlanFields): PlanFields {
-  return { sets, measure, target, note, weight: weight ?? '', ...(rir && { rir }) }
+/** Only what the coach asks for. A weight or a level left empty is the same as none. */
+function planOf({ sets, measure, target, weight, rir, note, load, level, rest }: PlanFields): PlanFields {
+  return {
+    sets,
+    measure,
+    target,
+    note,
+    weight: weight ?? '',
+    ...(load && { load }),
+    ...(level && { level }),
+    ...(rest && { rest }),
+    ...(rir && { rir }),
+  }
 }
 
 /** Takes an exercise out of its training. Its results stay in the database. */

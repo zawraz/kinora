@@ -63,8 +63,8 @@ export function searchLibrary(
 export type PlanExercise = ExerciseFields & { ownId?: Id<'ownExercises'> }
 
 /** The same as the server takes it: one of the coach's own has its name and body parts in one place for every plan. */
-export function fieldsOf({ ownId, name, bodyParts, libraryId, rir, ...rest }: PlanExercise): SentExercise {
-  const plan = { ...rest, rir: rir ?? null }
+export function fieldsOf({ ownId, name, bodyParts, libraryId, rir, load, level, rest, ...others }: PlanExercise): SentExercise {
+  const plan = { ...others, rir: rir ?? null, load: load ?? ('kg' as const), level: level ?? '', rest: rest ?? null }
   return ownId ? { ...plan, ownId } : { ...plan, name, bodyParts, libraryId }
 }
 

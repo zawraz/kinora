@@ -301,6 +301,9 @@ describe('changing it', () => {
       weight: '',
       note: '',
       rir: null,
+      load: 'kg',
+      level: '',
+      rest: null,
       bodyParts: ['chest', 'triceps'],
       libraryId: 'l1',
     }
@@ -487,7 +490,7 @@ describe('changing it', () => {
     await userEvent.click(button(t('client.save')))
     expect(backend.mutate).toHaveBeenLastCalledWith('exercises:update', {
       id: 'e1',
-      fields: { name: 'RDL', sets: 3, measure: 'reps', target: '6–8', weight: '', note: 'Powoli', rir: null, bodyParts: ['hamstrings'] },
+      fields: { name: 'RDL', sets: 3, measure: 'reps', target: '6–8', weight: '', note: 'Powoli', rir: null, load: 'kg', level: '', rest: null, bodyParts: ['hamstrings'] },
     })
   })
 
@@ -507,6 +510,25 @@ describe('changing it', () => {
     waitUntilArmed()
     await userEvent.click(button(t('client.removeExercise')))
     expect(backend.mutate).toHaveBeenLastCalledWith('exercises:remove', { id: 'e2' })
+  })
+
+  it('asks for a resistance or for nothing in place of the kilograms, and for a rest', async () => {
+    showPage()
+    await userEvent.click(button(/^Split squat/))
+    await userEvent.click(button(t('client.changeExercise')))
+    const load = (name: 'none' | 'kg' | 'level') => sheet().getByRole('radio', { name: t(`client.loads.${name}`) })
+    expect(load('kg')).toBeChecked()
+    await userEvent.type(sheet().getByLabelText(t('client.weightTarget')), '20')
+    await userEvent.click(load('none'))
+    expect(sheet().queryByLabelText(t('client.weightTarget'))).not.toBeInTheDocument()
+    await userEvent.click(load('level'))
+    await userEvent.type(sheet().getByRole('textbox', { name: t('client.loads.level') }), '5–7')
+    await userEvent.type(sheet().getByLabelText(new RegExp(t('workout.rest'))), '90')
+    await userEvent.click(button(t('client.save')))
+    expect(backend.mutate).toHaveBeenLastCalledWith(
+      'exercises:update',
+      expect.objectContaining({ fields: expect.objectContaining({ load: 'level', level: '5–7', weight: '20', rest: 90 }) }),
+    )
   })
 
   it('adds the first training', async () => {
@@ -660,7 +682,7 @@ describe('effort', () => {
 
 describe('the coach’s own exercises', () => {
   const inPlan = { ...SPLIT_SQUAT, name: 'Landmine press', ownId: 'o1', bodyParts: ['shoulders'] }
-  const plan = { sets: 3, measure: 'reps', target: '6–8', weight: '', note: '', rir: null }
+  const plan = { sets: 3, measure: 'reps', target: '6–8', weight: '', note: '', rir: null, load: 'kg', level: '', rest: null }
 
   it('are found among the others, and picked without a copy of the name', async () => {
     showPage()

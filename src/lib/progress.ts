@@ -2,7 +2,7 @@ import type { FunctionReturnType } from 'convex/server'
 import type { TFunction } from 'i18next'
 import type { api } from '../../convex/_generated/api'
 import { ENDURANCE } from '../../convex/model/trainings'
-import type { Language } from '../i18n'
+import i18n, { type Language } from '../i18n'
 
 export type ClientPage = NonNullable<FunctionReturnType<typeof api.trainings.ofClient>>
 export type Training = ClientPage['trainings'][number]
@@ -25,29 +25,41 @@ export const nameOf = ({ name, missing }: Pick<Exercise, 'name' | 'missing'>, t:
   missing ? t(`client.missing.${missing}`) : name
 
 /** What a graph shows. Weight and reps have different scales, so they never share one. */
-export type Quantity = 'kg' | 'reps' | 'seconds'
+export type Quantity = 'kg' | 'level' | 'reps' | 'seconds'
 export type Point = { result: Result; value: number }
 
-/** What to aim for in a set, such as "6–10" or "45–60 s"; `fallback` when the coach left it empty. */
-/** The coach's weight, such as "60–70 kg"; empty when they gave none. */
-export const weightOf = ({ weight }: Pick<Exercise, 'weight'>) => {
+/** The coach's weight, such as "60–70 kg"; empty when they gave none, or ask for something else. */
+export const weightOf = ({ weight, load }: Pick<Exercise, 'weight' | 'load'>) => {
+  if (load) return ''
   const kilos = weight?.replace(/\s*kg$/i, '')
   return kilos ? `${kilos} kg` : ''
 }
 
+/** The coach's level on a machine, such as "6–7"; empty when they gave none, or ask for something else. */
+export const levelOf = ({ level, load }: Pick<Exercise, 'level' | 'load'>) => (load === 'level' ? (level ?? '') : '')
+
+/** What to aim for in a set, such as "6–10" or "45–60 s"; `fallback` when the coach left it empty. */
 export const aimOf = ({ target, measure }: Pick<Exercise, 'target' | 'measure'>, fallback: string) =>
   target ? `${target}${UNITS[measure]}` : fallback
 
 /** What an exercise's progress can be shown in, the most telling first. */
-export function quantitiesOf({ measure, results }: Pick<Exercise, 'measure' | 'results'>): Quantity[] {
-  const hasWeight = results.some(({ sets }) => sets.some(({ kg }) => kg !== null))
-  return hasWeight ? ['kg', measure] : [measure]
+export function quantitiesOf({ measure, load, results }: Pick<Exercise, 'measure' | 'results'> & Partial<Pick<Exercise, 'load'>>): Quantity[] {
+  const latest = (what: 'kg' | 'level') => results.findLastIndex(({ sets }) => sets.some((set) => typeof set[what] === 'number'))
+  const [kg, level] = [latest('kg'), latest('level')]
+  // A weight says the most, as long as the sets are still done with one.
+  const isWeightFirst = !load && kg > level
+  return [
+    ...(isWeightFirst ? (['kg'] as const) : []),
+    measure,
+    ...(level !== -1 ? (['level'] as const) : []),
+    ...(kg !== -1 && !isWeightFirst ? (['kg'] as const) : []),
+  ]
 }
 
-/** The best set of each result, oldest first. Results without a weight are not on the weight graph. */
+/** The best set of each result, oldest first. Results without a weight are not on the weight graph, and the same for the resistance. */
 export function pointsOf(results: Result[], quantity: Quantity): Point[] {
   return results.flatMap((result) => {
-    const values = result.sets.flatMap(({ amount, kg }) => (quantity === 'kg' ? (kg ?? []) : amount))
+    const values = result.sets.flatMap((set) => (quantity === 'kg' || quantity === 'level' ? (set[quantity] ?? []) : set.amount))
     return values.length > 0 ? [{ result, value: Math.max(...values) }] : []
   })
 }
@@ -68,7 +80,7 @@ export function ticksFor(values: number[]): number[] {
 export const formatNumber = (value: number, language: Language) =>
   new Intl.NumberFormat(language, { maximumFractionDigits: 2 }).format(value).replace('-', '−')
 
-const UNITS: Record<Quantity, string> = { kg: ' kg', reps: '', seconds: ' s' }
+const UNITS: Record<Quantity, string> = { kg: ' kg', level: '', reps: '', seconds: ' s' }
 
 /** Such as "8, 8, 7 × 16 kg", or each set on its own when the weight changed. */
 export function formatSets(sets: Result['sets'], measure: Exercise['measure'], language: Language): string {
@@ -77,13 +89,15 @@ export function formatSets(sets: Result['sets'], measure: Exercise['measure'], l
   return sets.map((set) => formatSets([set], measure, language)).join(', ')
 }
 
-/** The amounts and the weight they share, such as "8, 8, 7" and "16 kg"; null when the weight changed. */
+/** The amounts and the weight or the resistance they share, such as "8, 8, 7" and "16 kg"; null when it changed. */
 export function setsApart(sets: Result['sets'], measure: Exercise['measure'], language: Language) {
   const first = sets[0]?.kg ?? null
-  if (sets.some(({ kg }) => kg !== first)) return null
+  const level = sets[0]?.level
+  if (sets.some((set) => set.kg !== first || set.level !== level)) return null
+  const weight = first === null ? '' : `${formatNumber(first, language)}${UNITS.kg}`
   return {
     amounts: `${sets.map(({ amount }) => formatNumber(amount, language)).join(', ')}${UNITS[measure]}`,
-    weight: first === null ? '' : `${formatNumber(first, language)}${UNITS.kg}`,
+    weight: level === undefined ? weight : i18n.t('client.levelOf', { level, lng: language }),
   }
 }
 

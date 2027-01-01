@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { api } from './_generated/api'
-import type { ExerciseFields } from './model/trainings'
+import type { ExerciseFields, SentSet } from './model/trainings'
 import { savingAtOnce, setupTest, signInAs } from './test.setup'
 
 type Backend = ReturnType<typeof setupTest>
@@ -248,6 +248,39 @@ describe('changing the plan', () => {
     expect((await page())!.trainings[0]!.exercises[0]!.weight).toBe('60–70')
     const tooLong = { ...RDL, weight: '6'.repeat(41) }
     await expect(coach.as.mutation(api.exercises.update, { id: exerciseId, fields: tooLong })).rejects.toThrow('TOO_LONG')
+  })
+
+  it('keeps the rest and what the sets are done against, and changes nothing for what was there before them', async () => {
+    const t = setupTest()
+    const { coach, client, exerciseId, page } = await setupExercise(t)
+    const shown = async () => (await page())!.trainings[0]!.exercises[0]!
+    // Rows from before there were any.
+    const old = await t.run((ctx) => ctx.db.get('exercises', exerciseId))
+    for (const field of ['load', 'level', 'rest']) expect(old).not.toHaveProperty(field)
+    const id = await client.as.mutation(api.results.create, { exerciseId, date: WEEK, sets: [{ amount: 8, kg: 80 }] })
+    expect(await shown()).not.toHaveProperty('load')
+    expect((await shown()).results[0]!.sets).toEqual([{ amount: 8, kg: 80 }])
+
+    const change = (fields: object) => coach.as.mutation(api.exercises.update, { id: exerciseId, fields: { ...RDL, ...fields } })
+    await change({ load: 'level', level: ' 5–7 ', rest: 90 })
+    expect(await shown()).toMatchObject({ load: 'level', level: '5–7', rest: 90 })
+    // An app still open in an older version sends none of them.
+    await change({ sets: 5 })
+    expect(await shown()).toMatchObject({ sets: 5, load: 'level', level: '5–7', rest: 90 })
+    await change({ load: 'kg', level: '', rest: null })
+    expect(await shown()).not.toHaveProperty('load')
+    expect(await shown()).not.toHaveProperty('rest')
+    for (const rest of [0, 4, 7.5, 3601]) await expect(change({ rest })).rejects.toThrow('INVALID_REST')
+
+    const sets = [{ amount: 8, kg: null, level: 6 }]
+    const update = (sets: object[]) => client.as.mutation(api.results.update, { id, date: WEEK, sets: sets as SentSet[] })
+    await update(sets)
+    expect((await shown()).results[0]!.sets).toEqual(sets)
+    await update([{ amount: 9, kg: null }])
+    expect((await shown()).results[0]!.sets).toEqual([{ amount: 9, kg: null, level: 6 }])
+    await update([{ amount: 9, kg: null, level: null }])
+    expect((await shown()).results[0]!.sets).toEqual([{ amount: 9, kg: null }])
+    for (const level of [0, 2.5, 101]) await expect(update([{ amount: 9, kg: null, level }])).rejects.toThrow('INVALID_SETS')
   })
 
   it('keeps the effort’s target and ratings as they are, whichever scale the coach chooses', async () => {
