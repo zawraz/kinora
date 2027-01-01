@@ -607,7 +607,7 @@ function Card({
                     }}
                   >
                     {/* A saved set, or another one opened, brings fresh fields. */}
-                    <div key={`${place}:${done.length}`} className={`grid gap-2 tight:gap-1 ${measure === 'seconds' ? 'tight:md:grid-cols-2 tight:md:gap-4' : 'md:grid-cols-2 md:gap-4'}`}>
+                    <div key={`${place}:${done.length}`} className={`grid gap-2 ${measure === 'seconds' ? 'tight:gap-1 tight:md:grid-cols-2 tight:md:gap-4' : 'md:grid-cols-2 md:gap-4 tight:max-md:gap-1'}`}>
                       <div className="flex items-end gap-2 *:first:min-w-0 *:first:flex-1">
                         <Ruler
                           name="amount"
