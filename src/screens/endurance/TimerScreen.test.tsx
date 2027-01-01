@@ -3,6 +3,7 @@ import { getFunctionName, type FunctionReference } from 'convex/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Id } from '../../../convex/_generated/dataModel'
 import type { Part } from '../../../convex/model/endurance'
+import { playSound } from '../../lib/timerSounds'
 import { startTest } from '../../lib/testRuns'
 import { today } from '../../lib/dates'
 import { t } from '../../test/t'
@@ -16,6 +17,8 @@ vi.mock('convex/react', () => ({
   useMutation: (mutation: FunctionReference<'mutation'>) => (args: unknown) =>
     backend.mutate(getFunctionName(mutation), args),
 }))
+
+vi.mock('../../lib/timerSounds', () => ({ playSound: vi.fn(), unlockSounds: vi.fn() }))
 
 const PARTS: Part[] = [
   { role: 'warmUp', level: 'easy', seconds: 60 },
@@ -68,6 +71,23 @@ afterEach(() => {
 })
 
 describe('the live timer', () => {
+  it('is heard at the start and the end of a part and of a rest, and in their last seconds', () => {
+    vi.mocked(playSound).mockClear()
+    begin()
+    const heard = (seconds: number) => {
+      for (let tick = 0; tick < seconds; tick++) wait(1)
+      return vi.mocked(playSound).mock.calls.splice(0).map(([sound]) => sound)
+    }
+    expect(heard(50)).toEqual(['start'])
+    expect(heard(20)).toEqual(['beep', 'beep', 'beep', 'end'])
+    press(t('endurance.start.interval', { number: 1 }))
+    expect(heard(125)).toEqual(['start', 'beep', 'beep', 'beep', 'end'])
+    // The next part starts by itself, with one sound for both.
+    expect(heard(60)).toEqual(['beep', 'beep', 'beep', 'start'])
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(interval(2))
+    expect(clock()).toBeInTheDocument()
+  })
+
   it('counts a part down and says what comes next', () => {
     begin()
     expect(window.location.pathname).toBe('/trainings/t1/timer')
@@ -98,7 +118,8 @@ describe('the live timer', () => {
     wait(130)
     const rest = screen.getByRole('timer', { name: t('endurance.restLeft') })
     expect(rest).toHaveTextContent('0:50')
-    wait(51)
+    // Away when it ended: nothing starts behind the client's back.
+    wait(60)
     expect(rest).toHaveTextContent('0:00')
     expect(screen.getByText(/Koniec przerwy/)).toBeInTheDocument()
     expect(button(t('endurance.start.interval', { number: 2 }))).toBeVisible()
@@ -267,6 +288,20 @@ describe('the end of the timer', () => {
     fireEvent.change(screen.getByRole('spinbutton', { name: t('endurance.totals.pulse') }), { target: { value: '3' } })
     press(t('workout.finish'))
     expect(screen.queryByText(t('endurance.allDone'))).toBeNull()
+  })
+
+  it('doesn’t start the next part by itself over a number that can’t be true', () => {
+    begin()
+    wait(61)
+    press(t('endurance.start.interval', { number: 1 }))
+    wait(121)
+    const pulse = screen.getByRole('spinbutton', { name: t('endurance.totals.pulse') })
+    fireEvent.change(pulse, { target: { value: '999' } })
+    for (let second = 0; second < 70; second++) wait(1)
+    expect(pulse).toBeVisible()
+    fireEvent.change(pulse, { target: { value: '160' } })
+    press(t('endurance.start.interval', { number: 2 }))
+    expect(clock()).toHaveTextContent('2:00')
   })
 
   it('says when the distance is too long to be saved', () => {

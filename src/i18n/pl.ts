@@ -7,6 +7,7 @@ export const pl = {
   settings: {
     version: 'Wersja {{version}}',
     title: 'Ustawienia',
+    sounds: 'Dźwięki stopera',
     language: 'Język',
     effort: 'Skala wysiłku',
     effortHint: 'Dla celu, który ustawiasz w każdym ćwiczeniu. RIR to liczba powtórzeń w zapasie, RPE to ocena wysiłku do 10.',
@@ -406,6 +407,11 @@ export const pl = {
     done: 'Gotowe',
   },
   workout: {
+    startTimer: 'Uruchom stoper',
+    startTimerShort: 'Start',
+    stopTimer: 'Stop',
+    getReady: 'Przygotuj się',
+    timeOf: 'z {{time}}',
     start: 'Zacznij trening',
     resume: 'Wróć do treningu',
     notFound: 'Nie ma takiego treningu w Twoim planie.',

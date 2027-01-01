@@ -9,6 +9,7 @@ import { formatTime } from '../../lib/endurance'
 import { end, leftOf, settle, type Run } from '../../lib/enduranceTimer'
 import { nextText, numberText, type BuiltInTest } from '../../lib/tests'
 import { useNow } from '../../lib/useRun'
+import { useRunSounds } from '../../lib/useRunSounds'
 import { useWakeLock } from '../../lib/useWakeLock'
 import { CountDown, TimerButtons, TimerPage } from '../endurance/TimerFrame'
 
@@ -34,6 +35,7 @@ export function TestTimer({
   const now = useNow()
   const run = settle(kept, now)
   const isOver = run.endedAt !== null
+  useRunSounds(run, now)
   useWakeLock(!isOver)
   useEffect(() => {
     if (isOver) onEnd()

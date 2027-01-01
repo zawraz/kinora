@@ -7,6 +7,7 @@ import App from '../App'
 import { setLanguage } from '../i18n'
 import { utcOffset } from '../lib/dates'
 import { endNotifications, openFromNotifications } from '../lib/notifications'
+import { timerSoundsOn } from '../lib/timerSounds'
 import { t } from '../test/t'
 import { Comments } from './client/Comments'
 import { CoachToast } from './CoachToast'
@@ -62,6 +63,8 @@ const setIPhone = () => {
 }
 
 const button = (name: string) => screen.getByRole('button', { name })
+/** On or off, of the notifications: the sounds of the timers have the same two. */
+const choice = (name: string) => within(screen.getByRole('group', { name: t('notifications.title') })).getByRole('button', { name })
 const offer = () => screen.queryByRole('region', { name: t('notifications.offer') })
 /** Gone from the screen, or on its way out. */
 const isOffered = () => !!offer() && !offer()!.closest('[inert]')
@@ -98,6 +101,19 @@ describe('a coach', () => {
     expect(screen.queryByText(t('notifications.when'), { exact: false })).toBeNull()
   })
 
+  it('turns the sounds of the timers off and on again, on this device', () => {
+    const { unmount } = render(<App online />)
+    const sounds = (name: string) => within(screen.getByRole('group', { name: t('settings.sounds') })).getByRole('button', { name })
+    expect(sounds(t('notifications.on'))).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(sounds(t('notifications.off')))
+    expect(timerSoundsOn()).toBe(false)
+    unmount()
+    render(<App online />)
+    expect(sounds(t('notifications.off'))).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(sounds(t('notifications.on')))
+    expect(timerSoundsOn()).toBe(true)
+  })
+
   it('is offered them with a note that has a deadline, not with another, and not again soon', async () => {
     window.history.replaceState(null, '', '/notes')
     render(<App online />)
@@ -128,14 +144,14 @@ describe('in the settings a client', () => {
     expect(Notification.requestPermission).not.toHaveBeenCalled()
     expect(screen.queryByText(t('notifications.onlyHere'), { exact: false })).toBeNull()
 
-    await userEvent.click(button(t('notifications.on')))
+    await userEvent.click(choice(t('notifications.on')))
     await waitFor(async () => expect(await isOn()).toBe(true))
     expect(Notification.requestPermission).toHaveBeenCalledOnce()
     expect(subscribe).toHaveBeenCalledWith({ userVisibleOnly: true, applicationServerKey: new Uint8Array([1, 0, 1]) })
     expect(backend.mutate).toHaveBeenLastCalledWith('notifications:turnOn', { endpoint: ENDPOINT, p256dh: 'p', auth: 'a', language: 'pl', utcOffset: utcOffset() })
     expect(screen.getByText(t('notifications.onlyHere'), { exact: false })).toBeVisible()
 
-    await userEvent.click(button(t('notifications.off')))
+    await userEvent.click(choice(t('notifications.off')))
     await waitFor(async () => expect(await isOn()).toBe(false))
     expect(backend.mutate).toHaveBeenLastCalledWith('notifications:turnOff', { endpoint: ENDPOINT })
     expect(browser.subscription).toBeNull()
@@ -145,9 +161,9 @@ describe('in the settings a client', () => {
     browser.answer = 'denied'
     render(<App online />)
     await row()
-    await userEvent.click(button(t('notifications.on')))
+    await userEvent.click(choice(t('notifications.on')))
     expect(await screen.findByText(t('notifications.blocked'))).toBeVisible()
-    for (const name of [t('notifications.on'), t('notifications.off')]) expect(button(name)).toBeDisabled()
+    for (const name of [t('notifications.on'), t('notifications.off')]) expect(choice(name)).toBeDisabled()
     expect(backend.mutate).not.toHaveBeenCalled()
   })
 
@@ -155,14 +171,14 @@ describe('in the settings a client', () => {
     setIPhone()
     render(<App online />)
     expect(await screen.findByText(t('notifications.onHomeScreen'))).toBeVisible()
-    expect(button(t('notifications.on'))).toBeDisabled()
+    expect(choice(t('notifications.on'))).toBeDisabled()
   })
 
   it('is told when it failed', async () => {
     subscribe.mockRejectedValue(new Error('No'))
     render(<App online />)
     await row()
-    await userEvent.click(button(t('notifications.on')))
+    await userEvent.click(choice(t('notifications.on')))
     expect(await screen.findByRole('alert')).toHaveTextContent(t('client.failed'))
     expect(await isOn()).toBe(false)
   })
@@ -206,7 +222,7 @@ it('a device where someone signs out gets no more', async () => {
   browser.subscription = newSubscription()
   knows('pl')
   render(<App online />)
-  await waitFor(() => expect(button(t('notifications.on'))).toHaveAttribute('aria-pressed', 'true'))
+  await waitFor(() => expect(choice(t('notifications.on'))).toHaveAttribute('aria-pressed', 'true'))
   endNotifications({ isSigningOut: true })
   await waitFor(() => expect(browser.subscription).toBeNull())
 })

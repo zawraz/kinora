@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from 'convex/react'
-import { ChevronLeft, CircleCheck, History, MessageSquareText, Video } from 'lucide-react'
+import { ChevronLeft, CircleCheck, History, MessageSquareText, Pause, Play, Video } from 'lucide-react'
 import { useCallback, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Id } from '../../convex/_generated/dataModel'
@@ -58,6 +58,9 @@ import { RunScreen, type Saved, type Timer } from './endurance/RunScreen'
 import { Runner } from '../components/Runner'
 import { SectionCard } from './endurance/SectionCard'
 import { TimerScreen } from './endurance/TimerScreen'
+import { heldOf, pauseHold, resumeHold, type Hold } from '../lib/hold'
+import { unlockSounds } from '../lib/timerSounds'
+import { SetTimer } from './SetTimer'
 import { ActionBar } from '../components/ActionBar'
 import { BAR_BUTTON } from '../components/classes'
 
@@ -138,6 +141,7 @@ export function Workout({ id, clientId }: { id: string; clientId: Id<'users'> })
   const timer: Timer = {
     isOn: run !== null,
     onOpen: () => {
+      unlockSounds()
       if (!run) {
         if (!endurance || here === null) return
         const about = { planned: endurance.parts, step: here, date: day, name: training.name, isSection: !isEndurance }
@@ -450,7 +454,27 @@ function Card({
   // A set is saved only with both numbers, or without the weight where the coach gave none; skipping needs neither.
   const form = useRef<HTMLFormElement>(null)
   const [isFilled, setIsFilled] = useState(false)
-  const check = useCallback(() => setIsFilled(form.current?.checkValidity() ?? false), [])
+  const [isTimeSet, setIsTimeSet] = useState(startAmount !== undefined)
+  const check = useCallback(() => {
+    setIsFilled(form.current?.checkValidity() ?? false)
+    setIsTimeSet(form.current?.querySelector<HTMLInputElement>('[name=amount]')?.checkValidity() ?? false)
+  }, [])
+  /** The timer of a timed set, while it is on. */
+  const [hold, setHold] = useState<Hold | null>(null)
+  // What the timer measured goes on the ruler, for this set only.
+  const [held, setHeld] = useState<{ round: number; place: number; seconds: number } | null>(null)
+  const startHold = () => {
+    const seconds = Number(form.current && new FormData(form.current).get('amount'))
+    if (!seconds) return
+    unlockSounds()
+    setHold({ seconds, heldMs: 0, tappedAt: Date.now() })
+  }
+  const endHold = () => {
+    if (!hold) return
+    const seconds = heldOf(hold, Date.now())
+    if (seconds !== null) setHeld({ round: (held?.round ?? 0) + 1, place, seconds })
+    setHold(null)
+  }
 
   return (
     <Moving only={MOVES} className="flex min-h-0 flex-1 flex-col gap-3 md:gap-4 tiny:gap-2.5">
@@ -542,7 +566,11 @@ function Card({
                           aria-current={isHere ? 'step' : undefined}
                           aria-label={set ? t('workout.changeSet', { number: position + 1, set: [text, rating, isOff && t('workout.outside')].filter(Boolean).join(', ') }) : undefined}
                           title={isOff ? t('workout.outside') : undefined}
-                          onClick={() => setEditing(opens === editing ? null : opens)}
+                          onClick={() => {
+                            setHold(null)
+                            setHeld(null)
+                            setEditing(opens === editing ? null : opens)
+                          }}
                           className={`${box} cursor-pointer ${FOCUS}`}
                         >
                           {/* On the corner on a phone, where the tile has no room to spare. */}
@@ -561,59 +589,83 @@ function Card({
                   )
                 })}
               </ol>
+              {/* The timer lies over the rulers, which keep their place and what was set, so the card stays as it is. */}
               {isWriting && (
-                <form
-                  ref={form}
-                  id={formId}
-                  className="mt-auto"
-                  onSubmit={(event) => {
-                    event.preventDefault()
-                    void save(new FormData(event.currentTarget))
-                  }}
-                >
-                  {/* A saved set, or another one opened, brings fresh fields. */}
-                  <div key={`${place}:${done.length}`} className="grid gap-2 md:grid-cols-2 md:gap-4 tight:max-md:gap-1">
-                    <Ruler
-                      name="amount"
-                      label={t(`client.quantities.${measure}`)}
-                      icon={QUANTITY_ICONS[measure]}
-                      unit={t(`workout.units.${measure}`)}
-                      rulerLabel={t('workout.ruler', { what: t(`client.quantities.${measure}`) })}
-                      scale={measure === 'seconds' ? SECONDS : REPS}
-                      start={startAmount}
-                      last={last?.amount}
-                      lastLabel={t('workout.lastTime')}
-                      range={aims}
-                      outsideLabel={t('workout.outside')}
-                      rest={measure === 'seconds' ? 30 : 10}
-                      isWhole
-                      onChange={check}
-                    />
-                    <Ruler
-                      name="kg"
-                      label={t('client.weight')}
-                      icon={QUANTITY_ICONS.kg}
-                      unit="kg"
-                      rulerLabel={t('workout.ruler', { what: t('client.weight') })}
-                      scale={KG}
-                      start={startKg}
-                      last={last && kgOnRuler(last, weights)}
-                      lastLabel={t('workout.lastTime')}
-                      range={weights}
-                      outsideLabel={t('workout.outside')}
-                      rest={0}
-                      isOptional={!weights}
-                      onChange={check}
-                    />
-                  </div>
-                  {/* Only for screen readers: the empty field and the button that is off say it on the screen. */}
-                  <p aria-live="polite" className="sr-only">
-                    {isFilled
-                      ? t(weights ? 'workout.noWeight' : 'workout.weightOptional')
-                      : t(weights ? 'workout.fillSet' : `workout.fillAmount.${measure}`)}
-                  </p>
-                  <EffortRating key={`rating:${place}:${done.length}`} name="rir" exercise={exercise} start={fixing?.rir} />
-                </form>
+                <div className="grid flex-1 *:col-start-1 *:row-start-1">
+                  {hold && (
+                    <div className="flex min-h-0 flex-col">
+                      <SetTimer hold={hold} onEnd={endHold} />
+                    </div>
+                  )}
+                  <form
+                    ref={form}
+                    id={formId}
+                    className={`self-end ${hold ? 'invisible' : ''}`}
+                    onSubmit={(event) => {
+                      event.preventDefault()
+                      void save(new FormData(event.currentTarget))
+                    }}
+                  >
+                    {/* A saved set, or another one opened, brings fresh fields. */}
+                    <div key={`${place}:${done.length}`} className={`grid gap-2 ${measure === 'seconds' ? 'tight:gap-1 tight:md:grid-cols-2 tight:md:gap-4' : 'md:grid-cols-2 md:gap-4 tight:max-md:gap-1'}`}>
+                      <div className="flex items-end gap-2 *:first:min-w-0 *:first:flex-1">
+                        <Ruler
+                          name="amount"
+                          label={t(`client.quantities.${measure}`)}
+                          icon={QUANTITY_ICONS[measure]}
+                          unit={t(`workout.units.${measure}`)}
+                          rulerLabel={t('workout.ruler', { what: t(`client.quantities.${measure}`) })}
+                          scale={measure === 'seconds' ? SECONDS : REPS}
+                          start={held?.place === place ? held.seconds : startAmount}
+                          round={held?.place === place ? held.round : 0}
+                          last={last?.amount}
+                          lastLabel={t('workout.lastTime')}
+                          range={aims}
+                          outsideLabel={t('workout.outside')}
+                          rest={measure === 'seconds' ? 30 : 10}
+                          isWhole
+                          onChange={check}
+                        />
+                        {measure === 'seconds' && (
+                          <button
+                            type="button"
+                            aria-label={t('workout.startTimer')}
+                            title={t('workout.startTimer')}
+                            disabled={!isTimeSet}
+                            onClick={startHold}
+                            className={`flex h-16 w-16 flex-none cursor-pointer flex-col items-center justify-center gap-0.5 bg-ink text-sm leading-4 font-bold text-white disabled:cursor-default disabled:opacity-60 md:w-auto md:flex-row md:gap-2 md:px-5 md:text-lg tight:md:w-16 tight:md:flex-col tight:md:gap-0.5 tight:md:px-0 tight:md:text-sm tiny:h-15 tight:max-md:h-12.5 alone:max-md:h-12 ${FOCUS}`}
+                          >
+                            <Play aria-hidden className="size-6 flex-none fill-current tight:max-md:size-5" />
+                            {t('workout.startTimerShort')}
+                          </button>
+                        )}
+                      </div>
+                      <Ruler
+                        name="kg"
+                        label={t('client.weight')}
+                        icon={QUANTITY_ICONS.kg}
+                        unit="kg"
+                        rulerLabel={t('workout.ruler', { what: t('client.weight') })}
+                        scale={KG}
+                        start={startKg}
+                        last={last && kgOnRuler(last, weights)}
+                        lastLabel={t('workout.lastTime')}
+                        range={weights}
+                        outsideLabel={t('workout.outside')}
+                        rest={0}
+                        isOptional={!weights}
+                        onChange={check}
+                      />
+                    </div>
+                    {/* Only for screen readers: the empty field and the button that is off say it on the screen. */}
+                    <p aria-live="polite" className="sr-only">
+                      {isFilled
+                        ? t(weights ? 'workout.noWeight' : 'workout.weightOptional')
+                        : t(weights ? 'workout.fillSet' : `workout.fillAmount.${measure}`)}
+                    </p>
+                    <EffortRating key={`rating:${place}:${done.length}`} name="rir" exercise={exercise} start={fixing?.rir} />
+                  </form>
+                </div>
               )}
             </>
           )}
@@ -622,12 +674,29 @@ function Card({
       {state === 'failed' && <Alert>{t('client.failed')}</Alert>}
       {/* Within reach of the thumb however long the card is. */}
       <div className="flex flex-none gap-3 tiny:max-md:[&>button]:min-h-12 short:md:[&>button]:min-h-14">
-        {index > 0 && (
+        {index > 0 && !hold && (
           <Button look="quiet" aria-label={t('workout.previous')} className="flex-none px-4!" onClick={() => onGo(index - 1)}>
             <ChevronLeft aria-hidden className="size-6" />
           </Button>
         )}
-        {editing !== null ? (
+        {hold ? (
+          <>
+            <Button
+              look="quiet"
+              className="flex flex-1 items-center justify-center gap-2.5 px-3!"
+              onClick={() => {
+                unlockSounds()
+                setHold(hold.tappedAt === null ? resumeHold(hold, Date.now()) : pauseHold(hold, Date.now()))
+              }}
+            >
+              {hold.tappedAt === null ? <Play aria-hidden className="size-5" /> : <Pause aria-hidden className="size-5" />}
+              {t(hold.tappedAt === null ? 'endurance.resume' : 'endurance.pause')}
+            </Button>
+            <Button look="quiet" className="flex-1 px-3!" onClick={endHold}>
+              {t('workout.stopTimer')}
+            </Button>
+          </>
+        ) : editing !== null ? (
           <>
             <Button look="quiet" className="flex-1 px-3!" onClick={() => setEditing(null)}>
               {t('client.cancel')}

@@ -7,6 +7,7 @@ import {
   type EffortDone,
   type Part,
 } from '../../convex/model/endurance'
+import type { Sound } from './timerSounds'
 
 // The live timer, as plain functions with the time passed in. Nothing in it ticks: it is made of the
 // moments when something happened, so it is right again after any time in the background or closed.
@@ -92,6 +93,40 @@ export function restLeftOf(before: Run, now: number): number | null {
   const { rest } = effortAt(run)
   if (!rest || run.endedAt === null) return null
   return Math.min(rest.seconds, Math.max(0, Math.ceil(rest.seconds - (now - run.endedAt) / 1000)))
+}
+
+/** A start or an end seen only this much later is over: nobody was there, and it has no sound any more. */
+const LATE_MS = 1500
+
+/** Whether the rest is over just now, for the next part to start by itself. Not when the app was away meanwhile. */
+export function isRestJustOver(before: Run, now: number): boolean {
+  const run = settle(before, now)
+  const { rest } = effortAt(run)
+  if (!rest || run.endedAt === null || run.isClosed || isLast(run)) return false
+  const since = now - run.endedAt - rest.seconds * 1000
+  return since >= 0 && since < LATE_MS
+}
+
+/** What is to be heard now, and the moment it is for, so that it is heard once. Null when there is nothing. */
+export function soundOf(before: Run, now: number): { at: string; sound: Sound } | null {
+  const run = settle(before, now)
+  const phase = phaseOf(run, now)
+  const { place } = run
+  const isJust = (since: number) => now - since < LATE_MS
+  if (phase === 'running') {
+    const left = leftOf(run, now)
+    if (left <= 3) return { at: `${place}:${left}`, sound: 'beep' }
+    return isJust(run.startedAt) ? { at: `${place}:start`, sound: 'start' } : null
+  }
+  if (phase !== 'between' || run.endedAt === null) return null
+  // Ended by hand, it needs no sound.
+  const { seconds } = effortAt(run)
+  if (run.parts[place]?.seconds === seconds && isJust(run.endedAt)) return { at: `${place}:end`, sound: 'end' }
+  const left = restLeftOf(run, now)
+  if (left === null || left > 3) return null
+  if (left > 0) return { at: `${place}:rest:${left}`, sound: 'beep' }
+  // The same moment as the start of the next part, which comes with it.
+  return isRestJustOver(run, now) ? { at: `${place + 1}:start`, sound: 'start' } : null
 }
 
 export function pause(before: Run, now: number): Run {
