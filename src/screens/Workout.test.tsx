@@ -342,6 +342,26 @@ describe('a training, card by card', () => {
     expect(card()).toHaveTextContent('Dipy')
   })
 
+  it('asks for the resistance where the coach wants it, and for nothing else where they want nothing', async () => {
+    const page = start([exercise('e1', 'RDL', { load: 'level', level: '5–7' })])
+    expect(screen.queryByLabelText(t('client.weight'))).not.toBeInTheDocument()
+    expect(screen.getByLabelText(t('client.loads.level'))).toHaveValue(5)
+    await userEvent.click(button('Zapisz serię 1'))
+    expect(backend.mutate).toHaveBeenLastCalledWith('results:create', { exerciseId: 'e1', date: today(), sets: [{ amount: 6, kg: null, rir: null, level: 5 }] })
+    page.unmount()
+    // Without a level from the coach it is optional, and starts empty.
+    const empty = start([exercise('e1', 'RDL', { load: 'level' })])
+    expect(screen.getByLabelText(t('client.loads.level'))).toHaveValue(null)
+    await userEvent.click(button('Zapisz serię 1'))
+    expect(backend.mutate).toHaveBeenLastCalledWith('results:create', expect.objectContaining({ sets: [{ amount: 6, kg: null, rir: null, level: null }] }))
+    empty.unmount()
+    start([exercise('e1', 'RDL', { load: 'none', weight: '60–70' })])
+    expect(screen.queryByText(/60–70/)).not.toBeInTheDocument()
+    expect(screen.getAllByRole('spinbutton')).toHaveLength(1)
+    await userEvent.click(button('Zapisz serię 1'))
+    expect(backend.mutate).toHaveBeenLastCalledWith('results:create', expect.objectContaining({ sets: [{ amount: 6, kg: null, rir: null }] }))
+  })
+
   it('opens a saved set to correct it, also once every set is done', async () => {
     const { unmount } = start([exercise('e1', 'RDL', { sets: 3, results: [todays(2)] })])
     const saved = screen.getAllByRole('button', { name: /^Popraw serię 1:/ })[0]!

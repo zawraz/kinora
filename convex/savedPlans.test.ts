@@ -107,6 +107,24 @@ describe('changes to the plan a client follows', () => {
     await all.discard()
   })
 
+  it('are also the rest and what the sets are done against', async () => {
+    const { coach, rdl, seen, planned, changes, save } = await setup()
+    const change = (fields: object) => coach.as.mutation(api.exercises.update, { id: rdl, fields: { ...RDL, weight: '', ...fields } })
+    const plain = { load: 'kg', level: '', rest: null }
+    await change(plain)
+    expect(await changes()).toEqual([])
+    await change({ load: 'level', level: '5–7', rest: 90 })
+    expect(await changes()).toEqual(['changed exercise RDL'])
+    expect((await seen()).trainings[0]!.exercises[0]).not.toHaveProperty('rest')
+    expect((await planned()).trainings[0]!.exercises[0]).toMatchObject({ load: 'level', level: '5–7', rest: 90 })
+    await save()
+    expect((await seen()).trainings[0]!.exercises[0]).toMatchObject({ load: 'level', level: '5–7', rest: 90 })
+    await change(plain)
+    expect((await planned()).trainings[0]!.exercises[0]).not.toHaveProperty('rest')
+    await save()
+    for (const field of ['load', 'rest']) expect((await seen()).trainings[0]!.exercises[0]).not.toHaveProperty(field)
+  })
+
   it('are none when everything is back as it was', async () => {
     const all = await setup()
     const { coach, a, rdl, dips, plan, changes, setCycle } = all

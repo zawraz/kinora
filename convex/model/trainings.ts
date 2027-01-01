@@ -24,18 +24,24 @@ export type Measure = Infer<typeof vMeasure>
 export const vSet = v.object({
   amount: v.number(),
   kg: v.union(v.number(), v.null()),
+  /** The machine's resistance, as the machine counts it; missing when it wasn't given. */
+  level: v.optional(v.number()),
   /** How hard it was, as reps left, whichever scale it was given in; missing when it wasn't rated. */
   rir: v.optional(v.number()),
 })
 export type TrainingSet = Infer<typeof vSet>
 
 /**
- * How effort is sent: null for none. An app still open in a version from before there was any sends
- * nothing, which must not erase what is stored. Null itself is never stored.
+ * How effort and resistance are sent: null for none. An app still open in a version from before there
+ * was any sends nothing, which must not erase what is stored. Null itself is never stored.
  */
-export const vSentSet = vSet.omit('rir').extend({ rir: v.optional(v.union(v.number(), v.null())) })
+const vSentNumber = v.optional(v.union(v.number(), v.null()))
+export const vSentSet = vSet.omit('rir', 'level').extend({ rir: vSentNumber, level: vSentNumber })
 export type SentSet = Infer<typeof vSentSet>
-const vSentTarget = { rir: v.optional(v.union(vRirTarget, v.null())) }
+/** Kilograms are what an exercise goes by when nothing else is stored, as all did at first. */
+const vSentLoad = v.union(v.literal('none'), v.literal('kg'), v.literal('level'))
+export type Load = Infer<typeof vSentLoad>
+const vSentPlan = { rir: v.optional(v.union(vRirTarget, v.null())), load: v.optional(vSentLoad), rest: vSentNumber }
 
 /** What a coach writes about an exercise for one training. */
 export const vPlanFields = v.object({
@@ -48,6 +54,15 @@ export const vPlanFields = v.object({
    * assistance; missing or empty when they gave none.
    */
   weight: v.optional(v.string()),
+  /**
+   * What a set is done against when it isn't kilograms: a machine's resistance, or nothing at all. The
+   * weight and the level both stay while they aren't what is asked for.
+   */
+  load: v.optional(v.union(v.literal('none'), v.literal('level'))),
+  /** The machine's resistance to aim for, in the coach's own words, such as "6–7"; missing or empty when they gave none. */
+  level: v.optional(v.string()),
+  /** How long to rest between the sets, in seconds; missing without a rest. */
+  rest: v.optional(v.number()),
   /**
    * How many reps to leave, whichever scale the coach uses; missing when they gave none. It stays
    * while the exercise counts time, where reps left are not shown.
@@ -71,8 +86,11 @@ export type ExerciseFields = Infer<typeof vExerciseFields>
 export const vOwnInPlan = vPlanFields.extend({ ownId: v.id('ownExercises') })
 export const vAnyExercise = v.union(vExerciseFields, vOwnInPlan)
 export type AnyExercise = Infer<typeof vAnyExercise>
-/** The same as it is sent, where null is no target for the effort. */
-export const vSentExercise = v.union(vExerciseFields.omit('rir').extend(vSentTarget), vOwnInPlan.omit('rir').extend(vSentTarget))
+/** The same as it is sent, where null is no target for the effort, or no rest. */
+export const vSentExercise = v.union(
+  vExerciseFields.omit('rir', 'load', 'rest').extend(vSentPlan),
+  vOwnInPlan.omit('rir', 'load', 'rest').extend(vSentPlan),
+)
 export type SentExercise = Infer<typeof vSentExercise>
 
 // They bound what one screen loads, too.
@@ -281,14 +299,21 @@ export function checkName(name: string): string {
 
 const isCount = (value: number, max: number) => Number.isInteger(value) && value >= 1 && value <= max
 
-export function checkExercise({ rir, ...fields }: SentExercise): AnyExercise {
+export const MIN_REST = 5
+export const MAX_REST = 3600
+
+export function checkExercise({ rir, load, rest, ...fields }: SentExercise): AnyExercise {
   if (!isCount(fields.sets, MAX_SETS)) throw new ConvexError({ code: 'INVALID_SETS' })
   if (rir && !isRirTarget(rir)) throw new ConvexError({ code: 'INVALID_EFFORT' })
+  if (typeof rest === 'number' && (!isCount(rest, MAX_REST) || rest < MIN_REST)) throw new ConvexError({ code: 'INVALID_REST' })
   const checked = {
     target: checkText(fields.target, MAX_TARGET),
     ...(fields.weight !== undefined && { weight: checkText(fields.weight, MAX_TARGET) }),
+    ...(fields.level !== undefined && { level: checkText(fields.level, MAX_TARGET) }),
     note: checkText(fields.note, MAX_NOTE),
     ...(rir && { rir }),
+    ...(load && load !== 'kg' && { load }),
+    ...(rest && { rest }),
   }
   if ('ownId' in fields) return { ...fields, ...checked }
   return { ...fields, ...checked, name: checkName(fields.name), bodyParts: [...new Set(fields.bodyParts)] }
@@ -296,23 +321,27 @@ export function checkExercise({ rir, ...fields }: SentExercise): AnyExercise {
 
 export const MAX_AMOUNT = 3600
 export const MAX_KG = 1000
+export const MIN_LEVEL = 1
+export const MAX_LEVEL = 100
 
 /**
- * The sets to store. Where nothing was sent about the effort, a set keeps the rating it had in
- * `before`: the one in its place, when it is the same or when there are as many sets as there were.
+ * The sets to store. Where nothing was sent about the effort or the resistance, a set keeps what it had
+ * in `before`: the one in its place, when it is the same or when there are as many sets as there were.
  */
 export function checkSets(sets: SentSet[], before: TrainingSet[] = []): TrainingSet[] {
-  const isValid = ({ amount, kg, rir }: SentSet) =>
+  const isValid = ({ amount, kg, rir, level }: SentSet) =>
     isCount(amount, MAX_AMOUNT) &&
     (kg === null || (Number.isFinite(kg) && Math.abs(kg) <= MAX_KG)) &&
-    (rir === undefined || rir === null || isRir(rir))
+    (rir === undefined || rir === null || isRir(rir)) &&
+    (level === undefined || level === null || isCount(level, MAX_LEVEL))
   if (sets.length < 1 || sets.length > MAX_SETS || !sets.every(isValid)) {
     throw new ConvexError({ code: 'INVALID_SETS' })
   }
-  return sets.map(({ rir: sent, ...set }, place) => {
+  return sets.map(({ rir: sentRir, level: sentLevel, ...set }, place) => {
     const old = before[place]
     const isSame = !!old && (sets.length === before.length || (old.amount === set.amount && old.kg === set.kg))
-    const rir = sent === undefined && isSame ? old.rir : sent
-    return { ...set, ...(typeof rir === 'number' && { rir }) }
+    const rir = sentRir === undefined && isSame ? old.rir : sentRir
+    const level = sentLevel === undefined && isSame ? old.level : sentLevel
+    return { ...set, ...(typeof level === 'number' && { level }), ...(typeof rir === 'number' && { rir }) }
   })
 }

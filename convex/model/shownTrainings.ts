@@ -103,7 +103,7 @@ export async function showTrainings(
         enduranceAt: training.parts && placeOfEndurance(exercises, training.exerciseOrder),
         exercises: await Promise.all(
           exercises.map(async (exercise) => {
-            const { sets, measure, target, weight, rir, note } = exercise
+            const { sets, measure, target, weight, rir, note, load, level, rest } = exercise
             const results = clientId ? await resultsOf(ctx, exercise, clientId) : []
             const done = span ? results.findLast((result) => isInSpan(result, span)) : undefined
             return {
@@ -113,6 +113,9 @@ export async function showTrainings(
               measure,
               target,
               weight,
+              load,
+              level,
+              rest,
               rir,
               note,
               results: results.map(shown),

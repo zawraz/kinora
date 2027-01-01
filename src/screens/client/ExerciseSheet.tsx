@@ -19,6 +19,7 @@ import { fieldsFrom, fieldsOf, type PlanExercise } from '../../lib/library'
 import {
   aimOf,
   changeOf,
+  levelOf,
   nameOf,
   pointsOf,
   quantitiesOf,
@@ -232,6 +233,11 @@ function Target({ exercise }: { exercise: Exercise }) {
       {weight && (
         <Fact icon={QUANTITY_ICONS.kg} label={t('workout.weight')}>
           {weight}
+        </Fact>
+      )}
+      {levelOf(exercise) && (
+        <Fact icon={QUANTITY_ICONS.level} label={t('workout.resistanceOf')}>
+          {t('client.levelOf', { level: levelOf(exercise) })}
         </Fact>
       )}
       {effort && (

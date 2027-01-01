@@ -1,4 +1,4 @@
-import { MAX_AMOUNT, MAX_KG } from '../../convex/model/trainings'
+import { MAX_AMOUNT, MAX_KG, MAX_LEVEL, MIN_LEVEL } from '../../convex/model/trainings'
 import type { Scale } from '../components/Ruler'
 
 /**
@@ -29,6 +29,8 @@ export const SECONDS: Scale = {
   min: 5,
   max: MAX_AMOUNT,
 }
+/** A machine's resistance, as it counts it. */
+export const LEVEL: Scale = { step: 1, gap: 30, labelEvery: 1, longEvery: 5, min: MIN_LEVEL, max: MAX_LEVEL }
 export const KG: Scale = {
   step: 0.5,
   gap: 12,

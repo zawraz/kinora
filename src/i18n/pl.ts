@@ -175,6 +175,9 @@ export const pl = {
     back: 'Wróć',
   },
   client: {
+    load: 'Ciężar lub opór',
+    loads: { none: 'Nic', kg: 'Kilogramy', level: 'Opór' },
+    levelOf: 'poziom {{level}}',
     back: 'Wróć',
     notFound: 'Nie ma takiej osoby wśród Twoich podopiecznych.',
     setsDone: 'Zrobione serie',
@@ -225,7 +228,7 @@ export const pl = {
       private: 'To ćwiczenie należy do innego trenera. Zapisane wyniki zostają.',
     },
     measures: { reps: 'powtórzenia', seconds: 'na czas' },
-    quantities: { kg: 'Ciężar', reps: 'Powtórzenia', seconds: 'Sekundy' },
+    quantities: { kg: 'Ciężar', level: 'Opór', reps: 'Powtórzenia', seconds: 'Sekundy' },
     completedOn: 'Ukończony {{day}}',
     skippedOn: 'Pominięty {{day}}',
     done: 'Zrobione',
@@ -407,6 +410,13 @@ export const pl = {
     done: 'Gotowe',
   },
   workout: {
+    rest: 'Przerwa',
+    restLeft: 'Koniec przerwy za',
+    startSet: 'Zacznij serię {{number}}',
+    thenSet: 'Potem seria {{number}}',
+    thenTimedSet: 'Potem seria {{number}}: {{time}}',
+    restOf: 'Przerwa:',
+    resistanceOf: 'Opór:',
     startTimer: 'Uruchom stoper',
     startTimerShort: 'Start',
     stopTimer: 'Stop',
@@ -428,6 +438,10 @@ export const pl = {
     /** The same two where the coach gave no weight. */
     fillAmount: { reps: 'Wpisz powtórzenia, aby zapisać serię. Ciężar jest opcjonalny.', seconds: 'Wpisz czas, aby zapisać serię. Ciężar jest opcjonalny.' },
     weightOptional: 'Ciężar jest opcjonalny. Wspomaganie wpisz z minusem, np. −20.',
+    /** With a resistance, or with nothing but the amount. */
+    fillLevel: 'Wpisz obie liczby, aby zapisać serię.',
+    fillOnly: { reps: 'Wpisz powtórzenia, aby zapisać serię.', seconds: 'Wpisz czas, aby zapisać serię.' },
+    levelOptional: 'Opór jest opcjonalny.',
     skip: 'Pomiń',
     next: 'Następne ćwiczenie',
     previous: 'Poprzednie ćwiczenie',

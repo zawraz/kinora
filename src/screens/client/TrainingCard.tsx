@@ -33,6 +33,7 @@ import {
   hasWork,
   isStartedOn,
   itemsOf,
+  levelOf,
   nameOf,
   pointsOf,
   quantitiesOf,
@@ -450,6 +451,11 @@ function ExerciseRow({
                     {weight && (
                       <Fact icon={QUANTITY_ICONS.kg} label={t('workout.weight')}>
                         {weight}
+                      </Fact>
+                    )}
+                    {levelOf(exercise) && (
+                      <Fact icon={QUANTITY_ICONS.level} label={t('workout.resistanceOf')}>
+                        {t('client.levelOf', { level: levelOf(exercise) })}
                       </Fact>
                     )}
                   </span>

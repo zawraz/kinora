@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { MAX_NOTE, MAX_SETS, MAX_TARGET, type Measure, type SentExercise } from '../../../convex/model/trainings'
+import { MAX_NOTE, MAX_REST, MAX_SETS, MAX_TARGET, MIN_REST, type Load, type Measure, type SentExercise } from '../../../convex/model/trainings'
 import { Field } from '../../components/Field'
 import { Moving } from '../../components/Moving'
 import { QuantityName } from '../../components/Quantity'
@@ -16,6 +16,7 @@ import { INPUT } from '../../components/classes'
 import { useSheetTop } from '../../lib/useSheetTop'
 
 const MEASURES: readonly Measure[] = ['reps', 'seconds']
+const LOADS: readonly Load[] = ['none', 'kg', 'level']
 
 /**
  * What the coach asks for in an exercise of a plan. What the exercise is, its name and its body parts,
@@ -41,6 +42,9 @@ export function ExerciseForm({
   const [targets, setTargets] = useState({ reps: '', seconds: '', [measure]: exercise.target })
   const target = targets[measure]
   const [weight, setWeight] = useState(exercise.weight ?? '')
+  const [load, setLoad] = useState<Load>(exercise.load ?? 'kg')
+  const [level, setLevel] = useState(exercise.level ?? '')
+  const [rest, setRest] = useState(exercise.rest ? String(exercise.rest) : '')
   const [note, setNote] = useState(exercise.note)
   const { name, bodyParts, libraryId, ownId } = exercise
   const form = useSheetTop<HTMLFormElement>()
@@ -58,8 +62,9 @@ export function ExerciseForm({
   const { save, state } = useSaving(async () => {
     // Out of sight it can't be wrong, so there the last right one stays.
     const kept = rir === undefined ? exercise.rir : rir
-    const fields = { name, bodyParts, libraryId, ownId, sets: Number(sets), measure, target, weight, note }
-    await onSave(fieldsOf({ ...fields, rir: kept ?? undefined }))
+    const fields = { name, bodyParts, libraryId, ownId, sets: Number(sets), measure, target, weight, note, level }
+    const plan = { ...fields, load: load === 'kg' ? undefined : load, rest: rest === '' ? undefined : Number(rest) }
+    await onSave(fieldsOf({ ...plan, rir: kept ?? undefined }))
     close()
   })
 
@@ -76,7 +81,7 @@ export function ExerciseForm({
       {/* What would be changed while it is being saved would be lost once it is. */}
       <Moving inert={state === 'saving'} className="flex min-w-0 flex-col gap-6">
         <div
-          className={`grid grid-cols-2 items-end gap-4 ${isEffortShown ? 'md:grid-cols-[minmax(4.5rem,1fr)_2fr_2.5fr_2fr_2.5fr]' : 'md:grid-cols-[1fr_2fr_2fr_3fr]'}`}
+          className={`grid grid-cols-2 items-end gap-4 ${isEffortShown ? 'md:grid-cols-[1fr_2fr_2fr_2.5fr]' : 'md:grid-cols-[1fr_2fr_2.5fr]'}`}
         >
           <Field
             label={t('client.sets')}
@@ -98,15 +103,6 @@ export function ExerciseForm({
             value={target}
             onChange={(event) => setTargets({ ...targets, [measure]: event.target.value })}
           />
-          <Field
-            label={t('client.weightTarget')}
-            icon={QUANTITY_ICONS.kg}
-            unit="kg"
-            placeholder="60–70"
-            maxLength={MAX_TARGET}
-            value={weight}
-            onChange={(event) => setWeight(event.target.value)}
-          />
           {isEffortShown && (
             <Field
               label={t(`effort.names.${scale}`)}
@@ -121,7 +117,7 @@ export function ExerciseForm({
               onBlur={() => setHasLeftEffort(true)}
             />
           )}
-          <fieldset className="col-span-2 min-w-0 md:col-span-1">
+          <fieldset className={`min-w-0 md:col-span-1 ${isEffortShown ? '' : 'col-span-2'}`}>
             <legend className="pb-2 font-semibold md:text-xl">{t('client.measure')}</legend>
             <div className="grid min-h-14 grid-cols-2 gap-2">
               {MEASURES.map((each) => (
@@ -142,6 +138,55 @@ export function ExerciseForm({
             </div>
           </fieldset>
         </div>
+        <Moving className="grid grid-cols-2 items-end gap-4 md:grid-cols-[3fr_1.5fr_2fr]">
+          <fieldset className="col-span-2 min-w-0 md:col-span-1">
+            <legend className="pb-2 font-semibold md:text-xl">{t('client.load')}</legend>
+            <div className="grid min-h-14 grid-cols-3 gap-2">
+              {LOADS.map((each) => (
+                <label
+                  key={each}
+                  className="relative flex cursor-pointer items-center justify-center rounded-2xl bg-quiet px-1 font-semibold has-checked:bg-ink has-checked:text-white has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-action md:text-lg"
+                >
+                  <input type="radio" name="load" className="sr-only" checked={load === each} onChange={() => setLoad(each)} />
+                  {t(`client.loads.${each}`)}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          {load === 'kg' && (
+            <Field
+              label={t('client.weightTarget')}
+              icon={QUANTITY_ICONS.kg}
+              unit="kg"
+              placeholder="60–70"
+              maxLength={MAX_TARGET}
+              value={weight}
+              onChange={(event) => setWeight(event.target.value)}
+            />
+          )}
+          {load === 'level' && (
+            <Field
+              label={t('client.loads.level')}
+              icon={QUANTITY_ICONS.level}
+              placeholder="5–7"
+              maxLength={MAX_TARGET}
+              value={level}
+              onChange={(event) => setLevel(event.target.value)}
+            />
+          )}
+          <Field
+            label={t('workout.rest')}
+            unit={t('workout.units.seconds')}
+            type="number"
+            inputMode="numeric"
+            min={MIN_REST}
+            max={MAX_REST}
+            step={1}
+            placeholder="90"
+            value={rest}
+            onChange={(event) => setRest(event.target.value)}
+          />
+        </Moving>
         {hasLeftEffort && problem && (
           <p id={problemId} role="alert" className="flex items-center gap-2 text-lg">
             <Warning className="size-6" />

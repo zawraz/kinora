@@ -47,6 +47,16 @@ describe('progress', () => {
     expect(changeOf([], 'reps', 'pl')).toBeNull()
   })
 
+  it('follows the resistance of a machine, after the time or the reps', () => {
+    const onLevel = (date: string, level: number): Result => ({ id: date as Id<'results'>, date, sets: [{ amount: 30, kg: null, level }] })
+    const results = [result('2026-12-01', [30, 20]), onLevel('2026-12-08', 5), onLevel('2026-12-15', 7)]
+    expect(quantitiesOf({ measure: 'seconds', results })).toEqual(['seconds', 'level', 'kg'])
+    expect(quantitiesOf({ measure: 'seconds', results: results.slice(0, 1) })).toEqual(['kg', 'seconds'])
+    expect(quantitiesOf({ measure: 'seconds', load: 'none', results: results.slice(0, 1) })).toEqual(['seconds', 'kg'])
+    expect(changeOf(pointsOf(results, 'level'), 'level', 'en')).toEqual({ from: '5', to: '7' })
+    expect(formatSets(results[1]!.sets, 'seconds', 'en')).toBe('30 s × level 5')
+  })
+
   it('writes sets the way coaches do', () => {
     expect(formatSets(result('x', [8, 16], [8, 16], [7, 16]).sets, 'reps', 'pl')).toBe('8, 8, 7 × 16 kg')
     expect(formatSets(result('x', [8, 22.5], [6, 25]).sets, 'reps', 'pl')).toBe('8 × 22,5 kg, 6 × 25 kg')

@@ -37,10 +37,11 @@ export function Fact({
   )
 }
 
-/** What was done: the reps or the time, then the weight. Sets with different weights stay together. */
+/** What was done: the reps or the time, then the weight or the resistance. Sets with different weights stay together. */
 export function SetsDone({ sets, measure }: { sets: Result['sets']; measure: Exercise['measure'] }) {
   const { t } = useTranslation()
   const language = currentLanguage()
+  const hasLevel = sets[0]?.level !== undefined
   const { amounts, weight } = setsApart(sets, measure, language) ?? { amounts: formatSets(sets, measure, language) }
   return (
     <span className="flex flex-wrap items-center gap-x-3">
@@ -48,7 +49,7 @@ export function SetsDone({ sets, measure }: { sets: Result['sets']; measure: Exe
         {amounts}
       </Fact>
       {weight && (
-        <Fact icon={QUANTITY_ICONS.kg} label={t('workout.weight')}>
+        <Fact icon={QUANTITY_ICONS[hasLevel ? 'level' : 'kg']} label={t(hasLevel ? 'workout.resistanceOf' : 'workout.weight')}>
           {weight}
         </Fact>
       )}

@@ -24,13 +24,14 @@ import { today } from '../lib/dates'
 import { startRun } from '../lib/enduranceTimer'
 import { formatRatings, useEffortScale } from '../lib/effort'
 import { MOVES } from '../lib/moves'
-import { KG, REPS, SECONDS } from '../lib/workoutScales'
+import { KG, LEVEL, REPS, SECONDS } from '../lib/workoutScales'
 import { enduranceStart, goBack, goTo, HOME, showsTimer, showsTrainingDone, timerPath, usePath } from '../lib/path'
 import {
   aimOf,
   formatSets,
   hasWork,
   itemsOf,
+  levelOf,
   nameOf,
   opensTimer,
   weightOf,
@@ -40,7 +41,7 @@ import {
   type Training,
 } from '../lib/progress'
 import { TRAINING_COLORS, TRAINING_TINTS } from '../lib/trainingColors'
-import { QUANTITY_ICONS } from '../lib/quantityIcons'
+import { QUANTITY_ICONS, REST_ICON } from '../lib/quantityIcons'
 import { forgetDoneDraft, useDoneDraftsEnd } from '../lib/useDoneDraft'
 import { useFit } from '../lib/useFit'
 import { useGuide } from '../lib/useGuide'
@@ -58,12 +59,15 @@ import { RunScreen, type Saved, type Timer } from './endurance/RunScreen'
 import { Runner } from '../components/Runner'
 import { SectionCard } from './endurance/SectionCard'
 import { TimerScreen } from './endurance/TimerScreen'
-import { heldOf, pauseHold, resumeHold, type Hold } from '../lib/hold'
-import { unlockSounds } from '../lib/timerSounds'
-import { SetTimer } from './SetTimer'
+import { heldOf, pauseHold, READY_SECONDS, resumeHold, type Hold } from '../lib/hold'
+import { restLeftAt, type Rest } from '../lib/rest'
+import { playSound, unlockSounds } from '../lib/timerSounds'
+import { RestStrip, RestTimer, SetTimer } from './SetTimer'
+import { formatClock } from '../lib/endurance'
 import { ActionBar } from '../components/ActionBar'
 import { BAR_BUTTON } from '../components/classes'
 
+const RestIcon = REST_ICON
 const FOCUS = 'focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-action'
 /** Beside the exercise's name on its card. */
 const CARD_BUTTON = `flex size-11 flex-none cursor-pointer items-center justify-center border-2 border-ink bg-white/70 md:size-12 tight:max-md:size-10 ${FOCUS}`
@@ -167,19 +171,21 @@ function Said({ text, isStatus = false, children }: { text: string; isStatus?: b
   )
 }
 
-/** What to do now, an icon for the sets and one for the weight, and below it what was done the round before. */
+/** What to do now, an icon for the sets, one for the weight or the resistance and one for the rest, and below it what was done the round before. */
 function Aim({ exercise, last }: { exercise: Exercise; last: Result | undefined }) {
   const { t } = useTranslation()
   const { sets, measure } = exercise
   const isTimed = measure === 'seconds'
   const Sets = QUANTITY_ICONS[measure]
   const Weight = QUANTITY_ICONS.kg
+  const Level = QUANTITY_ICONS.level
   const weight = weightOf(exercise)
+  const level = levelOf(exercise)
   const icon = 'size-5 flex-none md:size-6'
   const fact = 'flex items-center gap-1.5 md:gap-2'
   return (
     <div className="flex flex-none flex-col gap-2 short:gap-0.5 tight:gap-0.5">
-      <p className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xl leading-7 font-extrabold md:gap-x-6 md:text-2xl short:text-lg short:leading-6 tight:text-lg tight:leading-5.5">
+      <p className={`flex flex-wrap items-center ${exercise.rest ? 'gap-x-3 max-md:text-lg' : 'gap-x-5'} gap-y-1 text-xl leading-7 font-extrabold md:gap-x-6 md:text-2xl short:text-lg short:leading-6 tight:text-lg tight:leading-5.5`}>
         <span className={fact}>
           <Sets aria-hidden className={icon} />
           <span>
@@ -193,6 +199,24 @@ function Aim({ exercise, last }: { exercise: Exercise; last: Result | undefined 
             <span>
               <span className="sr-only">{t('workout.weight')} </span>
               {weight}
+            </span>
+          </span>
+        )}
+        {level && (
+          <span className={fact}>
+            <Level className={icon} />
+            <span>
+              <span className="sr-only">{t('workout.resistanceOf')} </span>
+              {t('client.levelOf', { level })}
+            </span>
+          </span>
+        )}
+        {!!exercise.rest && (
+          <span className={fact}>
+            <RestIcon className={icon} />
+            <span>
+              <span className="sr-only">{t('workout.restOf')} </span>
+              {formatClock(exercise.rest)}
             </span>
           </span>
         )}
@@ -238,13 +262,15 @@ const kgOnRuler = (set: TrainingSet, weights: Range | undefined) => (weights ? k
  */
 function startOf(exercise: Exercise, set: TrainingSet | undefined, latest: Result | undefined) {
   const weights = weightRange(exercise.weight)
-  if (set) return { amount: set.amount, kg: kgOnRuler(set, weights) }
+  const levels = weightRange(exercise.level)
+  if (set) return { amount: set.amount, kg: kgOnRuler(set, weights), level: set.level }
   const aims = aimRange(exercise.target)
   const last = latest?.sets.at(-1)
   const isFull = !!latest && latest.sets.length >= exercise.sets
   return {
     amount: startFrom(aims, isFull || !aims ? last?.amount : undefined),
     kg: startFrom(weights, last && (isFull || !weights) ? kgOnRuler(last, weights) : undefined),
+    level: startFrom(levels, isFull || !levels ? last?.level : undefined),
   }
 }
 
@@ -434,22 +460,32 @@ function Card({
   const [editing, setEditing] = useState<number | null>(null)
   const place = editing ?? done.length
   const fixing = editing === null ? undefined : done[editing]
-  const { save, state } = useSaving(async (data: FormData) => {
-    // A set without a weight is entered as 0 kg, or left empty where it is optional.
-    const kg = Number(data.get('kg'))
+  const { save, state } = useSaving(async (data: FormData, nextRest: Rest | null) => {
+    // A set without a weight is entered as 0 kg, or left empty where it is optional. What the exercise
+    // doesn't ask for any more stays on a set that has it.
+    const kg = load === 'kg' ? Number(data.get('kg')) || null : (fixing?.kg ?? null)
+    const level = Number(data.get('level')) || null
     // Empty when the client gave no answer, which is not a 0.
     const rir = data.get('rir')
-    const set = { amount: Number(data.get('amount')), kg: kg === 0 ? null : kg, rir: rir ? Number(rir) : null }
+    const set = { amount: Number(data.get('amount')), kg, rir: rir ? Number(rir) : null, ...(load === 'level' && { level }) }
     const saved = done.map((each) => ({ ...each, rir: each.rir ?? null }))
     const all = editing === null ? [...saved, set] : saved.map((each, position) => (position === editing ? set : each))
     await (now ? update({ id: now.id, date: now.date, sets: all }) : create({ exerciseId: id, date: day, sets: all }))
-    setEditing(null)
+    if (editing !== null) closeFixing()
+    else if (nextRest) setRest(nextRest)
   })
   // The same set in the round before, marked on the rulers to go by.
   const last = before?.sets[place] ?? before?.sets.at(-1)
-  const { amount: startAmount, kg: startKg } = startOf(exercise, fixing ?? done.at(-1), before)
+  const { amount: startAmount, kg: startKg, level: startLevel } = startOf(exercise, fixing ?? done.at(-1), before)
   const aims = aimRange(exercise.target)
-  const weights = weightRange(exercise.weight)
+  const load = exercise.load ?? 'kg'
+  const weights = load === 'kg' ? weightRange(exercise.weight) : undefined
+  const levels = load === 'level' ? weightRange(exercise.level) : undefined
+  /** A rest comes after every set but the last. */
+  const hasRest = !!exercise.rest && editing === null && done.length + 1 < sets
+  const [given, setRest] = useState<Rest | null>(null)
+  // The coach can take sets out meanwhile.
+  const rest = isFull ? null : given
   const isWriting = editing !== null || !isFull
   // A set is saved only with both numbers, or without the weight where the coach gave none; skipping needs neither.
   const form = useRef<HTMLFormElement>(null)
@@ -463,12 +499,36 @@ function Card({
   const [hold, setHold] = useState<Hold | null>(null)
   // What the timer measured goes on the ruler, for this set only.
   const [held, setHeld] = useState<{ round: number; place: number; seconds: number } | null>(null)
+  /** What the timer of a set was set to, however long it then ran: the next one takes as long. */
+  const [timed, setTimed] = useState<{ place: number; seconds: number } | null>(null)
   const startHold = () => {
     const seconds = Number(form.current && new FormData(form.current).get('amount'))
     if (!seconds) return
     unlockSounds()
+    setTimed({ place, seconds })
     setHold({ seconds, heldMs: 0, tappedAt: Date.now() })
   }
+  /** Ends the rest. A timed set begins at once: the rest was the time to get ready. */
+  const startNext = () => {
+    const seconds = rest?.next
+    setRest(null)
+    playSound('start')
+    if (seconds === undefined) return
+    const next = done.length
+    setTimed({ place: next, seconds })
+    setHeld({ round: (held?.round ?? 0) + 1, place: next, seconds })
+    setHold({ seconds, heldMs: 0, tappedAt: Date.now() - READY_SECONDS * 1000 })
+  }
+  /** Whether a set was opened to be corrected while the rest was still on: the next set then waits for it. */
+  const [isAwaited, setIsAwaited] = useState(false)
+  const openFixing = (position: number) => {
+    if (editing === null) setIsAwaited(!!rest && restLeftAt(rest, Date.now()) > 0)
+    setEditing(position)
+  }
+  const closeFixing = useWhileHere(() => {
+    setEditing(null)
+    if (isAwaited && rest && restLeftAt(rest, Date.now()) === 0) startNext()
+  })
   const endHold = () => {
     if (!hold) return
     const seconds = heldOf(hold, Date.now())
@@ -544,9 +604,10 @@ function Card({
               <ol aria-label={t('client.sets')} className="grid grid-cols-3 gap-2">
                 {Array.from({ length: Math.max(sets, done.length) }, (_, position) => {
                   const set = done[position]
-                  const text = set ? formatSets([set], measure, language) : t('client.set', { number: position + 1 })
-                  const rating = set ? formatRatings([set], scale, language) : ''
-                  const isOff = !!set && (isOutside(aims, set.amount) || isOutside(weights, kgOf(set)))
+                  const text = set ? formatSets([{ ...set, level: undefined }], measure, language) : t('client.set', { number: position + 1 })
+                  const level = set?.level === undefined ? '' : t('client.levelOf', { level: set.level })
+                  const rating = [level, set && formatRatings([set], scale, language)].filter(Boolean).join(' · ')
+                  const isOff = !!set && (isOutside(aims, set.amount) || isOutside(weights, kgOf(set)) || (set.level !== undefined && isOutside(levels, set.level)))
                   const isHere = isWriting && position === place
                   const look = isHere
                     ? 'border-2 border-ink bg-signal text-ink'
@@ -567,9 +628,11 @@ function Card({
                           aria-label={set ? t('workout.changeSet', { number: position + 1, set: [text, rating, isOff && t('workout.outside')].filter(Boolean).join(', ') }) : undefined}
                           title={isOff ? t('workout.outside') : undefined}
                           onClick={() => {
+                            unlockSounds()
                             setHold(null)
                             setHeld(null)
-                            setEditing(opens === editing ? null : opens)
+                            if (opens === null || opens === editing) closeFixing()
+                            else openFixing(opens)
                           }}
                           className={`${box} cursor-pointer ${FOCUS}`}
                         >
@@ -590,8 +653,18 @@ function Card({
                 })}
               </ol>
               {/* The timer lies over the rulers, which keep their place and what was set, so the card stays as it is. */}
+              {isWriting && rest && editing !== null && <RestStrip rest={rest} />}
               {isWriting && (
                 <div className="grid flex-1 *:col-start-1 *:row-start-1">
+                  {rest && !hold && editing === null && (
+                    <div className="flex min-h-0 flex-col">
+                      <RestTimer
+                        rest={rest}
+                        next={t(measure === 'seconds' ? 'workout.thenTimedSet' : 'workout.thenSet', { number: done.length + 1, time: formatClock(rest.next ?? 0) })}
+                        onOver={startNext}
+                      />
+                    </div>
+                  )}
                   {hold && (
                     <div className="flex min-h-0 flex-col">
                       <SetTimer hold={hold} onEnd={endHold} />
@@ -600,14 +673,19 @@ function Card({
                   <form
                     ref={form}
                     id={formId}
-                    className={`self-end ${hold ? 'invisible' : ''}`}
+                    className={`self-end ${hold || (rest && editing === null) ? 'invisible' : ''}`}
                     onSubmit={(event) => {
                       event.preventDefault()
-                      void save(new FormData(event.currentTarget))
+                      const data = new FormData(event.currentTarget)
+                      unlockSounds()
+                      // From the tap, however long the saving takes.
+                      const next = timed?.place === place ? timed.seconds : Number(data.get('amount'))
+                      const begun = { seconds: exercise.rest ?? 0, startedAt: Date.now(), ...(measure === 'seconds' && { next }) }
+                      void save(data, hasRest ? begun : null)
                     }}
                   >
                     {/* A saved set, or another one opened, brings fresh fields. */}
-                    <div key={`${place}:${done.length}`} className={`grid gap-2 ${measure === 'seconds' ? 'tight:gap-1 tight:md:grid-cols-2 tight:md:gap-4' : 'md:grid-cols-2 md:gap-4 tight:max-md:gap-1'}`}>
+                    <div key={`${place}:${done.length}`} className={`grid gap-2 ${measure === 'seconds' ? 'tight:gap-1 tight:md:grid-cols-2 tight:md:gap-4' : load === 'none' ? '' : 'md:grid-cols-2 md:gap-4 tight:max-md:gap-1'}`}>
                       <div className="flex items-end gap-2 *:first:min-w-0 *:first:flex-1">
                         <Ruler
                           name="amount"
@@ -640,28 +718,53 @@ function Card({
                           </button>
                         )}
                       </div>
-                      <Ruler
-                        name="kg"
-                        label={t('client.weight')}
-                        icon={QUANTITY_ICONS.kg}
-                        unit="kg"
-                        rulerLabel={t('workout.ruler', { what: t('client.weight') })}
-                        scale={KG}
-                        start={startKg}
-                        last={last && kgOnRuler(last, weights)}
-                        lastLabel={t('workout.lastTime')}
-                        range={weights}
-                        outsideLabel={t('workout.outside')}
-                        rest={0}
-                        isOptional={!weights}
-                        onChange={check}
-                      />
+                      {load === 'level' && (
+                        <Ruler
+                          name="level"
+                          label={t('client.loads.level')}
+                          icon={QUANTITY_ICONS.level}
+                          unit=""
+                          rulerLabel={t('workout.ruler', { what: t('client.loads.level') })}
+                          scale={LEVEL}
+                          start={startLevel}
+                          last={last?.level}
+                          lastLabel={t('workout.lastTime')}
+                          range={levels}
+                          outsideLabel={t('workout.outside')}
+                          rest={5}
+                          precision={1}
+                          isOptional={!levels}
+                          onChange={check}
+                        />
+                      )}
+                      {load === 'kg' && (
+                        <Ruler
+                          name="kg"
+                          label={t('client.weight')}
+                          icon={QUANTITY_ICONS.kg}
+                          unit="kg"
+                          rulerLabel={t('workout.ruler', { what: t('client.weight') })}
+                          scale={KG}
+                          start={startKg}
+                          last={last && kgOnRuler(last, weights)}
+                          lastLabel={t('workout.lastTime')}
+                          range={weights}
+                          outsideLabel={t('workout.outside')}
+                          rest={0}
+                          isOptional={!weights}
+                          onChange={check}
+                        />
+                      )}
                     </div>
                     {/* Only for screen readers: the empty field and the button that is off say it on the screen. */}
                     <p aria-live="polite" className="sr-only">
-                      {isFilled
-                        ? t(weights ? 'workout.noWeight' : 'workout.weightOptional')
-                        : t(weights ? 'workout.fillSet' : `workout.fillAmount.${measure}`)}
+                      {load === 'none'
+                        ? !isFilled && t(`workout.fillOnly.${measure}`)
+                        : load === 'level'
+                          ? t(isFilled ? 'workout.levelOptional' : levels ? 'workout.fillLevel' : `workout.fillOnly.${measure}`)
+                          : isFilled
+                            ? t(weights ? 'workout.noWeight' : 'workout.weightOptional')
+                            : t(weights ? 'workout.fillSet' : `workout.fillAmount.${measure}`)}
                     </p>
                     <EffortRating key={`rating:${place}:${done.length}`} name="rir" exercise={exercise} start={fixing?.rir} />
                   </form>
@@ -698,11 +801,28 @@ function Card({
           </>
         ) : editing !== null ? (
           <>
-            <Button look="quiet" className="flex-1 px-3!" onClick={() => setEditing(null)}>
+            <Button look="quiet" className="flex-1 px-3!" onClick={closeFixing}>
               {t('client.cancel')}
             </Button>
             <Button type="submit" form={formId} look="action" className="flex-2 px-3!" disabled={state === 'saving' || !isFilled}>
               {t('workout.saveChange', { number: editing + 1 })}
+            </Button>
+          </>
+        ) : rest ? (
+          <>
+            <Button look="quiet" className="flex-1 px-3!" onClick={onSkip}>
+              {t('workout.skip')}
+            </Button>
+            <Button
+              look="action"
+              className="flex flex-2 items-center justify-center gap-2.5 px-3!"
+              onClick={() => {
+                unlockSounds()
+                startNext()
+              }}
+            >
+              <Play aria-hidden className="size-5 fill-current max-[22rem]:hidden" />
+              {t('workout.startSet', { number: done.length + 1 })}
             </Button>
           </>
         ) : isFull ? (
@@ -715,7 +835,14 @@ function Card({
               {t('workout.skip')}
             </Button>
             <Button type="submit" form={formId} look="action" className="flex-2 px-3!" disabled={state === 'saving' || !isFilled}>
-              {t('workout.saveSet', { number: done.length + 1 })}
+              {hasRest ? (
+                <span className="flex items-center justify-center gap-2.5">
+                  <RestIcon aria-hidden className="size-5 max-[22rem]:hidden" />
+                  {t('workout.rest')}
+                </span>
+              ) : (
+                t('workout.saveSet', { number: done.length + 1 })
+              )}
             </Button>
           </>
         )}
